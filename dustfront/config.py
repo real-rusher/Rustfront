@@ -186,6 +186,9 @@ DASH = dict(
 
 MUENDUNGSFEUER = dict(
     versatz=10.0,             # Lichtkern liegt vor der Laufspitze
+    # Bis so weit von der Figur (px) haengt der Blitz an ihr (seit 0.34.160,
+    # Welt.muendung_anker) - weiter weg ist es ein Fahrzeug oder Geschuetz.
+    anker_weite=40.0,
 )
 
 KAMERA = dict(

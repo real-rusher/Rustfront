@@ -786,7 +786,7 @@ class Welt:
         if not daten.get("flak"):
             # Die Flak hat ihr eigenes Muendungsfeuer und ihre Leuchtspur
             # (seit 0.34.123, effekte.flak_schuss).
-            self.muendung(pos, winkel, ebene, gross)
+            self.muendung(pos, winkel, ebene, gross, self.muendung_anker(quelle, pos, winkel))
             wolke(self, pos, int(3 * gross), 120 * gross, 0.12 * gross, (255, 226, 160),
                   ebene, 1, "funke", 34, winkel, 8.0)
         if waffe == "kanone":
@@ -960,11 +960,31 @@ class Welt:
                 return True
         return False
 
-    def muendung(self, pos, winkel: float, ebene: int, groesse: float = 1.0) -> None:
+    def muendung(self, pos, winkel: float, ebene: int, groesse: float = 1.0,
+                 anker=None) -> None:
         """Ein Muendungsblitz. `groesse` seit 0.34.59: die Kanone blitzt
-        2,4-mal so gross und etwas laenger."""
+        2,4-mal so gross und etwas laenger. `anker` seit 0.34.160:
+        (Schuetze, Ort im Blick des Schuetzen, Winkel dazu) - dann haengt der
+        Blitz beim Zeichnen an der Figur, wie sie gerade gezeichnet wird."""
         self.muendungen.append([pygame.Vector2(pos), winkel, ebene,
-                                0.055 * (1.0 + (groesse - 1.0) * 0.5), float(groesse)])
+                                0.055 * (1.0 + (groesse - 1.0) * 0.5), float(groesse), anker])
+
+    @staticmethod
+    def muendung_anker(quelle, pos, winkel: float):
+        """Der Anker eines Blitzes an der Figur, die geschossen hat - oder
+        None (kein Schuetze, er sitzt in einem Wagen, der Blitz ist weit weg).
+        Seit 0.34.160, gemeldet: "das Muendungsfeuer wird beim Gast oft sehr
+        komisch angezeigt, fast nie an der richtigen Stelle, oft falsch
+        gedreht" - beim Gast steht die Figur woanders als beim Gastgeber im
+        Augenblick des Schusses (Puffer, Vorhersage)."""
+        if (quelle is None or getattr(quelle, "fahrzeug", None) is not None
+                or getattr(quelle, "mitfahrt", None) is not None):
+            return None
+        qp = getattr(quelle, "pos", None)
+        qw = getattr(quelle, "winkel", None)
+        if qp is None or qw is None or qp.distance_squared_to(pos) > K.MUENDUNGSFEUER["anker_weite"] ** 2:
+            return None
+        return (quelle, (pygame.Vector2(pos) - qp).rotate(-qw), (winkel - qw + 180.0) % 360.0 - 180.0)
 
     # ---- Bestand -----------------------------------------------------
     def dazu(self, w):

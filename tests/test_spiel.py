@@ -22612,6 +22612,69 @@ g158._vorhersage_abgleich({"spieler": [{"i": g158.meine_nummer, "fz": False, "en
 pruef("... und nach dem Aussteigen wieder moeglich", not g158.__dict__.get("_vh_im_wagen", False))
 w158.verlassen(); g158.verlassen()
 
+print("\n-- 0.34.160: Muendungsfeuer haengt an der Figur")
+# Gemeldet: "das Muendungsfeuer wird beim Gast oft sehr komisch angezeigt ...
+# fast nie an der richtigen Stelle, oft falsch gedreht, teils ueber der Waffe,
+# sodass es sie verdeckt".
+w160, g160 = _paar59("team", karte="staubtal")
+_k160 = w160.ich
+_k160.lebt = True; _k160.am_boden = False
+if _k160.fahrzeug is not None:
+    w160._aussteigen(_k160)
+_m160 = _k160.pos + pygame.Vector2(14, 0).rotate(_k160.winkel)
+_anz160 = len(w160._wirkung)
+w160._schussknall_melden(_m160, _k160.winkel, _k160.ebene, _k160.waffe_name, _k160)
+_e160 = w160._wirkung[-1] if len(w160._wirkung) > _anz160 else []
+pruef("Gastgeber: der Blitz haengt am Schuetzen, die Meldung nennt ihn und den Ort am Lauf",
+      w160.welt.muendungen[-1][5] is not None and w160.welt.muendungen[-1][5][0] is _k160
+      and len(_e160) == 8 and _e160[6] == _k160.nummer
+      and abs(_e160[7][0] - 14.0) < 0.2 and abs(_e160[7][1]) < 0.2, str(_e160))
+pruef("... nicht, wer im Wagen sitzt oder weit weg ist (Fahrzeugwaffen)",
+      Welt.muendung_anker(type("W160", (), {"pos": pygame.Vector2(0, 0), "winkel": 0.0,
+                                             "fahrzeug": object()})(), pygame.Vector2(10, 0), 0.0) is None
+      and Welt.muendung_anker(_k160, _k160.pos + pygame.Vector2(90, 0), 0.0) is None)
+g160._wirkung_nachspielen([_e160])
+_gk160 = g160.kaempfer.get(_k160.nummer)
+pruef("Gast: der nachgespielte Blitz haengt an derselben Figur", _gk160 is not None
+      and g160.welt.muendungen and g160.welt.muendungen[-1][5] is not None
+      and g160.welt.muendungen[-1][5][0] is _gk160)
+
+
+def _blitz160(pos_, winkel_):
+    """Wo der Gast den Blitz zeichnet (Mitte der hellen Pixel, Welt), wenn
+    die Figur gerade an pos_ mit winkel_ gezeichnet wird."""
+    _gk160.pos.update(pos_); _gk160.vorher.update(pos_)
+    _gk160.winkel = winkel_; _gk160.__dict__.pop("_winkel_gezeigt", None)
+    _gk160.ebene = 0; _gk160.flug = 0.0
+    g160.welt.muendungen[-1][2] = 0; g160.welt.muendungen[-1][3] = 0.05
+    fl_ = pygame.Surface((400, 400)); fl_.fill((0, 0, 0))
+    ecke_ = pygame.Vector2(pos_) - pygame.Vector2(200, 200)
+    g160.renderer.muendungsfeuer(fl_, g160.welt, ecke_, 0, 1.0)
+    xs_, ys_ = [], []
+    for y_ in range(0, 400, 1):
+        for x_ in range(150, 250):
+            if fl_.get_at((x_, y_))[0] > 200:
+                xs_.append(x_); ys_.append(y_)
+    if not xs_:
+        return None
+    return pygame.Vector2(sum(xs_) / len(xs_), sum(ys_) / len(ys_)) + ecke_
+
+
+_p160 = pygame.Vector2(_gk160.pos)
+_a160 = _blitz160(_p160, 0.0)
+_b160 = _blitz160(_p160 + pygame.Vector2(30, 10), 90.0)
+_spitze160 = g160.renderer._laufspitze(_gk160, 0.0)
+pruef("Gast: der Blitz folgt der Figur, wie sie gezeichnet wird - Ort und Drehung",
+      _a160 is not None and _b160 is not None
+      and abs((_a160 - _p160).y) < 2.5 and (_a160 - _p160).x > 0
+      and abs((_b160 - _p160 - pygame.Vector2(30, 10)).x) < 2.5 and (_b160 - _p160 - pygame.Vector2(30, 10)).y > 0
+      and abs((_a160 - _p160).length() - (_b160 - _p160 - pygame.Vector2(30, 10)).length()) < 2.5,
+      "%s %s" % (_a160 and (_a160 - _p160), _b160 and (_b160 - _p160)))
+pruef("... und er beginnt vor der gezeichneten Laufspitze, statt auf dem Lauf zu liegen",
+      _spitze160 > 14.0 and _a160 is not None and (_a160 - _p160).x > _spitze160 + 2.0,
+      "Laufspitze %.0f px, Blitz bei %.1f px" % (_spitze160, (_a160 - _p160).x if _a160 else -1))
+w160.verlassen(); g160.verlassen()
+
 print()
 print("FEHLER:", fails or "keine")
 pygame.quit()

@@ -1411,12 +1411,19 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, FrontTeil, 
     def _schussknall_melden(self, pos, winkel: float, ebene: int, waffe: str,
                             quelle=None) -> None:
         self._in_wirkung = True
+        vorher = len(self.welt.muendungen)
         try:
             Welt.schussknall(self.welt, pos, winkel, ebene, waffe, quelle)
         finally:
             self._in_wirkung = False
-        self._wirkung.append(["s", round(pos.x, 1), round(pos.y, 1),
-                              int(ebene), round(winkel, 1), waffe])
+        eintrag = ["s", round(pos.x, 1), round(pos.y, 1), int(ebene), round(winkel, 1), waffe]
+        # Wer geschossen hat und wo am Schuetzen (seit 0.34.160): der Gast
+        # haengt den Blitz an die Figur, wie er sie zeichnet.
+        anker = self.welt.muendungen[-1][5] if len(self.welt.muendungen) > vorher else None
+        nummer = getattr(quelle, "nummer", None)
+        if anker is not None and nummer is not None and self.kaempfer.get(nummer) is quelle:
+            eintrag += [int(nummer), [round(anker[1].x, 1), round(anker[1].y, 1), round(anker[2], 1)]]
+        self._wirkung.append(eintrag)
         self._bot_hoert(pos, ebene, quelle)
 
     def _schlagknall_melden(self, pos, winkel: float, ebene: int,
@@ -1526,7 +1533,18 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, FrontTeil, 
                     continue
                 waffe = str(e[5])
                 if waffe in K.WAFFEN or waffe in K.FAHRZEUG_WAFFEN:
+                    vorher = len(self.welt.muendungen)
                     self.welt.schussknall(pos, winkel, ebene, waffe)
+                    if len(e) >= 8 and len(self.welt.muendungen) > vorher:
+                        # Am Schuetzen festmachen (seit 0.34.160, Welt.muendung_anker).
+                        try:
+                            k = self.kaempfer.get(int(e[6]))
+                            lokal = pygame.Vector2(float(e[7][0]), float(e[7][1]))
+                            dw = float(e[7][2])
+                        except (TypeError, ValueError, IndexError):
+                            k = None
+                        if k is not None and getattr(k, "fahrzeug", None) is None:
+                            self.welt.muendungen[-1][5] = (k, lokal, dw)
             elif art == "n":
                 try:
                     winkel = float(e[4])

@@ -1870,14 +1870,28 @@ class Renderer:
             self._flammen_rausch = s
         return s
 
-    def muendungsfeuer(self, ziel, welt, ecke, index) -> None:
+    def muendungsfeuer(self, ziel, welt, ecke, index, alpha: float = 1.0) -> None:
         for m in welt.muendungen:
             pos, winkel, eb, rest = m[0], m[1], m[2], m[3]
             if eb != index or rest <= 0:
                 continue
             # Seit 0.34.59 mit Groesse: die Panzerkanone blitzt 2,4-mal so gross.
             gross = m[4] if len(m) > 4 else 1.0
-            wp = pos + pygame.Vector2(K.MUENDUNGSFEUER["versatz"] * gross, 0).rotate(winkel)
+            anker = m[5] if len(m) > 5 else None
+            k = anker[0] if anker is not None else None
+            if k is not None and k.lebt and k.ebene == eb and k.flug <= 0:
+                # An der Figur, wie sie jetzt gezeichnet wird (seit 0.34.160):
+                # derselbe Ort und dieselbe Drehung wie ihr Bild - und der
+                # Blitz beginnt an der gezeichneten Laufspitze. Vorher lag er
+                # 14 + 10 px vor der Mitte, der Lauf reicht aber 19-27 px: der
+                # helle Kern lag auf dem Lauf und verdeckte ihn (gemeldet).
+                lokal, dw = anker[1], anker[2]
+                kw = _gezeigter_winkel(k)
+                winkel = kw + dw
+                vorn = max(lokal.x, self._laufspitze(k, lokal.y)) + self._muendung_hinten() * gross
+                wp = k.zeichenpos(alpha) + pygame.Vector2(vorn, lokal.y).rotate(kw)
+            else:
+                wp = pos + pygame.Vector2(K.MUENDUNGSFEUER["versatz"] * gross, 0).rotate(winkel)
             if self.verdeckt(welt, index, wp, K.HOEHEN["lauf"]):
                 continue
             s = self.bilder.gedreht("muendung", winkel)
@@ -1886,6 +1900,35 @@ class Renderer:
             p = wp - ecke
             ziel.blit(s, (p.x - s.get_width() / 2, p.y - s.get_height() / 2),
                       special_flags=pygame.BLEND_RGB_ADD)
+
+    def _laufspitze(self, k, seite: float) -> float:
+        """Wie weit die Waffe im Bild der Figur vor ihrer Mitte endet (px,
+        ungedreht, in Blickrichtung), je Bild gemerkt (seit 0.34.160)."""
+        name = getattr(k, "bild", None)
+        merk = self.__dict__.setdefault("_laufspitzen", {})
+        schluessel = (name, int(round(seite)))
+        hit = merk.get(schluessel)
+        if hit is None:
+            hit = 0.0
+            s = self.bilder.bild(name) if name else None
+            if s is not None:
+                w, h = s.get_size()
+                cy = int(h / 2 + seite)
+                zeilen = [y for y in range(cy - 3, cy + 4) if 0 <= y < h]
+                for x in range(w - 1, -1, -1):
+                    if any(s.get_at((x, y)).a > 40 for y in zeilen):
+                        hit = x + 1 - w / 2.0
+                        break
+            merk[schluessel] = hit
+        return hit
+
+    def _muendung_hinten(self) -> float:
+        """Von der Mitte des Blitzbilds bis zu seinem hinteren Rand (px)."""
+        hit = self.__dict__.get("_muendung_hinten_px")
+        if hit is None:
+            s = self.bilder.bild("muendung")
+            hit = self._muendung_hinten_px = s.get_width() / 2.0 - s.get_bounding_rect().left
+        return hit
 
     # ---- Panzer und Panzerwagen (seit 0.34.59) ---------------------------
     def _gross_muendung(self, winkel: float, gross: float) -> pygame.Surface:
@@ -2769,7 +2812,7 @@ class Renderer:
         self.partikel_zeichnen(ziel, welt, idx, ecke, alpha)
         self.flammen_zeichnen(ziel, welt, idx, ecke, alpha)
         self.lichtblitze_zeichnen(ziel, welt, idx, ecke)
-        self.muendungsfeuer(ziel, welt, ecke, idx)
+        self.muendungsfeuer(ziel, welt, ecke, idx, alpha)
         if luft is not None:
             luft(ziel, idx, ecke)
         self.feuerbaelle_zeichnen(ziel, welt, idx, ecke, "rauch")
