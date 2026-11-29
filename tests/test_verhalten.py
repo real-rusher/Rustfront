@@ -1030,6 +1030,48 @@ def schreiter_bot():
                   zahl["mg"], zahl["rakete"], zahl["drehen"], m.schritte, leben, m.leben))
 
 
+def sniper_finden():
+    """Gemeldet (0.34.163): "Bots koennen nicht gut rausfinden, wo ein Sniper
+    ist. Ich konnte sie die ganze Zeit snipen ... sie sollen die ungefaehre
+    Richtung wissen, wo Kugeln herkommen, und dann Patrouillen dahin
+    schicken." Je Seed: ein Trupp, gut 1 200 px weiter ein Scharfschuetze,
+    den keiner sieht; er schiesst alle 1,6 s auf den naechsten. Seit 0.34.164
+    peilen sie (Treffer, Vorbeipfeifen, der laute Knall) und suchen die Linie
+    ab - vorher fanden ihn zwei von fuenf Seeds nie."""
+    print("\n-- Scharfschuetze: der Trupp peilt und findet ihn")
+    for seed in (61, 62, 63, 64):
+        tm = neu(seed)
+        tx, ty, v = W.flaeche(tm, random.Random(seed), 40, 12)
+        sn = tm.puppe_setzen(v(2, 6), 0, {"team": 0, "waffe_figur": "scharf"}, name="SNIPER")
+        sn.leben = sn.max_leben = 400.0
+        sn.waffe = sn.waffen.index("scharf")
+        tm.trupp_setzen(v(36, 6), 0, {"groesse": 5, "team": 1, "fuehrer": "funk",
+                                      "mischung": "gemischt"})
+        start = sn.pos.distance_to(v(36, 6))
+        st = {"nah": 1e9, "gesehen": None, "n": 0}
+
+        def messen(tm=tm, sn=sn, st=st):
+            st["n"] += 1
+            lebend = [k for k in tm._bots() if k.team == 1 and k.lebt and not k.am_boden]
+            if not lebend:
+                return
+            st["nah"] = min(st["nah"], min(k.pos.distance_to(sn.pos) for k in lebend))
+            if st["gesehen"] is None and any(k.hirn is not None and k.hirn.ziel is sn for k in lebend):
+                st["gesehen"] = tm.welt.zeit
+            feuer = st["n"] % int(1.6 / K.FIXED_DT) == 0
+            z = min(lebend, key=lambda k: k.pos.distance_to(sn.pos))
+            if feuer:
+                sn.magazin["scharf"] = 5
+            tm._anwenden(sn, {"will": [0, 0], "ziel": [z.pos.x, z.pos.y], "knoepfe": [],
+                              "feuert": feuer})
+        laufen(tm, 45.0, messen)
+        tm.verlassen()
+        pruef("Seed %d: aus %.0f px gefunden - einer sieht ihn (in 45 s) und kommt nah heran"
+              % (seed, start), st["gesehen"] is not None and st["nah"] < K.BOTS["sicht"],
+              "gesehen nach %s s, naechster %.0f px" % (
+                  "nie" if st["gesehen"] is None else "%.1f" % st["gesehen"], st["nah"]))
+
+
 def spuren():
     """Gemeldet (0.34.80): "Bots vergessen Gegner sehr sehr schnell ... wenn
     die Bots entscheiden, dass der Gegner weg ist, sollten sie wenigstens
@@ -1826,7 +1868,7 @@ def armee_menschen():
 
 TEILE = [nach_der_schlacht, kein_fehlfeuer, deckung_dicht, abschnitte, bergen, feuerschutz, mauern,
          planer, bergen_fluessig, drehen, keine_flucht, marsch, grosse_trupps, gefahren,
-         panzer_bot, schreiter_bot, spuren, feuer_umweg, fahrzeug_bots, vorstoss, fallschirmjaeger, napalm, front, verteilung, ausweichen, kolonne,
+         panzer_bot, schreiter_bot, sniper_finden, spuren, feuer_umweg, fahrzeug_bots, vorstoss, fallschirmjaeger, napalm, front, verteilung, ausweichen, kolonne,
          krad_zu_zweit, panzerbuechse_schuetze,
          armee_raeumen, armee_kolonne, armee_vip, armee_verteidigen, armee_menschen]
 #

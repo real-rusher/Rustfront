@@ -61,14 +61,16 @@ def daten() -> dict:
 
 
 def ist_kapsel(art: str) -> bool:
-    """Kommt diese Art in einer Kapsel? (Alle gerufenen Waffen.)"""
-    return isinstance(art, str) and art.startswith("waffe_")
+    """Kommt diese Art in einer Kapsel? Alle gerufenen Waffen, und seit
+    0.34.164 auch Sanitaets- und Munitionsabwurf (gewuenscht: "sollen im
+    Hellpod kommen") - die Kisten liegen dann im offenen Ring."""
+    return isinstance(art, str) and (art.startswith("waffe_") or art in K.SCHLACHT["kapsel"]["kisten"])
 
 
 def groesse(art: str) -> int:
     """Laenge der Kapsel fuer diese Art (Pixel)."""
     d = daten()
-    return int(d["groesse"].get(art[6:] if ist_kapsel(art) else art, d["groesse_vorgabe"]))
+    return int(d["groesse"].get(art[6:] if art.startswith("waffe_") else art, d["groesse_vorgabe"]))
 
 
 def fallzeit() -> float:

@@ -523,6 +523,17 @@ class SchlachtTeil:
             self.kapseln.remove(kp)
             pos, ebene, art, _rest, code = kp
             self.welt.explosion(pygame.Vector2(pos), ebene, code, "kapsel_auf")
+            if art in kapsel_modul.daten()["kisten"]:
+                # Sanitaets- und Munitionsabwurf (seit 0.34.164): die Kisten liegen
+                # im offenen Ring, eng beieinander.
+                n = S["abwurf"]["kisten"]
+                weit = kapsel_modul.daten()["kisten_abstand"] if n > 1 else 0.0
+                for i in range(n):
+                    p = pygame.Vector2(pos) + pygame.Vector2(weit, 0).rotate(i * 360.0 / n + 45.0)
+                    if not self.welt.frei(p, 6.0, ebene):
+                        p = pygame.Vector2(pos)     # nie in eine Mauer
+                    self.welt.dazu(KampfBeute(p, art, ebene, self.kaempfer))
+                continue
             self.welt.dazu(KampfBeute(pygame.Vector2(pos), art, ebene, self.kaempfer,
                                       inhalt=KampfBeute.volle_ladung(art[6:])))
 

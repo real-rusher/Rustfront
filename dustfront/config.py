@@ -1437,7 +1437,10 @@ SCHLACHT = dict(
     kapsel=dict(vorlauf=1.5, hoehe=520.0, tempo=380.0, beschl=2300.0, auf_nach=0.6,
                 liegen=9.0, fuss=16.0, groesse_vorgabe=28,
                 groesse=dict(minigun=30, raketenbuendel=30, panzerbuechse=34,
-                             flammenwerfer=28, spule=28)),
+                             flammenwerfer=28, spule=28, munition=32, medkit=32),
+                # Seit 0.34.164 kommen auch diese in der Kapsel; beim Aufsprengen
+                # liegen `abwurf` "kisten" Kisten so weit von der Mitte (Pixel).
+                kisten=("munition", "medkit"), kisten_abstand=7.0),
     # Napalm-Angriff (seit 0.34.101): ein Flugzeug, das man nicht sieht, nur
     # hoert, wirft entlang einer Bahn Napalm. Die Bahn ist immer gleich lang
     # (laenge_anteil der Kartenhoehe) - der zweite Klick gibt nur die
@@ -2904,6 +2907,29 @@ BOTS = dict(
     spur_draufgaenger=0.8,    # ab so viel Mut geht er im vollen Tempo
     spur_zusammen=80.0,       # zwei Spuren so nah: eine
     spur_hoechstens=4,        # so viele merkt er sich
+    # Peilung (seit 0.34.164, gemeldet: "Bots finden nicht heraus, wo ein
+    # Sniper ist ... sie sollen die ungefaehre Richtung wissen, wo Kugeln
+    # herkommen, und Patrouillen dahin schicken"). Trifft eine Kugel einen Bot
+    # oder pfeift knapp vorbei, schaetzen er und die Kameraden in `zeugen` px
+    # (mit Sicht, oder im selben Trupp), woher sie kam: die Richtung auf
+    # `fehler_grad` genau, die Weite auf `weite_fehler` (Anteil). Die Stelle
+    # wird eine Spur, die der Trupp vorsichtig untersucht. Solange eine Peilung nicht aelter als `dauer` s ist und der
+    # Liegende in `bedrohung` px von ihr liegt, ist das Bergen gefaehrlich -
+    # dann suchen sie lieber den Schuetzen. Naeher als `ab` px peilt keiner:
+    # den sieht man. Je Opfer hoechstens alle `sperre` s.
+    peilung=dict(fehler_grad=9.0, weite_fehler=0.3, zeugen=380.0,
+                 dauer=14.0, bedrohung=1500.0, ab=200.0, sperre=1.0, hoechstens=4,
+                 # Mehrere Peilungen naeher als `zusammen` px: eine Stelle (ihr
+                 # Mittel). Ist dort keiner, geht die Suche in Schritten von
+                 # `weiter` px die Linie entlang, bis `weiter_anteil` der
+                 # geschaetzten Weite dahinter.
+                 zusammen=320.0, weiter=200.0, weiter_anteil=0.7,
+                 tempo=0.85,              # so viel vom Lauftempo auf einer Peilspur (mindestens)
+                 # Laute Waffen hoert man weiter als `gehoer` - so weit (px). Wer
+                 # nur den Knall hoert, kennt die Richtung auf `knall_grad` genau,
+                 # die Weite auf `knall_weite` (Anteil).
+                 laut=dict(scharf=1600.0, panzerbuechse=1400.0, praezision=900.0),
+                 knall_grad=14.0, knall_weite=0.45),
     erinnerung=20.0,          # so lange weiss er noch, wo einer stand - fuers Bergen (0.34.50)
     wunschabstand=dict(repetierer=230.0, sturm=200.0, lmg=240.0,
                        schrot=105.0, scharf=320.0,
@@ -3133,6 +3159,7 @@ BOTS = dict(
         rein=("REIN, REIN, REIN!", "LOS, STÜRMEN!"),
         getroffen=("BIN GETROFFEN!", "MUSS IN DECKUNG!"),
         beschuss=("UNTER BESCHUSS!", "KOPF RUNTER!"),
+        peilung=("SCHÜTZE DA DRÜBEN!", "DAS KAM VON DORT!", "SCHARFSCHÜTZE!"),
         leer=("KEINE MUNITION!", "NUR NOCH DAS EISEN!"),
         helfen=("ICH HOLE DICH!", "HALT DURCH!"),
         kreis=("ZUM KREIS!", "NEHMT DEN KREIS!"),
@@ -3761,6 +3788,7 @@ UPNP = dict(
 # aufleuchten; wer ihn im Bild hat, sieht ueber ihm ein Zeichen und die
 # Figur zucken.
 RUFEN = dict(
+    laut=0.8,                 # Lautstaerke des Rufs (nur die eigene Seite hoert ihn, seit 0.34.164)
     sperre=1.5,               # so oft darf man rufen
     zeigen=1.1,               # so lange leuchtet der Ruf nach
     zucken=2.2,               # Pixel, so weit zuckt die Figur beim Ruf
@@ -5589,6 +5617,7 @@ ENERGIE_PAKET = {
         # 70 -> 40 Schaden in 96 -> 62 px.
         schaden=10.0, zap_radius=58.0, zap_takt=0.22, zap_strahlen=3,
         platzen_schaden=40.0, platzen_radius=62.0,
+        eigen_anteil=1.0,     # seit 0.34.164 treffen die Blitze auch den Schuetzen, so stark
         takt=1.6, magazin=2, nachladen=5.0, kuehlt=True, abkuehlen=4.0, ueberhitzt=7.0,
         streuung=0.0, streuung_lauf=0.0, geschosse=1, tempo=120.0, reichweite=760.0,
         rueckstoss=20.0, kamera=2.5, huelsen=0, klang="schuss_kugelblitz", muendung=1.0,

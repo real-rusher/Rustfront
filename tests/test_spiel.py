@@ -23121,6 +23121,155 @@ _tm163.zeichnen(_bild163, 1.0)
 pruef("Zerstoert: Wrack, das Bild zeichnet sich ohne Fehler", _m163.kaputt and _m163.bild == "schreiter_wrack")
 _tm163.verlassen()
 
+# ── 0.34.164: Kapsel fuer Kisten, Rufe, Testmodus-ICH, Kugelblitz, Peilung ───
+print("\n-- 0.34.164: Sanitaets- und Munitionsabwurf kommen in der Kapsel")
+from dustfront import kapsel as _KP164
+pruef("Medkit und Munition kommen in der Kapsel (wie gerufene Waffen), Fahrzeuge nicht",
+      _KP164.ist_kapsel("medkit") and _KP164.ist_kapsel("munition") and _KP164.ist_kapsel("waffe_minigun")
+      and not _KP164.ist_kapsel("buggy") and _KP164.groesse("medkit") == K.SCHLACHT["kapsel"]["groesse"]["medkit"])
+_tm164 = _TM87.Testmodus(app, karte="staubtal_offen")
+_tm164.wiedereinstieg = True
+random.seed(164); EN.RND.seed(164); _tm164._bot_rnd.seed(164)
+_e164 = _tm164.welt.ebene(0)
+_r164 = random.Random(164)
+for _ in range(60000):
+    _ty164 = _r164.randrange(20, _e164.hoehe - 20); _tx164 = _r164.randrange(40, _e164.breite - 60)
+    if all(not K.KACHELN[_e164.kachel(_tx164 + x_, _ty164 + dy_)]["fest"]
+           for x_ in range(-2, 30) for dy_ in range(-6, 7)):
+        break
+def _z164(x_, y_):
+    return pygame.Vector2((_tx164 + x_ + 0.5) * K.TILE, (_ty164 + y_ + 0.5) * K.TILE)
+_tm164.nachschub_setzen("medkit", _z164(4, 0), {"team": 0})
+_fall164 = []
+for _i in range(int(3.0 / K.FIXED_DT)):
+    _tm164.schritt(K.FIXED_DT)
+    if _tm164.abwuerfe:
+        _fall164.append(_i * K.FIXED_DT)
+_kisten164 = [w_ for w_ in _tm164.welt.wesen if type(w_).__name__ == "KampfBeute" and w_.art == "medkit"]
+pruef("... sie faellt in einer halben Sekunde (statt am Schirm) und laesst die Kisten im Ring",
+      _fall164 and _fall164[-1] - _fall164[0] < 1.0
+      and len(_kisten164) == K.SCHLACHT["abwurf"]["kisten"]
+      and all(b_.pos.distance_to(_z164(4, 0)) < 30 for b_ in _kisten164),
+      "Fall %.2f s, %d Kisten" % ((_fall164[-1] - _fall164[0]) if _fall164 else -1, len(_kisten164)))
+
+print("\n-- 0.34.164: Rufe Gefallener hoert nur die eigene Seite")
+_ich164 = _tm164.ich_setzen(_z164(2, 3), 0, {"team": 0})
+pruef("Ruf der eigenen Seite und der eigene: hoerbar; der Gegner: nicht",
+      _tm164._ruf_hoerbar(0) and _tm164._ruf_hoerbar(1, _ich164) and not _tm164._ruf_hoerbar(1))
+_gespielt164 = []
+_alt_sp164 = app.klaenge.spielen
+app.klaenge.spielen = lambda n_, *a_, **k_: _gespielt164.append(n_)
+_feind164 = _tm164.puppe_setzen(_z164(6, 3), 0, {"team": 1}, name="F")
+_freund164 = _tm164.puppe_setzen(_z164(3, 4), 0, {"team": 0}, name="G")
+for _w164 in (_feind164, _freund164):
+    _w164.am_boden = True
+    _w164.ruf_sperre = 0.0
+_tm164._wirkung = []
+_tm164._rufen(_feind164)
+_nach_feind164 = list(_gespielt164)
+_tm164._rufen(_freund164)
+app.klaenge.spielen = _alt_sp164
+_rufe164 = [w_ for w_ in _tm164._wirkung if w_[0] == "k" and w_[5] == "ruf"]
+pruef("... beim Gastgeber: der gefallene Gegner ruft stumm, der Kamerad hoerbar",
+      "ruf" not in _nach_feind164 and _gespielt164.count("ruf") == 1, str(_gespielt164))
+pruef("... an die Gaeste geht der Ruf mit der Seite des Rufenden (Feld 6)",
+      [w_[6] for w_ in _rufe164] == [1, 0], str(_rufe164))
+for _w164 in (_feind164, _freund164):
+    _tm164.loeschen(_w164)
+
+print("\n-- 0.34.164: Testmodus - nur ein ICH, Taste 3 nimmt die Figur von eben")
+_ich164 = _tm164.ich_setzen(_z164(2, 3), 0, {"team": 1})
+_tm164.aufgeben(_ich164)
+for _i in range(10):
+    _tm164.schritt(K.FIXED_DT)
+_tm164.am_zeiger = lambda: None
+_tm164.taste("3"); _tm164.taste("3")
+pruef("Beobachter und wieder Taste 3 (Zeiger auf nichts): dieselbe Figur, im selben Team",
+      _tm164.ich is _ich164 and _tm164.ich.team == 1
+      and sum(1 for k_ in _tm164.kaempfer.values() if k_.name == "ICH") == 1)
+_ich2_164 = _tm164.ich_setzen(_z164(2, 3), 0, {"team": 1})
+pruef("SPIELER, ICH ein zweites Mal: das alte ICH verschwindet (kein zweites ohne Steuerung)",
+      sum(1 for k_ in _tm164.kaempfer.values() if k_.name == "ICH") == 1
+      and not any(w_ is _ich164 for w_ in _tm164.welt.wesen))
+_tm164.wiedereinstieg = False
+_tm164.aufgeben(_ich2_164)
+for _i in range(int(6.0 / K.FIXED_DT)):
+    _tm164.schritt(K.FIXED_DT)
+_tm164.taste("3")
+pruef("Ohne Wiedereinstieg: Taste 3 setzt ein neues ICH - im Team der alten Figur",
+      _tm164.ich is not _ich2_164 and not _tm164.beobachter and _tm164.ich.team == 1, str(_tm164.ich.team))
+del _tm164.am_zeiger
+_tm164.beobachten()
+
+print("\n-- 0.34.164: Der Kugelblitz trifft auch den Schuetzen")
+_s164 = _tm164.puppe_setzen(_z164(10, 0), 0, {"team": 0}, name="S")
+_k164 = _tm164.puppe_setzen(_z164(10, 1), 0, {"team": 0}, name="K")
+_s164.leben = _s164.max_leben = _k164.leben = _k164.max_leben = 500.0
+_kb164 = EN.Kugelblitz(_s164.pos + pygame.Vector2(14, 0), 0.0, K.WAFFEN["kugelblitz"], 0, _s164, "kugelblitz")
+_tm164._einsetzen(_kb164)
+for _i in range(int(0.3 / K.FIXED_DT)):
+    _tm164.schritt(K.FIXED_DT)
+pruef("Seine Blitze treffen den Schuetzen (vorher nie), den Kameraden daneben nicht",
+      _s164.leben < 500.0 and _k164.leben == 500.0, "Schuetze %.0f, Kamerad %.0f" % (500 - _s164.leben, 500 - _k164.leben))
+_tm164.loeschen(_kb164); _tm164.loeschen(_s164); _tm164.loeschen(_k164)
+
+print("\n-- 0.34.164: Bots peilen, woher Schuesse kommen")
+_p164 = K.BOTS["peilung"]
+_opfer164 = _tm164.bot_setzen(_z164(24, 0), 0, {"team": 1, "hirn": "goap", "waffe": "sturm"})
+_zeuge164 = _tm164.bot_setzen(_z164(24, 3), 0, {"team": 1, "hirn": "goap", "waffe": "sturm"})
+_fern164 = _tm164.bot_setzen(_z164(24, 0) + pygame.Vector2(0, _p164["zeugen"] + 200), 0,
+                             {"team": 1, "hirn": "goap", "waffe": "sturm"})
+_schuetze164 = _tm164.puppe_setzen(_z164(-4, 0) + pygame.Vector2(-500, 0), 0, {"team": 0}, name="SN")
+for _b164 in (_opfer164, _zeuge164, _fern164):
+    _b164.hirn.ziel = None
+    _b164.hirn.spuren = []
+_opfer164.leben = _opfer164.max_leben = 9999.0
+_opfer164.schaden(30.0, None, _schuetze164)
+_sp164 = [s_ for s_ in _opfer164.hirn.spuren if len(s_) > 5]
+_wahr164 = (_schuetze164.pos - _opfer164.pos)
+pruef("Ein Treffer von weit her: der Getroffene peilt den Schuetzen (eine Peilspur)",
+      len(_sp164) == 1 and _opfer164.hirn.peilung is not None, str(_opfer164.hirn.spuren))
+if _sp164:
+    _schaetz164 = _sp164[0][0] - _opfer164.pos
+    _fehler164 = abs(_wahr164.angle_to(_schaetz164))
+    _fehler164 = min(_fehler164, 360 - _fehler164)
+    pruef("... die Richtung stimmt ungefaehr (K.BOTS peilung fehler_grad), die Weite grob",
+          _fehler164 <= _p164["fehler_grad"] + 3.0
+          and abs(_schaetz164.length() / _wahr164.length() - 1.0) <= _p164["weite_fehler"] + 0.1,
+          "%.1f Grad, Weite %.2f" % (_fehler164, _schaetz164.length() / _wahr164.length()))
+pruef("... der Kamerad daneben weiss es auch, der weit weg nicht",
+      any(len(s_) > 5 for s_ in _zeuge164.hirn.spuren) and not any(len(s_) > 5 for s_ in _fern164.hirn.spuren))
+_n164 = len(_opfer164.hirn.spuren)
+_zahl164 = [s_ for s_ in _opfer164.hirn.spuren if len(s_) > 5][0][5]
+_opfer164._peil_zeit = -1e9
+_opfer164.schaden(30.0, None, _schuetze164)
+pruef("Mehrere Peilungen derselben Stelle: eine Spur, die genauer wird (Mittel), keine zweite",
+      len(_opfer164.hirn.spuren) == _n164
+      and [s_ for s_ in _opfer164.hirn.spuren if len(s_) > 5][0][5] > _zahl164)
+_spur164 = [s_ for s_ in _opfer164.hirn.spuren if len(s_) > 5][0]
+_alt164 = pygame.Vector2(_spur164[0])
+_rest164 = _spur164[4]
+pruef("Ist an der Stelle keiner: weiter die Linie entlang, bis die Reserve aufgebraucht ist",
+      _opfer164.hirn._peil_weiter(_spur164) and _spur164[0].distance_to(_alt164) > 50.0
+      and _spur164[4] < _rest164 and (_spur164[0] - _alt164).normalize().dot(_spur164[3]) > 0.9)
+# Ein lauter Schuss von weit her: nur die Richtung, aber eine Peilspur
+for _b164 in (_opfer164, _zeuge164, _fern164):
+    _b164.hirn.spuren = []
+    _b164.hirn.ziel = None
+_tm164.knall_peilen(_schuetze164.pos, 0, _schuetze164, _p164["laut"]["scharf"])
+pruef("Den Knall eines Scharfschuetzengewehrs hoert man weit: Peilspur bei allen in Hoerweite (laut)",
+      all(any(len(s_) > 5 for s_ in b_.hirn.spuren) for b_ in (_opfer164, _zeuge164, _fern164)
+          if b_.pos.distance_to(_schuetze164.pos) <= _p164["laut"]["scharf"]))
+pruef("... und nur die lauten Waffen (Scharfschuetze, Panzerbuechse) tragen so weit",
+      "scharf" in _p164["laut"] and "sturm" not in _p164["laut"]
+      and min(_p164["laut"].values()) > K.BOTS["gehoer"])
+_tm164.info = 1
+_tm164.blick = 0
+_tm164.zeichnen(pygame.Surface((K.GAME_W, K.GAME_H)), 1.0)
+pruef("INFO zeichnet die Peilung (Linie zur geschaetzten Stelle) ohne Fehler",
+      _opfer164.hirn.peilung is not None)
+_tm164.verlassen()
+
 print()
 print("FEHLER:", fails or "keine")
 pygame.quit()

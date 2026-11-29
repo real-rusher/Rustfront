@@ -1113,6 +1113,7 @@ class Testmodus(Gefecht):
         k.schaden = types.MethodType(_schaden_mit_gott, k)
         self._geist.pos.update(k.pos)
         self.ich = k
+        self._letzte_figur = k
         self.meine_nummer = k.nummer
         self.beobachter = False
         self.blick = k.ebene
@@ -1474,9 +1475,19 @@ class Testmodus(Gefecht):
         ich = w.pop("aussehen_ich", "eigen")
         klasse = w.pop("klasse", "")
         w["aussehen"] = self.mein_aussehen() if ich == "eigen" else ich
+        # Es gibt nur ein ICH (seit 0.34.164, gemeldet: "nach dem Respawn ist
+        # meine Entitaet woanders noch gespawnt und macht nichts"): das alte
+        # verschwindet, statt ohne Steuerung stehen zu bleiben.
+        alt = self.__dict__.get("_ich_figur")
+        if alt is not None and any(x is alt for x in self.kaempfer.values()):
+            if self.ich is alt:
+                self.beobachten()
+            self._fahrzeug_loesen(alt)
+            self.loeschen(alt)
         k = self.puppe_setzen(pos, ebene, w, name="ICH")
         if klasse:
             self.klasse_geben(k, klasse)
+        self._ich_figur = k
         self.uebernehmen(k)
         return k
 
@@ -1823,10 +1834,23 @@ class Testmodus(Gefecht):
                 self.beobachten()
             else:
                 w = self.am_zeiger()
+                letzte = self.__dict__.get("_letzte_figur")
                 if isinstance(w, Kaempfer):
                     self.uebernehmen(w)
+                elif letzte is not None and any(x is letzte for x in self.kaempfer.values()):
+                    # Wieder die Figur von eben (seit 0.34.164) - mit ihrem Team,
+                    # auch wenn sie gerade auf den Wiedereinstieg wartet. Vorher kam
+                    # ein neues ICH mit den Vorgaben des Spawners dazu (gemeldet:
+                    # "vom roten Team auf das Standardteam zurueckgesetzt", und das
+                    # alte stand ohne Steuerung herum).
+                    self.uebernehmen(letzte)
                 else:
-                    self.spawnen(self._eintrag("SPIELER, ICH"))
+                    neu = self.spawnen(self._eintrag("SPIELER, ICH"))
+                    if letzte is not None and neu and neu[0].team != letzte.team:
+                        # Die alte Figur ist weg (WIEDEREINSTIEG AUS): die neue
+                        # bleibt in ihrem Team.
+                        self._figur_einstellen(neu[0], letzte.team,
+                                               neu[0].max_leben / K.SPIELER["leben"])
         elif name == "num_auf":
             self._num_auf = not self._num_auf
         elif name == "num":
@@ -2811,6 +2835,13 @@ class Testmodus(Gefecht):
                 pygame.draw.line(ziel, K.C_AMBER, p, kam.zu_bild(h.taktik["ort"]), 1)
             if h.deckung_ort is not None:
                 pygame.draw.line(ziel, K.C_TEAL, p, kam.zu_bild(h.deckung_ort), 1)
+            # Peilung (seit 0.34.164): von dort, wo die Kugel ankam, zur
+            # geschaetzten Stelle des Schuetzen - eine Weile nach dem Schuss.
+            pl = getattr(h, "peilung", None)
+            if pl is not None and pl[1] == self.blick and self.welt.zeit - pl[2] < 8.0:
+                a_, b_ = kam.zu_bild(pl[3]), kam.zu_bild(pl[0])
+                pygame.draw.line(ziel, (240, 120, 200), a_, b_, 1)
+                pygame.draw.circle(ziel, (240, 120, 200), (int(b_.x), int(b_.y)), 7, 1)
             # Spuren (seit 0.34.80): wo verschwundene Gegner zuletzt waren -
             # ein kleines Kreuz, die naechste offene mit gestrichelter Linie.
             for s_ in getattr(h, "spuren", ()):

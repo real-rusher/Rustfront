@@ -364,6 +364,11 @@ class Kaempfer(Spieler):
         if von is not None and von is not self:
             self.zuletzt_von = von
             self.zuletzt_zeit = getattr(self.welt, "zeit", 0.0)
+            # Woher es kam, schaetzen die Bots seiner Seite (seit 0.34.164,
+            # bots.BotTeil.schuss_peilen) - auch wenn der Treffer toetet.
+            peilen = getattr(self.welt, "schuss_gepeilt", None)
+            if peilen is not None and menge > 0:
+                peilen(self, von)
         super().schaden(menge, schub, von)
 
     def zeichenpos(self, alpha: float) -> pygame.Vector2:
@@ -1258,6 +1263,8 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, FrontTeil, 
             # Laerm (seit 0.34.66): Bots hoeren ihn wie einen Knall.
             self.welt.laerm = lambda pos, ebene, quelle=None, weite=600.0: \
                 self._bot_hoert(pos, ebene, quelle, weite)
+            # Woher ein Treffer kam (seit 0.34.164): Bots peilen den Schuetzen.
+            self.welt.schuss_gepeilt = self.schuss_peilen
         if not getattr(self.app, "headless", True):
             # Was das Bild je Ebene einmal rechnet, gleich beim Laden (seit
             # 0.34.58) - nicht erst beim ersten Blick auf eine andere Ebene,
@@ -1428,6 +1435,10 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, FrontTeil, 
             eintrag += [int(nummer), [round(anker[1].x, 1), round(anker[1].y, 1), round(anker[2], 1)]]
         self._wirkung.append(eintrag)
         self._bot_hoert(pos, ebene, quelle)
+        if waffe in K.BOTS["peilung"]["laut"]:
+            # Ein lauter Schuss (seit 0.34.164): weit zu hoeren, aber nur die
+            # Richtung - die Bots peilen ihn (bots.BotTeil.knall_peilen).
+            self.knall_peilen(pos, ebene, quelle, K.BOTS["peilung"]["laut"][waffe])
 
     def _schlagknall_melden(self, pos, winkel: float, ebene: int,
                             getroffen: bool = False, quelle=None,
@@ -1566,6 +1577,14 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, FrontTeil, 
                 name = str(e[5])
                 if name not in self.NETZKLAENGE:
                     continue       # nur, was auch geschickt werden darf
+                if name == "ruf" and len(e) > 6:
+                    # Der Ruf eines Gefallenen (seit 0.34.164 mit seiner Seite):
+                    # den der Gegner hoert man nicht.
+                    try:
+                        if not self._ruf_hoerbar(int(e[6])):
+                            continue
+                    except (TypeError, ValueError):
+                        pass
                 ort = None if pos.x < -9e4 else pos
                 self.welt.klang(name, laut, ort, ebene)
             elif art == "r":
@@ -3395,7 +3414,26 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, FrontTeil, 
             return
         k.ruf_sperre = K.RUFEN["sperre"]
         k.ruf_zeigen = K.RUFEN["zeigen"]
-        self.welt.klang("ruf", 0.8, k.pos, k.ebene)
+        # Seit 0.34.164 hoert den Ruf nur die eigene Seite (gemeldet: "in
+        # Schlachten hoert man die Rufe von gefallenen Gegnern"). Darum nicht
+        # ueber welt.klang, das jeder hoert: hier selbst, und an die Gaeste mit
+        # der Seite des Rufenden - jeder Gast entscheidet fuer sich (`k`, Feld 6).
+        if self._ruf_hoerbar(getattr(k, "team", -1), k):
+            laut = welt_modul.klang_wert(K.RUFEN["laut"], k.pos, k.ebene, self.ich)
+            if laut > 0.0:
+                self.app.klaenge.spielen("ruf", laut)
+        if self.ist_gastgeber:
+            self._wirkung.append(["k", round(k.pos.x, 1), round(k.pos.y, 1), int(k.ebene),
+                                  round(float(K.RUFEN["laut"]), 2), "ruf", int(getattr(k, "team", -1))])
+
+    def _ruf_hoerbar(self, team: int, k=None) -> bool:
+        """Hoere ich den Ruf eines Gefallenen dieser Seite? Den eigenen und den
+        der eigenen Seite ja, den der Gegner nicht; ohne Seiten (gegen Zombies
+        und Gegnerwellen) jeden."""
+        ich = self.ich
+        if ich is None or k is ich or not self.mit_teams:
+            return True
+        return int(team) == int(getattr(ich, "team", -1))
 
     # ---- Schritt: Gastgeber -------------------------------------------
     # ---- Der Buggy (seit 0.34.9) ---------------------------------------

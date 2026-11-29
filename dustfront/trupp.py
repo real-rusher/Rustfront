@@ -1281,6 +1281,16 @@ class Trupp:
             if (o.distance_to(opfer.pos) <= v["bedrohung"]
                     and sieht_durch_rauch(welt, o, opfer.pos, opfer.ebene)):
                 n += 1
+        # Ein Schuetze, den keiner sieht, aber dessen Kugeln man gepeilt hat
+        # (seit 0.34.164): ein Scharfschuetze wartet genau auf die Retter.
+        p = K.BOTS["peilung"]
+        b["peilung"] = False
+        for o, e, z in self.__dict__.get("peilungen", ()):
+            if (e == opfer.ebene and jetzt - z <= p["dauer"]
+                    and o.distance_to(opfer.pos) <= p["bedrohung"]):
+                n += 1
+                b["peilung"] = True
+                orte.append(pygame.Vector2(o))
         b["bedrohung"] = n
         sicher = (n == 0 or self.zuversicht >= 4
                   or (self.zuversicht >= 2 and n <= max(0, len(leute) - 2)))

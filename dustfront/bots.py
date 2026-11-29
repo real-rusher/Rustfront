@@ -259,6 +259,9 @@ class BotHirn(Taktik):
         # Wo verschwundene Gegner zuletzt waren (seit 0.34.80): [Ort, Ebene,
         # bis wann]. Er prueft sie vorsichtig, bevor er sie vergisst.
         self.spuren = []
+        # Die letzte Peilung (seit 0.34.164): (geschaetzter Ort, Ebene, Zeit,
+        # wo die Kugel ankam) - fuer die INFO-Ansicht.
+        self.peilung = None
         self.reaktion_rest = 0.0
         self.fehler = pygame.Vector2(0, 0)
         self.fehler_zeit = 0.0        # so lange verfolgt er das Ziel schon
@@ -1471,10 +1474,19 @@ class BotHirn(Taktik):
                 spur = None
             if spur is not None:
                 if self._spur_gesehen(spur):
-                    self._spur_weg(spur[0], spur[1])
-                    self.sagen_wenn_trupp("HIER IST KEINER MEHR.")
+                    if self._peil_weiter(spur):
+                        # Gepeilt (seit 0.34.164): weiter die Linie entlang.
+                        self.sagen_wenn_trupp("WEITER HINTEN!")
+                    else:
+                        self._spur_weg(spur[0], spur[1])
+                        self.sagen_wenn_trupp("HIER IST KEINER MEHR.")
                 else:
-                    will = self._weg_richtung(spur[0], spur[1], ein) * self._vorsicht_tempo()
+                    tempo = self._vorsicht_tempo()
+                    if len(spur) > 5:
+                        # Einem gepeilten Schuetzen (seit 0.34.164) geht er zuegiger
+                        # nach: wer im Feuer eines Scharfschuetzen trodelt, faellt.
+                        tempo = max(tempo, K.BOTS["peilung"]["tempo"])
+                    will = self._weg_richtung(spur[0], spur[1], ein) * tempo
                     return will, pygame.Vector2(spur[0])
         if ziel is None and self.__dict__.get("_flucht_bis", 0.0) > jetzt:
             # Aus einem Wrack geflohen (seit 0.34.135): weg von ihm, zur eigenen Seite.
@@ -1539,6 +1551,70 @@ class BotHirn(Taktik):
         if f is not None and f is not self.k and f.lebt and getattr(f, "hirn", None) is not None:
             f.hirn.spur_dazu(ort, ebene)
 
+    def peil_spur(self, ort, ebene, richtung, rest: float, weiter: bool = True) -> None:
+        """Eine Spur aus einer Peilung (seit 0.34.164): [Ort, Ebene, bis wann,
+        Richtung der Kugel zurueck, wie weit noch dahinter zu suchen, Anzahl].
+        Liegt schon eine Peilspur in der Naehe, wird sie genauer (der Mittelwert
+        aller Schaetzungen) statt einer zweiten - sonst lief der Trupp vier
+        verstreuten Stellen nach und kehrte an der ersten leeren um."""
+        p = K.BOTS["peilung"]
+        jetzt = self.g.welt.zeit
+        ort = pygame.Vector2(ort)
+        gleich = math.cos(math.radians(2.0 * p["fehler_grad"] + 5.0))
+
+        def dieselbe(s):
+            # Nah beieinander - oder auf derselben Linie: die Weite schaetzt
+            # man schlecht, die Richtung gut (seit 0.34.164).
+            if s[0].distance_to(ort) <= p["zusammen"]:
+                return True
+            quer = ort - s[0]
+            return (s[3].dot(pygame.Vector2(richtung)) >= gleich
+                    and abs(quer.x * s[3].y - quer.y * s[3].x) <= p["zusammen"] * 0.5)
+        for s in self.spuren:
+            if len(s) > 5 and s[1] == ebene and dieselbe(s):
+                n = s[5]
+                s[0] = (s[0] * n + pygame.Vector2(ort)) / (n + 1)
+                mitte = s[3] * n + pygame.Vector2(richtung)
+                if mitte.length_squared() > 1e-6:
+                    s[3] = mitte.normalize()
+                s[4] = max(s[4], rest)
+                s[5] = n + 1
+                s[2] = jetzt + K.BOTS["spur_dauer"]
+                break
+        else:
+            self.spuren.append([pygame.Vector2(ort), ebene, jetzt + K.BOTS["spur_dauer"],
+                                pygame.Vector2(richtung), float(rest), 1])
+            del self.spuren[:-K.BOTS["spur_hoechstens"]]
+        t = getattr(self, "trupp", None)
+        f = getattr(t, "fuehrer", None) if t is not None else None
+        if weiter and f is not None and f is not self.k and f.lebt and getattr(f, "hirn", None) is not None:
+            f.hirn.peil_spur(ort, ebene, richtung, rest, weiter=False)
+
+    def _peil_weiter(self, spur) -> bool:
+        """An der geschaetzten Stelle ist keiner (seit 0.34.164): der Schuetze
+        steht weiter hinten auf der Linie, aus der die Kugeln kamen - dort geht
+        die Suche weiter, bis die Reserve (`rest`) aufgebraucht ist. Fuer ihn
+        und die Kameraden, die dieselbe Spur haben. False: Linie zu Ende."""
+        if len(spur) <= 5 or spur[4] <= 0.0:
+            return False
+        p = K.BOTS["peilung"]
+        schritt = min(p["weiter"], spur[4])
+        alt = pygame.Vector2(spur[0])
+        e = self.g.welt.ebene(spur[1])
+        neu = alt + spur[3] * schritt
+        if not (K.TILE <= neu.x < e.pixel_breite - K.TILE and K.TILE <= neu.y < e.pixel_hoehe - K.TILE):
+            return False
+        neu = pygame.Vector2(self.g.welt.landeplatz(neu, 10.0, spur[1]))
+        bis = self.g.welt.zeit + K.BOTS["spur_dauer"]
+        hirne = [self] + [x.hirn for x in self.kameraden() if getattr(x, "hirn", None) is not None]
+        for h in hirne:
+            for s in getattr(h, "spuren", ()):
+                if len(s) > 5 and s[1] == spur[1] and s[0].distance_to(alt) <= K.BOTS["spur_zusammen"]:
+                    s[0] = pygame.Vector2(neu)
+                    s[4] = spur[4] - schritt
+                    s[2] = bis
+        return True
+
     def spur_offen(self):
         """Die naechste offene Spur auf seiner Ebene, oder None. Nur, wenn
         gerade nichts anderes los ist: waehrend im Trupp einer geborgen
@@ -1549,7 +1625,11 @@ class BotHirn(Taktik):
         if not self.spuren:
             return None
         t = getattr(self, "trupp", None)
-        if t is not None and getattr(t, "bergung", None) is not None:
+        b = getattr(t, "bergung", None) if t is not None else None
+        if b is not None and (b.get("sicher") or not b.get("peilung")):
+            # Waehrend geborgen wird, sucht keiner - ausser, die Bergung wartet
+            # auf einen Schuetzen, den man nur gepeilt hat (seit 0.34.164): den
+            # suchen sie dann, statt im Feuer auf den Liegenden zu warten.
             return None
         # Solange er einen Gegner noch kennt (gesehen, innerhalb des
         # Gedaechtnisses), kaempft er - Spuren sind fuer danach.
@@ -3245,6 +3325,110 @@ class BotTeil:
     def _fern_menschen(self) -> list:
         """(Ort, Ebene) jedes Menschen - fuer die Fernregel (seit 0.34.142)."""
         return [(m.pos, m.ebene) for m in self.kaempfer.values() if not m.ist_bot]
+
+    def schuss_peilen(self, opfer, von) -> None:
+        """Eine Kugel traf `opfer` oder pfiff an ihm vorbei (seit 0.34.164):
+        er und die Bots seiner Seite, die es mitbekommen, schaetzen, woher sie
+        kam - die Richtung ungefaehr, die Weite grob (K.BOTS "peilung"). Wo
+        niemand einen Gegner sieht, wird die Stelle eine Spur (der Trupp geht
+        vorsichtig nachsehen, sein Anfuehrer fuehrt), und alle schauen dorthin.
+        Gefragt werden nur die Bots, nie der Beobachter (AGENTS.md)."""
+        p = K.BOTS["peilung"]
+        von = getattr(von, "von", von)            # Granate, Rakete -> Schuetze
+        if von is None or von is opfer or not hasattr(von, "pos"):
+            return
+        fraktion = getattr(opfer, "fraktion", None)
+        ebene = int(getattr(opfer, "ebene", 0))
+        if not fraktion or getattr(von, "fraktion", None) == fraktion \
+                or int(getattr(von, "ebene", ebene)) != ebene:
+            return
+        weg = pygame.Vector2(von.pos) - opfer.pos
+        weit = weg.length()
+        if weit < p["ab"]:
+            return
+        jetzt = self.welt.zeit
+        if jetzt - opfer.__dict__.get("_peil_zeit", -1e9) < p["sperre"]:
+            return
+        zeugen = []
+        for x in self._bots():
+            if (not x.lebt or getattr(x, "am_boden", False) or x.hirn is None
+                    or x.fraktion != fraktion or x.ebene != ebene):
+                continue
+            if x is not opfer:
+                if x.pos.distance_to(opfer.pos) > p["zeugen"]:
+                    continue
+                t = getattr(x.hirn, "trupp", None)
+                im_trupp = t is not None and opfer in getattr(t, "mitglieder", ())
+                if not im_trupp and not self.welt.sicht_frei(x.pos, opfer.pos, ebene):
+                    continue
+            zeugen.append(x)
+        if not zeugen:
+            return
+        opfer._peil_zeit = jetzt
+        rnd = self._bot_rnd
+        richtung = weg.normalize().rotate(rnd.uniform(-p["fehler_grad"], p["fehler_grad"]))
+        schaetzung = weit * rnd.uniform(1.0 - p["weite_fehler"], 1.0 + p["weite_fehler"])
+        e = self.welt.ebene(ebene)
+        ort = opfer.pos + richtung * schaetzung
+        ort.x = max(K.TILE, min(e.pixel_breite - K.TILE, ort.x))
+        ort.y = max(K.TILE, min(e.pixel_hoehe - K.TILE, ort.y))
+        ort = pygame.Vector2(self.welt.landeplatz(ort, 10.0, ebene))
+        trupps = []
+        gesagt = False
+        for x in zeugen:
+            h = x.hirn
+            h.peilung = (pygame.Vector2(ort), ebene, jetzt, pygame.Vector2(opfer.pos))
+            t = getattr(h, "trupp", None)
+            if t is not None and t not in trupps:
+                trupps.append(t)
+            if h.ziel is not None:
+                continue                          # wer einen Gegner sieht, kaempft
+            # Eine Spur, kein Verdacht: dem Verdacht liefe er im vollen Tempo
+            # nach, quer durchs Freie auf den Schuetzen zu - die Spur prueft
+            # er vorsichtig, von Deckung zu Deckung (_vorsicht_tempo).
+            h.peil_spur(ort, ebene, richtung, schaetzung * p["weiter_anteil"])
+            if not gesagt:
+                gesagt = h.funken("peilung")
+        for t in trupps:
+            liste = t.__dict__.setdefault("peilungen", [])
+            liste.append((pygame.Vector2(ort), ebene, jetzt))
+            del liste[:-p["hoechstens"]]
+
+    def knall_peilen(self, pos, ebene: int, quelle, weite: float) -> None:
+        """Ein lauter Schuss (Scharfschuetzengewehr, Panzerbuechse; seit
+        0.34.164): wer ihn nur von weitem hoert (weiter als K.BOTS "gehoer",
+        naeher als `weite`), weiss die Richtung ungefaehr und die Weite grob -
+        eine Peilspur fuer jeden Bot der anderen Seite, der gerade keinen
+        Gegner hat. Naeher hoert er ihn wie jeden Schuss (_bot_hoert)."""
+        p = K.BOTS["peilung"]
+        von = getattr(quelle, "von", quelle)
+        fraktion = getattr(von, "fraktion", "")
+        pos = pygame.Vector2(pos)
+        rnd = self._bot_rnd
+        jetzt = self.welt.zeit
+        gesagt = set()
+        for x in self._bots():
+            if (not x.lebt or getattr(x, "am_boden", False) or x.hirn is None or x.ebene != ebene
+                    or x.fraktion == fraktion or x.hirn.ziel is not None):
+                continue
+            d = x.pos.distance_to(pos)
+            if d <= K.BOTS["gehoer"] or d > weite or d < 1.0:
+                continue
+            richtung = (pos - x.pos).normalize().rotate(rnd.uniform(-p["knall_grad"], p["knall_grad"]))
+            schaetzung = d * rnd.uniform(1.0 - p["knall_weite"], 1.0 + p["knall_weite"])
+            e = self.welt.ebene(ebene)
+            ort = x.pos + richtung * schaetzung
+            ort.x = max(K.TILE, min(e.pixel_breite - K.TILE, ort.x))
+            ort.y = max(K.TILE, min(e.pixel_hoehe - K.TILE, ort.y))
+            ort = pygame.Vector2(self.welt.landeplatz(ort, 10.0, ebene))
+            x.hirn.peilung = (pygame.Vector2(ort), ebene, jetzt, pygame.Vector2(x.pos))
+            x.hirn.peil_spur(ort, ebene, richtung, schaetzung * p["weiter_anteil"])
+            t = getattr(x.hirn, "trupp", None)
+            if t is not None and id(t) not in gesagt:
+                gesagt.add(id(t))
+                liste = t.__dict__.setdefault("peilungen", [])
+                liste.append((pygame.Vector2(ort), ebene, jetzt))
+                del liste[:-p["hoechstens"]]
 
     def _bot_hoert(self, pos, ebene: int, quelle, weite: float | None = None) -> None:
         """Ein Schuss oder Knall - fuer die Ohren der Bots. `weite`: so weit

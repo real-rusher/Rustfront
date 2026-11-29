@@ -670,3 +670,8 @@ def unterdrueckung_pruefen(g) -> None:
                     x.hirn.funken("beschuss")
                 x.hirn.unterdrueckt = K.BOTS["unterdrueckt_zeit"]
                 x.hirn.kugel_vorbei()
+                # Woher sie kam (seit 0.34.164): auch eine Kugel, die vorbeigeht,
+                # verraet die Richtung des Schuetzen.
+                peilen = getattr(g, "schuss_peilen", None)
+                if peilen is not None:
+                    peilen(x, getattr(gs, "von", None))
