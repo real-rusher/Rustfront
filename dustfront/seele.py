@@ -102,6 +102,8 @@ class Seele:
         zug = self._zug()
         if zug is not None and zug.fuehrer is not None and zug.fuehrer is not self.k:
             fuehrer = zug.fuehrer
+        if fuehrer is self.k:
+            fuehrer = None            # wer selbst fuehrt, denkt ueber "die da oben"
         freund = self._freund()
         return (text.replace("{f}", self.vorgeschichte["familie"])
                 .replace("{h}", self.vorgeschichte["herkunft"].replace("AUS ", "").replace("VON ", ""))

@@ -3046,7 +3046,7 @@ class Testmodus(Gefecht):
         if not liste:
             return
         kam = self.kamera
-        y = 26
+        y = 112                         # links unter der Minikarte, frei von den Statuszeilen
         for a in liste:
             farbe = (255, 196, 150) if a.team == 0 else (170, 210, 255)
             for b in a.befehle:
@@ -3102,15 +3102,16 @@ class Testmodus(Gefecht):
                 elif h.armee_tut:
                     text = K.ARMEE["aktivitaet_namen"].get(h.armee_tut, h.armee_tut.upper())
                 if text:
+                    # Unter der Figur: ueber ihr stehen Name und Ziel.
                     q = kam.zu_bild(m.pos)
-                    f_ = K.C_RED if s is not None and s.zustand != "dabei" else K.C_MUTED
-                    SCHRIFT.zeichnen(ziel, text, int(q.x), int(q.y) - 26, f_, 1, ausrichtung="mitte")
+                    f_ = K.C_RED if s is not None and s.zustand != "dabei" else (205, 190, 150)
+                    SCHRIFT.zeichnen(ziel, text, int(q.x), int(q.y) + 12, f_, 1, ausrichtung="mitte")
                 if a.kommandeur is m:
                     q = kam.zu_bild(m.pos)
                     SCHRIFT.zeichnen(ziel, "KOMMANDEUR", int(q.x), int(q.y) + 24, farbe, 1, ausrichtung="mitte")
             if self.info == 2:
                 continue                      # in GEDANKEN steht rechts die Figur
-            x = K.GAME_W - 250
+            x = 6
             SCHRIFT.zeichnen(ziel, "%s (%s) %d MANN, KDR %s" % (
                 a.name, a.modus.upper(), a.staerke(),
                 a.kommandeur.name if a.kommandeur is not None else "-"), x, y, farbe, 1)
