@@ -374,6 +374,11 @@ class Trupp:
             self._bogen(leute)
             return
         f = self.front
+        if f is None and self.auftrag.get("plaetze"):
+            # Plaetze aus einem Auftrag der Armee (seit 0.34.161, armee.py):
+            # Lager, Posten, Abschnitt, Ring um den VIP, Platz in der Kolonne.
+            self._plaetze_beziehen(leute)
+            return
         if f is None:
             if self.zustand == "halten" or self.auftrag["art"] == "halten" \
                     or self._kontakt_erwartet(leute):
@@ -420,6 +425,36 @@ class Trupp:
         if self.zustand not in ("rueckzug", "druck"):
             self._abschnitte(leute)
         self._wellen(leute)
+
+    def _plaetze_beziehen(self, leute) -> None:
+        """Jeder auf einen der befohlenen Plaetze (Ort, Blickpunkt oder None).
+        Wer schon einen hat, behaelt ihn; die anderen nehmen den naechsten
+        freien. Gibt es zu wenige, stellt sich der Rest daneben."""
+        plaetze = self.auftrag["plaetze"]
+        wahl = self.__dict__.setdefault("_platz_wahl", {})
+        frei = set(range(len(plaetze)))
+        vergeben = {}
+        for m in leute:
+            i = wahl.get(m.nummer)
+            if i is not None and i in frei:
+                vergeben[m.nummer] = i
+                frei.discard(i)
+        for m in sorted(leute, key=lambda m: m.nummer):
+            if m.nummer in vergeben:
+                continue
+            if frei:
+                i = min(frei, key=lambda i: m.pos.distance_squared_to(plaetze[i][0]))
+                frei.discard(i)
+            else:
+                i = min(range(len(plaetze)), key=lambda i: m.pos.distance_squared_to(plaetze[i][0]))
+            vergeben[m.nummer] = i
+        self._platz_wahl = vergeben
+        for m in leute:
+            i = vergeben[m.nummer]
+            p, blick = plaetze[i]
+            self.stellungen[m.nummer] = pygame.Vector2(p)
+            if blick is not None:
+                self.blicke[m.nummer] = pygame.Vector2(blick)
 
     def gruppen_nach_richtung(self, mitte, ebene) -> list:
         """Die bekannten Gegner, nach ihrer Richtung von `mitte` aus in

@@ -22675,6 +22675,272 @@ pruef("... und er beginnt vor der gezeichneten Laufspitze, statt auf dem Lauf zu
       "Laufspitze %.0f px, Blitz bei %.1f px" % (_spitze160, (_a160 - _p160).x if _a160 else -1))
 w160.verlassen(); g160.verlassen()
 
+print("\n-- 0.34.161: Armeen (experimentell): Stab, Zuege, Funk, Befehle, Seele (Testmodus)")
+from dustfront import armee as _AR161, seele as _SE161
+from dustfront.armee import Befehl as _Bf161
+_tm161 = _TM87.Testmodus(app, karte="staubtal_offen")
+_tm161.wiedereinstieg = False
+_tm161._bot_rnd.seed(161)
+_mitte161 = pygame.Vector2(freier_punkt(_tm161.welt, 0, random.Random(161)))
+
+
+def _lauf161(sek_, tm_=None):
+    tm_ = tm_ or _tm161
+    for _ in range(int(sek_ / K.FIXED_DT)):
+        tm_.schritt(K.FIXED_DT)
+
+
+_a161 = _tm161.armee_setzen(_mitte161, 0, {"armee_groesse": 40, "team": 0, "armee_modus": "perfekt",
+                                          "trupp_groesse": 5})
+pruef("ARMEE: 40 Mann - Stab (3) und 7 Trupps zu 5 in 3 Zuegen, jeder Fuehrer mit Funk",
+      _a161.staerke() == 38 and len(_a161.zuege) == 3 and len(_a161.stab.leute()) == 3
+      and _a161.kommandeur is _a161.stab.fuehrer and all(getattr(z.fuehrer, "funkgeraet", False)
+                                                      for z in _a161.alle_zuege())
+      and all(t.zug is z and t.armee is _a161 for z in _a161.alle_zuege() for t in z.trupps),
+      "%d Mann, %d Zuege" % (_a161.staerke(), len(_a161.zuege)))
+pruef("... im Modus PERFEKT hat keiner eine Seele",
+      all(getattr(m.hirn, "seele", None) is None for m in _a161.leute()))
+# Funk: der Befehl braucht Zeit, kommt an und wird quittiert.
+_b161 = _a161.befehl_geben(_Bf161("ruhe", _mitte161, 0, radius=320, stufe=0))
+_a161.schritt(K.ARMEE["takt"])
+_unterwegs161 = [s_ for s_ in _a161.funk.unterwegs if s_.art == "befehl"]
+pruef("Funk: der Stab funkt jedem Zug seinen Befehl - er ist erst unterwegs, nicht sofort da",
+      len(_unterwegs161) == 3 and all(z.befehl is None for z in _a161.zuege))
+_lauf161(4.0)
+pruef("... nach der Laufzeit hat jeder Zug ihn und hat quittiert",
+      all(z.befehl is _b161 for z in _a161.zuege) and not _a161.offen
+      and any(s_.art == "quittung" and s_.angekommen for s_ in _a161.funk.protokoll))
+_lauf161(6.0)
+_taet161 = [m.hirn.armee_tut for m in _a161.leute() if m.hirn.trupp.zug is not _a161.stab]
+pruef("RUHE SORGLOS: keine Posten, sie schlafen, reden, rauchen, essen, spielen Karten - und reagieren langsamer",
+      "posten" not in _taet161 and any(t_ in ("schlafen", "reden", "rauchen", "essen", "karten") for t_ in _taet161)
+      and all(m.hirn.wach_faktor >= K.ARMEE["wach_faktor"][0]
+              for m in _a161.leute() if m.hirn.armee_tut in ("reden", "rauchen", "essen", "karten"))
+      and all(m.hirn.wach_faktor == K.ARMEE["schlaf_faktor"]
+              for m in _a161.leute() if m.hirn.armee_tut == "schlafen"), str(sorted(set(_taet161))))
+_k161 = next(m for m in _a161.leute() if m.hirn.armee_tut == "schlafen") \
+    if any(m.hirn.armee_tut == "schlafen" for m in _a161.leute()) else _a161.leute()[-1]
+_k161.hirn.wach_faktor = 6.0
+_k161.hirn._neues_ziel(_a161.leute()[0], False)
+_r6_161 = _k161.hirn.reaktion_rest
+_k161.hirn.wach_faktor = 1.0
+_k161.hirn._neues_ziel(_a161.leute()[0], False)
+pruef("... wer schlaeft, braucht viel laenger, bis er reagiert (Reaktion mal wach_faktor)",
+      _r6_161 > 4.0 * _k161.hirn.reaktion_rest * 0.6, "%.2f s gegen %.2f s" % (_r6_161, _k161.hirn.reaktion_rest))
+_b161b = _a161.befehl_geben(_Bf161("ruhe", _mitte161, 0, radius=320, stufe=3))
+_lauf161(5.0)
+pruef("RUHE ALARM: die alte Ruhe ist ersetzt, alle stehen Posten und schauen nach aussen",
+      _b161.fertig and all(m.hirn.armee_tut == "posten" for z in _a161.zuege for m in z.leute()))
+# Zuteilen: ein VIP zuerst, dann zwei Fronten.
+_a161.befehle_loeschen()
+_vip161 = _tm161.bot_setzen(_mitte161 + pygame.Vector2(30, 0), 0, {"team": 0, "hirn": "goap"})
+_bv161 = _a161.befehl_geben(_Bf161("vip", _mitte161, 0, vip=_vip161))
+_bk1_161 = _a161.befehl_geben(_Bf161("kampf", _mitte161 + pygame.Vector2(500, 0), 0))
+_bk2_161 = _a161.befehl_geben(_Bf161("kampf", _mitte161 - pygame.Vector2(500, 0), 0))
+_lauf161(4.0)
+_je161 = {b_.nr: [z.name for z in _a161.zuege if z.befehl is b_] for b_ in (_bv161, _bk1_161, _bk2_161)}
+pruef("Mehrere Befehle zugleich: der VIP bekommt einen Zug (Rang zuerst), jede der zwei Fronten einen",
+      all(len(v_) == 1 for v_ in _je161.values()), str(_je161))
+_zf161 = next(z for z in _a161.zuege if z.befehl is _bk1_161)
+_rich161 = _bk1_161.richtung
+pruef("... die Front schaut zum Feind: Richtung vom Stab weg, Plaetze in einer Linie quer dazu",
+      _rich161 is not None and _rich161.dot(pygame.Vector2(1, 0)) > 0.9
+      and all(t.auftrag.get("plaetze") and t.auftrag.get("wichtig") for t in _zf161.trupps))
+# Fallbacks: der Kommandeur faellt.
+_kdr161 = _a161.kommandeur
+_kdr161.unverwundbar = 0.0
+_kdr161.sterben(None)
+_lauf161(2.0)
+pruef("Faellt der Kommandeur, uebernimmt ein Zugfuehrer mit Funk - und sagt es an alle",
+      _a161.kommandeur is not None and _a161.kommandeur is not _kdr161 and _a161.kommandeur.lebt
+      and any("ÜBERNIMMT DAS KOMMANDO" in s_.text for s_ in _a161.funk.protokoll + _a161.funk.unterwegs),
+      _a161.kommandeur.name if _a161.kommandeur else "-")
+_z161 = next(z for z in _a161.zuege if z.fuehrer is not _a161.kommandeur)
+_zf_alt161 = _z161.fuehrer
+_zf_alt161.unverwundbar = 0.0
+_zf_alt161.sterben(None)
+_lauf161(1.0)
+pruef("Faellt ein Zugfuehrer, fuehrt der beste Truppfuehrer - mit dem Funkgeraet",
+      _z161.fuehrer is not None and _z161.fuehrer is not _zf_alt161 and _z161.fuehrer.lebt
+      and getattr(_z161.fuehrer, "funkgeraet", False))
+# Ein Trupp mit zu wenigen geht in einem anderen auf.
+_tz161 = max(_z161.trupps, key=lambda t: len(t.lebende()))
+for m in _tz161.lebende()[K.ARMEE["zusammen_ab"]:]:
+    m.unverwundbar = 0.0
+    m.sterben(None)
+_rest161 = _tz161.lebende()
+_lauf161(1.0)
+pruef("Ein Trupp mit zu wenigen geht im naechsten seines Zugs auf",
+      _tz161 not in _z161.trupps and all(m.hirn.trupp in _z161.trupps for m in _rest161 if m.lebt))
+# Auftragstaktik: ohne Funk beim Stab kommt nichts mehr an - der Zug macht weiter.
+_alt_b161 = {z.name: z.befehl for z in _a161.zuege}
+_a161.kommandeur.funkgeraet = False
+_neu161 = _a161.befehl_geben(_Bf161("verteidigen", _mitte161, 0, radius=300))
+# (Rang: die Verteidigung geht vor den Fronten - sie bekommt deren Zuege.)
+_lauf161(4.0)
+pruef("Ohne Funk beim Stab: der neue Befehl kommt nicht an, jeder Zug fuehrt seinen letzten weiter",
+      all(z.befehl is _alt_b161[z.name] for z in _a161.zuege if z.name in _alt_b161))
+_a161.kommandeur.funkgeraet = True
+_lauf161(4.0)
+pruef("... mit Funk wieder da: er kommt an",
+      any(z.befehl is _neu161 for z in _a161.zuege))
+# Raeumen: Zellen.
+_br161 = _a161.befehl_geben(_Bf161("raeumen", _mitte161, 0, radius=400))
+pruef("RAEUMEN: das Gebiet ist in Zellen geteilt, jede auf begehbarem Boden",
+      len(_br161.zellen) >= 9 and all(_tm161.welt.frei(z_, 10, 0) for z_ in _br161.zellen),
+      "%d Zellen" % len(_br161.zellen))
+# Kolonne: Route um Hindernisse.
+_rt161 = _AR161.route_suchen(_tm161.welt, 0, _mitte161, _mitte161 + pygame.Vector2(900, 300))
+pruef("DURCHQUEREN: die Route geht um Hindernisse (jedes Stueck ist frei)",
+      len(_rt161) >= 2 and all(_tm161.welt.wege.gerade_frei(0, p_, q_, 12.0)
+                               for p_, q_ in zip(_rt161, _rt161[1:])), str(len(_rt161)))
+
+# Modus MENSCH: Seelen.
+_tm161b = _TM87.Testmodus(app, karte="staubtal_offen")
+_tm161b.wiedereinstieg = False
+_tm161b._bot_rnd.seed(1611)
+_m161b = pygame.Vector2(freier_punkt(_tm161b.welt, 0, random.Random(1611)))
+_am161 = _tm161b.armee_setzen(_m161b, 0, {"armee_groesse": 20, "team": 0, "armee_modus": "mensch",
+                                         "trupp_groesse": 5})
+_seelen161 = [m.hirn.seele for m in _am161.leute()]
+pruef("MENSCH: jeder hat eine Seele - Vorgeschichte, Persoenlichkeit, Gefuehle, Beziehungen",
+      all(s_ is not None and s_.vorgeschichte["beruf"] and s_.vorgeschichte["familie"]
+          and set(s_.zuege) == set(_SE161.ZUEGE) for s_ in _seelen161)
+      and any(b_["art"] != "kamerad" for s_ in _seelen161 for b_ in s_.beziehungen.values()))
+# Innerer Dialog: wer gruebelt, dem waechst die Angst beim Denken; wer Halt hat, faengt sich.
+_s1_161, _s2_161 = _seelen161[0], _seelen161[1]
+for s_, n_, h_ in ((_s1_161, 1.0, 0.0), (_s2_161, 0.0, 1.0)):
+    s_.zuege.update(neurotik=n_, glaube=h_, stolz=h_)
+    s_.gefuehle.update(angst=0.6, wut=0.0, trauer=0.0, scham=0.0, hoffnung=0.0)
+    s_.vertrauen = 1.0
+    s_.rnd.seed(3)
+    for _ in range(8):
+        s_._innerer_dialog()
+pruef("Innerer Dialog: Gruebeln laesst die Angst wachsen, Halt (Glaube, Stolz) daempft sie - Gedanken mit Namen",
+      _s1_161.gefuehle["angst"] > 0.6 > _s2_161.gefuehle["angst"] and len(_s1_161.gedanken) >= 5,
+      "%.2f / %.2f, %s" % (_s1_161.gefuehle["angst"], _s2_161.gefuehle["angst"], _s1_161.gedanken[-1][1]))
+# Befehl verweigern: kein Vertrauen, viel Angst.
+_z161b = _am161.zuege[0]
+_mann161 = next(m for m in _z161b.leute() if m is not _z161b.fuehrer)
+_sm161 = _mann161.hirn.seele
+_sm161.vertrauen, _sm161.gefuehle["angst"] = 0.0, 1.0
+_sm161.zuege.update(treue=0.0, mut=0.0)
+_mann161.hirn.merkmale["disziplin"] = 0.0
+_sm161.befehl_bekommen(_Bf161("raeumen", _m161b, 0, radius=300), _z161b)
+pruef("MENSCH: ein Mann ohne Vertrauen und voller Angst verweigert einen riskanten Befehl - er bleibt, wo er ist",
+      _sm161.zustand == "verweigert" and _mann161.hirn.trupp is None
+      and _mann161.hirn.armee_gehe is not None and _sm161.abseits is not None, _sm161.zustand)
+_sm161.zustand_bis = 0.0
+_sm161.gefuehle["angst"] = 0.0
+_sm161.vertrauen = 0.9
+_sm161.schritt(0.5)
+pruef("... nach einer Weile kommt er zurueck zu seinem Trupp",
+      _sm161.zustand == "dabei" and _mann161.hirn.trupp is not None and _mann161.hirn.armee_gehe is None)
+# Zugfuehrer verweigert zweimal: abgeloest.
+_zf161b = _z161b.fuehrer
+_sz161 = _zf161b.hirn.seele
+_sz161.vertrauen, _sz161.gefuehle["angst"] = 0.0, 1.0
+_sz161.zuege.update(treue=0.0, mut=0.0)
+_sz161.panik_sperre_bis = 1e9          # hier soll er ablehnen, nicht in Panik geraten
+_zf161b.hirn.merkmale["disziplin"] = 0.0
+_br161b = _am161.befehl_geben(_Bf161("raeumen", _m161b, 0, radius=300))
+_ablehnungen161 = 0
+for _ in range(60):
+    _lauf161(0.5, _tm161b)
+    _sz161.vertrauen, _sz161.gefuehle["angst"] = 0.0, 1.0
+    _sz161.verzweiflung = 0.0          # ... und nicht desertieren
+    _ablehnungen161 = max(_ablehnungen161, _z161b.ablehnungen)
+    if _z161b.fuehrer is not _zf161b:
+        break
+pruef("MENSCH: ein Zugfuehrer, der den Befehl zweimal ablehnt, wird abgeloest",
+      _z161b.fuehrer is not _zf161b and _am161.abgeloest >= 1
+      and any("ABGELÖST" in s_.text for s_ in _am161.funk.protokoll + _am161.funk.unterwegs),
+      "%d Ablehnungen" % _ablehnungen161)
+# Panik: rennen oder erstarren.
+_p161 = [m for m in _am161.leute() if m.hirn.seele.zustand == "dabei"][:2]
+_p161[0].hirn.seele.zuege.update(neurotik=0.0, mut=0.0)
+_p161[1].hirn.seele.zuege.update(neurotik=1.0, mut=0.0)
+_p161[1].hirn.seele.rnd.seed(1)
+for m in _p161:
+    m.hirn.seele.gefuehle["angst"] = 1.0
+    m.hirn.seele.panik_sperre_bis = 0.0
+    m.hirn.seele._pruefen(0.5)
+pruef("MENSCH: echte Panik - der eine rennt (Panik im Innenleben), der Gruebler erstarrt (tut nichts)",
+      _p161[0].hirn.seele.zustand == "panik" and _p161[0].hirn.innen.panik
+      and _p161[1].hirn.seele.zustand == "erstarrt" and _p161[1].hirn.innen.erschrocken,
+      "%s / %s" % (_p161[0].hirn.seele.zustand, _p161[1].hirn.seele.zustand))
+# Desertieren: Verzweiflung, die bleibt.
+_d161 = next(m for m in _am161.leute() if m.hirn.seele.zustand == "dabei")
+_sd161 = _d161.hirn.seele
+_sd161.panik_sperre_bis = 1e9
+for _ in range(40):
+    _sd161.gefuehle["angst"], _sd161.vertrauen = 0.85, 0.1
+    _sd161.zuege["treue"] = 0.0
+    _sd161._pruefen(0.5)
+    if _sd161.zustand != "dabei":
+        break
+pruef("MENSCH: wer laenger verzweifelt (Angst und Misstrauen), desertiert - er geht weg und kommt nicht wieder",
+      _sd161.zustand == "desertiert" and _d161.hirn.armee_gehe is not None
+      and _d161.hirn.armee_gehe[0].distance_to(_d161.pos) > 150, _sd161.zustand)
+# Verrat: er laeuft ueber und sagt, wo die alten Kameraden stehen.
+_feind161 = _tm161b.trupp_setzen(_m161b + pygame.Vector2(600, 0), 0, {"groesse": 3, "team": 1})
+_v161 = next(m for m in _am161.leute() if m.hirn.seele.zustand == "dabei" and m is not _z161b.fuehrer)
+_sv161 = _v161.hirn.seele
+_sv161.vertrauen, _sv161.gefuehle["angst"], _sv161.gefuehle["wut"] = 0.0, 0.0, 1.0
+_sv161.zuege["treue"] = 0.0
+_sv161.panik_sperre_bis = 1e9
+_sv161._pruefen(0.5)
+pruef("MENSCH: Verrat - ohne Vertrauen, voller Groll, ohne Treue laeuft er ueber und verraet die Stellungen",
+      _sv161.zustand == "uebergelaufen" and _v161.team == 1 and _v161.hirn.trupp is _feind161
+      and sum(1 for w_ in _feind161.lage if w_.team == 0) >= 5, "%s, Team %d" % (_sv161.zustand, _v161.team))
+# Freund faellt: Rache an dem, der ihn erschoss.
+_tr161 = next(t_ for z_ in _am161.zuege for t_ in z_.trupps
+              if len([m for m in t_.lebende() if m.hirn.seele.zustand == "dabei"]) >= 2)
+_paar161 = tuple([m for m in _tr161.lebende() if m.hirn.seele.zustand == "dabei"][:2])
+_paar161[0].hirn.seele.beziehung(_paar161[1])["art"] = "freund"
+_toeter161 = _feind161.lebende()[0]
+_paar161[1].unverwundbar = 0.0
+_paar161[1].revive_an = False              # wirklich tot, nicht nur am Boden
+_paar161[1].sterben(_toeter161)
+_lauf161(1.0, _tm161b)
+pruef("MENSCH: faellt sein Freund, trauert er - und der, der ihn erschoss, wird sein Ziel (Rache)",
+      _paar161[0].hirn.seele.rache_ziel is _toeter161 and _paar161[0].hirn.seele.gefuehle["trauer"] > 0.3
+      and _paar161[0].hirn._ziel_bonus(_toeter161) >= K.SEELE["rache_bonus"])
+# Tratsch: die Meinungen ueber die Fuehrung gleichen sich an.
+_t1_161, _t2_161 = [m for m in _am161.leute() if m.hirn.seele.zustand == "dabei"][:2]
+_t1_161.hirn.seele.vertrauen, _t2_161.hirn.seele.vertrauen = 0.1, 0.9
+_t1_161.hirn.seele.tratschen(_t2_161, None)
+pruef("MENSCH: zwei reden in der Ruhe - Misstrauen steckt an, Vertrauen auch",
+      0.1 < _t1_161.hirn.seele.vertrauen < 0.5 < _t2_161.hirn.seele.vertrauen < 0.9)
+# Testmodus: Spawner, Testmenue, Anzeige.
+_namen161 = [e_.name for e_ in _tm161b.eintraege if e_.gruppe == "ARMEEN"]
+pruef("Testmodus: ARMEE und ihre Befehle stehen im Spawner (ARMEEN)",
+      {"ARMEE", "ARMEE: RÄUMEN HIER", "ARMEE: RUHE HIER", "ARMEE: VERTEIDIGEN HIER",
+       "ARMEE: VIP SCHÜTZEN", "ARMEE: DURCHQUEREN BIS HIER", "ARMEE: FRONT HIER",
+       "ARMEE: BEFEHLE AUFHEBEN"} <= set(_namen161), str(_namen161))
+_zeile161 = lambda: dict((s_, w_) for s_, _t, w_ in _tm161b._menue_zeilen()).get("armee_modus")
+_vor161 = _zeile161()
+_tm161b.menue_wirken("armee_modus", 1)
+_nach161 = _zeile161()
+pruef("Testmenue ARMEEN: MODUS schaltet MENSCH -> PERFEKT (die Seelen gehen) und zurueck",
+      _vor161 == "MENSCH" and _nach161 == "PERFEKT"
+      and all(getattr(m.hirn, "seele", None) is None for m in _am161.leute()), "%s -> %s" % (_vor161, _nach161))
+_tm161b.menue_wirken("armee_modus", 1)
+_tm161b.info = 2
+_tm161b.beobachter = True
+_bild161 = pygame.Surface((K.GAME_W, K.GAME_H))
+_tm161b.zeichnen(_bild161, 1.0)
+_tm161b.armee_befehl("raeumen", _m161b, 0, {"team": 0, "armee_radius": 350})
+_tm161b.armee_befehl("vip", _m161b + pygame.Vector2(40, 0), 0, {"team": 0})
+_tm161b.armee_befehl("vip_ziel", _m161b + pygame.Vector2(300, 0), 0, {"team": 0})
+_tm161b.armee_befehl("durchqueren", _m161b + pygame.Vector2(500, 0), 0, {"team": 0})
+_tm161b.armee_befehl("kampf", _m161b + pygame.Vector2(-400, 0), 0, {"team": 0, "front_art": "angriff"})
+_lauf161(2.0, _tm161b)
+_tm161b.zeichnen(_bild161, 1.0)
+pruef("... die Befehle am Zeiger kommen an, und INFO/GEDANKEN zeichnen Armeen und Seelen",
+      len([b_ for b_ in _am161.befehle if not b_.fertig]) >= 4)
+_tm161.verlassen(); _tm161b.verlassen()
+
 print()
 print("FEHLER:", fails or "keine")
 pygame.quit()

@@ -238,6 +238,12 @@ class BotHirn(Taktik):
     """Was ein Bot denkt. Liefert je Schritt eine Eingabemeldung. Funk und
     Taktik (flankieren, niederhalten, stuermen) stehen in bottaktik.py."""
 
+    # Seit 0.34.161 (armee.py, RUHE): so viel laenger braucht er, bis er auf
+    # einen neuen Gegner reagiert - wer schlaeft oder Karten spielt, ist nicht
+    # sofort da. Und was er gerade tut (Anzeige im Testmodus).
+    wach_faktor = 1.0
+    armee_tut = ""
+
     def __init__(self, gefecht, k, rnd) -> None:
         self.g = gefecht
         self.k = k
@@ -855,6 +861,8 @@ class BotHirn(Taktik):
         self.reaktion_rest = self.rnd.uniform(*b["reaktion"])
         if abs(_winkel_diff(self.blick, _winkel_zu(self.k.pos, w.pos))) > 100:
             self.reaktion_rest += b["reaktion_hinten"]
+        if self.wach_faktor != 1.0:
+            self.reaktion_rest *= self.wach_faktor
         self.fehler.from_polar((1.0, self.rnd.uniform(0, 360)))
         self.fehler_zeit = 0.0
         self.verdacht = None
@@ -3168,6 +3176,10 @@ class BotTeil:
             if getattr(self, "_trupps", None):
                 from .trupp import trupps_fuehren
                 trupps_fuehren(self, dt)
+            if getattr(self, "_armeen", None):
+                # Armeen (seit 0.34.161, armee.py): ueber den Trupps.
+                from .armee import armeen_fuehren
+                armeen_fuehren(self, dt)
         # Ein Durchgang: so lange gilt das Merken in BotHirn._kandidaten.
         self._kandidaten_lauf = self.__dict__.get("_kandidaten_zaehler", 0) + 1
         self._kandidaten_zaehler = self._kandidaten_lauf

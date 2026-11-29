@@ -320,6 +320,9 @@ class Kaempfer(Spieler):
         # als dort, wo sein Team ihn zuletzt gesehen hat.
         if self.am_boden:
             schub = None
+        seele = getattr(getattr(self, "hirn", None), "seele", None)
+        if seele is not None and menge > 0:
+            seele.getroffen(von)          # Modus MENSCH der Armeen (seit 0.34.161, seele.py)
         # Das Schild (seit 0.34.71, K.SCHILD): was aus der Richtung kommt,
         # in die er schaut, haelt es zum groessten Teil ab.
         if getattr(self, "schild", False) and von is not None and von is not self \

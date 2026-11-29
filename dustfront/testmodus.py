@@ -199,6 +199,14 @@ OPTIONEN = {
                     lambda v: "ALLE (HOTBAR)" if v == "alle" else K.WAFFEN[v]["name"]),
     # Seit 0.34.131: wie gross ein Wasserfleck wird (Kacheln Radius).
     "radius": ("RADIUS", lambda: [2, 4, 7], lambda v: "%d KACHELN" % v),
+    # Seit 0.34.161: Armeen (armee.py).
+    "armee_groesse": ("GRÖSSE", lambda: list(K.ARMEE["groessen"]), lambda v: "%d MANN" % v),
+    "armee_modus": ("MODUS", lambda: list(K.ARMEE["modi"]),
+                    lambda v: "PERFEKT (GOAP)" if v == "perfekt" else "MENSCH (SEELE)"),
+    "trupp_groesse": ("TRUPPS", lambda: list(K.ARMEE["trupp_groessen"]), lambda v: "JE %d MANN" % v),
+    "armee_radius": ("RADIUS", lambda: [200, 350, 550, 800, 1200], lambda v: "%d PX" % v),
+    "wachsamkeit": ("WACHSAMKEIT", lambda: [0, 1, 2, 3], lambda v: K.ARMEE["wach_namen"][v]),
+    "front_art": ("FRONT", lambda: ["halten", "angriff"], lambda v: "HALTEN" if v == "halten" else "ANGRIFF"),
     "stirnband": ("STIRNBAND", lambda: [""] + [K.bild_kennung(n) for n, _f in K.STIRNBAND_FARBEN],
                   lambda v: "VORGABE" if not v else
                   next(n for n, _f in K.STIRNBAND_FARBEN if K.bild_kennung(n) == v)),
@@ -271,6 +279,27 @@ def eintraege() -> list:
         # von allen Seiten bedroht wird).
         Eintrag("TRUPP: IGEL HIER", "TRUPPS", ("team",),
                 lambda t, p, e, w: t.trupp_auftrag("igel", p, e, w), mehrfach=False),
+        # Seit 0.34.161 (experimentell): ganze Armeen mit Stab, Zuegen und
+        # Funk (armee.py), im Modus MENSCH mit Seele (seele.py). Die Befehle
+        # gehen an die Armee der Mannschaft; mehrere gelten gleichzeitig.
+        Eintrag("ARMEE", "ARMEEN", ("armee_groesse", "team", "armee_modus", "trupp_groesse"),
+                lambda t, p, e, w: t.armee_setzen(p, e, w), mehrfach=False),
+        Eintrag("ARMEE: RÄUMEN HIER", "ARMEEN", ("team", "armee_radius"),
+                lambda t, p, e, w: t.armee_befehl("raeumen", p, e, w), mehrfach=False),
+        Eintrag("ARMEE: RUHE HIER", "ARMEEN", ("team", "wachsamkeit", "armee_radius"),
+                lambda t, p, e, w: t.armee_befehl("ruhe", p, e, w), mehrfach=False),
+        Eintrag("ARMEE: VERTEIDIGEN HIER", "ARMEEN", ("team", "armee_radius"),
+                lambda t, p, e, w: t.armee_befehl("verteidigen", p, e, w), mehrfach=False),
+        Eintrag("ARMEE: VIP SCHÜTZEN", "ARMEEN", ("team",),
+                lambda t, p, e, w: t.armee_befehl("vip", p, e, w), mehrfach=False),
+        Eintrag("ARMEE: VIP-ZIEL HIER", "ARMEEN", ("team",),
+                lambda t, p, e, w: t.armee_befehl("vip_ziel", p, e, w), mehrfach=False),
+        Eintrag("ARMEE: DURCHQUEREN BIS HIER", "ARMEEN", ("team",),
+                lambda t, p, e, w: t.armee_befehl("durchqueren", p, e, w), mehrfach=False),
+        Eintrag("ARMEE: FRONT HIER", "ARMEEN", ("team", "front_art"),
+                lambda t, p, e, w: t.armee_befehl("kampf", p, e, w), mehrfach=False),
+        Eintrag("ARMEE: BEFEHLE AUFHEBEN", "ARMEEN", ("team",),
+                lambda t, p, e, w: t.armee_befehl("aufheben", p, e, w), mehrfach=False),
     ]
     for art in sorted(K.GEGNER):
         raus.append(Eintrag(K.GEGNER[art].get("name", art.upper()), "GEGNER",
@@ -1330,6 +1359,74 @@ class Testmodus(Gefecht):
                              wichtig=bool(w.get("wichtig", False)) and art == "halten")
         return t
 
+    def _armee_modus_text(self) -> str:
+        from .armee import armeen
+        liste = armeen(self)
+        if not liste:
+            return "KEINE ARMEE"
+        modi = {a.modus for a in liste}
+        return "GEMISCHT" if len(modi) > 1 else ("PERFEKT" if "perfekt" in modi else "MENSCH")
+
+    def armee_modus_wechseln(self) -> None:
+        """Alle Armeen PERFEKT <-> MENSCH. Wer MENSCH wird, bekommt eine
+        Seele; wer PERFEKT wird, verliert sie (und kommt zurueck zum Trupp)."""
+        from .armee import armeen
+        from .seele import seelen_geben
+        for a in armeen(self):
+            if a.modus == "perfekt":
+                a.modus = "mensch"
+                seelen_geben(a)
+            else:
+                a.modus = "perfekt"
+                for m in list(self.kaempfer.values()):
+                    s = getattr(getattr(m, "hirn", None), "seele", None)
+                    if s is not None and s.armee is a:
+                        if s.abseits is not None and s.zustand not in ("desertiert", "uebergelaufen"):
+                            s._zurueck()
+                        m.hirn.seele = None
+
+    def armee_setzen(self, pos, ebene: int, w: dict):
+        """Eine ganze Armee (seit 0.34.161, armee.py): Stab in der Mitte,
+        Zuege aus Trupps ringsum."""
+        from .armee import armee_bauen
+        rnd = random.Random(self._bot_rnd.random())
+        return armee_bauen(self, pygame.Vector2(pos), ebene, int(w.get("armee_groesse", 40)),
+                           w.get("team", 0), w.get("armee_modus", "perfekt"),
+                           int(w.get("trupp_groesse", 5)), self.trupp_setzen, rnd)
+
+    def armee_befehl(self, art: str, pos, ebene: int, w: dict):
+        """Der Armee der Mannschaft einen Befehl am Zeiger geben."""
+        from .armee import armeen, Befehl
+        team = w.get("team", 0)
+        eigene = [a for a in armeen(self) if a.team == team and a.leute()]
+        if not eigene:
+            self.melde("KEINE ARMEE IN %s" % _team_text(team))
+            return None
+        a = min(eigene, key=lambda a: (a.hq_ort or pos).distance_to(pos))
+        pos = pygame.Vector2(pos)
+        radius = float(w.get("armee_radius", 350))
+        if art == "aufheben":
+            a.befehle_loeschen()
+            return a
+        if art == "vip":
+            vip = self.bot_setzen(pos, ebene, {"team": team, "hirn": "goap", "aussehen": "zufall",
+                                               "waffe": "zufall", "leben": 1.0})
+            vip.name = "VIP"
+            return a.befehl_geben(Befehl("vip", pos, ebene, vip=vip))
+        if art == "vip_ziel":
+            b = next((b for b in reversed(a.befehle) if b.art == "vip" and not b.fertig), None)
+            if b is None:
+                self.melde("KEIN VIP")
+                return None
+            b.ziel = pos
+            return b
+        if art == "durchqueren":
+            return a.befehl_geben(Befehl("durchqueren", pos, ebene, ziel=pos))
+        if art == "kampf":
+            return a.befehl_geben(Befehl("kampf", pos, ebene, angreifen=w.get("front_art") == "angriff"))
+        return a.befehl_geben(Befehl(art, pos, ebene, radius=radius,
+                                     stufe=int(w.get("wachsamkeit", 1))))
+
     def puppe_setzen(self, pos, ebene: int, w: dict, name: str = ""):
         nummer = self._naechste_figur
         while nummer in self.kaempfer:
@@ -2131,6 +2228,9 @@ class Testmodus(Gefecht):
             # oder knapp mit 1 bis 9 Magazinen je Waffe (Regel MAGAZINE).
             ("munition", "MUNITION",
              "KNAPP: %d MAGAZINE" % self.magazine if self.knapp else "UNENDLICH - KEINE MUNITIONSKISTEN"),
+            # Seit 0.34.161: der Modus aller Armeen (armee.py) - PERFEKT
+            # (GOAP ohne Gefuehle) oder MENSCH (mit Seele, seele.py).
+            ("armee_modus", "ARMEEN: MODUS", self._armee_modus_text()),
             ("blend", "BEOBACHTER BLENDEN", "AN" if self.blend_beobachter else "AUS"),
             ("ruckeln", "BEOBACHTER RUCKELN", "AN" if self.ruckeln_beobachter else "AUS"),
             ("sauber", "SAUBERE ANSICHT (NUR AKTIONEN)", "AN" if self.sauber else "AUS"),
@@ -2309,6 +2409,8 @@ class Testmodus(Gefecht):
                 k.knapp = self.knapp or k.ist_bot
                 k.magazine = self.magazine
                 k.vorrat = {n: k.vorrat_voll(n) for n in k.waffen}
+        elif schluessel == "armee_modus":
+            self.armee_modus_wechseln()
         elif schluessel == "blend":
             self.blend_beobachter = not self.blend_beobachter
         elif schluessel == "ruckeln":
@@ -2473,6 +2575,7 @@ class Testmodus(Gefecht):
             # am Boden, _funkwellen_zeichnen).
             if self.sauber_trupps:
                 self._trupps_zeichnen(ziel)
+                self._armeen_zeichnen(ziel)
             self._aktionen_zeichnen(ziel)
             self._zurufe_zeichnen(ziel)
             self._funk_zeichen_zeichnen(ziel)
@@ -2487,6 +2590,7 @@ class Testmodus(Gefecht):
         if self.info:
             self._info_zeichnen(ziel)
             self._trupps_zeichnen(ziel)
+            self._armeen_zeichnen(ziel)
             self._funk_liste_zeichnen(ziel)
         if self.info == 2:
             self._gedanken_zeichnen(ziel)
@@ -2933,6 +3037,93 @@ class Testmodus(Gefecht):
                 text += " > %s" % t.hilfe["fuer"].name
             SCHRIFT.zeichnen(ziel, text, int(p.x), int(p.y) + 34, farbe, 1, ausrichtung="mitte")
 
+    def _armeen_zeichnen(self, ziel) -> None:
+        """Armeen (seit 0.34.161): die Befehle auf der Karte (Gebiet, Zellen,
+        Route, Front, VIP), ueber jedem Mann, was er in RUHE tut oder was
+        seine Seele gerade mit ihm macht, oben rechts Stab und Zuege."""
+        from .armee import armeen, punkt_auf
+        liste = armeen(self)
+        if not liste:
+            return
+        kam = self.kamera
+        y = 26
+        for a in liste:
+            farbe = (255, 196, 150) if a.team == 0 else (170, 210, 255)
+            for b in a.befehle:
+                if b.ebene != self.blick or b.fertig:
+                    continue
+                if b.ort is not None and b.art in ("raeumen", "ruhe", "verteidigen"):
+                    m_ = kam.zu_bild(b.ort)
+                    r_ = max(4, int(b.radius * kam.zoom))
+                    pygame.draw.circle(ziel, farbe, (int(m_.x), int(m_.y)), r_, 1)
+                    SCHRIFT.zeichnen(ziel, b.text(), int(m_.x), int(m_.y) - r_ - 10, farbe, 1,
+                                     ausrichtung="mitte")
+                if b.art == "raeumen":
+                    for i, z in enumerate(b.zellen):
+                        q = kam.zu_bild(z)
+                        f_ = K.C_TEAL if i in b.sauber else K.C_RED
+                        pygame.draw.rect(ziel, f_, (int(q.x) - 3, int(q.y) - 3, 6, 6), 0 if i in b.sauber else 1)
+                if b.art == "durchqueren" and len(b.route) > 1:
+                    pygame.draw.lines(ziel, farbe, False, [kam.zu_bild(p) for p in b.route], 1)
+                    kopf, _r = punkt_auf(b.route, min(b.kopf, b.route_laenge))
+                    q = kam.zu_bild(kopf)
+                    pygame.draw.circle(ziel, farbe, (int(q.x), int(q.y)), 5, 0)
+                    SCHRIFT.zeichnen(ziel, "SPITZE", int(q.x), int(q.y) + 7, farbe, 1, ausrichtung="mitte")
+                if b.art == "kampf" and b.richtung is not None:
+                    quer = pygame.Vector2(-b.richtung.y, b.richtung.x)
+                    n_ = sum(1 for z in a.zuege if z.befehl is b)
+                    breite = max(1, n_) * K.ARMEE["trupps_je_zug"] * K.ARMEE["front_breite"] / 2.0
+                    pygame.draw.line(ziel, K.C_RED, kam.zu_bild(b.ort + quer * breite),
+                                     kam.zu_bild(b.ort - quer * breite), 2)
+                    pygame.draw.line(ziel, K.C_RED, kam.zu_bild(b.ort), kam.zu_bild(b.ort + b.richtung * 40), 2)
+                    q = kam.zu_bild(b.ort)
+                    SCHRIFT.zeichnen(ziel, "FRONT (%d ZÜGE)%s" % (n_, " ANGRIFF" if b.angreifen else ""),
+                                     int(q.x), int(q.y) + 8, K.C_RED, 1, ausrichtung="mitte")
+                if b.art == "vip" and b.vip is not None and b.vip.lebt:
+                    q = kam.zu_bild(b.vip.pos)
+                    pygame.draw.circle(ziel, K.C_AMBER, (int(q.x), int(q.y)),
+                                       max(4, int(K.ARMEE["vip_aussen"] * kam.zoom)), 1)
+                    SCHRIFT.zeichnen(ziel, "VIP", int(q.x), int(q.y) - 22, K.C_AMBER, 1, ausrichtung="mitte")
+                    if b.ziel is not None:
+                        pygame.draw.line(ziel, K.C_AMBER, q, kam.zu_bild(b.ziel), 1)
+            # Ueber den Koepfen: Taetigkeit (RUHE) und Seele.
+            for m in list(self.kaempfer.values()):
+                h = getattr(m, "hirn", None)
+                if h is None or not m.lebt or m.ebene != self.blick:
+                    continue
+                s = getattr(h, "seele", None)
+                if s is not None and s.armee is not a:
+                    continue
+                if s is None and getattr(getattr(h, "trupp", None), "armee", None) is not a:
+                    continue
+                text = ""
+                if s is not None and s.zustand != "dabei":
+                    text = s.zustand.upper()
+                elif h.armee_tut:
+                    text = K.ARMEE["aktivitaet_namen"].get(h.armee_tut, h.armee_tut.upper())
+                if text:
+                    q = kam.zu_bild(m.pos)
+                    f_ = K.C_RED if s is not None and s.zustand != "dabei" else K.C_MUTED
+                    SCHRIFT.zeichnen(ziel, text, int(q.x), int(q.y) - 26, f_, 1, ausrichtung="mitte")
+                if a.kommandeur is m:
+                    q = kam.zu_bild(m.pos)
+                    SCHRIFT.zeichnen(ziel, "KOMMANDEUR", int(q.x), int(q.y) + 24, farbe, 1, ausrichtung="mitte")
+            if self.info == 2:
+                continue                      # in GEDANKEN steht rechts die Figur
+            x = K.GAME_W - 250
+            SCHRIFT.zeichnen(ziel, "%s (%s) %d MANN, KDR %s" % (
+                a.name, a.modus.upper(), a.staerke(),
+                a.kommandeur.name if a.kommandeur is not None else "-"), x, y, farbe, 1)
+            y += 10
+            for z in a.alle_zuege():
+                SCHRIFT.zeichnen(ziel, "  " + z.text() + (" KONTAKT" if z.in_kontakt() else ""),
+                                 x, y, K.C_RED if z.in_kontakt() else K.C_CREAM, 1)
+                y += 9
+            for _t, text in a.texte[-3:]:
+                SCHRIFT.zeichnen(ziel, "  " + text, x, y, K.C_MUTED, 1)
+                y += 9
+            y += 4
+
     def _kreis_zeichnen(self, flaeche, ebene: int, ecke) -> None:
         """Auf den Boden jeder Ebene, noch unter die Figuren: dazu die
         Funkwellen (seit 0.34.46)."""
@@ -3048,6 +3239,10 @@ class Testmodus(Gefecht):
         """Unten links die letzten Funksprueche und Zurufe (seit 0.34.50),
         der neueste unten. Funk in Tuerkis, Zurufe hell mit dem Namen."""
         netz = [(s_.zeit, s_.text, True) for s_ in (getattr(self, "_funknetz", None) or [])]
+        # Der Funk der Armeen (seit 0.34.161): was nicht ankam, steht dabei.
+        for a_ in (getattr(self, "_armeen", None) or []):
+            netz += [(s_.zeit, s_.text + (" (VERLOREN)" if s_.verloren else ""), True)
+                     for s_ in a_.funk.protokoll]
         netz += [(z.zeit, "%s: %s" % (z.name, z.text), False) for z in (getattr(self, "_zurufnetz", None) or [])]
         if not netz or self.info == 2:
             return
@@ -3183,6 +3378,20 @@ class Testmodus(Gefecht):
                 len(getattr(h, "lagebild", ())),
                 "  GESCHWÄCHT" if getattr(h, "geschwaecht", False) else ""), K.C_MUTED)
         t = getattr(h, "trupp", None)
+        zug_ = getattr(t, "zug", None) if t is not None else None
+        if zug_ is not None:
+            # Armee (seit 0.34.161): Zug, Befehl, was er gerade tut.
+            a_ = zug_.armee
+            zeile("ARMEE %s (%s): ZUG %s%s, %s%s" % (
+                a_.name, a_.modus.upper(), zug_.name,
+                " - ZUGFÜHRER" if zug_.fuehrer is d else "",
+                zug_.befehl.text() if zug_.befehl is not None else "SICHERN",
+                (", " + K.ARMEE["aktivitaet_namen"].get(h.armee_tut, h.armee_tut)) if h.armee_tut else ""),
+                K.C_AMBER)
+        seele_ = getattr(h, "seele", None)
+        if seele_ is not None:
+            for text_ in seele_.zeilen():
+                zeile(text_, (255, 190, 210))
         if t is not None:
             rolle = ("ANFÜHRER" if t.fuehrer is d else
                      "FLANKE" if d.nummer in t.flanker else

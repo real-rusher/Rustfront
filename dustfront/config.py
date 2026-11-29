@@ -3316,6 +3316,193 @@ TRUPP = dict(
     enge_abstand_quer=40.0,   # so weit nebeneinander im Bogen
 )
 
+# ══════════════════════════════════════════════════ ARMEEN (experimentell)
+#
+# Seit 0.34.161 (armee.py, gewuenscht: "die Bots sollen in ganzen Armeen
+# zusammenarbeiten koennen, mit teils 50-100 Bots, mit einer
+# Kommandostruktur, Funkverkehr und Fallbacks, wenn Dinge schiefgehen").
+# Ueber den Trupps (trupp.py): ein Kommandeur mit Stab, Zuege aus Trupps,
+# Befehle, die ueber Funk laufen und quittiert werden. Wie die Front in
+# SCHLACHT (front.py) sind es Auftraege, keine Ziele - was ein Mann tut,
+# sobald er einen Gegner sieht, entscheidet weiter sein eigenes Hirn.
+ARMEE = dict(
+    takt=0.5,                 # so oft denkt der Stab, jeder Zug (s)
+    groessen=(20, 40, 60, 80, 100),   # Testmodus: so viele Mann (mit Stab)
+    trupp_groessen=(4, 5, 6),
+    trupps_je_zug=3,
+    stab=3,                   # Kommandeur und zwei Mann Stab
+    zug_namen=("ANTON", "BERTA", "CAESAR", "DORA", "EMIL", "FRIEDRICH",
+               "GUSTAV", "HEINRICH", "IDA", "JULIUS", "KAUFMANN", "LUDWIG"),
+    armee_namen=("NORDARMEE", "SUEDARMEE", "OSTARMEE", "WESTARMEE"),
+    modi=("perfekt", "mensch"),   # PERFEKT: GOAP ohne Gefuehle; MENSCH: mit Seele (seele.py)
+    # Wer zuerst Leute bekommt, wenn es mehrere Befehle gibt (kleiner zuerst).
+    prio=dict(vip=0, verteidigen=1, kampf=2, raeumen=3, durchqueren=4, ruhe=5),
+    # Funk: ein Spruch braucht so lange (s), bis er beim anderen ist - je
+    # Zeichen etwas mehr. Ohne Quittung nach `quittung` s wird er wiederholt,
+    # nach `versuche` Wiederholungen geht er an den Stellvertreter.
+    funk_laufzeit=0.6,
+    funk_je_zeichen=0.025,
+    quittung=5.0,
+    versuche=2,
+    funk_gedaechtnis=60,      # so viele Sprueche behaelt das Netz (Anzeige)
+    ohne_kontakt=18.0,        # so lange ohne Funk vom Stab: der Zug handelt selbst (Auftragstaktik)
+    melden=9.0,               # so oft meldet ein Zug seine Lage (s), dazu bei Ereignissen
+    # Raeumen: das Gebiet in Zellen, jede wird betreten und gesichert.
+    raeum_zelle=190.0,        # Kantenlaenge einer Zelle (px)
+    raeum_nah=80.0,           # so nah muss einer an die Mitte, dann ist sie gesehen
+    raeum_sichern=1.2,        # ... und so lange ohne Gegner, dann ist sie sauber (s)
+    raeum_je_zug=10,          # so viele Zellen schafft ein Zug (Bedarf)
+    raeum_tempo=0.7,          # wer eine Zelle durchsucht, geht (Anteil am Lauftempo)
+    # Ruhe: Wachsamkeit 0 bis 3.
+    wach_namen=("SORGLOS", "LOCKER", "WACHSAM", "ALARM"),
+    wach_faktor=(3.0, 1.8, 1.15, 0.8),   # so viel laenger braucht er, bis er reagiert
+    schlaf_faktor=6.0,        # ... und wer schlaeft
+    posten_je_trupp=(0, 1, 2, 99),       # je Stufe so viele Posten je Trupp (99: alle)
+    lager_radius=34.0,        # so eng sitzen sie um ihren Platz
+    posten_radius=1.0,        # Posten am Rand des Gebiets (Anteil am Radius)
+    streife_ab=2,             # ab dieser Stufe geht ein Trupp je Zug Streife
+    aktivitaet_dauer=(7.0, 18.0),
+    alarm_haelt=30.0,         # nach Kontakt bleibt die Stufe so lange auf ALARM (s)
+    # Je Stufe, was einer tut, der nicht Posten steht (gewichtet).
+    aktivitaeten=(
+        (("schlafen", 3), ("reden", 4), ("rauchen", 2), ("essen", 2), ("karten", 2)),
+        (("reden", 4), ("rauchen", 3), ("waffe_pflegen", 2), ("essen", 1), ("umhergehen", 2)),
+        (("waffe_pflegen", 3), ("umschauen", 4), ("reden", 2), ("umhergehen", 1)),
+        (("umschauen", 1),),
+    ),
+    aktivitaet_namen=dict(schlafen="SCHLÄFT", reden="REDET", rauchen="RAUCHT", essen="ISST",
+                          karten="SPIELT KARTEN", waffe_pflegen="PFLEGT DIE WAFFE",
+                          umhergehen="GEHT UMHER", umschauen="SCHAUT UMHER", posten="POSTEN",
+                          streife="STREIFE"),
+    # Verteidigen: der Umfang in Abschnitte, je Trupp einer, eine Reserve.
+    verteidigen_je_zug=520.0, # so viel Umfang (px) haelt ein Zug (Bedarf)
+    reserve_ab=3,             # ab so vielen Trupps im Zug bleibt einer als Reserve
+    innen_anteil=0.45,        # die zweite Linie: so weit innen (Anteil am Radius)
+    zurueck_ab=0.5,           # unter diesem Anteil der Staerke: auf die zweite Linie
+    rand_anteil=0.85,         # die erste Linie: so weit aussen (Anteil am Radius)
+    # VIP: ein Ring um ihn, der mit ihm geht; innen die Leibwache.
+    vip_innen=42.0,
+    vip_aussen=95.0,
+    vip_tempo=0.5,            # so schnell geht ein Bot-VIP (Anteil), damit die Wache mitkommt
+    vip_bedroht=260.0,        # so nah ein Gegner: der VIP ist bedroht, die Wache dazwischen
+    vip_am_ziel=45.0,         # so nah am Ziel: angekommen
+    # Durchqueren: die Kolonne.
+    kolonne_abstand=30.0,     # zwischen zwei Mann (px)
+    kolonne_trupp=48.0,       # Luecke zwischen zwei Trupps (px)
+    kolonne_versatz=9.0,      # versetzte Reihe: abwechselnd so weit links und rechts
+    kolonne_tempo=52.0,       # so schnell kommt die Spitze voran (px/s)
+    kolonne_warten=70.0,      # ist einer weiter von seinem Platz: die Spitze wartet ...
+    nachzuegler=15.0,         # ... aber hoechstens so lange auf denselben (s)
+    kolonne_vor=0.85,         # Anteil am Lauftempo, mit dem sie zu ihren Plaetzen gehen
+    route_raster=3,           # Route: jeder so vielte Schritt des Wegfelds
+    # Kampf an Fronten.
+    front_breite=230.0,       # so breit haelt ein Trupp an der Front (px)
+    front_tiefe=150.0,        # zweite Linie: so weit hinter der Front
+    front_druck=1.3,          # so viele Gegner je Mann: der Abschnitt braucht Hilfe
+    # Fallbacks.
+    abbruch_ab=0.35,          # unter so viel Staerke bricht ein Zug den Befehl ab (zum Stab)
+    zusammen_ab=2,            # ein Trupp mit so wenigen schliesst sich einem anderen an
+)
+
+# Die Seele (seele.py, seit 0.34.161): Menschen mit Vorgeschichte,
+# Beziehungen und Gefuehlen - nur im Modus MENSCH, nie in Runden (dort sind
+# Bots loyal, docs/KI.md 2.16).
+SEELE = dict(
+    takt=0.5,
+    gedanke_alle=(4.0, 9.0),  # so oft denkt er etwas (innerer Dialog, s)
+    gedanken_merken=8,
+    # Grundwerte, zu denen die Gefuehle zurueckgehen (je s).
+    abbau=dict(angst=0.012, wut=0.01, trauer=0.004, scham=0.006, hoffnung=0.004),
+    # Ereignis -> Aenderungen der Gefuehle (vor Persoenlichkeit).
+    ereignisse=dict(
+        kamerad_tot=dict(angst=0.09, trauer=0.15, wut=0.06, hoffnung=-0.05),
+        freund_tot=dict(angst=0.15, trauer=0.45, wut=0.35, hoffnung=-0.12),
+        getroffen=dict(angst=0.2, wut=0.05),
+        beschuss=dict(angst=0.035),
+        abschuss=dict(angst=-0.06, hoffnung=0.06, scham=-0.02),
+        gerettet=dict(angst=-0.1, hoffnung=0.15),
+        riskanter_befehl=dict(angst=0.12),
+        verluste_befehl=dict(),                  # wirkt ueber das Vertrauen
+        fuehrer_tot=dict(angst=0.2, hoffnung=-0.2),
+        fuehrer_flieht=dict(angst=0.15, wut=0.15),
+        ruhe=dict(angst=-0.08, hoffnung=0.03),
+        sieg=dict(angst=-0.2, hoffnung=0.25),
+        eigenbeschuss=dict(angst=0.1, wut=0.3),
+    ),
+    # Der innere Dialog: Gruebeln (Neurotizismus) verstaerkt das Gefuehl, an
+    # das er denkt, Zuversicht (Glaube, Stolz) daempft es.
+    gruebeln=0.06,
+    trost=0.07,
+    # Befehle: wie riskant (0 bis 1) jede Art ist.
+    risiko=dict(ruhe=0.0, verteidigen=0.35, vip=0.4, durchqueren=0.45, kampf=0.65, raeumen=0.75),
+    verweigern_ab=0.62,       # ab so viel "Widerstand" verweigert er
+    zoegern_ab=0.42,          # ... ab so viel zoegert er
+    zoegern_dauer=(2.5, 6.0),
+    verweigern_dauer=(10.0, 25.0),
+    panik_angst=0.88,         # ab so viel Angst (plus Mut) die echte Panik
+    panik_sperre=25.0,        # danach so lange keine neue (s) - er hat sich gefangen
+    panik_dauer=(5.0, 11.0),
+    erstarren=0.45,           # Anteil Neurotizismus, ab dem er erstarrt statt rennt
+    desertieren_ab=0.75,      # Angst + Misstrauen - Treue, ab dem die Verzweiflung waechst ...
+    verzweiflung_tempo=0.35,  # ... so schnell (je s und Ueberschuss); bei 1 geht er
+    verzweiflung_abbau=0.05,
+    stress_angst=0.75,        # so viel vom Stress des Innenlebens wird Angst ...
+    angst_folgt=0.25,         # ... so schnell (je s)
+    verrat_vertrauen=0.12,    # Vertrauen in die Fuehrung darunter ...
+    verrat_groll=0.55,        # ... Groll darueber, Treue gering: er laeuft ueber
+    verrat_treue=0.35,
+    rache_bonus=400.0,        # so viel lieber nimmt er den, der seinen Freund erschoss (px)
+    freund_chance=0.18,
+    rivale_chance=0.1,
+    tratsch_weite=70.0,       # so nah reden zwei miteinander (Ruhe)
+    tratsch_anteil=0.25,      # so weit naehern sich ihre Meinungen je Gespraech
+    vorgeschichte=dict(
+        herkunft=("AUS DEM FLUSSTAL", "AUS EINER GRUBENSTADT", "VON DEN SALZEBENEN",
+                  "AUS DER HAUPTSTADT", "VON EINEM HOF IM NORDEN", "AUS DEN RUINEN AM HAFEN",
+                  "AUS EINEM BERGDORF", "AUS EINEM FLUECHTLINGSLAGER"),
+        beruf=("SCHMIED", "LEHRER", "BAUER", "MECHANIKER", "SCHMUGGLER", "KOCH", "BERGMANN",
+               "SANITAETER", "FUNKER", "FISCHER", "TAGELOEHNER", "STUDENT"),
+        familie=("MARA", "JONAS", "LENI", "TIMO", "SEINE MUTTER", "SEINE TOCHTER",
+                 "SEINEN BRUDER", "NIEMANDEN MEHR", "SEINE FRAU", "SEINEN SOHN"),
+        grund=("GELD", "RACHE", "PFLICHT", "HUNGER", "EIN VERSPRECHEN", "ZWANG",
+               "UEBERZEUGUNG", "ABENTEUER"),
+        narbe=("HAT SCHON EINMAL ALLES VERLOREN", "WAR NOCH NIE IM GEFECHT",
+               "HAT DIE BELAGERUNG UEBERLEBT", "TRAEUMT VON DEN TOTEN",
+               "IST DREIMAL VERWUNDET WORDEN", "HAT EINEN FREUND ZURUECKGELASSEN",
+               "GLAUBT, DASS IHN NICHTS TRIFFT"),
+    ),
+    # Innerer Dialog je Thema: {f} Familie, {h} Herkunft, {b} Beruf,
+    # {fu} Fuehrer, {fr} Freund.
+    gedanken=dict(
+        angst=("ICH WILL HIER NICHT STERBEN.", "WENN ICH NUR BEI {f} WAERE.",
+               "DAS GEHT SCHIEF. ICH SPUERE ES.", "NICHT DER NAECHSTE SEIN. NICHT DER NAECHSTE.",
+               "MEINE HAENDE ZITTERN."),
+        trauer=("{fr} HAT NOCH VON ZUHAUSE ERZAEHLT. GESTERN.", "WOZU DAS ALLES?",
+                "ICH HAETTE BEI IHM SEIN MUESSEN."),
+        wut=("DIE ZAHLEN DAFUER.", "{fu} SCHICKT UNS IN DEN TOD.", "DAS VERGESSE ICH NICHT."),
+        misstrauen=("{fu} WEISS NICHT, WAS ER TUT.", "AUF WEN KANN ICH MICH HIER VERLASSEN?",
+                    "DIE DA OBEN OPFERN UNS."),
+        hoffnung=("WIR SCHAFFEN DAS.", "NOCH EIN TAG, DANN BIN ICH BEI {f}.",
+                  "{fu} HAT UNS BISHER DURCHGEBRACHT."),
+        ruhe=("ALS {b} HATTE ICH ES LEICHTER.", "ICH DENKE AN {h}.", "RUHIG. ATMEN.",
+              "WAS {f} WOHL GERADE MACHT?"),
+        trost=("REISS DICH ZUSAMMEN.", "ATMEN. EINS NACH DEM ANDEREN.",
+               "DU HAST SCHLIMMERES UEBERLEBT."),
+    ),
+    # Was er laut sagt (Untertitel).
+    saetze=dict(
+        verweigern=("NEIN! DAS IST SELBSTMORD!", "OHNE MICH!", "ICH GEH DA NICHT REIN!"),
+        zoegern=("JA... JA, GLEICH.", "SIND SIE SICHER?", "MOMENT NOCH..."),
+        panik=("ICH BIN RAUS! ICH BIN RAUS!", "WIR STERBEN HIER ALLE!", "WEG HIER!"),
+        erstarren=("...", "NEIN NEIN NEIN...", "ICH KANN NICHT..."),
+        desertieren=("ICH GEH NACH HAUSE.", "DAS IST NICHT MEIN KRIEG."),
+        verrat=("ICH WEISS, WO SIE SIND!", "NICHT SCHIESSEN! ICH BIN AUF EURER SEITE!"),
+        rache=("DAS WAR FUER {fr}!", "DU BIST TOT!"),
+        tratsch=("HAST DU GESEHEN, WAS {fu} GEMACHT HAT?", "DEM TRAUE ICH NICHT.",
+                 "{fu} WEISS, WAS ER TUT.", "WIE GEHT ES {f}?", "NOCH EINE ZIGARETTE?"),
+    ),
+)
+
 # Die Lobby: wo man beim Aufmachen landet und nach jeder Runde.
 #
 # Drei Bereiche, in der Kartendatei als Rechtecke im Kopf eingetragen:

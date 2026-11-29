@@ -1581,10 +1581,222 @@ def panzerbuechse_schuetze():
 
 
 # Einzeln: python tests/test_verhalten.py bergen abschnitte
+# ══════════════════════════════════════════════════════════════════
+# Armeen (seit 0.34.161, experimentell): armee.py, seele.py
+# ══════════════════════════════════════════════════════════════════
+
+ARMEE_SEEDS = (11, 12, 13)
+
+
+def _armee_szene(seed, groesse=40, modus="perfekt", team=0, versatz=(0, 0)):
+    from dustfront.armee import armeen
+    tm = neu(seed)
+    tx, ty, v = W.flaeche(tm, random.Random(seed), 24, 16)
+    mitte = v(12, 8)
+    a = tm.armee_setzen(mitte + pygame.Vector2(versatz), 0, {"armee_groesse": groesse, "team": team,
+                                                             "armee_modus": modus, "trupp_groesse": 5})
+    return tm, a, mitte
+
+
+def armee_raeumen():
+    """Ein Gebiet raeumen: drei Gegner stehen versteckt darin. Jede Zelle
+    wird betreten und gesichert, und die Gegner werden gefunden."""
+    print("\n-- Armee: Gebiet raeumen (40 Mann, Radius 420 px, 3 versteckte Gegner)")
+    from dustfront.armee import Befehl
+    werte = []
+    for seed in ARMEE_SEEDS:
+        tm, a, mitte = _armee_szene(seed)
+        ziel = mitte + pygame.Vector2(380, 0)
+        rnd = random.Random(seed)
+        feinde = []
+        for _ in range(3):
+            for _v in range(200):
+                p = ziel + pygame.Vector2(rnd.uniform(60, 360), 0).rotate(rnd.uniform(0, 360))
+                if tm.welt.frei(p, 12, 0):
+                    break
+            g = tm.puppe_setzen(p, 0, {"team": 1, "leben": 0.3})
+            g.unverwundbar = 0.0
+            feinde.append(g)
+        b = a.befehl_geben(Befehl("raeumen", ziel, 0, radius=420))
+        zeit = None
+        for i in range(int(150.0 / DT)):
+            tm.schritt(DT)
+            if b.fertig and all(not f.lebt or getattr(f, "am_boden", False) for f in feinde):
+                zeit = tm.welt.zeit
+                break
+        werte.append((len(b.zellen), len(b.sauber), sum(1 for f in feinde if f.lebt and not f.am_boden),
+                      None if zeit is None else round(zeit)))
+        tm.verlassen()
+    print("   (Zellen, sauber, Gegner uebrig, Sekunden)", werte)
+    pruef("Raeumen: jede Zelle sauber, alle Gegner gefunden, in unter 150 s (%d Seeds)" % len(ARMEE_SEEDS),
+          all(z_ == s_ and r_ == 0 and t_ is not None for z_, s_, r_, t_ in werte), str(werte))
+
+
+def armee_kolonne():
+    """Durchqueren: die Kolonne zieht in versetzter Reihe die Route entlang
+    und kommt an - die Leute an ihren Plaetzen, nicht als Haufen."""
+    print("\n-- Armee: Kolonne (40 Mann, rund 900 px)")
+    from dustfront.armee import Befehl
+    werte = []
+    for seed in ARMEE_SEEDS:
+        tm, a, mitte = _armee_szene(seed)
+        ziel = None
+        rnd = random.Random(seed)
+        for _v in range(400):
+            p = mitte + pygame.Vector2(rnd.uniform(800, 1000), 0).rotate(rnd.uniform(0, 360))
+            if tm.welt.frei(p, 14, 0) and tm.welt.wege.gebiet_bei(0, p) == tm.welt.wege.gebiet_bei(0, mitte):
+                ziel = p
+                break
+        b = a.befehl_geben(Befehl("durchqueren", ziel, 0, ziel=ziel))
+        abstaende = []
+        zeit = None
+        for i in range(int(150.0 / DT)):
+            tm.schritt(DT)
+            if i % 120 == 0 and tm.welt.zeit > 15.0 and not b.fertig:
+                for z in a.alle_zuege():
+                    for t in z.trupps:
+                        for m in t.lebende():
+                            q = t.stellung(m)
+                            if q is not None:
+                                abstaende.append(m.pos.distance_to(q))
+            if b.fertig:
+                zeit = tm.welt.zeit
+                break
+        abstaende.sort()
+        median = abstaende[len(abstaende) // 2] if abstaende else 999
+        werte.append((None if zeit is None else round(zeit), round(median), round(b.route_laenge)))
+        tm.verlassen()
+    print("   (Sekunden bis zum Ziel, Median Abstand zum Platz, Routenlaenge)", werte)
+    pruef("Kolonne: die Spitze kommt an (unter 150 s), unterwegs steht jeder nahe an seinem Platz (Median unter 40 px)",
+          all(t_ is not None and m_ < 40 for t_, m_, _l in werte), str(werte))
+
+
+def armee_vip():
+    """VIP schuetzen: er geht zu seinem Ziel, die Wache im Ring um ihn."""
+    print("\n-- Armee: VIP zum Ziel bringen (40 Mann, 600 px)")
+    from dustfront.armee import Befehl
+    werte = []
+    for seed in ARMEE_SEEDS:
+        tm, a, mitte = _armee_szene(seed)
+        vip = tm.bot_setzen(mitte + pygame.Vector2(30, 0), 0, {"team": 0, "hirn": "goap"})
+        vip.unverwundbar = 1e9
+        ziel = None
+        rnd = random.Random(seed)
+        for _v in range(400):
+            p = mitte + pygame.Vector2(rnd.uniform(500, 650), 0).rotate(rnd.uniform(0, 360))
+            if tm.welt.frei(p, 14, 0) and tm.welt.wege.gebiet_bei(0, p) == tm.welt.wege.gebiet_bei(0, mitte):
+                ziel = p
+                break
+        b = a.befehl_geben(Befehl("vip", vip.pos, 0, vip=vip, ziel=ziel))
+        zeit = None
+        nah = []
+        for i in range(int(90.0 / DT)):
+            tm.schritt(DT)
+            if i % 120 == 0 and tm.welt.zeit > 10.0:
+                wache = [m for z in a.zuege if z.befehl is b for m in z.leute()]
+                if wache:
+                    nah.append(sum(1 for m in wache if m.pos.distance_to(vip.pos) < 150) / float(len(wache)))
+            if b.fertig:
+                zeit = tm.welt.zeit
+                break
+        werte.append((None if zeit is None else round(zeit), round(sum(nah) / max(1, len(nah)), 2)))
+        tm.verlassen()
+    print("   (Sekunden bis zum Ziel, Anteil der Wache unter 150 px)", werte)
+    pruef("VIP: er kommt an (unter 90 s), und die Wache bleibt um ihn (im Schnitt ueber 60 Prozent nah)",
+          all(t_ is not None and n_ > 0.6 for t_, n_ in werte), str(werte))
+
+
+def armee_verteidigen():
+    """Verteidigen: Abschnitte am Rand, nach aussen. Kommt der Gegner an
+    einer Seite mit Uebermacht, geht die Reserve dorthin."""
+    print("\n-- Armee: Verteidigen (40 Mann, Radius 360 px), Uebermacht an einer Seite")
+    from dustfront.armee import Befehl
+    werte = []
+    for seed in ARMEE_SEEDS:
+        tm, a, mitte = _armee_szene(seed)
+        b = a.befehl_geben(Befehl("verteidigen", mitte, 0, radius=360))
+        for i in range(int(25.0 / DT)):
+            tm.schritt(DT)
+        aussen = []
+        for z in a.zuege:
+            for t in z.trupps:
+                if t is z.reserve:
+                    continue
+                for m in t.lebende():
+                    q = t.stellung(m)
+                    bl = t.blicke.get(m.nummer)
+                    if q is not None and bl is not None:
+                        r = q - mitte
+                        aussen.append(r.length() > 360 * 0.6 and (bl - q).dot(r) > 0)
+        anteil = sum(aussen) / float(max(1, len(aussen)))
+        # Uebermacht an einer Seite (unverwundbar, sie bleiben stehen).
+        rnd = random.Random(seed)
+        seite = rnd.uniform(0, 360)
+        for i in range(12):
+            for _v in range(100):
+                p = mitte + pygame.Vector2(430 + rnd.uniform(0, 80), 0).rotate(seite + rnd.uniform(-20, 20))
+                if tm.welt.frei(p, 12, 0):
+                    break
+            g = tm.puppe_setzen(p, 0, {"team": 1, "leben": 1.0})
+            g.unverwundbar = 1e9
+        reserve = None
+        for i in range(int(40.0 / DT)):
+            tm.schritt(DT)
+            if any("RESERVE VERSTÄRKT" in t_ for _z, t_ in a.texte):
+                reserve = tm.welt.zeit - 25.0
+                break
+        werte.append((round(anteil, 2), None if reserve is None else round(reserve)))
+        tm.verlassen()
+    print("   (Anteil am Rand und nach aussen, Sekunden bis die Reserve geht)", werte)
+    pruef("Verteidigen: die vorderen Trupps stehen am Rand und schauen nach aussen (ueber 80 Prozent)",
+          all(a_ > 0.8 for a_, _r in werte), str(werte))
+    pruef("... unter Uebermacht an einer Seite geht die Reserve dorthin (unter 40 s)",
+          all(r_ is not None for _a, r_ in werte), str(werte))
+
+
+def armee_menschen():
+    """Zwei Armeen im Modus MENSCH gegeneinander: sie kaempfen - und es gibt
+    Menschen, die zoegern, verweigern, in Panik geraten oder gehen. Im Modus
+    PERFEKT nichts davon."""
+    print("\n-- Armeen MENSCH gegen MENSCH (je 40), dann PERFEKT gegen PERFEKT")
+    from dustfront.armee import Befehl
+    werte = {"mensch": [], "perfekt": []}
+    for modus in ("mensch", "perfekt"):
+        for seed in ARMEE_SEEDS[:2]:
+            tm = neu(seed)
+            tx, ty, v = W.flaeche(tm, random.Random(seed), 24, 16)
+            mitte = v(12, 8)
+            rot = tm.armee_setzen(mitte + pygame.Vector2(-650, 0), 0, {"armee_groesse": 40, "team": 0,
+                                                                       "armee_modus": modus})
+            blau = tm.armee_setzen(mitte + pygame.Vector2(650, 0), 0, {"armee_groesse": 40, "team": 1,
+                                                                       "armee_modus": modus})
+            rot.befehl_geben(Befehl("kampf", mitte, 0, angreifen=True))
+            blau.befehl_geben(Befehl("verteidigen", mitte + pygame.Vector2(550, 0), 0, radius=320))
+            zustaende = set()
+            for i in range(int(50.0 / DT)):
+                tm.schritt(DT)
+                if i % 60 == 0:
+                    for m in list(tm.kaempfer.values()):
+                        s = getattr(getattr(m, "hirn", None), "seele", None)
+                        if s is not None and s.zustand != "dabei":
+                            zustaende.add(s.zustand)
+            verluste = (38 - rot.staerke(), 38 - blau.staerke())
+            werte[modus].append((sorted(zustaende), verluste))
+            tm.verlassen()
+    print("   MENSCH (Zustaende, Verluste rot/blau):", werte["mensch"])
+    print("   PERFEKT:", werte["perfekt"])
+    pruef("Armeen kaempfen gegeneinander: beide Seiten haben Verluste (jeder Lauf)",
+          all(v_[0] > 0 and v_[1] > 0 for m_ in werte.values() for _z, v_ in m_), str(werte))
+    pruef("MENSCH: es gibt Menschen, die zoegern, verweigern, in Panik geraten, erstarren oder gehen (jeder Lauf)",
+          all(z_ for z_, _v in werte["mensch"]), str(werte["mensch"]))
+    pruef("PERFEKT: keine Seele, nichts davon", all(not z_ for z_, _v in werte["perfekt"]))
+
+
 TEILE = [nach_der_schlacht, kein_fehlfeuer, deckung_dicht, abschnitte, bergen, feuerschutz, mauern,
          planer, bergen_fluessig, drehen, keine_flucht, marsch, grosse_trupps, gefahren,
          panzer_bot, spuren, feuer_umweg, fahrzeug_bots, vorstoss, fallschirmjaeger, napalm, front, verteilung, ausweichen, kolonne,
-         krad_zu_zweit, panzerbuechse_schuetze]
+         krad_zu_zweit, panzerbuechse_schuetze,
+         armee_raeumen, armee_kolonne, armee_vip, armee_verteidigen, armee_menschen]
 #
 # Ohne Angabe laufen die Szenen seit 0.34.94 gleichzeitig, je eine in einem
 # eigenen Prozess, so viele wie Kerne da sind (hoechstens TEILE). Jede

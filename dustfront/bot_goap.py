@@ -1153,6 +1153,9 @@ class GoapHirn(BotHirn):
         Anfuehrer zu nahe kommt - und lieber der, auf den schon ein Kamerad
         schiesst (Feuer buendeln, Killzone)."""
         bonus = K.BOTS["schuetze_bonus"] if self._schiesst_auf_mich(w) else 0.0
+        seele = self.__dict__.get("seele")
+        if seele is not None and seele.rache_ziel is w:
+            bonus += K.SEELE["rache_bonus"]   # er erschoss seinen Freund (seele.py)
         t = self.trupp
         if t is None:
             return bonus
@@ -1219,6 +1222,16 @@ class GoapHirn(BotHirn):
         und zu sagt einer, was er sieht - oder dass nichts ist."""
         t = self.trupp
         k = self.k
+        befohlen = self.__dict__.get("armee_gehe")
+        if befohlen is not None:
+            # Ein Gehbefehl der Armee (seit 0.34.161): der VIP zu seinem Ziel,
+            # wer zoegert oder verweigert, bleibt stehen, wer desertiert, geht
+            # (armee.py, seele.py). Gilt nur ohne Kontakt - wer einen Gegner
+            # sieht, kaempft (oder flieht) nach seinem Hirn.
+            ort, ebene, tempo = befohlen
+            if k.ebene == ebene and k.pos.distance_to(ort) < 18.0:
+                return pygame.Vector2(0, 0), None
+            return self._weg_richtung(ort, ebene, ein) * (tempo or 1.0), None
         leute = t.lebende() if t is not None else None
         if t is None or len(leute) < 2 or k not in leute:
             return super()._unterwegs(dt, ein)
@@ -2394,7 +2407,13 @@ class GoapHirn(BotHirn):
             return will, blick, False, False, "laeuft"
         if k.pos.distance_to(p) <= K.TRUPP["stellung_weite"] * 0.6:
             return _nichts("fertig")
-        return self._hin_und_kaempfen(dt, ein, p) + ("laeuft",)
+        r = self._hin_und_kaempfen(dt, ein, p)
+        tempo = t.auftrag.get("tempo") if t is not None else None
+        if tempo and self._gefahr() is None:
+            # Ein Auftrag der Armee mit Tempo (seit 0.34.161): Lager, Kolonne,
+            # VIP - gehen, nicht rennen.
+            r = (r[0] * tempo,) + tuple(r[1:])
+        return r + ("laeuft",)
 
     def tun_welle(self, dt, ein):
         """Rueckzug oder Druck in Wellen: wer dran ist, zieht an seine neue

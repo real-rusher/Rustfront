@@ -1551,3 +1551,101 @@ holt sich beim Gefecht eine Zusage (`kampf_zuteilen`); pro Kampf gibt es nur
 wenige (3 Bots ohne Front, 1 Gruppe mit Front). Die Front verteilt ihre Bots
 zudem so, dass kein Ziel mehr als gut ein Drittel bekommt, und schickt
 kleine Stosstrupps hinter die Front.
+
+
+## 12. Armeen (experimentell, 0.34.161)
+
+Gewuenscht: "die Bots sollen in ganzen Armeen zusammenarbeiten koennen, mit
+teils 50-100 Bots, mit einer Kommandostruktur, Funkverkehr und Fallbacks,
+wenn Dinge schiefgehen ... clearing eines Bereiches jeder Groesse, idling
+auf verschiedene Arten (Level an Wachsamkeit und Aktivitaeten), verteidigen
+eines Bereiches jeder Groesse, schuetzen eines VIP, durchqueren eines
+Gebiets (wie eine Kolonne), klassischer Kampf mit verschieden vielen
+Fronten, und auch mehrere davon gleichzeitig ... den Modus wie gerade in
+Runden (quasi perfekte GOAP-Bots ohne komplexe Gefuehle), und schon den
+Anfang fuer spaeter: Backstorys, Beziehungen, Gefuehlsentwicklung durch
+internen Dialog, Verrat, Misstrauen, Angst, Missachtung von Befehlen, echte
+Panik." Das ist der Anfang von Schritt 6 (Anfuehrer, Befehle, Raenge) und
+Schritt 7 (Beziehungen, Verrat) aus Abschnitt 6 - fuer einen Spielmodus,
+noch nur im Testmodus.
+
+### 12.1 Aufbau (`dustfront/armee.py`)
+
+```
+ Armee (Stab, Kommandeur)  --Funk-->  Zug (3 Trupps, Zugfuehrer)  -->  Trupp (trupp.py)  -->  Mann (GoapHirn)
+   Befehle, Zuteilung,                 fuehrt SEINEN Befehl aus,        ohne Kontakt: Plaetze
+   Lagebild aus Meldungen              meldet, plaudert, alarmiert       des Auftrags; mit Kontakt:
+                                                                         Front, Wellen, Igel ...
+```
+
+* **Wie die Front in SCHLACHT** (front.py) sind es Auftraege, keine Ziele:
+  der Zug schreibt dem Trupp `auftrag` mit `plaetze` (Ort und Blickpunkt je
+  Mann), `tempo` und `wichtig`; `Trupp._plaetze_beziehen` verteilt sie
+  (wer einen hat, behaelt ihn). Sobald der Trupp Gegner kennt, gilt wie
+  bisher seine eigene Front. Darum stehen dafuer keine Ziele in
+  `wesen/bots.txt`.
+* **Kein Wissen ohne Weg** (2.8): der Stab kennt nur Meldungen (`lagebild`),
+  ein Zug nur den Befehl, der bei ihm *angekommen* ist. Funk
+  (`Funknetz`): Laufzeit nach Laenge, nur zwischen Geraeten, Stoerwagen
+  wirken, verloren, wenn der Sender vorher faellt; Quittung, sonst
+  Wiederholung, dann der Stellvertreter.
+* **Befehle** (`Befehl`, Rang in `K.ARMEE["prio"]`): VIP, VERTEIDIGEN,
+  FRONT, RAEUMEN, KOLONNE, RUHE. `Armee._zuteilen` gibt jedem Befehl nach
+  Rang seinen Bedarf an Zuegen (VIP 1, Verteidigung nach Umfang, Raeumen
+  nach Zellen, Front 1; Kolonne und Ruhe nehmen den Rest); wer schon einen
+  hat, behaelt ihn; ein hoeherer Befehl zieht Zuege von niedrigeren ab.
+  Uebrige Zuege gehen an die Front mit dem meisten Druck (nach Meldungen).
+* **Was jeder Befehl tut** (je eine Methode `Zug._art`): siehe README
+  0.34.161. Die Kolonne rechnet die Armee selbst (`Armee._kolonne`): eine
+  Spitze auf der Route (`route_suchen`, Wegfeld vereinfacht), jeder Trupp
+  seinen Abschnitt dahinter; wer noch nicht dran ist, wartet im
+  Bereitstellungsraum (alle am Anfang der Route war ein Knaeuel), die
+  Spitze wartet auf Nachzuegler (`nachzuegler`), haelt bei Kontakt und ist
+  fertig, wenn sie am Ziel ist.
+* **Ruhe**: Posten und Streife je Stufe (`posten_je_trupp`, `streife_ab`),
+  die anderen sitzen um ihr Lager und tun etwas (`aktivitaeten`), das die
+  Reaktion verlangsamt (`BotHirn.wach_faktor`, gesetzt je Takt, sonst 1).
+  Kontakt: der Zug ruft ALARM und steht `alarm_haelt` s auf Stufe 3.
+* **Fallbacks** (`Zug._fuehrung_pruefen`, `Armee._kommando_pruefen`,
+  `Zug.schritt`): Nachfolge mit Funkgeraet, Zusammenlegen, Auftragstaktik,
+  Abbruch bei `abbruch_ab`, zweite Linie bei `zurueck_ab`, Reserve zum
+  Abschnitt unter Druck.
+* Ein **Gehbefehl** des Hirns (`GoapHirn._unterwegs`, `armee_gehe`): ohne
+  Kontakt geht er dorthin - der VIP, wer verweigert (bleibt stehen), wer
+  desertiert. Ein Ein-Mann-Trupp konnte das nicht ("fuehrt" niemanden und
+  streifte frei umher).
+
+### 12.2 Die Seele (`dustfront/seele.py`, Modus MENSCH)
+
+Nur im Modus MENSCH, nie in Runden (2.16: dort sind Bots loyal). Ueber dem
+Innenleben (innenleben.py), das jeder GOAP-Bot hat:
+
+| Teil | Was |
+| --- | --- |
+| Vorgeschichte | Herkunft, Beruf, wer zuhause ist, warum er kaempft, was ihn gepraegt hat (`K.SEELE["vorgeschichte"]`); praegt Treue (Zwang, Pflicht) und Wut (Rache) |
+| Persoenlichkeit | Mut (= der des Hirns), Treue, Empathie, Misstrauen, Stolz, Glaube, Neurotizismus |
+| Gefuehle | Angst (folgt langsam dem Stress), Wut, Trauer, Scham, Hoffnung; Vertrauen in die Fuehrung |
+| Beziehungen | Freunde (aus demselben Ort), Rivalen; Vertrauen, Zuneigung, Groll |
+| Innerer Dialog | ein Gedanke zum Gefuehl oben (mit Namen aus der Vorgeschichte); Gruebeln verstaerkt es, eine Gegenstimme ("REISS DICH ZUSAMMEN.") daempft es |
+| Befehle | Widerstand aus Risiko, Angst, Vertrauen, Treue, Disziplin: gehorchen, zoegern, verweigern; ein Zugfuehrer lehnt ab, zweimal: abgeloest |
+| Misstrauen | sinkt unter Verlusten bei riskanten Befehlen, bei Eigenbeschuss, wenn einer ueberlaeuft; Tratsch in der Ruhe gleicht Meinungen an |
+| Panik | Angst ueber der Schwelle: rennen (Panik des Innenlebens) oder erstarren (Neurotizismus); danach Scham und eine Sperre |
+| Desertieren | Verzweiflung, die waechst, solange Angst und Misstrauen zu viel sind - kein Schreck allein |
+| Rache | faellt ein Freund, wird der Toeter sein Ziel (`_ziel_bonus`) |
+| Verrat | kein Vertrauen, Groll, keine Treue: er laeuft ueber und gibt der anderen Seite die Stellungen seiner alten Kameraden |
+
+Gemessen (`tests/test_verhalten.py armee_menschen`, zwei Seeds, je 40
+gegen 40, 50 s): im Modus MENSCH kommen alle Zustaende vor (zoegern,
+verweigern, Panik, erstarren, desertieren), im Modus PERFEKT keiner. Vor
+dem Glaetten der Angst und der Verzweiflung desertierten 13 von 100 in
+einer Minute, mit Panik bei bis zu 17 gleichzeitig - jetzt einige
+wenige, spaet, wenn die Schlacht kippt.
+
+### 12.3 Was als naechstes kaeme
+
+* Der Spielmodus selbst (Ziele je Seite, Spieler als Kommandeur oder Mann
+  im Zug, Befehle ueber ein Befehlsrad - 2.15).
+* Gefuehle sichtbar ohne Testmodus (Zeichen ueber dem Kopf, Haltung - 2.12).
+* Detailstufen fuer mehr als 100 (Schritt 9): heute rund 1,3-fache
+  Echtzeit bei 100 Bots im Gefecht auf diesem Rechner.
+* Die Seele ueber Runden hinweg (Kampagne): Erinnerungen, Ansehen, Raenge.

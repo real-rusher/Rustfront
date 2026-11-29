@@ -129,6 +129,7 @@ Testmodus). Diese Seite bekommt dazu eine Zeile:
 
 | Seit | Was im Testmodus dazukam |
 | --- | --- |
+| 0.34.161 | Spawner-Gruppe ARMEEN: ARMEE (Groesse 20-100, Team, Modus PERFEKT/MENSCH, Truppgroesse) und Befehle am Zeiger an die Armee der Mannschaft - RAEUMEN HIER, RUHE HIER (Wachsamkeit), VERTEIDIGEN HIER, VIP SCHUETZEN, VIP-ZIEL HIER, DURCHQUEREN BIS HIER, FRONT HIER (halten/angriff, mehrere = mehrere Fronten), BEFEHLE AUFHEBEN. Testmenue ARMEEN: MODUS (alle Armeen PERFEKT/MENSCH). INFO: Gebiete, Zellen, Route mit Spitze, Fronten, VIP-Ring, ueber jedem Mann seine Taetigkeit oder sein Zustand, rechts oben Stab und Zuege; unten links auch der Armeefunk (verlorene Sprueche markiert). GEDANKEN: Armee, Zug, Befehl und - im Modus MENSCH - die Seele (Vorgeschichte, Gefuehle, Vertrauen, Freunde/Rivalen, Rache, die letzten Gedanken). |
 | 0.34.160 | Keine neue Zeile: das Muendungsfeuer haengt auch im Testmodus an der Figur und beginnt an der Laufspitze (sichtbar mit jeder Figur, die schiesst). |
 | 0.34.159 | Keine Aenderung im Testmodus (nur Gastseite im Netzspiel). |
 | 0.34.158 | Bot-Wagen in Fahrt uebernehmen: FAHRER setzen, mit ICH neben dem fahrenden Wagen E halten - die Reichweite waechst mit dem Tempo, der Bot haelt an. |
