@@ -15347,12 +15347,17 @@ _tm.toeten(_lieg115)
 _lieg115.ruf_sperre = 0.0
 _klaenge115 = []
 _tm.welt.klang = lambda n_, *a_, **k_: _klaenge115.append(n_)
+# Seit 0.34.164 laeuft der Ruf nicht mehr ueber welt.klang (den hoerte jeder),
+# sondern als eigener Ton nur fuer die eigene Seite und als Wirkung `k` mit der
+# Seite an die Gaeste - gezaehlt wird darum die Wirkung.
+_tm._wirkung = []
 try:
     _tm.beobachter = True
     _tm._rufen(_lieg115)
-    _still115 = (list(_klaenge115), _lieg115.ruf_zeigen)
+    _still115 = (list(_klaenge115) + [w_[5] for w_ in _tm._wirkung if w_[0] == "k"], _lieg115.ruf_zeigen)
     _tm.beobachter = False
     _tm._rufen(_lieg115)
+    _klaenge115 += [w_[5] for w_ in _tm._wirkung if w_[0] == "k"]
 finally:
     del _tm.welt.klang
     _tm.beobachter = True
@@ -18335,7 +18340,9 @@ pruef("... er setzt auf und ist wieder ein Wagen am Boden (trefferbar), sonst st
       not _ts113.luft and _ts113.hoehe == 0.0 and (_ts113.trefferbar or _ts113.kaputt) and not _ts113.kaputt,
       "luft %s hoehe %.0f kaputt %s" % (_ts113.luft, _ts113.hoehe, _ts113.kaputt))
 # Nur Flak trifft Abwuerfe am Schirm: ein gewoehnlicher Schuetze rastet dort nicht ein.
-_tm113.nachschub_setzen("munition", _z113(30, 4), {"team": 1})
+# Seit 0.34.164 ein Buggy: Munition kommt jetzt in der Kapsel (in einer halben
+# Sekunde unten), am Schirm haengen nur noch Fahrzeuge.
+_tm113.nachschub_setzen("buggy", _z113(30, 4), {"team": 1})
 for _ in range(int(1.6 / K.FIXED_DT)):
     _tm113.schritt(K.FIXED_DT)
 _ab113 = _tm113.abwuerfe[0]

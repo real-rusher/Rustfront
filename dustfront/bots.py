@@ -3354,6 +3354,8 @@ class BotTeil:
             if (not x.lebt or getattr(x, "am_boden", False) or x.hirn is None
                     or x.fraktion != fraktion or x.ebene != ebene):
                 continue
+            if self._schuetze_bekannt(x, von):
+                continue
             if x is not opfer:
                 if x.pos.distance_to(opfer.pos) > p["zeugen"]:
                     continue
@@ -3394,6 +3396,20 @@ class BotTeil:
             liste.append((pygame.Vector2(ort), ebene, jetzt))
             del liste[:-p["hoechstens"]]
 
+    @staticmethod
+    def _schuetze_bekannt(x, von) -> bool:
+        """Weiss `x` schon, wo der Schuetze ist - gesehen, oder sein Trupp
+        kennt ihn? Dann peilt er nicht: die Peilung ist fuer den, den keiner
+        sieht. Sonst zog sie Leute aus dem Feuerschutz zu einer Spur, waehrend
+        der Gegner offen dastand (tests/test_verhalten.py feuerschutz)."""
+        h = x.hirn
+        if von is None or h is None:
+            return False
+        if h.ziel is von or von in getattr(h, "gesehen", {}):
+            return True
+        t = getattr(h, "trupp", None)
+        return t is not None and von in getattr(t, "lage", {})
+
     def knall_peilen(self, pos, ebene: int, quelle, weite: float) -> None:
         """Ein lauter Schuss (Scharfschuetzengewehr, Panzerbuechse; seit
         0.34.164): wer ihn nur von weitem hoert (weiter als K.BOTS "gehoer",
@@ -3409,7 +3425,8 @@ class BotTeil:
         gesagt = set()
         for x in self._bots():
             if (not x.lebt or getattr(x, "am_boden", False) or x.hirn is None or x.ebene != ebene
-                    or x.fraktion == fraktion or x.hirn.ziel is not None):
+                    or x.fraktion == fraktion or x.hirn.ziel is not None
+                    or self._schuetze_bekannt(x, von)):
                 continue
             d = x.pos.distance_to(pos)
             if d <= K.BOTS["gehoer"] or d > weite or d < 1.0:
