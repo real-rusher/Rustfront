@@ -187,10 +187,25 @@ def _tragschrauber(m):
     m.rad(74, 74, 7)
 
 
+def _schreiter(m):
+    """Der Mech von der Seite (seit 0.34.163): Kabine, MG nach vorn, zwei
+    Beine mit Knie und flachem Fuss."""
+    m.rect(28, 12, 46, 30, rund=6)                    # Kabine
+    m.rect(60, 20, 8, 8, loch=True)                   # Sehschlitz
+    m.balken((70, 30), (96, 30), 7)                   # Zwillings-MG
+    m.rect(10, 16, 20, 16, rund=3)                    # Raketenkasten
+    m.balken((42, 42), (32, 62), 9)                   # hinteres Bein
+    m.balken((32, 62), (38, 84), 8)
+    m.rect(26, 82, 26, 9, rund=3)
+    m.balken((60, 42), (70, 62), 9)                   # vorderes Bein
+    m.balken((70, 62), (64, 84), 8)
+    m.rect(56, 82, 28, 9, rund=3)
+
+
 ZEICHNER = {"buggy": _buggy, "krad": _krad, "panzer": _panzer, "jagdpanzer": _jagdpanzer,
             "panzerwagen": _panzerwagen, "flakwagen": _flakwagen, "trosswagen": _trosswagen,
             "funkwagen": _funkwagen, "werfer": _werfer, "spulenwagen": _spulenwagen,
-            "tragschrauber": _tragschrauber}
+            "tragschrauber": _tragschrauber, "schreiter": _schreiter}
 
 _MERK: dict = {}
 _PIKTO: dict = {}

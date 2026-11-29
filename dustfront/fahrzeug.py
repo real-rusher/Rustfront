@@ -3239,11 +3239,281 @@ class Flakwagen(Panzerwagen):
         self.ruecklauf = f["ring_ruecklauf"] * 2.0
 
 
+class Schreiter(Panzer):
+    """Der SCHREITER (seit 0.34.163): ein Mech wie die Exosuits aus
+    Helldivers 1, gezeichnet im Stil des Panzers (art_mech.py).
+
+    Er faehrt mit der Physik des Panzers - die Beine sind die Wanne, der
+    Rumpf ist der Turm und dreht zum Zeiger. Linke Maustaste: das Zwillings-
+    MG am linken Arm (die Rohre abwechselnd, es wird heiss). Rechte: eine
+    Salve aus dem Raketenkasten am rechten Arm; die Raketen sind begrenzt und
+    kommen langsam wieder (K.FAHRZEUG_WAFFEN "mech_raketen").
+
+    Die Beine laufen mit dem Weg (`_ketten`): `ph_links` ist die Phase des
+    Doppelschritts, `ph_rechts` die Schrittweite. Setzt ein Fuss auf, stampft
+    es (`_stampfen`). Weil `_ketten` auch beim Gast laeuft (Schwer.staub_gast,
+    aus dem gemeldeten Tempo), hoert und sieht er jeden Schritt selbst - uebers
+    Netz geht dafuer nichts zusaetzlich, nur die Zahl der Raketen."""
+
+    art = "schreiter"
+    werte = K.SCHREITER
+    aufbau_name = "schreiter_rumpf"
+    mg_waffe = "mech_mg"
+
+    def __init__(self, pos, ebene: int = 0, winkel: float = 0.0,
+                 nur_bild: bool = False) -> None:
+        super().__init__(pos, ebene, winkel, nur_bild)
+        self.raketen = int(K.FAHRZEUG_WAFFEN["mech_raketen"]["magazin"])
+        self._raketen_laden = 0.0        # Sekunden, bis eine Rakete dazukommt
+        self.salve_rest = 0              # so viele Raketen der Salve stehen noch aus
+        self.salve_takt = 0.0
+        self._rohr = 0                   # welches Rohr des Kastens als naechstes
+        self._mg_lauf = 0                # welcher der beiden MG-Laeufe
+        self._servo_weg = 0.0            # Grad, die der Rumpf im Takt gedreht hat
+        self._servo_rest = 0.0
+        self._aufbau_alt = self.aufbau
+        self.schritte = 0                # aufgesetzte Fuesse, gezaehlt (Tests, INFO)
+
+    @property
+    def massstab(self) -> float:
+        """Entwurfspixel -> Spielpixel (wie art_mech.MG)."""
+        return K.FAHRZEUG_BILD["groesse"] * self.werte["bild_faktor"]
+
+    # ---- Die Beine ------------------------------------------------------
+    def _ketten(self, dt: float) -> None:
+        """Statt Ketten: die Phase des Doppelschritts laeuft mit dem Weg, und
+        zwar so, dass der stehende Fuss am Boden bleibt - ein ganzer
+        Doppelschritt ist vier halbe Schrittweiten lang. Dreht er auf der
+        Stelle, tritt er dabei. Bleibt er stehen, setzt er den Fuss in der
+        Luft noch ab, und die Schrittweite geht auf null (Fuesse beieinander)."""
+        if self.kaputt or dt <= 0.0:
+            return
+        f = self.werte
+        vx = self.geschw.dot(self.vorn)
+        dreh = abs(self.gier) * f["ketten_abstand"]
+        weg = vx + (dreh if vx >= 0.0 else -dreh)
+        tempo = abs(weg)
+        laeuft = tempo >= 2.0
+        soll = (min(1.0, f["weite_min"] + (1.0 - f["weite_min"]) * tempo / f["hoechst"])
+                if laeuft else 0.0)
+        self.ph_rechts = naehern(self.ph_rechts, soll, f["weite_wechsel"] * dt)
+        alt = self.ph_links
+        if laeuft:
+            zyklus = 4.0 * f["schritt"] * self.massstab * max(f["weite_min"], self.ph_rechts)
+            neu = alt + weg * dt / zyklus
+        elif alt in (0.0, 0.5):
+            neu = alt
+        else:
+            # Stehen: weiter bis zum naechsten Punkt, an dem beide Fuesse stehen.
+            neu = min(0.5 if alt < 0.5 else 1.0, alt + f["absetzen"] * dt)
+        # Aufgesetzt wird an jeder halben Phase: vorwaerts bei 0 der linke Fuss
+        # und bei 0,5 der rechte, rueckwaerts umgekehrt (art_mech.bein_lage).
+        a, b = alt * 2.0, neu * 2.0
+        if b > a:
+            for m in range(int(math.floor(a)) + 1, int(math.floor(b)) + 1):
+                self._stampfen(-1 if m % 2 == 0 else 1, 1.0)
+        elif b < a:
+            for m in range(int(math.ceil(a)) - 1, int(math.ceil(b)) - 1, -1):
+                self._stampfen(1 if m % 2 == 0 else -1, -1.0)
+        self.ph_links = neu % 1.0
+        self._servo(dt)
+
+    def fuss_ort(self, seite: int, richtung: float = 1.0) -> pygame.Vector2:
+        """Wo der Fuss dieser Seite (-1 links, 1 rechts) gerade aufsetzt."""
+        f = self.werte
+        vorn = self.vorn
+        quer = pygame.Vector2(-vorn.y, vorn.x)
+        m = self.massstab
+        vor = richtung * f["schritt"] * max(0.15, self.ph_rechts) * m
+        return self.pos + vorn * vor + quer * (seite * f["bein_y"] * m)
+
+    def _stampfen(self, seite: int, richtung: float) -> None:
+        """Ein Fuss setzt auf: Klang, Staub, Fussabdruck und ein Schlag auf die
+        Kamera - je weiter der Schritt, desto schwerer. In der Furt spritzt es,
+        statt zu stauben."""
+        w = self.welt
+        if w is None:
+            return
+        f = self.werte
+        self.schritte += 1
+        p = self.fuss_ort(seite, richtung)
+        schwer = 0.5 + 0.5 * self.ph_rechts
+        w.klang("mech_schritt", f["stampf_laut"] * (0.55 + 0.45 * schwer), p, self.ebene)
+        w.ruckeln(f["stampf_ruckeln"] * schwer, "schritt", p, self.ebene, self.fahrer)
+        from . import effekte
+        from .art_mech import fussabdruck
+        from .entities import wolke
+        if w.seicht(p, self.ebene):
+            effekte.ring(w, p.x, p.y, self.ebene, 4.0, 16.0, 0.6, (178, 214, 222))
+            return
+        wolke(w, p, int(f["stampf_staub"] * schwer) + 2, 55.0, 0.7, K.C_SAND_KORN,
+              self.ebene, 2, "bodenstaub")
+        abdruck = fussabdruck(self.winkel)
+        w.ebene(self.ebene).dekal(abdruck, p.x - abdruck.get_width() / 2.0,
+                                  p.y - abdruck.get_height() / 2.0)
+
+    def _servo(self, dt: float) -> None:
+        """Dreht der Rumpf schnell genug, surren die Servos - im Takt, aus dem
+        Weg des Rumpfs ueber den Takt (beim Gast kommt der Winkel in Spruengen)."""
+        f = self.werte
+        diff = abs((self.aufbau - self._aufbau_alt + 180.0) % 360.0 - 180.0)
+        self._aufbau_alt = self.aufbau
+        if diff > 90.0:
+            diff = 0.0           # gesetzt (Spawner, Wiedereinsetzen), nicht gedreht
+        self._servo_weg += diff
+        self._servo_rest -= dt
+        if self._servo_rest > 0.0:
+            return
+        if self._servo_weg >= f["servo_ab"] * f["servo_takt"] and self.welt is not None:
+            self.welt.klang("mech_servo", f["servo_laut"], self.pos, self.ebene)
+        self._servo_rest = f["servo_takt"]
+        self._servo_weg = 0.0
+
+    def _spuren(self) -> None:
+        """Keine Kettenspuren - die Fuesse hinterlassen Abdruecke (_stampfen)."""
+
+    # ---- Die Waffen -----------------------------------------------------
+    def schritt(self, dt: float) -> None:
+        super().schritt(dt)
+        if self.nur_bild or self.welt is None or self.kaputt:
+            return
+        self._raketen_nachladen(dt)
+        if self.salve_rest > 0:
+            if self.fahrer is None or self.emp_rest > 0.0:
+                self.salve_rest = 0
+                return
+            self.salve_takt -= dt
+            if self.salve_takt <= 0.0:
+                self._rakete()
+
+    def _raketen_nachladen(self, dt: float) -> None:
+        d = K.FAHRZEUG_WAFFEN["mech_raketen"]
+        if self.raketen >= d["magazin"]:
+            self._raketen_laden = d["nachladen"]
+            return
+        self._raketen_laden -= dt
+        if self._raketen_laden <= 0.0:
+            self.raketen += 1
+            self._raketen_laden = d["nachladen"]
+
+    def _richtung_zum_zeiger(self, von, schwenk: float) -> float:
+        """Zum Zeiger des Fahrers, aber nur so weit neben der Rumpfrichtung -
+        die Arme sitzen seitlich; geradeaus flogen die Kugeln am Zeiger vorbei."""
+        ziel = getattr(self.fahrer, "ziel", None)
+        if ziel is None:
+            return self.aufbau
+        d = pygame.Vector2(ziel) - von
+        if d.length_squared() < 60.0 * 60.0:
+            return self.aufbau
+        rel = (math.degrees(math.atan2(d.y, d.x)) - self.aufbau + 180.0) % 360.0 - 180.0
+        return self.aufbau + max(-schwenk, min(schwenk, rel))
+
+    def _schiessen(self) -> None:
+        f = self.werte
+        if self.feuer and self.takt.get("mech_mg", 0.0) <= 0.0:
+            lauf = f["mg_muendung"][self._mg_lauf]
+            self._mg_lauf = (self._mg_lauf + 1) % len(f["mg_muendung"])
+            m = self.aufbau_mitte() + pygame.Vector2(lauf).rotate(self.aufbau)
+            richtung = self._richtung_zum_zeiger(m, f["mg_schwenk"])
+            self._mg("mech_mg", m, richtung, m - pygame.Vector2(16, 0).rotate(self.aufbau))
+            self.ruecklauf = f["ruecklauf"]
+        d = K.FAHRZEUG_WAFFEN["mech_raketen"]
+        if (self.zweit and self.salve_rest <= 0 and self.raketen > 0
+                and self.takt.get("mech_raketen", 0.0) <= 0.0):
+            self.takt["mech_raketen"] = d["takt"]
+            self.salve_rest = min(int(d["salve"]), self.raketen)
+            self.salve_takt = 0.0
+
+    def _rakete(self) -> None:
+        """Eine Rakete der Salve aus dem naechsten Rohr. Sie startet erst am
+        Rand des eigenen Fussabdrucks - sonst traefe sie den eigenen Mech."""
+        f = self.werte
+        d = K.FAHRZEUG_WAFFEN["mech_raketen"]
+        self.salve_rest -= 1
+        self.salve_takt = d["salve_takt"]
+        if self.raketen <= 0:
+            self.salve_rest = 0
+            return
+        self.raketen -= 1
+        rohr = f["raketen_rohre"][self._rohr]
+        self._rohr = (self._rohr + 1) % len(f["raketen_rohre"])
+        m = self.aufbau_mitte() + pygame.Vector2(rohr).rotate(self.aufbau)
+        richtung = (self._richtung_zum_zeiger(m, f["raketen_schwenk"])
+                    + RND.uniform(-d["streuung"], d["streuung"]))
+        hin = pygame.Vector2(1, 0).rotate(richtung)
+        start = pygame.Vector2(m)
+        for _ in range(20):
+            if not self.beruehrt(start, 6.0):
+                break
+            start += hin * 3.0
+        from .entities import Rakete
+        self.welt.dazu(Rakete(start, richtung, d, self.ebene, self.fahrer, None, "mech_raketen"))
+        self.welt.raketenstart(m, richtung, self.ebene, self.fahrer, None)
+        if hasattr(self.fahrer, "zaehlen"):
+            self.fahrer.zaehlen("schuesse", 1.0, "mech_raketen")
+
+    # ---- Zeichnen -------------------------------------------------------
+    def _wanne_flaeche(self, bilder):
+        if self.kaputt:
+            return bilder.gedreht(self.bild, self.winkel)
+        from .art_mech import beine_bild
+        return beine_bild(bilder, self.winkel, self.ph_links, self.ph_rechts)
+
+    def _wiegen(self) -> pygame.Vector2:
+        """Das Gewicht liegt auf dem stehenden Bein: der Rumpf wiegt im Gang
+        ein wenig zu ihm hin (links in der ersten Haelfte des Doppelschritts)."""
+        quer = pygame.Vector2(-self.vorn.y, self.vorn.x)
+        return quer * (-self.werte["wiegen"] * self.ph_rechts
+                       * math.sin(2.0 * math.pi * self.ph_links))
+
+    def zeichnen_oben(self, renderer, ziel, p, dunkel=None) -> None:
+        """Wie beim Panzer, dazu der Schatten des Rumpfs auf den Beinen (der
+        Rumpf steht hoeher - so liest man die Beine als darunter) und das
+        Wiegen im Gang."""
+        if self.kaputt:
+            return
+        from .art_fahrzeuge import aufbau_bild
+        from .art_mech import rumpf_schatten
+        hx, hy = self._mitte_bild(p)
+        wiegen = self._wiegen()
+        hx, hy = hx + round(wiegen.x), hy + round(wiegen.y)
+        name = self.aufbau_bild_name()
+        sch = rumpf_schatten(renderer.bilder, name, self.aufbau)
+        ziel.blit(sch, sch.get_rect(center=(hx + 1, hy + 2)))
+        s = aufbau_bild(renderer.bilder, name, self.aufbau, self.ruecklauf)
+        if dunkel is not None:
+            s = renderer.dunkel(s, dunkel)
+        elif self.blitz > 0:
+            s = s.copy()
+            s.fill((140, 140, 140), special_flags=pygame.BLEND_RGB_ADD)
+        ziel.blit(s, s.get_rect(center=(hx, hy)))
+
+    # ---- Netz -----------------------------------------------------------
+    def netz_extra(self):
+        """Wie viele Raketen noch im Kasten sind (fuer die Anzeige beim Gast)."""
+        return int(self.raketen)
+
+    def netz_extra_setzen(self, wert) -> None:
+        try:
+            self.raketen = max(0, min(99, int(wert)))
+        except (TypeError, ValueError):
+            pass
+
+    def zuruecksetzen(self) -> None:
+        super().zuruecksetzen()
+        self.raketen = int(K.FAHRZEUG_WAFFEN["mech_raketen"]["magazin"])
+        self._raketen_laden = 0.0
+        self.salve_rest = 0
+        self.ph_links = self.ph_rechts = 0.0
+        self._aufbau_alt = self.aufbau
+
+
 # Welche Art zu welcher Klasse und zu welchem Buchstaben in der Karte.
 ARTEN = {"buggy": Buggy, "panzer": Panzer, "panzerwagen": Panzerwagen,
          "krad": Krad, "jagdpanzer": Jagdpanzer, "trosswagen": Trosswagen,
          "spulenwagen": Spulenwagen, "funkwagen": Funkwagen,
-         "werfer": Werfer, "tragschrauber": Tragschrauber, "flakwagen": Flakwagen}
+         "werfer": Werfer, "tragschrauber": Tragschrauber, "flakwagen": Flakwagen,
+         "schreiter": Schreiter}
 
 
 def marken() -> list:

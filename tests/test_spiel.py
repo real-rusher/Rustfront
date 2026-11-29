@@ -19490,9 +19490,10 @@ _vorschlag129 = dict(munition=3, medkit=3, buggy=4, krad=3, aufklaerung=5, napal
                      tragschrauber=12, flakwagen=6)
 _preis129 = {n_: c_ for n_, c_, _t in K.SCHLACHT["belohnungen"]}
 pruef("Preise: alles billiger als im Vorschlag, der Konter Flak billiger als der Tragschrauber",
-      # Seit 0.34.154 kommen die gerufenen Waffen dazu (waffe_*) - die gab es im Vorschlag nicht.
+      # Seit 0.34.154 kommen die gerufenen Waffen dazu (waffe_*), seit 0.34.163 der
+      # SCHREITER - die gab es im Vorschlag nicht.
       set(_vorschlag129) <= set(_preis129)
-      and all(n_ in _vorschlag129 or n_.startswith("waffe_") for n_ in _preis129)
+      and all(n_ in _vorschlag129 or n_.startswith("waffe_") or n_ == "schreiter" for n_ in _preis129)
       and all(_preis129[n_] < _vorschlag129[n_] for n_ in _vorschlag129)
       and _preis129["flakwagen"] < _preis129["tragschrauber"], str(_preis129))
 pruef("... Panzer, Napalm und Tragschrauber frueher als im Vorschlag (dort erst ganz am Ende)",
@@ -22940,6 +22941,185 @@ _tm161b.zeichnen(_bild161, 1.0)
 pruef("... die Befehle am Zeiger kommen an, und INFO/GEDANKEN zeichnen Armeen und Seelen",
       len([b_ for b_ in _am161.befehle if not b_.fertig]) >= 4)
 _tm161.verlassen(); _tm161b.verlassen()
+
+# ── 0.34.163: der SCHREITER (Mech) ─────────────────────────────────────────
+print("\n-- 0.34.163: SCHREITER - Bilder, Eintraege, Netz")
+from dustfront import fahrzeug as _FZ163, art_mech as _AM163, kartensymbole as _KS163, art_figuren as _AF163
+from dustfront.core import Bilder as _Bi163
+_bi163 = _Bi163()
+_namen163 = ["schreiter", "schreiter_rumpf", "schreiter_rumpf_fahrer", "schreiter_wrack", "schreiter_schatten"] \
+    + ["schreiter_rumpf_%s_fahrer" % k_["name"].lower() for k_ in K.TEAMS["kombi"]]
+pruef("Alle Bilder des SCHREITERS sind da, in ihrem Mass",
+      all(_bi163.bild(n_).get_size() == K.BILD_MASS[n_] for n_ in _namen163))
+pruef("Er ist eine Fahrzeugart (fahrzeug.ARTEN), ein Panzer im Kern: rechteckig, Rumpf als Aufbau",
+      _FZ163.ARTEN.get("schreiter") is _FZ163.Schreiter and issubclass(_FZ163.Schreiter, _FZ163.Panzer)
+      and _FZ163.Schreiter.rechteckig and _FZ163.Schreiter.aufbau_name == "schreiter_rumpf")
+pruef("Kartensymbol, Kartenzeichen, Nachschub (Dropzone) und Schadenstabelle",
+      "schreiter" in _KS163.ZEICHNER and K.SCHLACHT["dropzone"]["zeichen"]["schreiter"] == "X"
+      and any(e_[0] == "schreiter" for e_ in K.SCHLACHT["belohnungen"])
+      and "schreiter" in K.PANZERUNG)
+_g163 = [_AM163.bein_lage(q_ / 8.0, 1.0) for q_ in range(8)]
+pruef("Gang: die erste Haelfte steht der Fuss (hebt 0) und wandert von vorn nach hinten, "
+      "die zweite schwingt er (hebt > 0) nach vorn",
+      all(h_ == 0.0 for _v, h_ in _g163[:4]) and all(h_ > 0.0 for _v, h_ in _g163[5:])
+      and _g163[0][0] > _g163[2][0] > _g163[3][0] and _g163[5][0] < _g163[7][0], str(_g163))
+pruef("Im Stand (Weite 0) stehen beide Fuesse unter dem Koerper",
+      _AM163.bein_lage(0.0, 0.0) == (0.0, 0.0) and _AM163.bein_lage(0.5, 0.0) == (0.0, 0.0))
+pruef("Die Beine sehen in jeder Phase anders aus",
+      pygame.image.tobytes(_AM163.beine(0.0, 1.0), "RGBA") != pygame.image.tobytes(_AM163.beine(0.25, 1.0), "RGBA"))
+pruef("Der Rumpf mit Pilot ist ein anderes Bild als leer; MG-Ruecklauf veraendert ihn",
+      pygame.image.tobytes(_AM163.rumpf(None), "RGBA")
+      != pygame.image.tobytes(_AM163.rumpf((K.C_HULL, K.C_HULL_SH, K.C_TEAL)), "RGBA")
+      and pygame.image.tobytes(_AM163.rumpf(None, 1.0), "RGBA") != pygame.image.tobytes(_AM163.rumpf(None), "RGBA"))
+pruef("Skins: der Pilot im Rumpf traegt den Skin seines Fahrers (art_figuren._INSASSEN)",
+      "schreiter_rumpf" in _AF163._INSASSEN)
+pruef("Klaenge fuer Schritt, Servo und MG sind vorgebaut (K.KLANG_NAMEN)",
+      all(n_ in K.KLANG_NAMEN for n_ in ("mech_schritt", "mech_servo", "schuss_mech_mg")))
+_nb163 = _FZ163.neu("schreiter", (0, 0), 0, 0.0, nur_bild=True)
+_nb163.raketen = 7
+_nb2_163 = _FZ163.neu("schreiter", (0, 0), 0, 0.0, nur_bild=True)
+_nb2_163.netz_extra_setzen(_nb163.netz_extra())
+pruef("Uebers Netz: die Zahl der Raketen (netz_extra)", _nb2_163.raketen == 7)
+
+print("\n-- 0.34.163: SCHREITER - laufen, stampfen, Rumpf, Waffen")
+_tm163 = _TM87.Testmodus(app, karte="staubtal_offen")
+_tm163.wiedereinstieg = False
+random.seed(163); EN.RND.seed(163); _tm163._bot_rnd.seed(163)
+_e163 = _tm163.welt.ebene(0)
+_r163 = random.Random(163)
+for _ in range(60000):
+    _ty163 = _r163.randrange(20, _e163.hoehe - 20); _tx163 = _r163.randrange(40, _e163.breite - 60)
+    if all(not K.KACHELN[_e163.kachel(_tx163 + x_, _ty163 + dy_)]["fest"]
+           for x_ in range(-2, 40) for dy_ in range(-8, 9)):
+        break
+def _z163(x_, y_):
+    return pygame.Vector2((_tx163 + x_ + 0.5) * K.TILE, (_ty163 + y_ + 0.5) * K.TILE)
+_m163 = _tm163.fahrzeug_setzen("schreiter", _z163(4, 0), 0, {"winkel": 0})
+_f163 = _tm163.puppe_setzen(_m163.ausstiegsorte(9.0)[0], 0, {"team": 0}, name="M")
+_tm163._anwenden(_f163, {"will": [0, 0], "ziel": [0, 0], "knoepfe": ["nutzen"]})
+pruef("Mit E steigt man ein", _f163.fahrzeug is _m163 and _m163.fahrer is _f163)
+_kl163 = []
+_alt_kl163 = _tm163.welt.klang
+_tm163.welt.klang = lambda n_, *a_, **k_: (_kl163.append(n_), _alt_kl163(n_, *a_, **k_))[1]
+_dek163 = []
+_alt_dek163 = _e163.dekal
+_e163.dekal = lambda b_, x_, y_: (_dek163.append((x_, y_)), _alt_dek163(b_, x_, y_))[1]
+_ruck163 = []
+_alt_ruck163 = _tm163.welt.ruckeln
+_tm163.welt.ruckeln = lambda k_, a_="", *r_, **kw_: (_ruck163.append(a_), _alt_ruck163(k_, a_, *r_, **kw_))[1]
+_start163 = pygame.Vector2(_m163.pos)
+_winkel163 = _m163.winkel
+for _i in range(int(3.0 / K.FIXED_DT)):
+    _tm163._anwenden(_f163, {"will": [0, -1], "ziel": [_m163.pos.x, _m163.pos.y - 300], "knoepfe": []})
+    _tm163.schritt(K.FIXED_DT)
+_weg163 = _m163.pos.distance_to(_start163)
+_erwartet163 = _weg163 / (2.0 * K.SCHREITER["schritt"] * _m163.massstab)
+pruef("Er laeuft (W) mit dem Hoechsttempo aus K.SCHREITER",
+      _weg163 > 120 and abs(_m163.geschw.length() - K.SCHREITER["hoechst"]) < 1.0, "%.0f px" % _weg163)
+pruef("Je halbe Schrittlaenge Weg setzt ein Fuss auf (der stehende Fuss rutscht nicht)",
+      abs(_m163.schritte - _erwartet163) <= 2, "%d Schritte, erwartet ~%.1f" % (_m163.schritte, _erwartet163))
+pruef("Jeder Schritt stampft: Klang, Fussabdruck, Ruckeln - und sonst nichts im Boden (keine Kettenspuren)",
+      _m163.schritte >= 3 and _kl163.count("mech_schritt") == _m163.schritte
+      and len(_dek163) == _m163.schritte and _ruck163.count("schritt") == _m163.schritte,
+      "%d Schritte, %d Klaenge, %d Abdruecke, %d Ruckler" % (
+          _m163.schritte, _kl163.count("mech_schritt"), len(_dek163), _ruck163.count("schritt")))
+pruef("Der Rumpf dreht zum Zeiger (oben), die Beine laufen geradeaus weiter",
+      abs(_m163.winkel - _winkel163) < 1.0 and abs(((_m163.aufbau + 90.0 + 180.0) % 360.0) - 180.0) < 3.0,
+      "Beine %.1f, Rumpf %.1f" % (_m163.winkel, _m163.aufbau))
+pruef("... und die Servos surren dabei", "mech_servo" in _kl163)
+_n163 = _m163.schritte
+for _i in range(int(1.5 / K.FIXED_DT)):
+    _tm163._anwenden(_f163, {"will": [0, 0], "ziel": [_m163.pos.x, _m163.pos.y - 300], "knoepfe": []})
+    _tm163.schritt(K.FIXED_DT)
+pruef("Bleibt er stehen, setzt er den Fuss ab: beide Fuesse am Boden, Schrittweite 0",
+      _m163.geschw.length() < 0.5 and _m163.ph_links in (0.0, 0.5) and _m163.ph_rechts == 0.0
+      and _m163.schritte - _n163 <= 1, "Phase %.2f, Weite %.2f" % (_m163.ph_links, _m163.ph_rechts))
+_n163 = _m163.schritte
+for _i in range(int(2.5 / K.FIXED_DT)):
+    _tm163._anwenden(_f163, {"will": [1, 0], "ziel": [_m163.pos.x, _m163.pos.y - 300], "knoepfe": []})
+    _tm163.schritt(K.FIXED_DT)
+pruef("Dreht er auf der Stelle, tritt er dabei", _m163.schritte - _n163 >= 2, str(_m163.schritte - _n163))
+for _i in range(int(1.0 / K.FIXED_DT)):
+    _tm163._anwenden(_f163, {"will": [0, 0], "ziel": [_m163.pos.x + 300, _m163.pos.y], "knoepfe": []})
+    _tm163.schritt(K.FIXED_DT)
+_a163 = _tm163.puppe_setzen(_m163.pos + pygame.Vector2(260, 0), 0, {"team": 1})
+_a163.leben = _a163.max_leben = 9999
+_k163 = []
+_alt_k163 = _tm163.welt.schussknall
+_tm163.welt.schussknall = lambda p_, w_, e_, waffe_, q_=None: (_k163.append((pygame.Vector2(p_), waffe_)),
+                                                              _alt_k163(p_, w_, e_, waffe_, q_))[1]
+for _i in range(int(1.0 / K.FIXED_DT)):
+    _tm163._anwenden(_f163, {"will": [0, 0], "ziel": [_a163.pos.x, _a163.pos.y], "knoepfe": [], "feuert": True})
+    _tm163.schritt(K.FIXED_DT)
+_tm163.welt.schussknall = _alt_k163
+_mg163 = [p_ for p_, w_ in _k163 if w_ == "mech_mg"]
+_quer163 = [(p_ - _m163.aufbau_mitte()).rotate(-_m163.aufbau).y for p_ in _mg163]
+pruef("LMB: das Zwillings-MG schiesst (rund 14 Schuss je Sekunde) und trifft",
+      12 <= len(_mg163) <= 16 and _a163.leben < 9999, "%d Schuss" % len(_mg163))
+pruef("... aus dem linken Arm, beide Laeufe abwechselnd",
+      all(min(abs(y_ - l_[1]) for l_ in K.SCHREITER["mg_muendung"]) < 0.1 for y_ in _quer163)
+      and all(abs(a_ - b_) > 1.0 for a_, b_ in zip(_quer163, _quer163[1:])) and _quer163[0] < -15, str(_quer163[:4]))
+pruef("... und es wird heiss wie das Bug-MG", _m163.mg_hitze > 0.05 and _m163.mg_waffe == "mech_mg")
+_l163 = _m163.leben
+_neu163 = []
+_alt_dazu163 = _tm163.welt.dazu
+_tm163.welt.dazu = lambda w_: (_neu163.append(w_), _alt_dazu163(w_))[1]
+for _i in range(int(1.2 / K.FIXED_DT)):
+    _tm163._anwenden(_f163, {"will": [0, 0], "ziel": [_a163.pos.x, _a163.pos.y], "knoepfe": [], "zielt": True})
+    _tm163.schritt(K.FIXED_DT)
+_tm163.welt.dazu = _alt_dazu163
+_rk163 = [w_ for w_ in _neu163 if type(w_).__name__ == "Rakete"]
+pruef("RMB: eine Salve von sechs Raketen aus dem Kasten (die naechste erst nach dem Takt)",
+      len(_rk163) == K.FAHRZEUG_WAFFEN["mech_raketen"]["salve"]
+      and _m163.raketen == K.FAHRZEUG_WAFFEN["mech_raketen"]["magazin"] - len(_rk163), "%d Raketen" % len(_rk163))
+_quer163r = (_rk163[0].grund_winkel - _m163.aufbau) if _rk163 else 99.0
+pruef("... sie fliegen auf den Zeiger, und der eigene Mech nimmt keinen Schaden",
+      abs(_quer163r) <= K.SCHREITER["raketen_schwenk"] + K.FAHRZEUG_WAFFEN["mech_raketen"]["streuung"] + 0.01
+      and _m163.leben == _l163, "%.1f Grad, Leben %.0f -> %.0f" % (_quer163r, _l163, _m163.leben))
+for _i in range(int(3.0 / K.FIXED_DT)):
+    _tm163._anwenden(_f163, {"will": [0, 0], "ziel": [_a163.pos.x, _a163.pos.y], "knoepfe": []})
+    _tm163.schritt(K.FIXED_DT)
+pruef("... der Gegner bekommt sie ab, der Mech nicht", _a163.leben < 9999 - 150 and _m163.leben == _l163,
+      "%.0f" % (9999 - _a163.leben))
+_r0_163 = _m163.raketen
+for _i in range(int((K.FAHRZEUG_WAFFEN["mech_raketen"]["nachladen"] + 0.2) / K.FIXED_DT)):
+    _m163.schritt(K.FIXED_DT)
+pruef("Raketen kommen langsam wieder (eine je `nachladen` Sekunden)", _m163.raketen == _r0_163 + 1,
+      "%d -> %d" % (_r0_163, _m163.raketen))
+_gast163 = _FZ163.neu("schreiter", _z163(4, 6), 0, 0.0, nur_bild=True)
+_gast163.welt = _tm163.welt
+_gast163.geschw = _gast163.vorn * K.SCHREITER["hoechst"]
+_kl163.clear()
+for _i in range(int(2.0 / K.FIXED_DT)):
+    _gast163.pos += _gast163.geschw * K.FIXED_DT
+    _gast163.staub_gast(K.FIXED_DT)
+pruef("Beim Gast: dieselben Schritte und Klaenge aus dem gemeldeten Tempo (staub_gast)",
+      _gast163.schritte >= 2 and _kl163.count("mech_schritt") == _gast163.schritte, str(_gast163.schritte))
+_tm163.welt.klang = _alt_kl163
+_e163.dekal = _alt_dek163
+_tm163.welt.ruckeln = _alt_ruck163
+
+print("\n-- 0.34.163: SCHREITER - Testmodus")
+_namen163t = [e_.name for e_ in _TM87.eintraege()]
+pruef("Spawner: SCHREITER (Objekt) und ABWURF: SCHREITER (Nachschub), Fahrzeug-Option fuer Bots",
+      "SCHREITER" in _namen163t and "ABWURF: SCHREITER" in _namen163t
+      and "schreiter" in _TM87.OPTIONEN["fahrzeug"][1]())
+_tm163.info = 1
+_tm163.beobachter = True
+_tm163.blick = _m163.ebene
+_bild163 = pygame.Surface((K.GAME_W, K.GAME_H))
+_txt163 = []
+_alt_s163 = _TM87.SCHRIFT.zeichnen
+_TM87.SCHRIFT.zeichnen = lambda z_, t_, *a_, **k_: (_txt163.append(t_), _alt_s163(z_, t_, *a_, **k_))[1]
+_tm163.zeichnen(_bild163, 1.0)
+_TM87.SCHRIFT.zeichnen = _alt_s163
+pruef("INFO zeigt beim SCHREITER Gang, Schritte und Raketen",
+      any(t_.startswith("GANG ") and "RAKETEN" in t_ for t_ in _txt163))
+_m163.leben = 1.0
+_m163.schaden(500.0, None, None, art="hohlladung")
+_tm163.zeichnen(_bild163, 1.0)
+pruef("Zerstoert: Wrack, das Bild zeichnet sich ohne Fehler", _m163.kaputt and _m163.bild == "schreiter_wrack")
+_tm163.verlassen()
 
 print()
 print("FEHLER:", fails or "keine")

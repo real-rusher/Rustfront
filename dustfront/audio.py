@@ -1025,6 +1025,57 @@ def _knistern(dur, vol, dichte=0.02, seed=0):
     return out
 
 
+def _servo(f0, f1, dur, vol, seed=0):
+    """Ein Servo: ein heller, leicht schnarrender Ton, der hoch- oder
+    herunterzieht, sanft ein- und ausgeblendet (seit 0.34.163, SCHREITER)."""
+    ton = _summen(f0, f1, dur, vol, 0.0, 0.18, seed)
+    n = len(ton)
+    for i in range(n):
+        p = i / n
+        ton[i] *= min(1.0, p * 6.0) * min(1.0, (1.0 - p) * 4.0)
+    return ton
+
+
+@platzhalter_klang("mech_schritt")
+def _mech_schritt(seed=0):
+    """Ein Fuss des SCHREITERS setzt auf (seit 0.34.163, gewuenscht: Sound,
+    "der sie erkennbar macht und wodurch man die Struktur quasi fuehlt"). In
+    der Reihenfolge, in der ein Bein arbeitet: das Knie-Servo zieht hoch,
+    dann der schwere, tiefe Aufschlag samt Erde, das Klirren der Zehenplatte
+    im Scharnier, zuletzt zischt die Hydraulik nach, die den Stoss abfaengt."""
+    vor = 0.07
+    return _mischen(
+        _servo(420, 610, vor + 0.02, 0.10, seed + 291),
+        _still(vor) + _schlag(58, 26, 0.42, 1.0, 2.2),
+        _still(vor) + _schlag(120, 60, 0.16, 0.45, 2.6),
+        _still(vor) + _rauschen(0.30, 0.55, 1600, 90, 2.0, seed + 292),
+        _still(vor + 0.012) + _schlag(1250, 820, 0.05, 0.12, 3.5),
+        _still(vor + 0.03) + _schlag(1900, 1500, 0.03, 0.06, 4.0),
+        _still(vor + 0.11) + _rauschen(0.22, 0.12, 9000, 4500, 1.4, seed + 293, hp=True),
+    )
+
+
+@platzhalter_klang("mech_servo")
+def _mech_servo(seed=0):
+    """Der Rumpf des SCHREITERS dreht: zwei Servos gegeneinander, ein
+    Surren mit leichtem Schwebeton, kurz - es wird im Takt wiederholt."""
+    return _mischen(_servo(300, 340, 0.26, 0.11, seed + 294),
+                    _servo(452, 470, 0.26, 0.06, seed + 295),
+                    _rauschen(0.26, 0.04, 3000, 2000, 0.0, seed + 296))
+
+
+@platzhalter_klang("schuss_mech_mg")
+def _schuss_mech_mg(seed=0):
+    """Das Zwillings-MG des SCHREITERS: wie das Bug-MG, etwas heller und mit
+    dem Rattern des Arms, an dem es haengt."""
+    return _mischen(
+        _rauschen(0.07, 0.7, 6200, 700, 2.4, seed + 297),
+        _rauschen(0.02, 0.22, 11000, 4200, 2.0, seed + 298, hp=True),
+        _schlag(170, 80, 0.10, 0.38, 2.2),
+        _still(0.012) + _schlag(980, 700, 0.018, 0.08, 4.0),
+    )
+
+
 @platzhalter_klang("schuss_revolver")
 def _schuss_revolver(seed=0):
     """Schwerer als der Repetierer, mit langem Nachhall der Trommel."""

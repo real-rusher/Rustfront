@@ -104,7 +104,8 @@ def _winkel_zu(von, nach) -> float:
 # Welches Fahrzeug ein Bot lieber nimmt (seit 0.34.131), in Pixeln Umweg:
 # was selten ist und viel bewirkt, zuerst - und damit eine Seite ihre Basis
 # nutzt, steigen Fahrer dort ein, wo so etwas frei steht (front._fahrer_basis).
-FAHRZEUG_VORZUG = {"tragschrauber": 520.0, "werfer": 480.0, "panzer": 420.0, "jagdpanzer": 400.0,
+FAHRZEUG_VORZUG = {"tragschrauber": 520.0, "werfer": 480.0, "panzer": 420.0, "schreiter": 410.0,
+                   "jagdpanzer": 400.0,
                    "spulenwagen": 340.0, "funkwagen": 320.0, "panzerwagen": 280.0, "flakwagen": 260.0,
                    "trosswagen": 220.0, "buggy": 60.0, "krad": 40.0}
 
@@ -2722,6 +2723,20 @@ class BotHirn(Taktik):
             return
         soll = math.degrees(math.atan2(weg.y, weg.x))
         fehl = abs(_winkel_diff(b.aufbau, soll))
+        if b.art == "schreiter":
+            # Der Mech (seit 0.34.163): das MG, wenn der Rumpf auf ihn zeigt;
+            # Raketen auf Fahrzeuge und auf mittlere Entfernung, nicht auf
+            # den, der schon an ihm klebt (die Salve traefe ihn selbst).
+            if z is None:
+                return
+            mg = K.FAHRZEUG_WAFFEN["mech_mg"]
+            frei = welt.sicht_frei(mitte, z.pos, b.ebene)
+            ein["feuert"] = fehl <= f["mg_winkel"] and dist <= mg["reichweite"] and frei
+            r = K.FAHRZEUG_WAFFEN["mech_raketen"]
+            ein["zielt"] = (frei and b.raketen > 0 and fehl <= b.werte["raketen_schwenk"]
+                            and r["radius"] * 3.0 <= dist <= r["reichweite"] * 0.8
+                            and (getattr(z, "ist_fahrzeug", False) or dist >= 260.0))
+            return
         if b.art == "jagdpanzer":
             # Die Jagdkanone (seit 0.34.131 mit Bot): weit und genau - sie
             # feuert, wenn das Rohr auf ihn zeigt und nichts dazwischen ist.

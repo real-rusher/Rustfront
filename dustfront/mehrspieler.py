@@ -4459,6 +4459,14 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, FrontTeil, 
                                  K.C_AMBER if rest <= 0.0 else K.C_MUTED, 1,
                                  ausrichtung="mitte")
                 unten += 10
+            if schwer and wagen.art == "schreiter" and not wagen.kaputt:
+                # Der Raketenkasten (seit 0.34.163): wie viele noch drin sind.
+                voll = K.FAHRZEUG_WAFFEN["mech_raketen"]["magazin"]
+                text = "RAKETEN %d/%d" % (wagen.raketen, voll)
+                SCHRIFT.zeichnen(ziel, text, int(p.x), int(p.y) + unten,
+                                 K.C_AMBER if wagen.raketen > 0 else K.C_MUTED, 1,
+                                 ausrichtung="mitte")
+                unten += 10
             if (wagen is not None and not wagen.kaputt and getattr(wagen, "mg_waffe", None)
                     and K.FAHRZEUG_WAFFEN.get(wagen.mg_waffe, {}).get("hitze")):
                 unten = self._mg_hitze_zeigen(ziel, wagen, int(p.x), int(p.y) + unten, unten)
@@ -4566,6 +4574,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, FrontTeil, 
                     self._tastenname("links"), self._tastenname("rechts"),
                     ("[LMB] KANONE  [RMB] MG" if wagen.art == "panzer"
                      else "[LMB] KANONE  [RMB] ZIELFERNROHR" if wagen.art == "jagdpanzer"
+                     else "[LMB] ZWILLINGS-MG  [RMB] RAKETEN" if wagen.art == "schreiter"
                      else "[LMB] MG"),
                     taste_e)
             elif wagen is not None and wagen.art == "tragschrauber":

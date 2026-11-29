@@ -176,7 +176,7 @@ OPTIONEN = {
     # Seit 0.34.73: die Klasse (K.KLASSEN) - Waffen, Vorteile, Faehigkeit (C).
     "klasse": ("KLASSE", lambda: [""] + list(K.KLASSEN),
                lambda v: K.KLASSEN[v]["name"] if v in K.KLASSEN else "KEINE"),
-    "fahrzeug": ("FAHRZEUG", lambda: ["panzer", "panzerwagen", "buggy", "krad", "jagdpanzer", "trosswagen", "spulenwagen", "funkwagen", "werfer", "tragschrauber", "flakwagen"],
+    "fahrzeug": ("FAHRZEUG", lambda: ["panzer", "panzerwagen", "buggy", "krad", "jagdpanzer", "trosswagen", "spulenwagen", "funkwagen", "werfer", "tragschrauber", "flakwagen", "schreiter"],
                  lambda v: v.upper()),
     "fuehrer": ("ANFÜHRER", lambda: ["funk", "ohne", "keiner"],
                 lambda v: {"funk": "MIT FUNK", "ohne": "OHNE FUNK", "keiner": "KEINER"}[v]),
@@ -327,6 +327,10 @@ def eintraege() -> list:
                 lambda t, p, e, w: t.fahrzeug_setzen("krad", p, e, w)),
         Eintrag("JAGDPANZER", "OBJEKTE", ("anzahl", "streuung", "winkel"),
                 lambda t, p, e, w: t.fahrzeug_setzen("jagdpanzer", p, e, w)),
+        # Seit 0.34.163: der Mech. Mit E hinein; laufen, der Rumpf folgt dem
+        # Zeiger, LMB Zwillings-MG, RMB Raketensalve. INFO (8) zeigt die Fuesse.
+        Eintrag("SCHREITER", "OBJEKTE", ("anzahl", "streuung", "winkel"),
+                lambda t, p, e, w: t.fahrzeug_setzen("schreiter", p, e, w)),
         # Seit 0.34.108: Nachschub fuer die Front. Mit einer Figur (SPIELER,
         # ICH) hinten dranstellen und E druecken.
         Eintrag("TROSSWAGEN", "OBJEKTE", ("anzahl", "streuung", "winkel"),
@@ -382,6 +386,8 @@ def eintraege() -> list:
                 lambda t, p, e, w: t.nachschub_setzen("krad", p, w), mehrfach=False),
         Eintrag("ABWURF: JAGDPANZER", "NACHSCHUB", ("team",),
                 lambda t, p, e, w: t.nachschub_setzen("jagdpanzer", p, w), mehrfach=False),
+        Eintrag("ABWURF: SCHREITER", "NACHSCHUB", ("team",),
+                lambda t, p, e, w: t.nachschub_setzen("schreiter", p, w), mehrfach=False),
         Eintrag("ABWURF: TRAGSCHRAUBER", "NACHSCHUB", ("team",),
                 lambda t, p, e, w: t.nachschub_setzen("tragschrauber", p, w), mehrfach=False),
         Eintrag("ABWURF: FLAKWAGEN", "NACHSCHUB", ("team",),
@@ -2753,6 +2759,25 @@ class Testmodus(Gefecht):
             SCHRIFT.zeichnen(ziel, text, x, y, farbe, 1, ausrichtung="mitte")
         return belegt
 
+    def _schreiter_info(self, ziel) -> None:
+        """Der SCHREITER (seit 0.34.163): wo die Fuesse aufsetzen (Kreuz links,
+        Kreis rechts), Gang, Schritte und Raketen."""
+        kam = self.kamera
+        for b in self.fahrzeuge:
+            if b.art != "schreiter" or b.ebene != self.blick or b.kaputt:
+                continue
+            for seite in (-1, 1):
+                q = kam.zu_bild(b.fuss_ort(seite))
+                if seite < 0:
+                    pygame.draw.line(ziel, K.C_TEAL, (q.x - 3, q.y - 3), (q.x + 3, q.y + 3), 1)
+                    pygame.draw.line(ziel, K.C_TEAL, (q.x - 3, q.y + 3), (q.x + 3, q.y - 3), 1)
+                else:
+                    pygame.draw.circle(ziel, K.C_TEAL, (int(q.x), int(q.y)), 3, 1)
+            p = kam.zu_bild(b.pos)
+            SCHRIFT.zeichnen(ziel, "GANG %.2f  WEITE %.2f  SCHRITTE %d  RAKETEN %d" % (
+                b.ph_links, b.ph_rechts, b.schritte, b.raketen),
+                int(p.x), int(p.y) - int(b.huelle_radius) - 12, K.C_TEAL, 1, ausrichtung="mitte")
+
     def _info_zeichnen(self, ziel) -> None:
         """Was die KI gerade denkt: Linien zu Ziel, Flanke, Deckung und
         Sammelpunkt, darueber der Zustand."""
@@ -2767,6 +2792,7 @@ class Testmodus(Gefecht):
                                  ausrichtung="mitte")
         if self.front_an and self.blick == 0:
             self._front_info(ziel)
+        self._schreiter_info(ziel)
         for k in self._bots():
             if k.ebene != self.blick or not k.lebt or k.hirn is None:
                 continue

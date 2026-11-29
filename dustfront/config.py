@@ -327,6 +327,7 @@ RUCKELN = dict(
         treffer=0.16,     # wenn es einen selbst trifft
         explosion=0.30,
         sturz=0.35,
+        schritt=0.28,     # der SCHREITER setzt einen Fuss auf (seit 0.34.163)
         tod=0.0,          # dass jemand faellt, reisst niemandem das Bild
     ),
 )
@@ -870,6 +871,9 @@ KLANG_NAMEN = (
     "panzer_motor",         # Ketten und Motor, in einem Takt, solange er faehrt
     "panzerwagen_motor",
     "rammen",               # ein Fahrzeug rammt jemanden
+    "mech_schritt",         # der SCHREITER setzt einen Fuss auf (seit 0.34.163)
+    "mech_servo",           # sein Rumpf dreht: Servos surren
+    "schuss_mech_mg",       # sein Zwillings-MG
 
     # Seit 0.34.72 (gemeldet: "Klaenge kannst du mal alle erzeugen"): die
     # Waffen aus dem Paket, Fahrzeuge und Ausruestung. Jeder hat einen
@@ -1332,7 +1336,7 @@ SCHLACHT = dict(
                   rauch=22, rauch_tempo=0.26, steigen=64.0, rauch_gross=30, wind=0.65, rauch_deck=245.0,
                   rauch_freund=(120, 170, 255), rauch_feind=(240, 88, 72), rauch_alt=(150, 150, 160),
                   licht_freund=(110, 180, 255), licht_feind=(255, 96, 70),
-                  zeichen=dict(buggy="B", flakwagen="A", tragschrauber="H", werfer="W", funkwagen="F", spulenwagen="S", krad="K", jagdpanzer="J", panzer="P", panzerwagen="L", munition="M",
+                  zeichen=dict(buggy="B", flakwagen="A", tragschrauber="H", werfer="W", funkwagen="F", spulenwagen="S", krad="K", jagdpanzer="J", schreiter="X", panzer="P", panzerwagen="L", munition="M",
                                medkit="+")),
     # Punkte (nur Menschen). Ein zerstoertes Fahrzeug bringt seit 0.34.129 die
     # Haelfte seines Kaufpreises (`fahrzeug_anteil`, mindestens `fahrzeug_min`),
@@ -1366,6 +1370,7 @@ SCHLACHT = dict(
         ("panzerwagen", 6, "DROPZONE: PANZERWAGEN"),
         ("panzer", 9, "DROPZONE: PANZER"),
         ("jagdpanzer", 8, "DROPZONE: JAGDPANZER"),
+        ("schreiter", 8, "DROPZONE: SCHREITER"),
         ("spulenwagen", 8, "DROPZONE: SPULENWAGEN"),
         ("funkwagen", 6, "DROPZONE: FUNKWAGEN"),
         ("werfer", 10, "DROPZONE: WERFER"),
@@ -1391,7 +1396,7 @@ SCHLACHT = dict(
     # nach so vielen Sekunden (lange Runden warten sonst zu lange). AUS: alles sofort.
     stufe=dict(munition=0, medkit=0, krad=0, buggy=0, aufklaerung=0,
                panzerwagen=1, flakwagen=1, funkwagen=1, fallschirmjaeger=1, napalm=1,
-               panzer=2, jagdpanzer=2, spulenwagen=2, tragschrauber=2,
+               panzer=2, jagdpanzer=2, schreiter=2, spulenwagen=2, tragschrauber=2,
                werfer=3,
                waffe_flammenwerfer=0, waffe_panzerbuechse=0, waffe_minigun=1, waffe_raketenbuendel=1,
                waffe_spule=1),
@@ -1403,11 +1408,11 @@ SCHLACHT = dict(
     ),
     # So viele gekaufte je Seite gleichzeitig (lebend oder noch im Anflug) -
     # seit 0.34.130 nur mit der Regel HÖCHSTENS JE SEITE (Vorgabe aus).
-    hoechstens_je_seite=dict(panzerwagen=3, flakwagen=2, funkwagen=1, jagdpanzer=2,
+    hoechstens_je_seite=dict(panzerwagen=3, flakwagen=2, funkwagen=1, jagdpanzer=2, schreiter=2,
                              spulenwagen=1, panzer=2, tragschrauber=1, werfer=1),
     # Nur in der eigenen Haelfte abzuwerfen: wirkt auf Entfernung, gehoert nach hinten.
     nur_eigene_haelfte=("funkwagen", "werfer", "tragschrauber"),
-    belohnung_hilfe=dict(flakwagen="BOT-FLAK GEGEN FLIEGER", tragschrauber="FLIEGT, SIEHT ALLES, ZWEI BOMBEN", werfer="SALVEN AUF GESEHENE ZIELE, SEHR ZERBRECHLICH", funkwagen="PEILEN ODER STÖREN, NUR AUFGEBAUT", spulenwagen="BLITZ UND EMP-FELD, NUR AUFGEBAUT", krad="EINMAL, SCHNELL, KEIN SCHUTZ", jagdpanzer="EINMAL, WEIT, NUR VON VORN DICK",
+    belohnung_hilfe=dict(flakwagen="BOT-FLAK GEGEN FLIEGER", tragschrauber="FLIEGT, SIEHT ALLES, ZWEI BOMBEN", werfer="SALVEN AUF GESEHENE ZIELE, SEHR ZERBRECHLICH", funkwagen="PEILEN ODER STÖREN, NUR AUFGEBAUT", spulenwagen="BLITZ UND EMP-FELD, NUR AUFGEBAUT", krad="EINMAL, SCHNELL, KEIN SCHUTZ", jagdpanzer="EINMAL, WEIT, NUR VON VORN DICK", schreiter="MECH: MG UND RAKETEN, DREHT DEN RUMPF",
                          munition="DREI KISTEN AM FALLSCHIRM", medkit="DREI MEDKITS AM FALLSCHIRM",
                          buggy="EINMAL, AUF FREIEM GELÄNDE", aufklaerung="DECKT AUF, MARKIERT LANGE",
                          panzerwagen="EINMAL, AUF FREIEM GELÄNDE", panzer="EINMAL, AUF FREIEM GELÄNDE",
@@ -2004,6 +2009,76 @@ JAGDPANZER = dict(
     balken_breite=42,
 )
 
+# Der SCHREITER (seit 0.34.163, gewuenscht: "Mechs, Struktur wie in Helldivers"):
+# ein Mech wie die Exosuits aus Helldivers 1 - zwei Beine, ein Rumpf, der wie
+# ein Turm zum Zeiger dreht, links ein Zwillings-MG, rechts ein Raketenkasten.
+# Faehrt mit der Physik des Panzers (dreht auf der Stelle, rutscht nicht),
+# bleibt aber schnell stehen: Beine rollen nicht aus. Die Beine laufen mit dem
+# Weg (fahrzeug.Schreiter._ketten); bei jedem Aufsetzen stampft es (Klang,
+# Staub, Fussabdruck, Ruckeln) - beim Gast genauso, aus dem gemeldeten Tempo.
+SCHREITER = dict(
+    PANZER,
+    marke="X",
+    name="SCHREITER",
+    hoechst=62.0,
+    rueckwaerts=40.0,
+    beschleunigung=130.0,
+    bremse=280.0,
+    rollen=260.0,             # ohne Gas steht er bald: Beine rollen nicht aus
+    drehen=95.0,
+    drehen_fahrt=0.7,
+    dreh_beschl=600.0,
+    # Fussabdruck: so breit wie die Arme, so lang wie die Kabine samt Fuessen.
+    vorn=22.0, hinten=-22.0, halb=27.0,
+    ketten_abstand=22.2,      # Mitte bis Bein (bein_y * Massstab) - fuers Drehen auf der Stelle
+    turm_vor=0.0,             # der Rumpf dreht um die Mitte
+    turm_dreh=140.0,          # schneller als jeder Turm
+    ruecklauf=1.0,            # MG-Rohre laufen so weit zurueck
+    ruecklauf_tempo=10.0,
+    ruck=0.0,
+    motor_klang=None,         # kein Motor: man hoert die Beine (mech_schritt, mech_servo)
+    leben=650.0,
+    fahrer_anteil=0.2,
+    explosion_radius=80.0,
+    explosion_schaden=80.0,
+    fahrer_schaden=35.0,
+    wrack_zeit=14.0,
+    neu_nach=35.0,
+    einsteigen=50.0,
+    balken_breite=36,
+    ramm_schwelle=18.0,       # er zertrampelt, wen er anlaeuft
+    # Zeichnen (art_mech.py): Entwurfspixel mal GROESSE mal `bild_faktor`.
+    bild_faktor=1.15,
+    schritt=12.0,             # halbe Schrittweite in Entwurfspixeln (Fuss vor/zurueck)
+    bein_y=13.8,              # Mitte bis Bein quer, Entwurfspixel (unter den Armen)
+    phasen=16,                # so viele Bilder je Doppelschritt
+    weiten=4,                 # ... und so viele Schrittweiten (0 = Stand)
+    rumpf_schatten=60,        # Deckkraft des Rumpfschattens auf den Beinen
+    abdruck_deckkraft=64,
+    # Gang: Schrittweite 0..1 folgt dem Tempo (mindestens `weite_min`, sobald er
+    # sich bewegt), aendert sich hoechstens um `weite_wechsel` je Sekunde; steht
+    # er, setzt er den Fuss in der Luft noch ab (`absetzen` Doppelschritte je s).
+    weite_min=0.45,
+    weite_wechsel=2.5,
+    absetzen=1.6,
+    # Stampfen: Lautstaerke, Kamera (Anlass "schritt"), Staub.
+    stampf_laut=0.75,
+    stampf_ruckeln=2.2,
+    stampf_staub=8,
+    # Servos im Rumpf: ab so vielen Grad je Sekunde surren sie, in diesem Takt.
+    servo_ab=40.0,
+    servo_takt=0.3,
+    servo_laut=0.35,
+    wiegen=1.3,               # so viele Pixel wiegt der Rumpf zum stehenden Bein
+    # Waffen: Rohre in Spielpixeln vor und neben der Rumpfmitte. Das MG zielt
+    # auf den Zeiger, aber nur so viele Grad neben der Rumpfrichtung; der
+    # Raketenkasten ebenso.
+    mg_muendung=((28.0, -23.5), (28.0, -20.6)),
+    mg_schwenk=10.0,
+    raketen_rohre=((12.2, 21.3), (12.2, 24.8), (8.2, 21.3), (8.2, 24.8), (4.2, 21.3), (4.2, 24.8)),
+    raketen_schwenk=8.0,
+)
+
 # Der Trosswagen (seit 0.34.108): Munition, Medkits und Reparatur fahren mit
 # zur Front. Niemand sitzt auf; man stellt sich HINTEN dran und drueckt E
 # (einmal Munition und ein Medkit, bis der Vorrat des Wagens leer ist). Auch
@@ -2335,7 +2410,7 @@ FAHRZEUG_BEFREIEN = dict(ringe=(1.0, 2.0, 3.0, 4.0, 6.0, 8.0, 11.0, 15.0, 20.0))
 SCHIEBEN = dict(gas=0.3, tempo=70.0, vorn_anteil=0.5,
                 gewicht=dict(buggy=1, krad=1, tragschrauber=1, trosswagen=2, funkwagen=2,
                              spulenwagen=2, werfer=2, flakwagen=2, panzerwagen=2,
-                             panzer=3, jagdpanzer=3))
+                             panzer=3, jagdpanzer=3, schreiter=3))
 
 # Flak gegen Luftziele: wie viel mehr eine Flak-Kugel dort wiegt, und wie weit
 # ein Bot einen Flieger sucht (ein Bot am Steuer; Tragschrauber, Drohnen,
@@ -2473,6 +2548,10 @@ PANZERUNG = {
                       feuer=0.35, nahkampf=0.2, ramm=0.7),
     "jagdpanzer": dict(kugel=0.1, panzerbrechend=0.8, spreng=0.4, hohlladung=1.25,
                        feuer=0.1, nahkampf=0.05, ramm=0.35),
+    # Der SCHREITER (seit 0.34.163): Kugeln kratzen, aber mehr als am Panzer;
+    # gegen Hohlladung und Panzerbrecher ist er duenner.
+    "schreiter": dict(kugel=0.2, panzerbrechend=1.0, spreng=0.6, hohlladung=1.35,
+                      feuer=0.2, nahkampf=0.1, ramm=0.5),
 }
 # Woher ein Treffer kommt: vorn ist das Blech am dicksten, hinten am
 # duennsten. Gilt fuer Treffer, die eine Richtung haben (alles ausser
@@ -2544,6 +2623,47 @@ FAHRZEUG_WAFFEN = {
     # je Sekunde ab. Nur Ring-MG (stark, die Hauptwaffe des Panzerwagens) und,
     # milder, das Bug-MG des Panzers. Flak, Spule und Kanonen nicht: die feuern
     # ohnehin langsam, und die Flak braucht gegen Flieger langes Feuer.
+    # Der SCHREITER (seit 0.34.163): das Zwillings-MG am linken Arm, die
+    # Rohre schiessen abwechselnd; wird heiss wie das Bug-MG, haelt aber laenger.
+    "mech_mg": dict(
+        name="ZWILLINGS-MG",
+        hitze=dict(schuesse=120, sperre=3.0, warten=0.4, abbau=0.35),   # rund 8,5 s Dauerfeuer
+        schaden=12.0,
+        tempo=560.0,
+        reichweite=640.0,
+        geschosse=1,
+        takt=1.0 / 14.0,
+        streuung=2.2,
+        kamera=0.5,
+        muendung=0.8,
+        klang="schuss_mech_mg",
+    ),
+    # ... und der Raketenkasten am rechten: sechs kleine Raketen je Salve
+    # (wie das Raketenbuendel, nur ruhiger im Flug). Begrenzt: `magazin`
+    # Raketen, alle `nachladen` Sekunden kommt eine wieder dazu.
+    "mech_raketen": dict(
+        name="RAKETENKASTEN",
+        art="rakete",
+        schaden=40.0,
+        radius=44.0,
+        eigen_anteil=0.5,
+        tempo=330.0,
+        reichweite=850.0,
+        flugzeit=3.0,
+        streuung=2.5,
+        schlingern=6.0,
+        schlinger_takt=9.0,
+        kamera=1.6,
+        bild="minirakete_flug",
+        explosion="klein",
+        schadensart="hohlladung",
+        fahrzeug_schaden=55.0,
+        salve=6,
+        salve_takt=0.13,
+        takt=1.8,             # von Salve zu Salve
+        magazin=12,
+        nachladen=6.0,
+    ),
     "bug_mg": dict(
         name="BUG-MG",
         hitze=dict(schuesse=88, sperre=2.5, warten=0.35, abbau=0.3),   # rund 8 s Dauerfeuer
@@ -2882,7 +3002,7 @@ BOTS = dict(
         kolonne_gleich=0.5,       # cos des Winkels zwischen beiden Nasen: darueber gleiche Richtung, unter minus entgegen
         wand_rueck_winkel=45.0, wand_tempo=20.0, wand_zeit=0.6, wand_drehung=4.0, wand_rueck_max=1.0,
         abstand=dict(panzer=300.0, panzerwagen=200.0, buggy=0.0, krad=0.0, flakwagen=260.0,
-                     jagdpanzer=520.0, spulenwagen=230.0),  # so weit bleibt er stehen
+                     jagdpanzer=520.0, spulenwagen=230.0, schreiter=260.0),  # so weit bleibt er stehen
         suchen=700.0,         # so weit sucht ein Fahrer ohne Fahrzeug nach einem
         # Seit 0.34.95 faehrt er nach einem eigenen Wegenetz: nur Kacheln,
         # um die so viele Kacheln frei sind (wege.Fahrwegenetz), und er
@@ -2906,7 +3026,7 @@ BOTS = dict(
         # reicht 900, und ein Panzer, der seine Gegner nicht sieht, ist nur
         # ein Hindernis (gemessen: Gegner auf 730 px blieben ungesehen).
         sicht=dict(panzer=720.0, panzerwagen=560.0, buggy=380.0, krad=380.0, flakwagen=560.0,
-                   jagdpanzer=900.0, spulenwagen=440.0, trosswagen=380.0, funkwagen=380.0,
+                   jagdpanzer=900.0, spulenwagen=440.0, trosswagen=380.0, funkwagen=380.0, schreiter=720.0,
                    werfer=380.0, tragschrauber=520.0),   # seit 0.34.131 fahren Bots alle
         # Seit 0.34.84 (gemeldet nach einer grossen Fahrzeugschlacht):
         # Liegt das Ziel hinter ihm und weiter weg als das, wendet er
@@ -5745,6 +5865,15 @@ for _name in ("jagdpanzer", "jagdpanzer_wrack", "jagdpanzer_schatten"):
     BILD_MASS[_name] = (FAHRZEUG_BILD["flaeche"], FAHRZEUG_BILD["flaeche"])
 for _name in ("jagdpanzer_rohr", "jagdpanzer_rohr_fahrer"):
     BILD_MASS[_name] = (160, 160)
+
+# Der SCHREITER (seit 0.34.163, art_mech.py): Beine ("schreiter") und Rumpf
+# samt Pilot, je neutral und je Mannschaft.
+for _name in ("schreiter", "schreiter_wrack", "schreiter_schatten", "schreiter_rumpf",
+              "schreiter_rumpf_fahrer"):
+    BILD_MASS[_name] = (FAHRZEUG_BILD["flaeche"], FAHRZEUG_BILD["flaeche"])
+for _team in TEAMS["kombi"]:
+    BILD_MASS["schreiter_rumpf_%s_fahrer" % _team["name"].lower()] = (
+        FAHRZEUG_BILD["flaeche"], FAHRZEUG_BILD["flaeche"])
 
 # Was der Spieler zu Beginn auf den Plaetzen 1 bis 6 traegt.
 #

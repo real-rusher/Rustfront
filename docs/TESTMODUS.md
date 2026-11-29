@@ -129,6 +129,7 @@ Testmodus). Diese Seite bekommt dazu eine Zeile:
 
 | Seit | Was im Testmodus dazukam |
 | --- | --- |
+| 0.34.163 | Spawner: SCHREITER (Gruppe OBJEKTE, der Mech) und ABWURF: SCHREITER (NACHSCHUB); als Fahrzeug fuer Bots (FAHRZEUG: SCHREITER). INFO: an jedem Mech die Stellen, an denen die Fuesse aufsetzen (Kreuz links, Kreis rechts), darueber Gang, Schrittweite, Schritte und Raketen. |
 | 0.34.162 | Armeen: der Block mit Stab und Zuegen steht links unter der Minikarte, die Taetigkeit (RUHE) und der Zustand der Seele unter der Figur. |
 | 0.34.161 | Spawner-Gruppe ARMEEN: ARMEE (Groesse 20-100, Team, Modus PERFEKT/MENSCH, Truppgroesse) und Befehle am Zeiger an die Armee der Mannschaft - RAEUMEN HIER, RUHE HIER (Wachsamkeit), VERTEIDIGEN HIER, VIP SCHUETZEN, VIP-ZIEL HIER, DURCHQUEREN BIS HIER, FRONT HIER (halten/angriff, mehrere = mehrere Fronten), BEFEHLE AUFHEBEN. Testmenue ARMEEN: MODUS (alle Armeen PERFEKT/MENSCH). INFO: Gebiete, Zellen, Route mit Spitze, Fronten, VIP-Ring, ueber jedem Mann seine Taetigkeit oder sein Zustand, rechts oben Stab und Zuege; unten links auch der Armeefunk (verlorene Sprueche markiert). GEDANKEN: Armee, Zug, Befehl und - im Modus MENSCH - die Seele (Vorgeschichte, Gefuehle, Vertrauen, Freunde/Rivalen, Rache, die letzten Gedanken). |
 | 0.34.160 | Keine neue Zeile: das Muendungsfeuer haengt auch im Testmodus an der Figur und beginnt an der Laufspitze (sichtbar mit jeder Figur, die schiesst). |

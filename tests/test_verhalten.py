@@ -998,6 +998,38 @@ def panzer_bot():
               "%d Schuss, %.0f px" % (zahl["schuss"], zahl["weg"]))
 
 
+def schreiter_bot():
+    """Seit 0.34.163: ein Bot am Steuer des SCHREITERS (Mech) gegen einen
+    Trupp - er laeuft (die Beine treten), dreht den Rumpf, schiesst mit dem
+    Zwillings-MG und schickt Raketen, ohne sich selbst zu treffen."""
+    print("\n-- Ein Bot steuert den SCHREITER und kaempft")
+    from dustfront.entities import Geschoss, Rakete
+    for seed in (51, 52, 53):
+        tm = neu(seed)
+        tx, ty, v = W.flaeche(tm, random.Random(seed), 30, 16)
+        fahrer = tm.fahrer_setzen(v(26, 8), 0, {"team": 0, "fahrzeug": "schreiter", "winkel": 180.0})
+        m = fahrer.fahrzeug
+        tm.trupp_setzen(v(4, 6), 0, {"groesse": 5, "team": 1, "fuehrer": "funk",
+                                     "mischung": "gemischt"})
+        leben = m.leben
+        zahl = {"mg": 0, "rakete": 0, "drehen": 0.0, "alt": m.aufbau}
+
+        def messen(tm=tm, m=m, zahl=zahl):
+            for g in tm.welt.neue:
+                if isinstance(g, Rakete) and getattr(g, "waffe", "") == "mech_raketen":
+                    zahl["rakete"] += 1
+                elif isinstance(g, Geschoss) and getattr(g, "waffe", "") == "mech_mg":
+                    zahl["mg"] += 1
+            zahl["drehen"] += abs((m.aufbau - zahl["alt"] + 180.0) % 360.0 - 180.0)
+            zahl["alt"] = m.aufbau
+        laufen(tm, 20.0, messen)
+        tm.verlassen()
+        pruef("Seed %d: der Bot dreht den Rumpf, schiesst MG und Raketen" % seed,
+              zahl["mg"] >= 10 and zahl["rakete"] >= 1 and zahl["drehen"] > 20.0,
+              "%d MG, %d Raketen, %.0f Grad, %d Schritte, Leben %.0f -> %.0f" % (
+                  zahl["mg"], zahl["rakete"], zahl["drehen"], m.schritte, leben, m.leben))
+
+
 def spuren():
     """Gemeldet (0.34.80): "Bots vergessen Gegner sehr sehr schnell ... wenn
     die Bots entscheiden, dass der Gegner weg ist, sollten sie wenigstens
@@ -1794,7 +1826,7 @@ def armee_menschen():
 
 TEILE = [nach_der_schlacht, kein_fehlfeuer, deckung_dicht, abschnitte, bergen, feuerschutz, mauern,
          planer, bergen_fluessig, drehen, keine_flucht, marsch, grosse_trupps, gefahren,
-         panzer_bot, spuren, feuer_umweg, fahrzeug_bots, vorstoss, fallschirmjaeger, napalm, front, verteilung, ausweichen, kolonne,
+         panzer_bot, schreiter_bot, spuren, feuer_umweg, fahrzeug_bots, vorstoss, fallschirmjaeger, napalm, front, verteilung, ausweichen, kolonne,
          krad_zu_zweit, panzerbuechse_schuetze,
          armee_raeumen, armee_kolonne, armee_vip, armee_verteidigen, armee_menschen]
 #
