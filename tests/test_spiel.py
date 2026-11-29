@@ -18390,7 +18390,8 @@ pruef("Flakwagen: ein Bot, der fahren darf, findet ihn und kann einsteigen",
 _fl114 = _tm114.fahrzeug_setzen("flakwagen", _z114(10, 20), 0, {"winkel": 0})
 _pilot114 = _tm114.puppe_setzen(_fl114.pos + pygame.Vector2(0, 90), 0, {"team": 0}, name="FLAKSCHUETZE")
 _tm114._einsteigen(_pilot114, _fl114)
-_tm114.nachschub_setzen("munition", _z114(18, 22), {"team": 1})
+# Seit 0.34.164 ein Buggy: Munition kommt in der Kapsel, am Schirm haengen nur Fahrzeuge.
+_tm114.nachschub_setzen("buggy", _z114(18, 22), {"team": 1})
 for _ in range(int(1.6 / K.FIXED_DT)):
     _tm114.schritt(K.FIXED_DT)
 _lz114 = [x_ for x_ in _tm114.luft_ziele() if x_.art == "abwurf"]
