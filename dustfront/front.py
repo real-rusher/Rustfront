@@ -331,6 +331,8 @@ class FrontTeil:
             p.stand, p.besitzer, p.da = 0.0, -1, [0, 0]
         self.__dict__.pop("_gruppen", None)
         self.front_zustand()
+        if getattr(self, "stellung", False):
+            self.stellung_anlegen()          # STELLUNG: alles gehoert ROT, Bauzeit
 
     def front_zustand(self) -> None:
         """Was die Front sich merkt, wenn es das noch nicht gibt - ohne die
@@ -392,6 +394,9 @@ class FrontTeil:
             if mehr != 0:
                 n = abs(mehr)
                 tempo = min(F["hoechstens"], 1.0 + F["mehr"] * (n - 1)) / F["zeit"]
+                if getattr(self, "stellung", False) and p is self.kommandostand():
+                    # STELLUNG (seit 0.34.173): der Kommandostand faellt nicht im Vorbeigehen.
+                    tempo /= K.STELLUNG["kommandostand_zaeh"]
                 p.stand = max(-1.0, min(1.0, p.stand + (tempo if mehr > 0 else -tempo) * dt))
             elif da[0] == 0 and da[1] == 0:
                 # Niemand da: zurueck zum Besitzer (oder zur Mitte, wenn neutral).
@@ -585,6 +590,12 @@ class FrontTeil:
                 ziele.append((("punkt", p.nr), F["gewicht_bedroht"]))
             elif any(nah.get(q.knoten, 1e9) <= nah.get(p.knoten, 0) + 2600.0 for q in offen):
                 ziele.append((("punkt", p.nr), F["gewicht_halten"]))
+        if getattr(self, "stellung", False) and team == 0:
+            # STELLUNG (seit 0.34.173): die Kameraden halten vor allem den
+            # Kommandostand - die Vorposten sind nur Vorfeld.
+            ks = self.kommandostand()
+            if ks is not None:
+                ziele.append((("punkt", ks.nr), F["gewicht_bedroht"] * K.STELLUNG["kommandostand_gewicht"]))
         return ziele
 
     def _ziel_ort(self, ziel):

@@ -95,7 +95,7 @@ trägt ein, was fertig ist (Version, Tests, Testmodus).
 
 | Modus | Stand |
 | --- | --- |
-| STELLUNG | in Arbeit |
+| STELLUNG | spielbar seit 0.34.173 (stellung.py, karten/stellung.txt, Tests, Testmodus). Offen: Video, Feinschliff der Balance nach echten Runden, eigene Verhaltensszene |
 | EVAKUIERUNG | geplant |
 | KONVOI | geplant |
 | STURMLANDUNG | geplant |

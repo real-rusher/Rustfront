@@ -66,6 +66,7 @@ from .bots import BotTeil
 from .lobby import LobbyTeil, lobby_regeln
 from .schlacht import SchlachtTeil
 from .front import FrontTeil
+from .stellung import StellungTeil
 from .front_karte import FrontKarteTeil, WerferKarteTeil
 from .luft import LuftTeil
 from .gastseite import GastTeil, WirtTeil
@@ -885,7 +886,7 @@ def _version_kleiner(a: str, b: str) -> bool:
     return teile(a) < teile(b)
 
 
-class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, FrontTeil, FrontKarteTeil,
+class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTeil, FrontTeil, FrontKarteTeil,
               WerferKarteTeil, LuftTeil, GastTeil, WirtTeil):
     # Die Faehigkeiten der Klassen (Taste C, seit 0.34.73) legen Dinge aus
     # ausruestung.py hin. Bis 0.34.79 gingen die nicht ueber das Netz, und
@@ -2473,6 +2474,8 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, FrontTeil, 
         """
         if not self.mit_teams:
             return -1
+        if self.stellung:
+            return 0              # STELLUNG (seit 0.34.173): alle Menschen halten die Festung
         groessen = [0] * len(K.TEAMS["namen"])
         for k in self.kaempfer.values():
             if 0 <= k.team < len(groessen):
@@ -2513,6 +2516,10 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, FrontTeil, 
         leute = sorted((k for k in self.kaempfer.values()
                         if not getattr(k, "ist_bot", False)),
                        key=lambda k: k.nummer)
+        if self.stellung:
+            for k in leute:
+                k.team = 0        # STELLUNG: alle Menschen in ROT, BLAU sind nur die Wellen
+            return
         # Wer noch keine Mannschaft hat - etwa, weil er aus der Lobby kommt,
         # wo es keine gibt -, bekommt zuerst die, die er sich beim
         # Verbinden gewuenscht hat, und sonst die kleinere. Vorher landeten
@@ -4848,6 +4855,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, FrontTeil, 
         self.front_schritt(dt)          # prueft selbst, ob die Front gilt (auch Testmodus)
         if self.schlacht:
             self.schlacht_schritt(dt)
+            self.stellung_schritt(dt)         # STELLUNG (seit 0.34.173): Wellen und Bauzeit
             for b in self.fahrzeuge:
                 if b.fahrer is not None and not b.kaputt:
                     b._zuletzt_team = (getattr(b.fahrer, "team", -1), self.welt.zeit)
@@ -5918,6 +5926,8 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, FrontTeil, 
         if self.vorbei or not self.kaempfer or self.in_lobby:
             return
         self.runden_alter = getattr(self, "runden_alter", 0.0) + dt
+        if self.stellung:
+            return                # STELLUNG endet selbst (stellung_schritt): gehalten oder gefallen
         # Zone und Runden beenden sich selbst, sobald ein Team am Ziel ist.
         if self.regeln["zone"] or self.regeln["runden"]:
             if self.ende_art == "zeit" and self.ende_wert > 0:
@@ -8292,6 +8302,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, FrontTeil, 
         if not self.vorbei:
             self._anzeige(ziel)
             self.front_leiste(ziel)
+            self.stellung_zeichnen(ziel)      # STELLUNG: Welle und Bauzeit oben
             self.werfer_karte_zeichnen(ziel)
             self.einstieg_zeichnen(ziel)
             if self.schlacht:

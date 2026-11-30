@@ -3267,6 +3267,14 @@ class BotTeil:
         Zwei Regeln, und es gilt die groessere Zahl: AUFFUELLEN BIS
         (`bots`) macht die Mannschaften gleich gross, BOTS IN ROT/BLAU
         (`bots_t0` ...) stellt so viele Bots fest in eine Mannschaft."""
+        if getattr(self, "stellung", False):
+            # STELLUNG (seit 0.34.173): ROT bekommt ein paar Kameraden (weniger,
+            # je mehr Menschen da sind), BLAU kommt nur in Wellen (verstaerkung).
+            menschen = sum(1 for k in self.kaempfer.values() if not getattr(k, "ist_bot", False))
+            soll0 = max(0, K.STELLUNG["kameraden"] - max(0, menschen - 1))
+            bots = [k for k in self._bots() if not getattr(k, "verstaerkung", False)]
+            return [(0, soll0 - sum(1 for k in bots if k.team == 0)),
+                    (1, -sum(1 for k in bots if k.team == 1))]
         soll = self.bots_soll
         menschen = [k for k in self.kaempfer.values() if not getattr(k, "ist_bot", False)]
         # Fallschirmjaeger (seit 0.34.100) kommen dazu, sie zaehlen nicht mit:

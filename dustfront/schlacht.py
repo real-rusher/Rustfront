@@ -577,8 +577,11 @@ class SchlachtTeil:
             w.explosion(pygame.Vector2(ab.pos), unten, 40.0, "absturz")
         self.fahrzeuge.append(b)
         zone.fahrzeug = b
-        if b.werte.get("nur_bot"):
-            self.bot_ans_steuer(b, zone.team)
+        if b.werte.get("nur_bot") or getattr(zone, "st_welle", False):
+            # STELLUNG (seit 0.34.173): ein Mech der Welle landet mit Fahrer.
+            fahrer = self.bot_ans_steuer(b, zone.team)
+            if getattr(zone, "st_welle", False):
+                fahrer.st_welle = True
         if zone.einmalig and zone in self.dropzonen:
             # Die gekaufte Zone gilt einmal; danach verschwindet sie.
             self.dropzonen.remove(zone)
@@ -970,6 +973,8 @@ class SchlachtTeil:
             return "NUR IN DER EIGENEN HÄLFTE"
         if was == "aufklaerung":
             return ""
+        if was.startswith("bau_"):
+            return self.stellung_bau_pruefen(k, was, punkt)     # STELLUNG (seit 0.34.173)
         feind = self.schlacht_basis(1 - k.team) if k.team in (0, 1) else None
         if feind is not None and punkt.distance_to(feind) < S["abwurf"]["sperre_basis"]:
             return "ZU NAH AN DER FEINDLICHEN BASIS"
@@ -1032,6 +1037,9 @@ class SchlachtTeil:
         if was == "fallschirmjaeger":
             self.fallschirmjaeger_abwerfen(punkt, k.team)
             return ""
+        if was.startswith("bau_"):
+            self.stellung_bauen(k, was, punkt)
+            return ""
         if was == "napalm":
             self.luftangriffe.append(Luftangriff(punkt, self.napalm_ende(punkt, punkt2),
                                                  k.team, k.fraktion, von=k))
@@ -1062,6 +1070,8 @@ class SchlachtTeil:
                    for a in getattr(self, "luftangriffe", ())],
             # Die Eroberungspunkte der Front (seit 0.34.131).
             "fp": self.front_meldung() if self.front_an else [],
+            # STELLUNG (seit 0.34.173): Welle, Bauzeit, Restzeit, offene Angreifer.
+            "st": self.stellung_meldung(),
         }
 
     def schlacht_uebernehmen(self, m) -> None:
@@ -1120,6 +1130,8 @@ class SchlachtTeil:
         self._napalm_gast = neu
         if m.get("fp"):
             self.front_uebernehmen(m["fp"])
+        if m.get("st"):
+            self.stellung_uebernehmen(m["st"])
 
     # ---- Bild: am Boden -------------------------------------------------------
     def dropzonen_zeichnen(self, flaeche, ebene: int, ecke) -> None:
@@ -1663,21 +1675,26 @@ class SchlachtTeil:
         return SchlachtTeil.ZEILE
 
     @classmethod
-    def _tafel(cls):
+    def _tafel(cls, bauen: bool = False):
         """Die Ordnung der Tafel: ([(Ueberschrift, Rect)], {Index: Rect},
         [Indizes in Lesereihenfolge]). Der Index ist der in
-        S["belohnungen"] - Kauf und Netz bleiben so, wie sie waren."""
-        hit = cls.__dict__.get("_tafel_merk")
+        S["belohnungen"] - Kauf und Netz bleiben so, wie sie waren.
+        `bauen`: mit der Gruppe BAUEN (nur in STELLUNG, seit 0.34.173)."""
+        merk = cls.__dict__.get("_tafel_merk") or {}
+        hit = merk.get(bauen)
         if hit is not None and hit[0] is S["belohnungen"]:
             return hit[1]
         nummer = {n: i for i, (n, _k, _t) in enumerate(S["belohnungen"])}
         gruppen = [(kopf, spalte, [n for n in namen if n in nummer])
-                   for kopf, spalte, namen in S.get("nachschub_gruppen", ())]
+                   for kopf, spalte, namen in S.get("nachschub_gruppen", ())
+                   if bauen or kopf != "BAUEN"]
         drin = {n for _k, _s, namen in gruppen for n in namen}
-        rest = [n for n, _k, _t in S["belohnungen"] if n not in drin]
+        rest = [n for n, _k, _t in S["belohnungen"] if n not in drin and not n.startswith("bau_")]
         if rest:
             gruppen.append(("SONST", 1, rest))
         koepfe, zeilen, reihe = [], {}, []
+        # Mit BAUEN (drei Zeilen mehr rechts) etwas enger, damit Hilfe und ADMIN passen.
+        zeile = cls.ZEILE - (2 if bauen else 0)
         for spalte in (0, 1):
             x = 16 + spalte * (cls.SPALTE_BREIT + 4)
             y = cls.TAFEL_OBEN
@@ -1687,30 +1704,35 @@ class SchlachtTeil:
                 koepfe.append((kopf, pygame.Rect(x, y, cls.SPALTE_BREIT, cls.KOPF)))
                 y += cls.KOPF
                 for n in namen:
-                    zeilen[nummer[n]] = pygame.Rect(x, y, cls.SPALTE_BREIT, cls.ZEILE - 1)
+                    zeilen[nummer[n]] = pygame.Rect(x, y, cls.SPALTE_BREIT, zeile - 1)
                     reihe.append(nummer[n])
-                    y += cls.ZEILE
+                    y += zeile
                 y += 3
         ergebnis = (koepfe, zeilen, reihe)
-        cls._tafel_merk = (S["belohnungen"], ergebnis)
+        merk[bauen] = (S["belohnungen"], ergebnis)
+        cls._tafel_merk = merk
         return ergebnis
 
+    def _meine_tafel(self):
+        """Die Tafel, wie dieses Gefecht sie zeigt (in STELLUNG mit BAUEN)."""
+        return self._tafel(bool(getattr(self, "stellung", False)))
+
     @classmethod
-    def _tafel_unten(cls) -> int:
-        koepfe, zeilen, _r = cls._tafel()
+    def _tafel_unten(cls, bauen: bool = False) -> int:
+        koepfe, zeilen, _r = cls._tafel(bauen)
         return max([r.bottom for r in zeilen.values()] + [r.bottom for _k, r in koepfe]
                    + [cls.TAFEL_OBEN])
 
     @classmethod
-    def _belohnung_zeile(cls, i: int) -> pygame.Rect:
-        return cls._tafel()[1].get(i, pygame.Rect(0, 0, 0, 0))
+    def _belohnung_zeile(cls, i: int, bauen: bool = False) -> pygame.Rect:
+        return cls._tafel(bauen)[1].get(i, pygame.Rect(0, 0, 0, 0))
 
     @classmethod
-    def _belohnung_hilfe_rect(cls) -> pygame.Rect:
-        return pygame.Rect(16, cls._tafel_unten() + 2, 244, 20)
+    def _belohnung_hilfe_rect(cls, bauen: bool = False) -> pygame.Rect:
+        return pygame.Rect(16, cls._tafel_unten(bauen) + 2, 244, 20)
 
     def _gratis_rect(self) -> pygame.Rect:
-        return pygame.Rect(16, self._tafel_unten() + 24, 244, 14)
+        return pygame.Rect(16, self._tafel_unten(bool(getattr(self, "stellung", False))) + 24, 244, 14)
 
     @staticmethod
     def _kurzname(name: str, text: str) -> str:
@@ -1739,7 +1761,7 @@ class SchlachtTeil:
                 else:
                     self.belohnung_schliessen()
                 return True
-            reihe = self._tafel()[2]
+            reihe = self._meine_tafel()[2]
             if pygame.K_1 <= ev.key <= pygame.K_9 and ev.key - pygame.K_1 < len(reihe):
                 self._wahl(reihe[ev.key - pygame.K_1])
                 return True
@@ -1760,7 +1782,7 @@ class SchlachtTeil:
         if ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
             maus = self.app.zu_spiel(ev.pos)
             for i in range(len(liste)):
-                if self._belohnung_zeile(i).collidepoint(maus):
+                if self._belohnung_zeile(i, self.stellung).collidepoint(maus):
                     self._wahl(i)
                     return True
             if self._ist_admin_lokal() and self._gratis_rect().collidepoint(maus):
@@ -1855,7 +1877,7 @@ class SchlachtTeil:
         SCHRIFT.zeichnen(ziel, "KILL +%d  FAHRZEUG +HALBER PREIS  HELFEN +%d" % (
             S["punkte"]["abschuss"], S["punkte"]["aufhelfen"]),
             16, 40, K.C_MUTED, 1)
-        koepfe, _zeilen, reihe = self._tafel()
+        koepfe, _zeilen, reihe = self._meine_tafel()
         for kopf, r in koepfe:
             # Gruppenkopf: Name in Bernstein, eine feine Linie bis zum Rand.
             SCHRIFT.zeichnen(ziel, kopf, r.x + 1, r.y + 3, K.C_AMBER, 1)
@@ -1863,7 +1885,7 @@ class SchlachtTeil:
             pygame.draw.line(ziel, (96, 74, 46), (r.x + breit + 5, r.y + 6), (r.right - 1, r.y + 6))
         taste = {i_: n_ + 1 for n_, i_ in enumerate(reihe[:9])}
         for i, (name, kosten, text) in enumerate(S["belohnungen"]):
-            r = self._belohnung_zeile(i)
+            r = self._belohnung_zeile(i, self.stellung)
             if not r.width:
                 continue
             gewaehlt = i == self.belohnung_wahl
@@ -1891,9 +1913,9 @@ class SchlachtTeil:
             hilfe_ = S["belohnung_hilfe"].get(name_, "")
             bis_ = self.gesperrt_bis(name_)
             SCHRIFT.zeichnen(ziel, "%s  %d P%s" % (text_, kosten_, ("  FREI " + bis_) if bis_ else ""),
-                             16, self._belohnung_hilfe_rect().y + 2, K.C_CREAM, 1)
+                             16, self._belohnung_hilfe_rect(self.stellung).y + 2, K.C_CREAM, 1)
             if hilfe_:
-                SCHRIFT.zeichnen(ziel, hilfe_, 16, self._belohnung_hilfe_rect().y + 11, K.C_MUTED, 1)
+                SCHRIFT.zeichnen(ziel, hilfe_, 16, self._belohnung_hilfe_rect(self.stellung).y + 11, K.C_MUTED, 1)
         if self._ist_admin_lokal():
             r = self._gratis_rect()
             pygame.draw.rect(ziel, (16, 30, 28), r)

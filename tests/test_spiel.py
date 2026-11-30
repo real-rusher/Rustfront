@@ -24080,6 +24080,131 @@ pruef("Pfeil hoch an der ersten Zeile eines Bereichs: letzte Zeile des vorigen",
 _tm171.zeichnen(pygame.Surface((K.GAME_W, K.GAME_H)), 1.0)
 _tm171.verlassen()
 
+# ── 0.34.173: STELLUNG (Koop: Festung gegen Wellen) ──────────────────────
+print("\n-- 0.34.173: STELLUNG")
+from dustfront import stellung as _ST173
+pruef("STELLUNG ist eine Spielart: Koop, unter SCHLACHT (Nachschub, Front), mit eigener Karte",
+      K.MODI["stellung"].get("stellung") and K.MODI["stellung"].get("schlacht")
+      and K.MODI["stellung"].get("koop") and "stellung" in _R199._karten({}, None))
+_d173 = dict(_R199.vorgabe())
+_R199.verstellen(_d173, "modus", 1)
+while _d173["modus"] != "stellung":
+    _R199.verstellen(_d173, "modus", 1)
+pruef("... wer sie waehlt, bekommt die Karte STELLUNG vorgeschlagen", _d173["karte"] == "stellung", _d173["karte"])
+w173, g173 = _paar59("stellung", karte="stellung")
+w173._regeln_setzen(dict(_R199.vorgabe(), modus="stellung", karte="stellung"))
+for _ in range(10):
+    w173.schritt(K.NETZ["takt"]); g173.schritt(K.NETZ["takt"])
+_ks173 = w173.kommandostand()
+pruef("Die Festung: Kommandostand und Vorposten gehoeren ROT, die Lager sind BLAU",
+      _ks173 is not None and _ks173.name == "KOMMANDOSTAND"
+      and all(p_.besitzer == 0 for p_ in w173.front_punkte())
+      and len(w173.front_basen(1)) == 3 and len(w173.front_basen(0)) == 1,
+      str([(p_.name, p_.besitzer) for p_ in w173.front_punkte()]))
+_menschen173 = [k_ for k_ in w173.kaempfer.values() if not k_.ist_bot]
+pruef("Alle Menschen sind ROT, dazu Bot-Kameraden; BLAU ist leer, bis die Welle kommt",
+      len(_menschen173) == 2 and all(k_.team == 0 for k_ in _menschen173)
+      and sum(1 for k_ in w173.kaempfer.values() if k_.ist_bot and k_.team == 0)
+      == K.STELLUNG["kameraden"] - 1
+      and not any(k_.team == 1 for k_ in w173.kaempfer.values()),
+      str([(k_.name, k_.team) for k_ in w173.kaempfer.values()]))
+pruef("Bauzeit vor der ersten Welle, oben angezeigt - auch beim Gast",
+      w173.st_phase == "bau" and "BAUZEIT" in w173.stellung_text() and "BAUZEIT" in g173.stellung_text(),
+      g173.stellung_text())
+# Bauen: Sandsackwall, MG-Nest, Mauer ausbessern
+_ich173 = w173.ich
+_ich173.schlacht_punkte = 40
+_vor173 = _ks173.pos + pygame.Vector2(K.TILE * 8, K.TILE * 0)
+_vor173 = pygame.Vector2((int(_vor173.x // K.TILE) + 0.5) * K.TILE, (int(_vor173.y // K.TILE) + 0.5) * K.TILE)
+for _ in range(8):
+    if len(w173._sandsack_stellen(_vor173)) == K.STELLUNG["sandsack_laenge"]:
+        break
+    _vor173 += pygame.Vector2(0, K.TILE)
+_stellen173 = w173._sandsack_stellen(_vor173)
+_grund173 = w173.belohnung_kaufen(_ich173, "bau_sandsack", _vor173)
+pruef("BAUEN: ein Sandsackwall quer zur Festung (drei Saecke), Punkte abgezogen",
+      not _grund173 and len(_stellen173) == 3
+      and all(w173.welt.ebene(0).kachel(x_, y_) == K.SANDSACK for x_, y_ in _stellen173)
+      and _ich173.schlacht_punkte == 40 - 2, _grund173 or str(_stellen173))
+for _ in range(10):
+    w173.schritt(K.NETZ["takt"]); g173.schritt(K.NETZ["takt"])
+pruef("... der Gast sieht den Wall (ueber das Kachel-Log)",
+      all(g173.welt.ebene(0).kachel(x_, y_) == K.SANDSACK for x_, y_ in _stellen173))
+_mg173 = _ks173.pos + pygame.Vector2(-K.TILE * 3, K.TILE * 2.5)
+_grund173 = w173.belohnung_kaufen(_ich173, "bau_mg", _mg173)
+from dustfront.ausruestung import Geschuetz as _GE173
+pruef("BAUEN: ein MG-Nest steht dort und gehoert ROT",
+      not _grund173 and any(isinstance(a_, _GE173) and a_.pos.distance_to(_mg173) < 1.0
+                            and a_.fraktion == _ich173.fraktion
+                            for a_ in w173.welt.wesen + w173.welt.neue), _grund173)
+from dustfront import zerstoerung as _ZS173
+_mauer173 = [(x_, y_) for (x_, y_) in [(62, 40), (62, 41), (62, 42)]]
+for x_, y_ in _mauer173:
+    _ZS173.zerstoeren(w173.welt, 0, x_, y_, 0.0, 0.5)
+pruef("(Vorbereitung: drei Mauersteine der Ostmauer sind gesprengt)",
+      all(w173.welt.ebene(0).kachel(x_, y_) == K.BODEN for x_, y_ in _mauer173))
+_aus173 = pygame.Vector2(62.5 * K.TILE, 41.5 * K.TILE)
+_grund173 = w173.belohnung_kaufen(_ich173, "bau_ausbessern", _aus173)
+pruef("BAUEN: MAUER AUSBESSERN setzt sie wieder",
+      not _grund173 and all(w173.welt.ebene(0).kachel(x_, y_) == K.WAND for x_, y_ in _mauer173), _grund173)
+pruef("... wo nichts kaputt ist, gibt es nichts auszubessern; zu weit weg wird nicht gebaut",
+      w173.belohnung_pruefen(_ich173, "bau_ausbessern", _aus173) == "HIER IST NICHTS KAPUTT"
+      and w173.belohnung_pruefen(_ich173, "bau_sandsack", _ks173.pos + pygame.Vector2(3000, 0))
+      == "ZU WEIT VON DER FESTUNG")
+# Die Welle
+w173.st_rest = 0.01
+for _ in range(int(6.0 / K.FIXED_DT)):
+    w173.schritt(K.FIXED_DT)
+_feinde173 = w173.stellung_feinde()
+pruef("Welle 1: GOAP-Soldaten von BLAU, die nicht wiederkommen und zu Fuss gehen",
+      w173.st_phase == "welle" and w173.st_welle == 1
+      and len(_feinde173) == int(K.STELLUNG["grund"] * (1.0 + K.STELLUNG["je_spieler"]))   # zwei Menschen
+      and all(k_.team == 1 and k_.verstaerkung and not k_.darf_fahren for k_ in _feinde173)
+      and all(type(k_.hirn).__name__ == "GoapHirn" for k_ in _feinde173),
+      "%s welle %d, %d Feinde" % (w173.st_phase, w173.st_welle, len(_feinde173)))
+pruef("... in der Welle wird nicht gebaut",
+      w173.belohnung_pruefen(_ich173, "bau_sandsack", _vor173) == "NUR IN DER BAUZEIT")
+for _ in range(10):
+    w173.schritt(K.NETZ["takt"]); g173.schritt(K.NETZ["takt"])
+pruef("... der Gast sieht die Welle oben", "WELLE 1 VON" in g173.stellung_text(), g173.stellung_text())
+_punkte173 = _ich173.schlacht_punkte
+for k_ in _feinde173:
+    k_.lebt = False
+for _ in range(int(1.0 / K.FIXED_DT)):
+    w173.schritt(K.FIXED_DT)
+pruef("Alle Angreifer gefallen: die Welle ist gehalten, Bauzeit, Bonus fuer jeden Menschen",
+      w173.st_phase == "bau" and _ich173.schlacht_punkte >= _punkte173 + K.STELLUNG["bonus"],
+      "%s, %d -> %d" % (w173.st_phase, _punkte173, _ich173.schlacht_punkte))
+_b173 = w173._stellung_fahrzeug("panzerwagen")
+pruef("Spaetere Wellen bringen Fahrzeuge mit Fahrer von BLAU",
+      _b173 is not None and _b173.fahrer is not None and _b173.fahrer.team == 1
+      and getattr(_b173.fahrer, "st_welle", False))
+_zonen173 = len(w173.dropzonen)
+w173._stellung_abwurf("schreiter")
+pruef("... und Mechs am Schirm nahe der Festung",
+      len(w173.dropzonen) == _zonen173 + 1 and w173.dropzonen[-1].team == 1
+      and getattr(w173.dropzonen[-1], "st_welle", False)
+      and w173.dropzonen[-1].pos.distance_to(_ks173.pos) <= K.STELLUNG["abwurf_weite"][1] + 1)
+_ks173.besitzer, _ks173.stand = 1, 1.0
+w173.st_phase = "welle"
+w173.schritt(K.FIXED_DT)
+pruef("Faellt der Kommandostand an BLAU, ist die Runde verloren",
+      w173.vorbei and not w173.gewonnen and w173.sieger_team == 1)
+w173.verlassen(); g173.verlassen()
+_ko173, _ze173, _re173 = _SL107.SchlachtTeil._tafel(True)
+pruef("Nachschubtafel: BAUEN nur in STELLUNG (rechts unten), sonst nicht; beides passt aufs Bild",
+      "BAUEN" in [k_ for k_, _r in _ko173]
+      and "BAUEN" not in [k_ for k_, _r in _SL107.SchlachtTeil._tafel()[0]]
+      and _SL107.SchlachtTeil._belohnung_hilfe_rect(True).bottom + 2 + 14 < K.GAME_H - 36,
+      str(_SL107.SchlachtTeil._belohnung_hilfe_rect(True)))
+_tm173b = _TM87.Testmodus(app, karte="staubtal_offen")
+_namen173 = [e_.name for e_ in _tm173b.eintraege]
+_trupp173 = _tm173b.angriffstrupp_setzen(pygame.Vector2(_tm173b.ich.pos) + pygame.Vector2(200, 0), {"team": 1})
+pruef("Testmodus: STELLUNG: ANGRIFFSTRUPP setzt fuenf GOAP-Soldaten",
+      "STELLUNG: ANGRIFFSTRUPP" in _namen173 and len(_trupp173) == 5
+      and all(k_.team == 1 and type(k_.hirn).__name__ == "GoapHirn" for k_ in _trupp173))
+_tm173b.verlassen()
+
 print()
 print("FEHLER:", fails or "keine")
 pygame.quit()

@@ -399,6 +399,10 @@ def eintraege() -> list:
         # Seit 0.34.100: alles aus dem Nachschub der SCHLACHT, auch ohne sie -
         # Abwuerfe am Fallschirm (sie weichen aus, wenn unten etwas steht),
         # die Aufklaerungsdrohne und die Fallschirmjaeger.
+        # STELLUNG (seit 0.34.173): ein Trupp der Wellen - fuenf GOAP-Soldaten
+        # einer Seite um die Stelle, wie sie auf die Festung zulaufen.
+        Eintrag("STELLUNG: ANGRIFFSTRUPP", "NACHSCHUB", ("team",),
+                lambda t, p, e, w: t.angriffstrupp_setzen(p, w), mehrfach=False),
         Eintrag("ABWURF: MUNITION", "NACHSCHUB", ("team",),
                 lambda t, p, e, w: t.nachschub_setzen("munition", p, w), mehrfach=False),
         Eintrag("ABWURF: MEDKITS", "NACHSCHUB", ("team",),
@@ -2243,6 +2247,24 @@ class Testmodus(Gefecht):
                     e.setzen(tx, ty, kachel)
         self._wege_neu(ebene)
         self.melde("WASSER %s" % ("TIEF" if kachel == K.WASSER_TIEF else "SEICHT"))
+
+    def angriffstrupp_setzen(self, pos, w: dict) -> list:
+        """Ein Angriffstrupp wie in STELLUNG: fuenf GOAP-Soldaten der Seite um
+        `pos`, die nicht wiederkommen (verstaerkung)."""
+        team = int(w.get("team", 1)) if str(w.get("team", 1)).lstrip("-").isdigit() else 1
+        team = team if team in (0, 1) else 1
+        raus = []
+        for i in range(5):
+            k = self._bot_dazu(team, "goap")
+            k.verstaerkung = True
+            k.darf_fahren = False
+            stelle = pygame.Vector2(pos) + pygame.Vector2(26 * (i % 3) - 26, 26 * (i // 3))
+            if not self.welt.frei(stelle, 9.0, 0):
+                stelle = pygame.Vector2(pos)
+            k.pos.update(stelle)
+            k.vorher.update(stelle)
+            raus.append(k)
+        return raus
 
     def kisten_anzuenden(self, mitte, weite: float = 420.0) -> int:
         """Holzkisten um `mitte` so heiss machen, dass sie im naechsten

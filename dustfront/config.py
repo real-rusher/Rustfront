@@ -1238,6 +1238,15 @@ MODI = {
                      teams=True, runden=False, zone=False, schlacht=True,
                      hinweis="Zwei Armeen, links gegen rechts, mit Fahrzeugen. "
                              "Abschüsse zählen für die Seite."),
+    # STELLUNG (seit 0.34.173, gewuenscht: "eine Base gegen Wellen an
+    # GOAP-Bots verteidigen, in Koop"): alle Menschen in ROT halten eine
+    # Festung, BLAU kommt nur in Wellen (K.STELLUNG, stellung.py). Darunter
+    # laeuft SCHLACHT (Nachschub, Dropzonen, Front), deshalb schlacht=True.
+    "stellung": dict(name="STELLUNG", gegner=False, beute=True, revive=False,
+                     teams=True, runden=False, zone=False, schlacht=True, stellung=True,
+                     koop=True,
+                     hinweis="Koop: haltet den Kommandostand gegen Wellen aus Soldaten, "
+                             "Fahrzeugen und Mechs. Zwischen den Wellen wird gebaut."),
     # Keine Spielart, die man waehlt, sondern der Ort dazwischen: hier
     # landet man beim Aufmachen und nach jeder Runde (siehe LOBBY).
     # "gegner" steht an, weil es im Gehege Zombies gibt - Wellen gibt es
@@ -1247,6 +1256,49 @@ MODI = {
                    hinweis="Rumlaufen, üben, auf die Runde warten."),
 }
 MODUS_VORGABE = "pvp"
+
+# STELLUNG (seit 0.34.173, stellung.py): Koop-Verteidigung einer Festung.
+# Die Menschen (und `kameraden` Bots) sind ROT und halten den Punkt
+# KOMMANDOSTAND der Karte; faellt er an BLAU, ist die Runde verloren. BLAU
+# kommt nur in Wellen - Bots, die nicht wiederkommen (`verstaerkung`), dazu
+# Fahrzeuge mit Fahrer, Mechs per Abwurf und Fallschirmjaeger hinter die
+# Mauer. Zwischen den Wellen ist Bauzeit: Sandsaecke, Mauern ausbessern,
+# MG-Nester (K.SCHLACHT belohnungen, Gruppe BAUEN).
+STELLUNG = dict(
+    karte="stellung",
+    wellen=10,                 # so viele Wellen, dann ist sie gehalten
+    erste_bau=35.0,            # Bauzeit vor der ersten Welle (s)
+    bau=40.0,                  # Bauzeit zwischen den Wellen (s)
+    grund=5,                   # Soldaten in Welle 1 ...
+    je_welle=2.2,              # ... so viele mehr je Welle
+    je_spieler=0.35,           # ... und so viel mehr Anteil je weiterem Menschen
+    hoechstens=60,             # mehr kommen in keiner Welle
+    gleichzeitig=16,           # so viele Soldaten der Welle hoechstens zugleich auf der Karte
+    schub=4,                   # so viele kommen auf einmal nach
+    schub_pause=2.5,           # so lange zwischen zwei Schueben (s)
+    kameraden=3,               # so viele Bots kaempfen mit den Menschen (ROT)
+    bonus=4,                   # Punkte fuer jeden Menschen nach einer gehaltenen Welle
+    bonus_je_welle=1,          # ... und so viel mehr je Welle
+    kommandostand="KOMMANDOSTAND",   # der Punkt der Karte, der nicht fallen darf
+    kommandostand_zaeh=4.0,    # so viel langsamer als ein gewoehnlicher Punkt faellt er
+    kommandostand_gewicht=3.0, # so viel wichtiger ist er den Kameraden als ein bedrohter Punkt
+    # Fahrzeuge mit Fahrer ab dieser Welle (Welle: Arten), sie kommen von den Lagern.
+    fahrzeuge={3: ("panzerwagen",), 4: ("krad", "krad"), 5: ("panzerwagen", "werfer"),
+               6: ("panzer",), 7: ("panzerwagen", "flakwagen"), 8: ("panzer", "jagdpanzer"),
+               9: ("panzer", "panzerwagen", "werfer"), 10: ("panzer", "panzer", "jagdpanzer")},
+    # Mechs am Schirm, nahe der Festung (Welle: Arten).
+    mechs={4: ("schreiter",), 6: ("glutstampfer",), 7: ("brecher",), 8: ("schreiter", "glutstampfer"),
+           9: ("bollwerk", "brecher"), 10: ("bollwerk", "brecher", "glutstampfer")},
+    fallschirm={5: 1, 8: 1, 9: 2, 10: 2},   # so viele Fallschirmjaeger-Trupps hinter der Mauer
+    abwurf_weite=(420.0, 820.0),            # so weit vom Kommandostand landen Mechs und Springer
+    # Bauen (BAUEN in der Nachschubtafel): nur so weit um den Kommandostand.
+    bau_weite=900.0,
+    sandsack_laenge=3,         # so viele Saecke legt ein Kauf quer
+    ausbessern_weite=150.0,    # so weit um den Klick wird ausgebessert (Mauer, Sandsack, Holzkiste)
+    # Nach so vielen Sekunden einer Welle zaehlen bis zu `frist_rest` Nachzuegler,
+    # die sich irgendwo festgelaufen haben, nicht mehr (die Welle gilt als gehalten).
+    frist=300.0, frist_rest=2,
+)
 
 # Das Funkgeraet der Fahrzeuge (seit 0.34.95, gewuenscht): sitzt ein Bot
 # am Steuer, funkt der Wagen sichtbar - Wellen ueber der Antenne, bis er
@@ -1399,6 +1451,10 @@ SCHLACHT = dict(
         ("waffe_raketenbuendel", 3, "WAFFE: RAKETENBÜNDEL"),
         ("waffe_panzerbuechse", 3, "WAFFE: PANZERBÜCHSE"),
         ("waffe_spule", 3, "WAFFE: SPULENGEWEHR"),
+        # Nur in STELLUNG (seit 0.34.173): bauen in der Festung.
+        ("bau_sandsack", 2, "BAUEN: SANDSACKWALL"),
+        ("bau_ausbessern", 3, "BAUEN: MAUER AUSBESSERN"),
+        ("bau_mg", 4, "BAUEN: MG-NEST"),
     ),
     # Die Nachschubtafel in Gruppen (seit 0.34.172, gewuenscht: "das Schlacht-
     # Anforderungsmenue ein bisschen umdesignen, neu gliedern"): zwei Spalten,
@@ -1412,10 +1468,13 @@ SCHLACHT = dict(
         ("FAHRZEUGE", 1, ("krad", "buggy", "panzerwagen", "flakwagen", "funkwagen", "spulenwagen",
                           "tragschrauber")),
         ("MECHS", 1, ("schreiter", "brecher", "glutstampfer", "bollwerk")),
+        # Nur in STELLUNG zu sehen (SchlachtTeil._tafel bauen=True).
+        ("BAUEN", 1, ("bau_sandsack", "bau_ausbessern", "bau_mg")),
     ),
     # Kurze Namen fuer die Tafel (der volle steht unten, wenn man waehlt).
     nachschub_kurz=dict(munition="MUNITION", medkit="SANITÄT", aufklaerung="DROHNE",
-                        fallschirmjaeger="FALLSCHIRM", napalm="NAPALM"),
+                        fallschirmjaeger="FALLSCHIRM", napalm="NAPALM", bau_sandsack="SANDSACKWALL",
+                        bau_ausbessern="AUSBESSERN", bau_mg="MG-NEST"),
     # FREISCHALTEN (seit 0.34.129, Regel der Runde): was man kaufen kann, kommt
     # in Stufen - nicht nach festen Minuten, sondern nach dem Spielverlauf,
     # damit es bei 5 wie bei 30 Minuten passt. Der Verlauf ist der Anteil der
@@ -1423,7 +1482,7 @@ SCHLACHT = dict(
     # von: Abschuesse der fuehrenden Seite am Ziel, Laufzeit an `bezug`).
     # `stufen`: Anteil, ab dem Stufe 1, 2, 3 gilt; `hoechstens`: spaetestens
     # nach so vielen Sekunden (lange Runden warten sonst zu lange). AUS: alles sofort.
-    stufe=dict(munition=0, medkit=0, krad=0, buggy=0, aufklaerung=0,
+    stufe=dict(munition=0, medkit=0, krad=0, buggy=0, aufklaerung=0, bau_sandsack=0, bau_ausbessern=0, bau_mg=0,
                panzerwagen=1, flakwagen=1, funkwagen=1, fallschirmjaeger=1, napalm=1,
                panzer=2, jagdpanzer=2, schreiter=2, spulenwagen=2, tragschrauber=2,
                brecher=2, glutstampfer=2, bollwerk=2,
@@ -1443,7 +1502,7 @@ SCHLACHT = dict(
                              spulenwagen=1, panzer=2, tragschrauber=1, werfer=1),
     # Nur in der eigenen Haelfte abzuwerfen: wirkt auf Entfernung, gehoert nach hinten.
     nur_eigene_haelfte=("funkwagen", "werfer", "tragschrauber"),
-    belohnung_hilfe=dict(flakwagen="BOT-FLAK GEGEN FLIEGER", tragschrauber="FLIEGT, SIEHT ALLES, ZWEI BOMBEN", werfer="SALVEN AUF GESEHENE ZIELE, SEHR ZERBRECHLICH", funkwagen="PEILEN ODER STÖREN, NUR AUFGEBAUT", spulenwagen="BLITZ UND EMP-FELD, NUR AUFGEBAUT", krad="EINMAL, SCHNELL, KEIN SCHUTZ", jagdpanzer="EINMAL, WEIT, NUR VON VORN DICK", schreiter="MECH: MG UND RAKETEN, DREHT DEN RUMPF",
+    belohnung_hilfe=dict(bau_sandsack="DREI SANDSÄCKE QUER, NAHE DER FESTUNG", bau_ausbessern="SETZT ZERSTÖRTE MAUERN UND SÄCKE IM KREIS WIEDER", bau_mg="SELBSTSCHUSSANLAGE, SCHIESST AUF ALLES VON BLAU", flakwagen="BOT-FLAK GEGEN FLIEGER", tragschrauber="FLIEGT, SIEHT ALLES, ZWEI BOMBEN", werfer="SALVEN AUF GESEHENE ZIELE, SEHR ZERBRECHLICH", funkwagen="PEILEN ODER STÖREN, NUR AUFGEBAUT", spulenwagen="BLITZ UND EMP-FELD, NUR AUFGEBAUT", krad="EINMAL, SCHNELL, KEIN SCHUTZ", jagdpanzer="EINMAL, WEIT, NUR VON VORN DICK", schreiter="MECH: MG UND RAKETEN, DREHT DEN RUMPF",
                          brecher="MECH: ZWEI MASCHINENKANONEN (LMB/RMB)",
                          glutstampfer="MECH: FLAMMENWERFER UND PANZERKANONE",
                          bollwerk="MECH: FLAK-ZWILLING, SCHILD AUF RMB",

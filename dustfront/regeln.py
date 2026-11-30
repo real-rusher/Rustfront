@@ -553,8 +553,10 @@ def verstellen(d: dict, schluessel: str, schritt: int = 1,
         # SCHLACHT ist fuer die grosse Karte gedacht und wird nach
         # Abschuessen gespielt (seit 0.34.95) - beides als Vorschlag, der
         # Gastgeber kann es danach verstellen.
-        if K.SCHLACHT["karte"] in _karten(d, umfeld):
-            d["karte"] = K.SCHLACHT["karte"]
+        # STELLUNG (seit 0.34.173) hat ihre eigene Karte mit Festung.
+        karte = K.STELLUNG["karte"] if K.MODI[d["modus"]].get("stellung") else K.SCHLACHT["karte"]
+        if karte in _karten(d, umfeld):
+            d["karte"] = karte
         d["ende_art"] = "abschuesse"
     if schluessel in ("ende_art", "modus"):
         d["ende_wert"] = _ende_vorgabe(d)
