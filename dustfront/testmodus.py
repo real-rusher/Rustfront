@@ -2133,7 +2133,54 @@ class Testmodus(Gefecht):
     # 27 Zeilen nicht mehr, und der Hilfetext unten lag auf der letzten.
     # Seit 0.34.58 oben hoeher und unten laenger: mit BOTS UEBERMUETIG und
     # BILDRATE stand die letzte Zeile sonst auf dem Rahmen.
-    MENUE = pygame.Rect(150, 4, 340, 354)
+    # Seit 0.34.171 breiter und in Bereiche gegliedert (gemeldet: "das Menue im
+    # Testmodus ist cramped und ueberladen"): links die Bereiche, rechts nur die
+    # Zeilen des gewaehlten, mit Luft dazwischen.
+    MENUE = pygame.Rect(92, 12, 456, 336)
+    MENUE_BEREICHE = (
+        ("SPIEL", ("karte", "neu", "respawn", "wieder", "heilen", "einstellungen", "hauptmenue")),
+        ("ZEIT / ANSICHT", ("zeit", "faktor", "flug", "info", "sauber", "runde", "karte_alles",
+                            "nebel", "fernglas", "bildrate", "blend", "ruckeln")),
+        ("GOTT", ("gott:",)),
+        ("KI DER BOTS", ("ki", "ki_daten", "erzwingen", "innen", "verwundete", "sprint", "fliehen",
+                         "uebermut", "vielfalt", "panzerjaeger", "vorstoss", "armee_modus")),
+        ("WELT", ("wellen", "beute", "munition", "nachschub", "entf", "kante")),
+        ("FRONT", ("front", "front_punkte")),
+    )
+    MENUE_ZEILE = 16              # Hoehe einer Zeile (vorher 8 bis 11 - alles in einer Spalte)
+
+    def _menue_bereich_von(self, schluessel: str) -> int:
+        for i, (_name, schluessel_liste) in enumerate(self.MENUE_BEREICHE):
+            for s in schluessel_liste:
+                if schluessel == s or (s.endswith(":") and schluessel.startswith(s)):
+                    return i
+        return len(self.MENUE_BEREICHE)          # SONST: was keinem Bereich zugeordnet ist
+
+    def _menue_spannen(self, zeilen=None) -> list:
+        """(Name, erste Zeile, hinter der letzten) je Bereich, der Zeilen hat."""
+        zeilen = self._menue_zeilen() if zeilen is None else zeilen
+        namen = [n for n, _s in self.MENUE_BEREICHE] + ["SONST"]
+        raus = []
+        for i, z in enumerate(zeilen):
+            b = self._menue_bereich_von(z[0])
+            if raus and raus[-1][3] == b:
+                raus[-1][2] = i + 1
+            else:
+                raus.append([namen[b], i, i + 1, b])
+        return [(n, a, e) for n, a, e, _b in raus]
+
+    def _menue_aktive_spanne(self, zeilen=None):
+        spannen = self._menue_spannen(zeilen)
+        for nr, (n, a, e) in enumerate(spannen):
+            if a <= self._tm_zeile < e:
+                return nr, spannen
+        return 0, spannen
+
+    def _menue_reiter(self) -> list:
+        """Die Flaechen der Bereiche links (zum Anklicken)."""
+        r = self.MENUE
+        return [pygame.Rect(r.x + 8, r.y + 30 + i * 22, 112, 18)
+                for i in range(len(self._menue_spannen()))]
 
     # ---- Die Front (seit 0.34.131, front.py) ----------------------------------
     def _front_plan_holen(self):
@@ -2327,6 +2374,8 @@ class Testmodus(Gefecht):
             ("einstellungen", "EINSTELLUNGEN", ""),
             ("hauptmenue", "ZUM HAUPTMENÜ", ""),
         ]
+        # Nach Bereichen geordnet (seit 0.34.171), innerhalb wie bisher.
+        raus.sort(key=lambda z: self._menue_bereich_von(z[0]))
         return raus
 
     def _karten(self) -> list:
@@ -2541,7 +2590,14 @@ class Testmodus(Gefecht):
         zeilen = self._menue_zeilen()
         self._tm_zeile = max(0, min(len(zeilen) - 1, self._tm_zeile))
         schluessel = zeilen[self._tm_zeile][0]
-        if ev.key in (pygame.K_UP, pygame.K_w):
+        if ev.key in (pygame.K_TAB, pygame.K_PAGEDOWN, pygame.K_PAGEUP):
+            # Bereich wechseln (seit 0.34.171): Tab/Bild runter weiter, Umschalt+Tab/Bild hoch zurueck.
+            nr, spannen = self._menue_aktive_spanne(zeilen)
+            zurueck = ev.key == pygame.K_PAGEUP or (ev.key == pygame.K_TAB
+                                                    and getattr(ev, "mod", 0) & pygame.KMOD_SHIFT)
+            nr = (nr + (-1 if zurueck else 1)) % len(spannen)
+            self._tm_zeile = spannen[nr][1]
+        elif ev.key in (pygame.K_UP, pygame.K_w):
             self._tm_zeile = (self._tm_zeile - 1) % len(zeilen)
         elif ev.key in (pygame.K_DOWN, pygame.K_s):
             self._tm_zeile = (self._tm_zeile + 1) % len(zeilen)
@@ -2554,17 +2610,30 @@ class Testmodus(Gefecht):
 
     def _menue_flaechen(self) -> list:
         r = self.MENUE
-        # 11 statt 12 Pixel je Zeile (seit 0.34.50): mit BOTS SPRINTEN passte
-        # die letzte Zeile sonst nicht mehr in den Kasten. Seit 0.34.69 (mit
-        # dem FERNGLAS) rueckt es enger, sobald die Zeilen nicht mehr passen -
-        # der Kasten selbst ist schon so hoch wie das Bild.
-        n = len(self._menue_zeilen())
-        schritt = min(11.0, (r.height - 30) / float(max(1, n)))
-        return [pygame.Rect(r.x + 8, r.y + 26 + int(i * schritt), r.width - 16, 10)
-                for i in range(n)]
+        # Seit 0.34.171 nur die Zeilen des gewaehlten Bereichs, rechts neben den
+        # Reitern und mit Luft; die anderen haben eine leere Flaeche (nicht
+        # anklickbar). Vorher standen alle untereinander, zuletzt 8 px je Zeile.
+        zeilen = self._menue_zeilen()
+        _nr, spannen = self._menue_aktive_spanne(zeilen)
+        a, e = (spannen[_nr][1], spannen[_nr][2]) if spannen else (0, 0)
+        links = r.x + 128
+        schritt = min(float(self.MENUE_ZEILE), (r.height - 56) / float(max(1, e - a)))
+        raus = []
+        for i in range(len(zeilen)):
+            if a <= i < e:
+                raus.append(pygame.Rect(links, r.y + 30 + int((i - a) * schritt), r.right - 8 - links,
+                                        int(schritt) - 2))
+            else:
+                raus.append(pygame.Rect(0, 0, 0, 0))
+        return raus
 
     def _menue_maus_tm(self, ev, pos) -> None:
         zeilen = self._menue_zeilen()
+        spannen = self._menue_spannen(zeilen)
+        for (_n, a, _e), rr in zip(spannen, self._menue_reiter()):
+            if rr.collidepoint(pos):
+                self._tm_zeile = a
+                return
         for i, rr in enumerate(self._menue_flaechen()):
             if rr.collidepoint(pos):
                 self._tm_zeile = i
@@ -3586,18 +3655,33 @@ class Testmodus(Gefecht):
     def _testmenue_zeichnen(self, ziel) -> None:
         r = self.MENUE
         ui.kasten(ziel, r, K.C_AMBER, (10, 8, 7), 4)
-        SCHRIFT.zeichnen(ziel, "TESTMENÜ", r.x + 8, r.y + 8, K.C_AMBER, 1)
-        SCHRIFT.zeichnen(ziel, "PFEILE/KLICK, ENTER LÖST AUS", r.right - 8, r.y + 8,
+        SCHRIFT.zeichnen(ziel, "TESTMENÜ", r.x + 8, r.y + 9, K.C_AMBER, 1)
+        SCHRIFT.zeichnen(ziel, "TAB: BEREICH  PFEILE: ZEILE / WERT  ENTER: LÖST AUS", r.right - 8, r.y + 9,
                          K.C_MUTED_DK, 1, ausrichtung="rechts")
+        pygame.draw.line(ziel, (60, 44, 30), (r.x + 8, r.y + 22), (r.right - 8, r.y + 22))
         zeilen = self._menue_zeilen()
+        nr, spannen = self._menue_aktive_spanne(zeilen)
+        # Links die Bereiche, mit der Zahl ihrer Zeilen.
+        for j, ((name, a, e), rr) in enumerate(zip(spannen, self._menue_reiter())):
+            aktiv = j == nr
+            if aktiv:
+                pygame.draw.rect(ziel, (40, 28, 18), rr)
+                pygame.draw.rect(ziel, K.C_AMBER, (rr.x, rr.y, 2, rr.h))
+            SCHRIFT.zeichnen(ziel, name, rr.x + 7, rr.y + 5, K.C_AMBER if aktiv else K.C_MUTED, 1)
+            SCHRIFT.zeichnen(ziel, str(e - a), rr.right - 5, rr.y + 5, K.C_MUTED_DK, 1,
+                             ausrichtung="rechts")
+        x_trenn = r.x + 122
+        pygame.draw.line(ziel, (60, 44, 30), (x_trenn, r.y + 28), (x_trenn, r.bottom - 22))
         for i, ((schluessel, name, wert), rr) in enumerate(zip(zeilen, self._menue_flaechen())):
+            if rr.w <= 0:
+                continue
             aktiv = i == self._tm_zeile
             if aktiv:
                 pygame.draw.rect(ziel, (34, 24, 16), rr)
                 pygame.draw.rect(ziel, K.C_AMBER, (rr.x, rr.y, 2, rr.h))
-            SCHRIFT.zeichnen(ziel, name, rr.x + 6, rr.y + 2,
-                             K.C_CREAM if aktiv else K.C_MUTED, 1)
-            SCHRIFT.zeichnen(ziel, wert, rr.right - 4, rr.y + 2,
+            ty = rr.y + max(1, (rr.h - 7) // 2)
+            SCHRIFT.zeichnen(ziel, name, rr.x + 6, ty, K.C_CREAM if aktiv else K.C_MUTED, 1)
+            SCHRIFT.zeichnen(ziel, wert, rr.right - 4, ty,
                              K.C_AMBER if aktiv else K.C_CREAM, 1, ausrichtung="rechts")
         hilfe = ""
         schluessel = zeilen[max(0, min(len(zeilen) - 1, self._tm_zeile))][0]

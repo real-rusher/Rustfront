@@ -23923,6 +23923,34 @@ pruef("Mechs im Nachschub: BRECHER, GLUTSTAMPFER, BOLLWERK",
       all(any(n_ == a_ for n_, _k, _t in K.SCHLACHT["belohnungen"])
           for a_ in ("brecher", "glutstampfer", "bollwerk")))
 
+# ── 0.34.171: Testmenue in Bereichen ────────────────────────────────────────
+print("\n-- 0.34.171: Testmenue in Bereichen")
+_tm171 = _TM87.Testmodus(app, karte="staubtal")
+_tm171.menue_offen = True
+_z171 = _tm171._menue_zeilen()
+_sp171 = _tm171._menue_spannen(_z171)
+pruef("Jede Zeile gehoert zu genau einem Bereich, die Bereiche liegen am Stueck, keine in SONST",
+      sum(e_ - a_ for _n, a_, e_ in _sp171) == len(_z171) and len({n_ for n_, _a, _e in _sp171}) == len(_sp171)
+      and "SONST" not in [n_ for n_, _a, _e in _sp171], str([(n_, e_ - a_) for n_, a_, e_ in _sp171]))
+_fl171 = _tm171._menue_flaechen()
+_sicht171 = [r_ for r_ in _fl171 if r_.w > 0]
+pruef("Sichtbar sind nur die Zeilen des gewaehlten Bereichs, jede mindestens 12 px hoch, alle im Kasten",
+      len(_sicht171) == _sp171[0][2] - _sp171[0][1]
+      and all(r_.h >= 12 and _tm171.MENUE.contains(r_) for r_ in _sicht171))
+_tm171._menue_taste_tm(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_TAB, mod=0))
+_nach_tab171 = _tm171._tm_zeile
+_tm171._menue_taste_tm(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_TAB, mod=pygame.KMOD_SHIFT))
+pruef("TAB springt an den Anfang des naechsten Bereichs, Umschalt+TAB zurueck",
+      _nach_tab171 == _sp171[1][1] and _tm171._tm_zeile == _sp171[0][1])
+_r171 = _tm171._menue_reiter()[2]
+_tm171._menue_maus_tm(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=_r171.center), _r171.center)
+pruef("Ein Klick auf einen Bereich springt hin", _tm171._tm_zeile == _sp171[2][1])
+_tm171._tm_zeile = _sp171[1][1]
+_tm171._menue_taste_tm(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_UP, mod=0))
+pruef("Pfeil hoch an der ersten Zeile eines Bereichs: letzte Zeile des vorigen", _tm171._tm_zeile == _sp171[0][2] - 1)
+_tm171.zeichnen(pygame.Surface((K.GAME_W, K.GAME_H)), 1.0)
+_tm171.verlassen()
+
 print()
 print("FEHLER:", fails or "keine")
 pygame.quit()
