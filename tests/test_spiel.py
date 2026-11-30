@@ -13452,6 +13452,12 @@ for f_ in _fe96:
     f_.unverwundbar = 1e9
 _sim87(int(1.5 / _D87))
 _opfer96 = next(m_ for m_ in _tr96.mitglieder if m_ is not _tr96.fuehrer)
+# Seit 0.34.168 suchen die Leute Deckung vor jedem einzelnen Gegner - wer faellt,
+# stand darum oft schon vor einem gedeckt, und "zwei Gegner sehen ihn" galt nur
+# noch zufaellig. Er faellt am Ausgangspunkt, den die Szene so gewaehlt hat, dass
+# die Gegner ihn frei sehen.
+_opfer96.pos.update(_a96)
+_opfer96.vorher.update(_a96)
 _tm.toeten(_opfer96)
 _sim87(int(0.5 / _D87))
 _b96_ = _tr96.bergung

@@ -1413,18 +1413,8 @@ class Trupp:
             def gedeckt(p):
                 # Erst die nahe Deckung (meist schon nein), dann die langen
                 # Linien zu jedem Gegner (seit 0.34.57 in dieser Reihenfolge).
-                # Seit 0.34.168 die ganze Figur, nicht nur ihre Mitte (wie
-                # _deckung_suchen): ganz am Ende einer Mauer stand er sonst
-                # "gedeckt", und wer ein paar Pixel ruckte, stand offen.
-                if not self.gedeckt_hier(p, m.ebene, mitte):
-                    return False
-                for o in orte:
-                    hin = p - o
-                    quer = (pygame.Vector2(-hin.y, hin.x).normalize() * (m.radius - 1)
-                            if hin.length_squared() > 1.0 else pygame.Vector2(0, 0))
-                    if any(welt.deckung(o, q, m.ebene) == "" for q in (p, p + quer, p - quer)):
-                        return False
-                return True
+                return self.gedeckt_hier(p, m.ebene, mitte) \
+                    and all(welt.deckung(o, p, m.ebene) != "" for o in orte)
 
             # Wohin er Feuerschutz gibt (seit 0.34.54): auf den, der dem
             # Liegenden am naechsten ist - der bedroht die Bergung am meisten.
