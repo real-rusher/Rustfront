@@ -23216,17 +23216,28 @@ pruef("Ohne Wiedereinstieg: Taste 3 setzt ein neues ICH - im Team der alten Figu
 del _tm164.am_zeiger
 _tm164.beobachten()
 
-print("\n-- 0.34.164: Der Kugelblitz trifft auch den Schuetzen")
+print("\n-- 0.34.165: Der Kugelblitz trifft den Schuetzen nur mit dem Platzen")
+# 0.34.164 liess auch die Blitze den Schuetzen treffen - so war es nicht gemeint
+# (gewuenscht 0.34.165: "soll einem selber weiterhin nur bei der Explosion
+# Schaden machen").
 _s164 = _tm164.puppe_setzen(_z164(10, 0), 0, {"team": 0}, name="S")
 _k164 = _tm164.puppe_setzen(_z164(10, 1), 0, {"team": 0}, name="K")
-_s164.leben = _s164.max_leben = _k164.leben = _k164.max_leben = 500.0
+_g164 = _tm164.puppe_setzen(_z164(11, 0), 0, {"team": 1}, name="G")
+for _w164 in (_s164, _k164, _g164):
+    _w164.leben = _w164.max_leben = 500.0
 _kb164 = EN.Kugelblitz(_s164.pos + pygame.Vector2(14, 0), 0.0, K.WAFFEN["kugelblitz"], 0, _s164, "kugelblitz")
+_kb164.tempo.update(0, 0)                  # sie bleibt neben ihm und blitzt
 _tm164._einsetzen(_kb164)
-for _i in range(int(0.3 / K.FIXED_DT)):
+for _i in range(int(0.5 / K.FIXED_DT)):
     _tm164.schritt(K.FIXED_DT)
-pruef("Seine Blitze treffen den Schuetzen (vorher nie), den Kameraden daneben nicht",
+pruef("Ihre Blitze treffen den Gegner daneben, aber weder den Schuetzen noch seinen Kameraden",
+      _g164.leben < 500.0 and _s164.leben == 500.0 and _k164.leben == 500.0,
+      "Gegner %.0f, Schuetze %.0f, Kamerad %.0f" % (500 - _g164.leben, 500 - _s164.leben, 500 - _k164.leben))
+_kb164.einschlag(None)
+pruef("... das Platzen dicht bei ihm trifft den Schuetzen (seinen Kameraden nicht)",
       _s164.leben < 500.0 and _k164.leben == 500.0, "Schuetze %.0f, Kamerad %.0f" % (500 - _s164.leben, 500 - _k164.leben))
-_tm164.loeschen(_kb164); _tm164.loeschen(_s164); _tm164.loeschen(_k164)
+for _w164 in (_kb164, _s164, _k164, _g164):
+    _tm164.loeschen(_w164)
 
 print("\n-- 0.34.164: Bots peilen, woher Schuesse kommen")
 _p164 = K.BOTS["peilung"]

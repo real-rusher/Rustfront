@@ -1131,12 +1131,11 @@ class Kugelblitz(Geschoss):
         r = d["zap_radius"]
         getroffen = 0
         for ziel in list(w.nahe(self.pos, r + 20.0, self.ebene)):
-            # Seit 0.34.164 trifft sie auch den Schuetzen selbst (gewuenscht:
-            # "der Kugelblitz macht einem selber keinen Schaden, aendere das") -
-            # seine Leute weiter nicht.
-            if (ziel is self or not ziel.lebt
-                    or (getattr(ziel, "fraktion", "") in ("geschoss", self.quelle_fraktion)
-                        and ziel is not self.von)
+            # Die Blitze treffen weder den Schuetzen noch seine Leute - ihn
+            # selbst trifft nur das Platzen (_platzen). So gewuenscht (0.34.165:
+            # "nur bei der Explosion Schaden").
+            if (ziel is self or ziel is self.von or not ziel.lebt
+                    or getattr(ziel, "fraktion", "") in ("geschoss", self.quelle_fraktion)
                     or not getattr(ziel, "trefferbar", True)):
                 continue
             if ziel.pos.distance_to(self.pos) > r + ziel.radius:
@@ -1144,8 +1143,7 @@ class Kugelblitz(Geschoss):
             if not w.sicht_frei(self.pos, ziel.pos, self.ebene):
                 continue
             lebte = ziel.lebt
-            menge = d["schaden"] * (d.get("eigen_anteil", 1.0) if ziel is self.von else 1.0)
-            schaden_an(ziel, menge, None, self.von, "kugel", self.pos)
+            schaden_an(ziel, d["schaden"], None, self.von, "kugel", self.pos)
             abschuss_buchen(self.von, ziel, self.waffe, lebte)
             w.entladung([self.pos, ziel.pos], self.ebene, "blitz")
             getroffen += 1

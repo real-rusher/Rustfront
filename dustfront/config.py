@@ -5617,7 +5617,6 @@ ENERGIE_PAKET = {
         # 70 -> 40 Schaden in 96 -> 62 px.
         schaden=10.0, zap_radius=58.0, zap_takt=0.22, zap_strahlen=3,
         platzen_schaden=40.0, platzen_radius=62.0,
-        eigen_anteil=1.0,     # seit 0.34.164 treffen die Blitze auch den Schuetzen, so stark
         takt=1.6, magazin=2, nachladen=5.0, kuehlt=True, abkuehlen=4.0, ueberhitzt=7.0,
         streuung=0.0, streuung_lauf=0.0, geschosse=1, tempo=120.0, reichweite=760.0,
         rueckstoss=20.0, kamera=2.5, huelsen=0, klang="schuss_kugelblitz", muendung=1.0,
