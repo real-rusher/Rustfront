@@ -2962,7 +2962,7 @@ BOTS = dict(
                  stoss_viele=(0.2, 0.35), warten_viele=(1.5, 2.6)),
     erinnerung=20.0,          # so lange weiss er noch, wo einer stand - fuers Bergen (0.34.50)
     wunschabstand=dict(repetierer=230.0, sturm=200.0, lmg=240.0,
-                       schrot=105.0, scharf=520.0,   # 0.34.168: 320 - er haelt Abstand
+                       schrot=105.0, scharf=320.0,
                        # Aus dem Waffenpaket (seit 0.34.62) - fuer Bots, denen
                        # der Testmodus eine davon gibt (siehe `waffen`).
                        revolver=230.0, zwillinge=170.0, mp=150.0,

@@ -1654,6 +1654,11 @@ class BotHirn(Taktik):
         jetzt = self.g.welt.zeit
         if pl is None or jetzt - pl[2] > p["dauer"]:
             return None
+        if len(pl) > 4 and pl[4] is not None and not kampffaehig(pl[4]):
+            # Der Schuetze liegt oder ist tot (seit 0.34.168): dann ist von dort
+            # nichts mehr zu befuerchten - sonst schossen sie weiter auf die
+            # Stelle, obwohl die andere Seite schon ganz lag (test_verhalten).
+            return None
         k = self.k
         peil = [s for s in self.spuren if len(s) > 5 and s[1] == k.ebene and s[2] >= jetzt]
         t = getattr(self, "trupp", None)
@@ -3488,7 +3493,7 @@ class BotTeil:
         gesagt = False
         for x in zeugen:
             h = x.hirn
-            h.peilung = (pygame.Vector2(ort), ebene, jetzt, pygame.Vector2(opfer.pos))
+            h.peilung = (pygame.Vector2(ort), ebene, jetzt, pygame.Vector2(opfer.pos), von)
             t = getattr(h, "trupp", None)
             if t is not None and t not in trupps:
                 trupps.append(t)
@@ -3547,7 +3552,7 @@ class BotTeil:
             ort.x = max(K.TILE, min(e.pixel_breite - K.TILE, ort.x))
             ort.y = max(K.TILE, min(e.pixel_hoehe - K.TILE, ort.y))
             ort = pygame.Vector2(self.welt.landeplatz(ort, 10.0, ebene))
-            x.hirn.peilung = (pygame.Vector2(ort), ebene, jetzt, pygame.Vector2(x.pos))
+            x.hirn.peilung = (pygame.Vector2(ort), ebene, jetzt, pygame.Vector2(x.pos), von)
             x.hirn.peil_spur(ort, ebene, richtung, schaetzung * p["weiter_anteil"])
             t = getattr(x.hirn, "trupp", None)
             if t is not None and id(t) not in gesagt:
