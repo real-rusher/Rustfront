@@ -18432,18 +18432,21 @@ pruef("... und trifft ihn mit dem Vierling in der Luft (Leben sinkt, Flak wiegt 
       _ts114.leben < _l114, "%.0f -> %.0f, Abstand %.0f" % (
           _l114, _ts114.leben, _ts114.pos.distance_to(_fw114.pos)))
 # Der Flak-Bot schiesst auch einen gegnerischen Abwurf am Schirm ab (nur Flak trifft ihn).
-_tm114.nachschub_setzen("medkit", _fw114.pos + pygame.Vector2(180, -40), {"team": 1})
+# Seit 0.34.164 ein Krad: Medkits und Munition kommen in der Kapsel - die faellt
+# zu schnell fuer jede Flak; am Schirm haengen nur noch Fahrzeuge, und deren
+# Schirm reisst (`gerissen`).
+_tm114.nachschub_setzen("krad", _fw114.pos + pygame.Vector2(180, -40), {"team": 1})
 _ab114 = None
 for _ in range(int(10.0 / K.FIXED_DT)):
     _tm114._anwenden(_pil114, {"will": [0, -1], "ziel": [0, 0], "knoepfe": [], "feuert": False})
     _tm114.schritt(K.FIXED_DT)
     if _ab114 is None and _tm114.abwuerfe:
         _ab114 = _tm114.abwuerfe[0]
-    if _ab114 is not None and _ab114 not in _tm114.abwuerfe:
+    if _ab114 is not None and (_ab114.gerissen > 0.0 or _ab114 not in _tm114.abwuerfe):
         break
-pruef("Flakwagen: sein Bot holt einen gegnerischen Abwurf am Schirm herunter, ehe er landet",
-      _ab114 is not None and _ab114 not in _tm114.abwuerfe,
-      "Hoehe %s" % (getattr(_ab114, "hoehe", None),))
+pruef("Flakwagen: sein Bot holt einen gegnerischen Abwurf am Schirm herunter (der Schirm reisst), ehe er landet",
+      _ab114 is not None and _ab114.gerissen > 0.0,
+      "Hoehe %s, gerissen %s" % (getattr(_ab114, "hoehe", None), getattr(_ab114, "gerissen", None)))
 # Ein Abwurf brachte bis 0.34.137 seinen Bot mit.
 _tm114.nachschub_setzen("flakwagen", _z114(30, 4), {"team": 0})
 for _ in range(int(12.0 / K.FIXED_DT)):
@@ -18754,14 +18757,18 @@ pruef("Flak in der Luft: die Wolke platzt am Ziel und trifft den Tragschrauber h
 # Abwuerfe: Kiste platzt mit einem Treffer, mit einer neuen Animation.
 _tm118.welt.explosion = _ex_merk118
 _ex118.clear()
+# Seit 0.34.164 kommt das Medkit in der Kapsel (gewuenscht: "im Hellpod") - sie
+# faellt in einer halben Sekunde und ist dabei nie ein Luftziel; abschiessen kann
+# man sie nicht mehr, die Kisten kommen an. (Bis 0.34.163 hing die Kiste am
+# Schirm und platzte mit einem Flaktreffer, 'luft_kiste'.)
 _tm118.nachschub_setzen("medkit", _z118(20, 20), {"team": 1})
-for _ in range(int(1.6 / K.FIXED_DT)):
+_luft118 = False
+for _ in range(int(2.6 / K.FIXED_DT)):
     _tm118.schritt(K.FIXED_DT)
-_lz118 = [x_ for x_ in _tm118.luft_ziele() if x_.art == "abwurf"][0]
-_lz118.treffen(K.FLAK["luft_schaden"], _sch118)
-pruef("Abwurf am Schirm: Medkit/Kiste platzt mit einem Flaktreffer (neue Animation 'luft_kiste'), nichts landet",
-      not _tm118.abwuerfe and any(a_ == "luft_kiste" for _p, a_ in _ex118)
-      and not any(getattr(b_, "art", "") == "medkit" for b_ in _tm118.welt.wesen))
+    _luft118 = _luft118 or bool([x_ for x_ in _tm118.luft_ziele() if x_.art == "abwurf"])
+pruef("Abwurf Medkit: in der Kapsel nie ein Luftziel (Flak trifft sie nicht), die Kisten kommen an",
+      not _luft118 and not _tm118.abwuerfe
+      and any(getattr(b_, "art", "") == "medkit" for b_ in _tm118.welt.wesen))
 # Fahrzeug am Schirm: nach etwas Beschuss reisst der Schirm, er faellt schnell und kommt fast kaputt an.
 _ex118.clear()
 _tm118.nachschub_setzen("krad", _z118(25, 18), {"team": 1})
