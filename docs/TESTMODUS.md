@@ -129,6 +129,7 @@ Testmodus). Diese Seite bekommt dazu eine Zeile:
 
 | Seit | Was im Testmodus dazukam |
 | --- | --- |
+| 0.34.168 | INFO: schaut ein Bot-Scharfschuetze durchs Zielfernrohr, zeigen zwei hellblaue Linien den Kegel, in dem er weit sieht. Das Feuer auf gepeilte Schuetzen steht wie jede Aktion ueber dem Kopf (PEILFEUER), die Spruenge sieht man an den Peilspuren (Kreuze). |
 | 0.34.164 | ABWURF: MEDKITS und ABWURF: MUNITION fallen als Kapsel. Nur noch ein ICH: SPIELER, ICH ersetzt das alte; Taste 3 nach dem Beobachten nimmt die zuletzt gesteuerte Figur wieder (mit ihrem Team), ohne Wiedereinstieg ein neues ICH in ihrem Team. INFO: die Peilung eines Bots als rosa Linie von dort, wo die Kugel ankam, zur geschaetzten Stelle des Schuetzen (Kreis); die Peilspuren erscheinen wie die anderen Spuren als Kreuz. |
 | 0.34.163 | Spawner: SCHREITER (Gruppe OBJEKTE, der Mech) und ABWURF: SCHREITER (NACHSCHUB); als Fahrzeug fuer Bots (FAHRZEUG: SCHREITER). INFO: an jedem Mech die Stellen, an denen die Fuesse aufsetzen (Kreuz links, Kreis rechts), darueber Gang, Schrittweite, Schritte und Raketen. |
 | 0.34.162 | Armeen: der Block mit Stab und Zuegen steht links unter der Minikarte, die Taetigkeit (RUHE) und der Zustand der Seele unter der Figur. |

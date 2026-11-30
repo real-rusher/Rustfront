@@ -2822,7 +2822,16 @@ BOTS = dict(
            "GRAVITY", "HOLLOW", "WIDOW", "SPIDER", "HOUND", "MASTIFF",
            "MONGOOSE", "SKULL", "BONES"),
     takt=0.1,                 # so oft sieht und entscheidet er neu (s)
-    sicht=330.0,              # so weit sieht er (halbe Bildbreite ist 320)
+    # Seit 0.34.168 450 statt 330 (gewuenscht: "die Range von Bots ist
+    # problematisch - sie sehen nicht weit und schiessen erst sehr nah"). Ein
+    # Mensch sieht mit Zoom bis 640 weit; 330 war genau die halbe Bildbreite.
+    sicht=450.0,              # so weit sieht er
+    # Bot-Scharfschuetzen schauen durchs Zielfernrohr (seit 0.34.168): mit einer
+    # der `waffen` in der Hand, langsamer als `tempo_bis`, sieht er in einem
+    # Kegel von `kegel` Grad um seinen Blick bis `sicht` weit und schiesst bis
+    # `reichweite`. Was er dort sieht, meldet er dem Trupp wie jeder andere.
+    zielfernrohr=dict(waffen=("scharf",), sicht=1000.0, reichweite=950.0, kegel=24.0,
+                      tempo_bis=45.0),
     # Seit 0.34.135 um das neue Lauftempo kuerzer (vorher 0.45-0.85): alle
     # laufen 1,3 mal so schnell, ein Gegner steht also kuerzer offen - mit der
     # alten Zeit kam der Feuerschutz kaum noch zum Schuss (test_verhalten).
@@ -2934,10 +2943,26 @@ BOTS = dict(
                  # nur den Knall hoert, kennt die Richtung auf `knall_grad` genau,
                  # die Weite auf `knall_weite` (Anteil).
                  laut=dict(scharf=1600.0, panzerbuechse=1400.0, praezision=900.0),
-                 knall_grad=14.0, knall_weite=0.45),
+                 knall_grad=14.0, knall_weite=0.45,
+                 # Vorruecken auf einen gepeilten Schuetzen (seit 0.34.168, gewuenscht:
+                 # "nicht straight in die Shots"): in Spruengen von Deckung zu Deckung,
+                 # je `sprung` px weit (innerhalb `sprung_kegel` Grad der Richtung),
+                 # dort `sprung_warten` s. Wer gar keine Deckung findet, rueckt
+                 # hoechstens `sprung_offen` px offen vor. Draufgaenger und Uebermuetige
+                 # (Zuversicht ab `uebermut_ab`) gehen geradeaus.
+                 sprung=(80.0, 190.0), sprung_kegel=60.0, sprung_warten=(0.5, 1.2),
+                 sprung_offen=110.0, uebermut_ab=0.75,
+                 # Feuer auf einen gepeilten Schuetzen (seit 0.34.168): ab `genau_ab`
+                 # Peilungen derselben Linie auf die Stelle, sonst in die Richtung hin
+                 # und her (`schwenk_grad`, `schwenk_takt` 1/s). Aus der Deckung, in
+                 # Stoessen: raus `stoss` s, drin `warten` s - bei mehreren vermuteten
+                 # Schuetzen kuerzer heraus und laenger drin (`*_viele`).
+                 genau_ab=2, schwenk_grad=11.0, schwenk_takt=1.4,
+                 stoss=(0.45, 0.9), warten=(0.6, 1.2),
+                 stoss_viele=(0.2, 0.35), warten_viele=(1.5, 2.6)),
     erinnerung=20.0,          # so lange weiss er noch, wo einer stand - fuers Bergen (0.34.50)
     wunschabstand=dict(repetierer=230.0, sturm=200.0, lmg=240.0,
-                       schrot=105.0, scharf=320.0,
+                       schrot=105.0, scharf=520.0,   # 0.34.168: 320 - er haelt Abstand
                        # Aus dem Waffenpaket (seit 0.34.62) - fuer Bots, denen
                        # der Testmodus eine davon gibt (siehe `waffen`).
                        revolver=230.0, zwillinge=170.0, mp=150.0,
@@ -2957,6 +2982,12 @@ BOTS = dict(
     # Abstand nimmt er hin, bevor er lieber die andere Waffe nimmt. Vorher
     # nahm der MG-Schuetze auf mittlere Weite das Sturmgewehr.
     waffe_vorzug=dict(lmg=90.0),
+    # 0.34.168 versucht: mit der Sicht weiter (Gewehre 430 bis 460). Dann hielt
+    # die Deckung des Trupps nicht mehr (tests/test_verhalten.py bergen und
+    # feuerschutz: am Ende einer Mauer offen, kein Feuerschutz mehr) - die ist
+    # auf diese Weiten abgestimmt. Weiter schiessen vorerst nur der
+    # Scharfschuetze durchs Glas (zielfernrohr) und das Feuer auf gepeilte
+    # Schuetzen (bot_goap.tun_peilfeuer).
     reichweite=dict(repetierer=330.0, sturm=320.0, lmg=330.0,
                     schrot=185.0, scharf=330.0,
                     revolver=330.0, zwillinge=280.0, mp=260.0, praezision=330.0,
@@ -3156,6 +3187,8 @@ BOTS = dict(
         kontakt=("KONTAKT!", "FEIND GESICHTET!", "DA VORNE!"),
         flanke=("ICH FLANKIERE!", "GEHE AUSSEN HERUM!", "NEHME DIE SEITE!"),
         druck=("HALTE IHN UNTEN!", "NIEDERHALTEN!", "BLEIB IN DECKUNG, DU!"),
+        peilfeuer=("FEUER AUF DIE STELLE!", "IN DIE RICHTUNG!", "DECKT DIE LINIE!"),
+        glas=("ZIEL IM GLAS!", "SEHE EINEN, WEIT DRAUSSEN!", "IM ZIELFERNROHR!"),
         feuerschutz=("FEUERSCHUTZ!", "ICH DECKE DICH!", "GEH, ICH HAB IHN!"),
         nachladen=("NACHLADEN!", "LADE NACH - DECKT MICH!"),
         granate=("GRANATE!", "GRANATE RAUS!"),
@@ -3351,6 +3384,15 @@ TRUPP = dict(
     bahn_min=72.0,            # so breit ist eine Bahn mindestens
     front_schwelle=40.0,      # erst ab so viel Weg ...
     front_winkel=20.0,        # ... oder so viel Drehung bewegt sich die Front
+    # Wohin die Front zeigt, ist seit 0.34.168 ein gewichtetes Mittel (gemeldet:
+    # "ein Panzerwagen, der durch die Formation faehrt, dreht die ganze Kampflinie,
+    # und sie dreht sich nicht wieder um, als die Hauptstreitmacht ankommt"): ein
+    # Fahrzeug zaehlt `front_fahrzeug`, ein Mann 1; wer laenger als `front_frisch` s
+    # nicht gesehen wurde, zaehlt weniger, bis hinunter auf `front_alt`.
+    front_fahrzeug=0.5, front_frisch=2.0, front_alt=0.3,
+    # Deckt keine nahe Stelle vor allen Gegnern, rueckt er so weit zurueck (px),
+    # bis eine deckt oder er ausser Reichweite ist (seit 0.34.168).
+    zurueck_schritte=(40.0, 80.0, 120.0, 160.0),
     fuehrer_tiefe=70.0,       # so viel weiter hinten steht der Anfuehrer
     geschwaecht_tiefe=80.0,   # so viel weiter hinten ein Geschwaechter (0.34.40)
     linie_abstand=68.0,       # ohne Kontakt: so weit auseinander in der Linie

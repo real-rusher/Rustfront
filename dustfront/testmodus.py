@@ -2837,6 +2837,12 @@ class Testmodus(Gefecht):
                 pygame.draw.line(ziel, K.C_TEAL, p, kam.zu_bild(h.deckung_ort), 1)
             # Peilung (seit 0.34.164): von dort, wo die Kugel ankam, zur
             # geschaetzten Stelle des Schuetzen - eine Weile nach dem Schuss.
+            if hasattr(h, "im_glas") and h.im_glas():
+                # Zielfernrohr (seit 0.34.168): der Kegel, in dem er weit sieht.
+                zf = K.BOTS["zielfernrohr"]
+                for w_ in (-zf["kegel"], zf["kegel"]):
+                    ende = k.pos + pygame.Vector2(zf["sicht"], 0).rotate(h.blick + w_)
+                    pygame.draw.line(ziel, (150, 200, 255), p, kam.zu_bild(ende), 1)
             pl = getattr(h, "peilung", None)
             if pl is not None and pl[1] == self.blick and self.welt.zeit - pl[2] < 8.0:
                 a_, b_ = kam.zu_bild(pl[3]), kam.zu_bild(pl[0])

@@ -502,7 +502,7 @@ class Taktik:
                 ein["knoepfe"].append("nachladen")
             return False
         if (k.nachlade_rest > 0 or self.reaktion_rest > 0.0
-                or abstand > b["reichweite"].get(k.waffe_name, 300.0)):
+                or abstand > self.reichweite_jetzt()):
             return False
         from .bots import _winkel_diff, _winkel_zu
         if abs(_winkel_diff(self.blick, _winkel_zu(k.pos, punkt))) > 6.0:

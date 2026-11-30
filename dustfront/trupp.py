@@ -315,6 +315,7 @@ class Trupp:
         if not feinde:
             self.front = None
             return
+        gewichte = [self._front_gewicht(w) for _o, _e, w in self.feinde(ebene)]
         punkte = []
         for m in leute:
             if m.nummer in self.flanker and m.nummer in self.geister:
@@ -329,7 +330,10 @@ class Trupp:
                 and freund.distance_to(self.auftrag["ort"]) < t["halten_weite"]:
             # Die Stellung im Ruecken (Days Gone, Home Area).
             freund = pygame.Vector2(self.auftrag["ort"])
-        feind = sum(feinde, pygame.Vector2(0, 0)) / len(feinde)
+        # Gewichtet (seit 0.34.168): ein Wagen, der durchfaehrt, und einer, den
+        # man lange nicht sah, ziehen die Front weniger zu sich als die Gegner,
+        # die jetzt da sind.
+        feind = sum((o * g for o, g in zip(feinde, gewichte)), pygame.Vector2(0, 0)) / sum(gewichte)
         hin = feind - freund
         if hin.length_squared() < 1.0:
             hin = pygame.Vector2(1, 0)
@@ -351,6 +355,16 @@ class Trupp:
             linie = alt["linie"] + (linie - alt["linie"]) * anteil
         self.front = dict(freund=freund, feind=feind, richtung=richtung, quer=quer,
                           linie=linie, breite=breite, ebene=ebene)
+
+    def _front_gewicht(self, w) -> float:
+        """Wie sehr dieser Gegner die Front zu sich zieht (seit 0.34.168)."""
+        t = K.TRUPP
+        g = t["front_fahrzeug"] if (getattr(w, "im_fahrzeug", False) or getattr(w, "ist_fahrzeug", False)) else 1.0
+        alter = self.g.welt.zeit - self.lage.get(w, (None, None, self.g.welt.zeit))[2]
+        if alter > t["front_frisch"]:
+            anteil = 1.0 - (alter - t["front_frisch"]) / max(0.1, t["gedaechtnis"] - t["front_frisch"])
+            g *= max(t["front_alt"], anteil)
+        return g
 
     def _stellungen(self, leute) -> None:
         """Wo jeder stehen soll. Mit Kontakt: seine Bahn hinter der Linie,
@@ -531,7 +545,11 @@ class Trupp:
                 self._abschnitt_merk[m.nummer] = pygame.Vector2(gmitte)
         if self.fuehrer in leute:
             weg = hinten.normalize() if hinten.length_squared() > 0.01 else pygame.Vector2(0, 0)
-            self.stellungen[self.fuehrer.nummer] = self._frei(mitte + weg * t["fuehrer_tiefe"], self.fuehrer)
+            # An Deckung wie die anderen (seit 0.34.168): vorher stand der
+            # Anfuehrer bei mehreren Abschnitten einfach hinter der Mitte - offen,
+            # sobald die Gegner weit genug schossen.
+            p = self._deckung_nah(mitte + weg * t["fuehrer_tiefe"], self.fuehrer, f["feind"])
+            self.stellungen[self.fuehrer.nummer] = self._frei(p, self.fuehrer)
         self.abschnitte = len(gruppen)
 
     def _abschnitt_leute(self, andere, gruppen, anteile, mitte) -> list:
@@ -828,16 +846,30 @@ class Trupp:
         def frei_von_anderen(q):
             return all(q.distance_to(b) >= nah for b in belegt)
 
+        # Gedeckt heisst seit 0.34.168: vor der Mitte der Gegner UND vor jedem
+        # einzelnen, der ihn von dort erreicht. Vorher nur vor der Mitte - am
+        # Ende einer Mauer stand einer vor dem einen gedeckt und vor dem
+        # anderen offen (gesehen, als die Bots weiter schossen: 0.34.168).
+        reicht = max(K.BOTS["reichweite"].values())
+        einzeln = [o for o, _e, _w in self.feinde(m.ebene)
+                   if o.distance_to(p) <= reicht + K.TRUPP["deckung_ringe"][-1] and o.distance_to(feind) > 8.0]
+
+        def deckt(q):
+            return (self.gedeckt_hier(q, m.ebene, feind)
+                    and all(welt.deckung(o, q, m.ebene) != "" for o in einzeln
+                            if o.distance_to(q) <= reicht))
+
         # Wer in einer Welle zieht, soll wirklich weiter - nicht dort bleiben.
         alt = self.stellungen_vorher.get(m.nummer) if halten else None
         weit = K.TRUPP["deckung_ringe"][-1]
         if (alt is not None and alt.distance_to(p) <= weit and frei_von_anderen(alt)
-                and self.gedeckt_hier(alt, m.ebene, feind)):
+                and deckt(alt)):
             return pygame.Vector2(alt)
-        if self.gedeckt_hier(p, m.ebene, feind):
+        if deckt(p):
             q = an_deckung(welt, p, m.radius, m.ebene, feind)
             if frei_von_anderen(q):
                 return q
+        halb = None                   # vor der Mitte gedeckt, aber nicht vor allen
         for r in K.TRUPP["deckung_ringe"]:
             for i in range(8):
                 q = p + pygame.Vector2(r, 0).rotate(i * 45.0)
@@ -845,10 +877,34 @@ class Trupp:
                     continue
                 if not frei_von_anderen(q):
                     continue
-                if self.gedeckt_hier(q, m.ebene, feind):
-                    q = an_deckung(welt, q, m.radius, m.ebene, feind)
-                    if frei_von_anderen(q):
+                if not self.gedeckt_hier(q, m.ebene, feind):
+                    continue
+                q = an_deckung(welt, q, m.radius, m.ebene, feind)
+                if not frei_von_anderen(q):
+                    continue
+                if deckt(q):
+                    return q
+                if halb is None:
+                    halb = q
+        if einzeln:
+            # Keine Stelle in der Naehe deckt vor allen (seit 0.34.168): ein
+            # Stueck zurueck, bis er gedeckt oder ausser Reichweite ist - statt
+            # halb gedeckt am Ende einer Mauer zu stehen.
+            weg = p - feind
+            if weg.length_squared() > 1.0:
+                weg = weg.normalize()
+                for d in K.TRUPP["zurueck_schritte"]:
+                    q = p + weg * d
+                    if not welt.frei(q, m.radius + 2, m.ebene, True) or not frei_von_anderen(q):
+                        continue
+                    if deckt(q) or all(o.distance_to(q) > reicht for o in einzeln + [feind]):
                         return q
+        if halb is not None:
+            return halb
+        if self.gedeckt_hier(p, m.ebene, feind):
+            q = an_deckung(welt, p, m.radius, m.ebene, feind)
+            if frei_von_anderen(q):
+                return q
         return p
 
     def _frei(self, p, m):
@@ -1357,8 +1413,18 @@ class Trupp:
             def gedeckt(p):
                 # Erst die nahe Deckung (meist schon nein), dann die langen
                 # Linien zu jedem Gegner (seit 0.34.57 in dieser Reihenfolge).
-                return self.gedeckt_hier(p, m.ebene, mitte) \
-                    and all(welt.deckung(o, p, m.ebene) != "" for o in orte)
+                # Seit 0.34.168 die ganze Figur, nicht nur ihre Mitte (wie
+                # _deckung_suchen): ganz am Ende einer Mauer stand er sonst
+                # "gedeckt", und wer ein paar Pixel ruckte, stand offen.
+                if not self.gedeckt_hier(p, m.ebene, mitte):
+                    return False
+                for o in orte:
+                    hin = p - o
+                    quer = (pygame.Vector2(-hin.y, hin.x).normalize() * (m.radius - 1)
+                            if hin.length_squared() > 1.0 else pygame.Vector2(0, 0))
+                    if any(welt.deckung(o, q, m.ebene) == "" for q in (p, p + quer, p - quer)):
+                        return False
+                return True
 
             # Wohin er Feuerschutz gibt (seit 0.34.54): auf den, der dem
             # Liegenden am naechsten ist - der bedroht die Bergung am meisten.

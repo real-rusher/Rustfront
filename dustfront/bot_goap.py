@@ -47,7 +47,7 @@ import pygame
 
 from . import config as K
 from . import wesen_daten
-from .bots import BotHirn
+from .bots import BotHirn, _winkel_diff, _winkel_zu
 from .bottaktik import braucht_schutz, kampffaehig, rolle_frei
 from .entities import Granate
 from .innenleben import Innenleben, zuversicht_rechnen
@@ -684,6 +684,11 @@ class GoapHirn(BotHirn):
             ziel_fast_tot=sichtbar and ziel_leben < 0.3,
             flankiert=self.flankiert(),
         )
+        # Ein Schuetze, den keiner sieht, aber dessen Kugeln man gepeilt hat
+        # (seit 0.34.168): Feuer auf die Stelle oder in die Richtung.
+        peil = self.peil_lage() if not sichtbar and gefahr is None else None
+        fakten["schuetze_gepeilt"] = peil is not None
+        fakten["gepeilt_viele"] = peil is not None and peil["viele"]
         fakten.update(self._trupp_fakten())
         fakten.update(self._bergung_fakten())
         fakten["geschwaecht"] = self.geschwaecht
@@ -814,7 +819,11 @@ class GoapHirn(BotHirn):
         # in Deckung (seit 0.34.53, gemeldet: "alle Bots haben ihre Deckung
         # verlassen, um zu bergen") - auch wenn er selbst keinen Liegenden kennt.
         halten = (t is not None and t.bergung is not None and t.mehrere()
-                  and k.nummer not in t.bergung["retter"])
+                  and k.nummer not in t.bergung["retter"]
+                  # Wartet die Bergung auf einen Schuetzen, den man nur gepeilt
+                  # hat (seit 0.34.168), tritt sie zurueck: die anderen schiessen
+                  # auf ihn, ruecken vor oder flankieren, statt stillzuhalten.
+                  and not (t.bergung.get("peilung") and not t.bergung.get("sicher")))
         if x is None:
             return dict(bei_kamerad=False, kamerad_gedeckt=False, ich_berge=False,
                         bergen_sicher=False, bergung_laeuft=False, anderer_zieht=False,
@@ -1234,6 +1243,12 @@ class GoapHirn(BotHirn):
             return self._weg_richtung(ort, ebene, ein) * (tempo or 1.0), None
         leute = t.lebende() if t is not None else None
         if t is None or len(leute) < 2 or k not in leute:
+            return super()._unterwegs(dt, ein)
+        if (self.peil_lage() is not None and self.spur_offen() is not None
+                and not self._draufgaenger()):
+            # Ein Schuetze, den man nur gepeilt hat (seit 0.34.168): nicht im
+            # Keil hinter dem Anfuehrer durchs Freie, sondern jeder fuer sich
+            # von Deckung zu Deckung (bots.BotHirn._peil_sprung).
             return super()._unterwegs(dt, ein)
         self.stoss_rest = 0.0
         if k is t.fuehrer:
@@ -1761,6 +1776,60 @@ class GoapHirn(BotHirn):
             return _nichts("fertig")
         will = self._weg_richtung(t["ort"], t["ebene"], ein)
         return will, pygame.Vector2(ort), False, False, "laeuft"
+
+    def tun_peilfeuer(self, dt, ein):
+        """Auf einen Schuetzen, den man nur gepeilt hat (seit 0.34.168,
+        gewuenscht: "auf ungefaehr die Position schiessen, wenn sie sich gut
+        triangulieren laesst, sonst in die Richtung hin und her schwenken").
+        Aus der Deckung, in Stoessen: drin warten, herauslehnen, ein Stoss,
+        zurueck. Mehrere vermutete Schuetzen: kurze Stoesse, lange drin."""
+        lage = self.peil_lage()
+        z = self.ziel
+        if lage is None or (z is not None and self.ziel_ok(z)):
+            return _nichts("fertig")
+        if not self._munition_reicht():
+            return _nichts("gescheitert")
+        p = K.BOTS["peilung"]
+        k = self.k
+        welt = self.g.welt
+        jetzt = welt.zeit
+        ort = lage["ort"]
+        if lage["genau"]:
+            punkt = pygame.Vector2(ort)
+        else:
+            hin = ort - k.pos
+            w = p["schwenk_grad"] * math.sin(jetzt * p["schwenk_takt"] * math.tau + (k.nummer % 7))
+            punkt = k.pos + hin.rotate(w)
+        pf = self.__dict__.get("_peilfeuer")
+        if pf is None or pf["ort"].distance_to(ort) > p["zusammen"] or jetzt > pf["neu"]:
+            platz = self._deckung_suchen(ort) or pygame.Vector2(k.pos)
+            pf = self._peilfeuer = dict(ort=pygame.Vector2(ort), platz=platz, neu=jetzt + 6.0,
+                                        phase="drin", rest=self.rnd.uniform(0.2, 0.6))
+        viele = lage["viele"]
+        pf["rest"] -= dt
+        if pf["rest"] <= 0.0:
+            if pf["phase"] == "drin":
+                pf["phase"] = "raus"
+                pf["rest"] = self.rnd.uniform(*(p["stoss_viele"] if viele else p["stoss"]))
+            else:
+                pf["phase"] = "drin"
+                pf["rest"] = self.rnd.uniform(*(p["warten_viele"] if viele else p["warten"]))
+        feuern = False
+        if pf["phase"] == "raus":
+            lp = self.lehnpunkt(pf["platz"], ort) if welt.deckung(pf["platz"], ort, k.ebene) != "" else pf["platz"]
+            stelle = lp if lp is not None else pf["platz"]
+            will = self._an_stelle(stelle, ein)
+            d = k.waffe_daten
+            if d.get("art") == "schuss" and k.magazin.get(k.waffe_name, 0) <= 0:
+                if k.nachlade_rest <= 0:
+                    ein["knoepfe"].append("nachladen")
+            elif (will.length_squared() < 0.01 and k.nachlade_rest <= 0
+                    and abs(_winkel_diff(self.blick, _winkel_zu(k.pos, punkt))) <= 7.0
+                    and not self.vorn_zu(punkt) and not self.kamerad_im_weg(k.pos.distance_to(punkt))):
+                feuern = True
+        else:
+            will = self._an_stelle(pf["platz"], ein)
+        return will, punkt, feuern, False, "laeuft"
 
     def tun_niederhalten(self, dt, ein):
         gefahr = self._gefahr()

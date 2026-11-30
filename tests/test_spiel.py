@@ -23307,6 +23307,125 @@ _m167.schaden(40.0, None, None, art="hohlladung")
 pruef("Eine MG-Kugel kratzt am Mech nur den Lack: kein Aufleuchten; eine Rakete: Aufleuchten",
       _kugel167 == 0.0 and _m167.blitz > 0.0 and K.TREFFER["blitz_fahrzeug_ab"] > 12.0 * K.PANZERUNG["schreiter"]["kugel"],
       "Kugel %.2f, Rakete %.2f" % (_kugel167, _m167.blitz))
+import math
+
+# ── 0.34.168: Sicht, Zielfernrohr, Peilfeuer, Spruenge, Front, Deckung ────
+print("\n-- 0.34.168: Bots sehen weiter, Scharfschuetzen durchs Glas")
+pruef("Bots sehen 450 weit (vorher 330, die halbe Bildbreite)", K.BOTS["sicht"] >= 450.0)
+_tm168 = _TM87.Testmodus(app, karte="staubtal_offen")
+_tm168.wiedereinstieg = False
+random.seed(168); EN.RND.seed(168); _tm168._bot_rnd.seed(168)
+_e168 = _tm168.welt.ebene(0)
+_r168 = random.Random(168)
+for _ in range(80000):
+    _ty168 = _r168.randrange(30, _e168.hoehe - 30); _tx168 = _r168.randrange(10, _e168.breite - 50)
+    if all(not K.KACHELN[_e168.kachel(_tx168 + x_, _ty168 + dy_)]["fest"]
+           for x_ in range(0, 38) for dy_ in range(-10, 11)):
+        break
+def _z168(x_, y_):
+    return pygame.Vector2((_tx168 + x_ + 0.5) * K.TILE, (_ty168 + y_ + 0.5) * K.TILE)
+_sn168 = _tm168.bot_setzen(_z168(2, 0), 0, {"team": 0, "hirn": "goap", "waffe": "scharf"})
+_sn168.waffe = _sn168.waffen.index("scharf")
+_ziel168 = _tm168.puppe_setzen(_z168(2, 0) + pygame.Vector2(800, 0), 0, {"team": 1}, name="WEIT")
+_daneben168 = _tm168.puppe_setzen(_z168(2, 0) + pygame.Vector2(0, -800).rotate(-30), 0, {"team": 1}, name="SEITE")
+_h168 = _sn168.hirn
+_h168.blick = 0.0
+_sn168.tempo.update(0, 0)
+_zf168 = K.BOTS["zielfernrohr"]
+pruef("Mit dem Scharfschuetzengewehr, still: er sieht durchs Glas 800 px weit - im Kegel um seinen Blick",
+      _h168.im_glas() and _h168.sieht(_ziel168) and not _h168.sieht(_daneben168))
+pruef("... und schiesst so weit (reichweite_jetzt), sonst nur so weit wie ohne Glas",
+      _h168.reichweite_jetzt() >= _zf168["reichweite"] and K.BOTS["reichweite"]["scharf"] < _zf168["reichweite"])
+_sn168.tempo.update(200, 0)
+pruef("Wer laeuft, schaut nicht durchs Glas", not _h168.im_glas() and not _h168.sieht(_ziel168))
+_sn168.tempo.update(0, 0)
+_h168.ziel = None
+_h168.gesehen = {}
+_funk168 = []
+_alt_f168 = _h168.funken
+_h168.funken = lambda a_, w_=False: (_funk168.append(a_), _alt_f168(a_, w_))[1]
+_h168._wahrnehmen()
+_h168.funken = _alt_f168
+pruef("Was er im Glas sieht, sagt er an ('ZIEL IM GLAS!')", "glas" in _funk168, str(_funk168))
+for _w168 in (_sn168, _ziel168, _daneben168):
+    _tm168.loeschen(_w168)
+
+print("\n-- 0.34.168: gepeilte Schuetzen - Lage, Spruenge, Peilfeuer")
+_b168 = _tm168.bot_setzen(_z168(30, 0), 0, {"team": 1, "hirn": "goap", "waffe": "sturm"})
+_h168 = _b168.hirn
+_h168.ziel = None
+_h168.spuren = []
+_jetzt168 = _tm168.welt.zeit
+_ort168 = _z168(4, 0)
+_h168.peilung = (pygame.Vector2(_ort168), 0, _jetzt168, pygame.Vector2(_b168.pos))
+_h168.peil_spur(_ort168, 0, pygame.Vector2(-1, 0), 300.0, weiter=False)
+_l1_168 = _h168.peil_lage()
+_h168.peil_spur(_ort168 + pygame.Vector2(120, 10), 0, pygame.Vector2(-1, 0), 300.0, weiter=False)
+_l2_168 = _h168.peil_lage()
+pruef("Eine Peilung: Lage bekannt, aber ungenau; zwei auf derselben Linie: genau (genau_ab)",
+      _l1_168 is not None and not _l1_168["genau"] and _l2_168 is not None and _l2_168["genau"]
+      and len([s_ for s_ in _h168.spuren if len(s_) > 5]) == 1)
+_h168.peil_spur(_z168(4, 0) + pygame.Vector2(0, 700), 0, pygame.Vector2(-0.7, -0.7), 300.0, weiter=False)
+pruef("... eine zweite, weit entfernte Stelle: mehrere Schuetzen (viele)", _h168.peil_lage()["viele"])
+_h168.spuren = [s_ for s_ in _h168.spuren if s_[0].distance_to(_ort168) < 400]
+_fakten168, _w168 = _h168.fuehlen()
+pruef("GOAP: Fakt schuetze_gepeilt, und das Ziel peilung mit der Aktion peilfeuer gibt es",
+      _fakten168.get("schuetze_gepeilt") is True
+      and any(z_.name == "peilung" for z_ in _h168.gehirn.ziele)
+      and any(a_.name == "peilfeuer" for a_ in _h168.gehirn.aktionen))
+# Peilfeuer: zielt auf die Stelle, schiesst in Stoessen
+_schuss168 = 0
+_ein168 = {"knoepfe": []}
+_h168._peilfeuer = None
+_b168.magazin["sturm"] = K.WAFFEN["sturm"]["magazin"]
+_feuert_je168 = []
+for _i in range(int(4.0 / K.FIXED_DT)):
+    _ein168 = {"knoepfe": []}
+    will_, punkt_, feuert_, _z, st_ = _h168.tun_peilfeuer(K.FIXED_DT, _ein168)
+    _feuert_je168.append(bool(feuert_))
+    _h168.blick = _winkel_zu168 = math.degrees(math.atan2(punkt_.y - _b168.pos.y, punkt_.x - _b168.pos.x))
+pruef("Peilfeuer: in Stoessen - mal feuert er, mal wartet er (nicht Dauerfeuer, nicht nie)",
+      0 < sum(_feuert_je168) < len(_feuert_je168), "%d von %d" % (sum(_feuert_je168), len(_feuert_je168)))
+pruef("... auf die gepeilte Stelle (genau)", punkt_ is not None and punkt_.distance_to(_l2_168["ort"]) < 2.0)
+# Spruenge: der naechste Halt ist vor der geschaetzten Stelle gedeckt und bringt ihn naeher
+for _dy in range(-3, 4):
+    _e168.setzen(_tx168 + 24, _ty168 + _dy, K.WAND)
+_tm168.welt._raster_bauen() if hasattr(_tm168.welt, "_raster_bauen") else None
+_h168.merkmale["mut"] = 0.2
+_h168._sprung = None
+_spur168 = [s_ for s_ in _h168.spuren if len(s_) > 5][0]
+_w_, _blick168 = _h168._peil_sprung(_spur168, {"knoepfe": []})
+_sp168 = _h168._sprung
+pruef("Vorruecken auf den gepeilten Schuetzen: der naechste Halt ist vor ihm gedeckt und naeher dran",
+      _sp168 is not None and _sp168["ziel"] is not None
+      and _tm168.welt.deckung(_spur168[0], _sp168["ziel"], 0) != ""
+      and _sp168["ziel"].distance_to(_spur168[0]) < _b168.pos.distance_to(_spur168[0]),
+      str(_sp168 and _sp168["ziel"]))
+pruef("... wer sehr mutig ist (Draufgaenger), geht geradeaus",
+      not _h168._draufgaenger() and (_h168.merkmale.__setitem__("mut", 0.95) or _h168._draufgaenger()))
+_tm168.loeschen(_b168)
+
+print("\n-- 0.34.168: Front gewichtet, Deckung vor jedem Gegner")
+from dustfront import trupp as _TR168
+_t168 = _tm168.trupp_setzen(_z168(10, 0), 0, {"groesse": 4, "team": 0, "fuehrer": "funk", "mischung": "gemischt"})
+_wagen168 = _tm168.fahrzeug_setzen("panzerwagen", _z168(10, -9), 0, {"winkel": 0})
+_fahrer168 = _tm168.puppe_setzen(_wagen168.ausstiegsorte(9.0)[0], 0, {"team": 1}, name="FAHRER")
+_tm168._einsteigen(_fahrer168, _wagen168)
+_mann168 = _tm168.puppe_setzen(_z168(22, 0), 0, {"team": 1}, name="MANN")
+_jetzt168 = _tm168.welt.zeit
+_t168.lage = {_fahrer168: [pygame.Vector2(_fahrer168.pos), 0, _jetzt168],
+              _mann168: [pygame.Vector2(_mann168.pos), 0, _jetzt168 - K.TRUPP["gedaechtnis"] * 0.9]}
+pruef("Front: ein Fahrzeug zieht sie halb so stark (front_fahrzeug), ein lange nicht Gesehener weniger",
+      abs(_t168._front_gewicht(_fahrer168) - K.TRUPP["front_fahrzeug"]) < 1e-6
+      and _t168._front_gewicht(_mann168) < 1.0)
+_t168.lage = {_fahrer168: [pygame.Vector2(_fahrer168.pos), 0, _jetzt168]}
+_t168.lage.update({_tm168.puppe_setzen(_z168(22, i_ * 2 - 3), 0, {"team": 1}, name="H%d" % i_):
+                   [pygame.Vector2(_z168(22, i_ * 2 - 3)), 0, _jetzt168] for i_ in range(4)})
+_t168._front_rechnen(_t168.lebende())
+_r168f = _t168.front["richtung"]
+pruef("... vier Mann im Osten und ein Wagen im Norden: die Front zeigt nach Osten",
+      _r168f.x > 0.85, "%.2f %.2f" % (_r168f.x, _r168f.y))
+_tm168.verlassen()
 
 print()
 print("FEHLER:", fails or "keine")

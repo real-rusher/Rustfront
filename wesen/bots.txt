@@ -11,6 +11,8 @@
 #   feind_bekannt        er sieht einen oder hat eben noch einen gesehen
 #   feind_gehoert        er hoert einen, den er nicht sieht (seit 0.34.38)
 #   spur_offen           wo ein verschwundener Gegner zuletzt war, hat er noch nicht nachgesehen (seit 0.34.80)
+#   schuetze_gepeilt     ein Schuetze, den keiner sieht, ist gepeilt (seit 0.34.168, bots.BotHirn.peil_lage)
+#   gepeilt_viele        ... und es sind mehrere Stellen - mehr als ein Schuetze
 #   munition_da          irgendeine Waffe hat noch Munition
 #   magazin_leer         das Magazin der Waffe in der Hand ist leer (oder er laedt)
 #   granate_da           er hat seine Sprenggranate noch
@@ -273,6 +275,18 @@ dringlich: 50 * feind_sichtbar + 30 * feind_bekannt + 25 * ziel_fast_tot * (1 - 
 bindung: 0.6 + 0.8 * disziplin
 info: Den Gegner, den er sieht oder eben sah, ausschalten.
 
+[ziel peilung]
+will: peil_niedergehalten
+# Seit 0.34.168 (gewuenscht: "Feuerschutz geben - auf ungefaehr die Position
+# schiessen, wenn sie sich triangulieren laesst, sonst in die Richtung
+# schwenken; ist es zu gefaehrlich, nur kurze Stoesse aus der Deckung, oder
+# vorruecken und flankieren"). Wer diszipliniert ist, schiesst; wer mutig ist,
+# geht lieber suchen (ziel suchen, von Deckung zu Deckung). Liegt einer, ist
+# das Feuer wichtiger; bei mehreren Schuetzen auch.
+dringlich: schuetze_gepeilt * (1 - feind_sichtbar) * (22 + 30 * disziplin + 20 * kamerad_liegt + 12 * gepeilt_viele - 18 * mut)
+bindung: 2.5
+info: Einen Schuetzen, den keiner sieht, aus der Deckung unter Feuer nehmen - auf die gepeilte Stelle oder in ihre Richtung.
+
 [ziel suchen]
 will: feind_sichtbar
 # Waehrend einer geborgen wird, gar nicht erst wollen (seit 0.34.55): die
@@ -381,6 +395,14 @@ macht: feind_besiegt
 kosten: 2
 tut: nahkampf
 funk: leer
+
+[aktion peilfeuer]
+braucht: schuetze_gepeilt, munition_da, !feind_sichtbar
+macht: peil_niedergehalten
+kosten: 2
+tut: peilfeuer
+funk: peilfeuer
+info: Aus der Deckung in Stoessen auf die gepeilte Stelle schiessen, oder in ihre Richtung hin und her.
 
 [aktion suchen]
 # Waehrend einer geborgen wird, geht keiner suchen (seit 0.34.53): die
@@ -522,8 +544,8 @@ tut: zur_stelle
 [spezies mp_bot]
 name: BOT
 hirn: bot
-ziele: granate_ausweichen, panik, flanke_sichern, ueberleben, nachladen, kamerad_bergen, verstaerkung_rufen, funk_antworten, lage_melden, rauch_legen, rueckzug, druck, zu_hilfe, sektor_halten, trupp_halten, stuermen, kreis, gruppe_bekaempfen, feuerschutz, nachsetzen, feind_ausschalten, suchen
-aktionen: ausweichen, fliehen, verkriechen, deckung_wechseln, umstellen, angreifen, aus_deckung_feuern, dauerfeuer, granate_werfen, flankieren, niederhalten, nahkampf, suchen, nachsetzen, deckung, abwarten, nachladen_in_deckung, nachladen_ohne_feind, nachladen_offen, zum_kreis, zum_kameraden, kamerad_ziehen, aufhelfen, aufhelfen_offen, stuermen, funk_hilfe, funk_zusage, funk_lage, rauch_werfen, welle, verlegen, zur_stelle, sektor_halten
+ziele: granate_ausweichen, panik, flanke_sichern, ueberleben, nachladen, kamerad_bergen, verstaerkung_rufen, funk_antworten, lage_melden, rauch_legen, rueckzug, druck, zu_hilfe, sektor_halten, trupp_halten, stuermen, kreis, gruppe_bekaempfen, feuerschutz, nachsetzen, feind_ausschalten, peilung, suchen
+aktionen: ausweichen, fliehen, verkriechen, deckung_wechseln, umstellen, angreifen, aus_deckung_feuern, dauerfeuer, granate_werfen, flankieren, niederhalten, peilfeuer, nahkampf, suchen, nachsetzen, deckung, abwarten, nachladen_in_deckung, nachladen_ohne_feind, nachladen_offen, zum_kreis, zum_kameraden, kamerad_ziehen, aufhelfen, aufhelfen_offen, stuermen, funk_hilfe, funk_zusage, funk_lage, rauch_werfen, welle, verlegen, zur_stelle, sektor_halten
 merkmal mut: 0.2 0.9
 merkmal disziplin: 0.3 1.0
 # Drill (seit 0.34.38): wie ausgebildet er ist. Wenig fuer die Bots des

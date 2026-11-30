@@ -695,8 +695,12 @@ class BotHirn(Taktik):
         weite = K.BOTS["sicht"]
         if k.fahrzeug is not None:
             weite = K.BOTS["fahren"]["sicht"].get(k.fahrzeug.art, weite)
-        if k.pos.distance_to(w.pos) > weite:
-            return False
+        d = k.pos.distance_to(w.pos)
+        if d > weite:
+            zf = K.BOTS["zielfernrohr"]
+            if not (self.im_glas() and d <= zf["sicht"]
+                    and abs(_winkel_diff(self.blick, _winkel_zu(k.pos, w.pos))) <= zf["kegel"]):
+                return False
         welt = self.g.welt
         if not welt.sicht_frei(k.pos, w.pos, k.ebene):
             return False
@@ -705,6 +709,22 @@ class BotHirn(Taktik):
             if r.ebene == k.ebene and (r.deckt(w.pos, k.ebene) or r.deckt(mitte, k.ebene)):
                 return False
         return True
+
+    def im_glas(self) -> bool:
+        """Schaut er durchs Zielfernrohr (seit 0.34.168)? Mit einem
+        Scharfschuetzengewehr in der Hand, zu Fuss und fast still."""
+        k = self.k
+        zf = K.BOTS["zielfernrohr"]
+        return (k.fahrzeug is None and k.waffe_name in zf["waffen"]
+                and k.tempo.length() <= zf["tempo_bis"] and k.nachlade_rest <= 0)
+
+    def reichweite_jetzt(self, name: str | None = None) -> float:
+        """So weit schiesst er mit dieser Waffe - durchs Glas weiter."""
+        name = name or self.k.waffe_name
+        reich = K.BOTS["reichweite"].get(name, 300.0)
+        if name == self.k.waffe_name and self.im_glas():
+            reich = max(reich, K.BOTS["zielfernrohr"]["reichweite"])
+        return reich
 
     def _wahrnehmen(self) -> None:
         k = self.k
@@ -728,6 +748,11 @@ class BotHirn(Taktik):
                 sichtbar.append(w)
                 if melden is not None:
                     melden(k, w)
+                if (w not in self.gesehen and k.pos.distance_to(w.pos) > K.BOTS["sicht"]
+                        and k.fahrzeug is None):
+                    # Durchs Zielfernrohr, weiter als jeder sonst sieht (seit
+                    # 0.34.168): er sagt es dem Trupp (gemeldet ist er schon).
+                    self.funken("glas")
                 self.gesehen[w] = (pygame.Vector2(w.pos), w.ebene, jetzt)
                 if self.spuren:
                     self._spur_weg(w.pos, w.ebene, alle=False)
@@ -1089,7 +1114,7 @@ class BotHirn(Taktik):
         feuern = False
         zielt = False
         name = k.waffe_name
-        reich = b["reichweite"].get(name, 300.0)
+        reich = self.reichweite_jetzt(name)
         winkel_fehler = abs(_winkel_diff(self.blick, _winkel_zu(k.pos, ziel_punkt)))
         erlaubt = math.degrees(math.atan2(ziel_radius + 8.0,
                                           max(1.0, abstand))) + 3.0
@@ -1486,6 +1511,10 @@ class BotHirn(Taktik):
                         # Einem gepeilten Schuetzen (seit 0.34.164) geht er zuegiger
                         # nach: wer im Feuer eines Scharfschuetzen trodelt, faellt.
                         tempo = max(tempo, K.BOTS["peilung"]["tempo"])
+                        if not self._draufgaenger():
+                            # ... und von Deckung zu Deckung (seit 0.34.168).
+                            will, blick = self._peil_sprung(spur, ein)
+                            return will * tempo, blick
                     will = self._weg_richtung(spur[0], spur[1], ein) * tempo
                     return will, pygame.Vector2(spur[0])
         if ziel is None and self.__dict__.get("_flucht_bis", 0.0) > jetzt:
@@ -1614,6 +1643,86 @@ class BotHirn(Taktik):
                     s[4] = spur[4] - schritt
                     s[2] = bis
         return True
+
+    def peil_lage(self):
+        """Was er ueber einen Schuetzen weiss, den er nur gepeilt hat (seit
+        0.34.168) - oder None: dict(ort, ebene, genau, viele, richtung).
+        `genau`: mehrere Peilungen derselben Linie (K.BOTS peilung genau_ab);
+        `viele`: mehrere verschiedene Stellen - mehr als ein Schuetze."""
+        p = K.BOTS["peilung"]
+        pl = getattr(self, "peilung", None)
+        jetzt = self.g.welt.zeit
+        if pl is None or jetzt - pl[2] > p["dauer"]:
+            return None
+        k = self.k
+        peil = [s for s in self.spuren if len(s) > 5 and s[1] == k.ebene and s[2] >= jetzt]
+        t = getattr(self, "trupp", None)
+        stellen = [pygame.Vector2(o) for o, e, z in (t.__dict__.get("peilungen", ()) if t is not None else ())
+                   if e == k.ebene and jetzt - z <= p["dauer"]]
+        stellen += [s[0] for s in peil]
+        viele = any(a.distance_to(b) > 2.0 * p["zusammen"] for a in stellen for b in stellen)
+        if peil:
+            s = max(peil, key=lambda s: (s[5], s[2]))
+            ort, genau, richtung = pygame.Vector2(s[0]), s[5] >= p["genau_ab"], pygame.Vector2(s[3])
+        else:
+            ort, genau = pygame.Vector2(pl[0]), False
+            richtung = (ort - pl[3]).normalize() if (ort - pl[3]).length_squared() > 1.0 else pygame.Vector2(1, 0)
+        return dict(ort=ort, ebene=pl[1], genau=genau, viele=viele, richtung=richtung)
+
+    def _draufgaenger(self) -> bool:
+        """Geht er geradewegs auf einen Schuetzen los, statt von Deckung zu
+        Deckung? Mit viel Mut oder im Uebermut (seit 0.34.168)."""
+        mut = float(getattr(self, "merkmale", {}).get("mut", 0.5))
+        if mut >= K.BOTS["spur_draufgaenger"]:
+            return True
+        zuversicht = getattr(self, "_zuversicht_wert", None)
+        return zuversicht is not None and zuversicht() >= K.BOTS["peilung"]["uebermut_ab"]
+
+    def _peil_sprung(self, spur, ein):
+        """Auf einen gepeilten Schuetzen zu, in Spruengen (seit 0.34.168,
+        gewuenscht: "beim Vorruecken hinter Deckung vorruecken"): die naechste
+        Stelle, die vor der geschaetzten Stelle gedeckt ist und ihn naeher
+        bringt, dort kurz warten, dann die naechste. (will, Blickpunkt)."""
+        p = K.BOTS["peilung"]
+        k = self.k
+        welt = self.g.welt
+        jetzt = welt.zeit
+        gefahr = pygame.Vector2(spur[0])
+        sp = self.__dict__.get("_sprung")
+        if sp is not None and (sp["gefahr"].distance_to(gefahr) > 2.0 * p["zusammen"] or jetzt > sp["bis"]):
+            sp = None
+        if sp is not None and sp["ziel"] is not None:
+            if k.pos.distance_to(sp["ziel"]) > 10.0:
+                return self._weg_richtung(sp["ziel"], spur[1], ein), gefahr
+            sp["ziel"] = None
+            sp["warten"] = jetzt + self.rnd.uniform(*p["sprung_warten"])
+        if sp is not None and jetzt < sp.get("warten", 0.0):
+            return pygame.Vector2(0, 0), gefahr          # in Deckung, schaut hin
+        hin = gefahr - k.pos
+        weit = hin.length()
+        if weit < 1.0:
+            return pygame.Vector2(0, 0), gefahr
+        hin = hin / weit
+        bestes, beste = None, -1e9
+        for r in (p["sprung"][0], (p["sprung"][0] + p["sprung"][1]) * 0.5, p["sprung"][1]):
+            for w in (0.0, -0.5, 0.5, -1.0, 1.0):
+                q = k.pos + hin.rotate(w * p["sprung_kegel"]) * min(r, weit)
+                if q.distance_to(gefahr) >= weit - 30.0:
+                    continue                              # bringt ihn nicht naeher
+                if not welt.frei(q, k.radius + 2, k.ebene, True):
+                    continue
+                if welt.deckung(gefahr, q, k.ebene) == "":
+                    continue                              # dort steht er offen
+                if not welt.wege.gerade_frei(k.ebene, k.pos, q, k.radius + 1):
+                    continue
+                wert = (weit - q.distance_to(gefahr)) - 0.4 * abs(w) * r
+                if wert > beste:
+                    bestes, beste = q, wert
+        if bestes is None:
+            # Keine Deckung voraus: ein kurzes Stueck offen, dann wieder warten.
+            bestes = k.pos + hin * min(p["sprung_offen"], weit)
+        self._sprung = dict(ziel=bestes, gefahr=gefahr, bis=jetzt + 6.0)
+        return self._weg_richtung(bestes, spur[1], ein), gefahr
 
     def spur_offen(self):
         """Die naechste offene Spur auf seiner Ebene, oder None. Nur, wenn
