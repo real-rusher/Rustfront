@@ -12649,11 +12649,19 @@ _tm.verlassen()
 # Aktion ueber den Koepfen." Die saubere Ansicht und werkzeug_aufnahme.py.
 print("\n-- Saubere Ansicht und Aufnahmen (0.34.32)")
 _tm = _TM87.Testmodus(app, karte="staubtal")
+# Seit 0.34.171 in Bereichen: jede Zeile, wenn ihr Bereich offen ist (dann ist
+# sie zu sehen) - und jede Zeile wird in einem Bereich gezeigt.
+_drin32, _gezeigt32 = True, set()
+for _n32, _a32, _e32 in _tm._menue_spannen():
+    _tm._tm_zeile = _a32
+    for _i32, _r32 in enumerate(_tm._menue_flaechen()):
+        if _r32.w > 0:
+            _gezeigt32.add(_i32)
+            _drin32 = _drin32 and _tm.MENUE.contains(_r32)
+_tm._tm_zeile = 0
 pruef("Das Testmenue passt in seinen Kasten, jede Zeile",
-      all(_tm.MENUE.contains(r_) for r_ in _tm._menue_flaechen()),
-      "%d Zeilen, unterste bei %d, Kasten bis %d" % (len(_tm._menue_flaechen()),
-                                                    _tm._menue_flaechen()[-1].bottom,
-                                                    _tm.MENUE.bottom))
+      _drin32 and _gezeigt32 == set(range(len(_tm._menue_zeilen()))),
+      "%d Zeilen, %d gezeigt, Kasten bis %d" % (len(_tm._menue_zeilen()), len(_gezeigt32), _tm.MENUE.bottom))
 _tm.nebel = True                   # seit 0.34.91 aus als Vorgabe - hier geht es um ihn
 # Ganz heraus: seit 0.34.95 ist bis Zoom K.ZOOM klar (1,5) alles klar.
 _tm.zoom_ziel = _tm._zoom_weich = max(K.ZOOM["stufen"])
