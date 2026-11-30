@@ -1,0 +1,103 @@
+# Neue Spielmodi (Plan seit 0.34.173)
+
+Gewünscht (Besitzer, 30.11.2026): *„Koop-Modi, wo man zum Beispiel eine Base,
+die du komplett selber aufbaust, gegen Wellen an GOAP-Bots verteidigen soll
+… einige komplett neue Spielmodi, auch in Koop, wo ganz viele neue Features
+auf neue und innovative Arten eingesetzt werden – Höllenkapseln, die neuen
+Fahrzeuge … das Zerstörungssystem darf keine Probleme machen … auch simplere
+für wenige Spieler … welche in Koop, welche mit Teams … Zombies zum Teil,
+gerne kombiniert … neue Features, NPCs, Karten, Items, Fahrzeuge, wenn
+nötig … in der Qualität nicht nachlassen.“*
+
+Diese Seite ist der Fahrplan. Wer daran weiterarbeitet, hakt hier ab und
+trägt ein, was fertig ist (Version, Tests, Testmodus).
+
+## Gemeinsame Regeln für alle neuen Modi
+
+* Ein Modus ist ein Eintrag in `K.MODI` mit eigenen Schaltern (wie
+  `schlacht=True`) und, wo nötig, ein eigener Anteil am Gefecht
+  (`dustfront/<modus>.py`, als Mixin wie `SchlachtTeil`). Werte nach
+  `K.<MODUS>` in `config.py`.
+* **Zerstörung**: Jede Runde beginnt mit `welt.kacheln_zuruecksetzen()`
+  (gibt es, `_runde_neu`). Was ein Modus baut oder repariert, geht über
+  `welt.kachel_aendern` (Netz, Wege, Kartenbild sind dann richtig). Ziele, die
+  nicht kaputtgehen dürfen (Kommandostand, Funkmast, Landezone), sind
+  **Wesen mit Leben**, keine Kacheln – sonst bricht sie die erste Granate.
+  Bauen nie auf jemandem, nie auf Treppen/Wasser, nie auf Zielen.
+* Höllenkapsel (`kapsel.py`) ist der Weg für alles, was vom Himmel kommt:
+  Nachschub, Fahrzeuge, Mechs, Gegner-Verstärkung. Sie zerquetscht, wer
+  darunter steht.
+* Jeder Modus: Testmodus-Zeile oder Spawner-Eintrag (AGENTS.md), Tests in
+  `tests/test_spiel.py`, eine ganze Szene in `tests/test_verhalten.py`, wenn
+  Bots etwas Neues tun, ein Video (`werkzeug_aufnahme.py`).
+
+## Die Modi
+
+### 1. STELLUNG – Koop, Basis gegen Wellen (zuerst)
+
+* **Spieler**: 1–8 Menschen, auf Wunsch Bot-Kameraden (Regel BOTS DAZU).
+* **Karte** `karten/stellung.txt` (neu, eigens gebaut): eine Festung links der
+  Mitte – Außenmauer mit zwei Toren, Sandsackstellungen davor, Holzkisten als
+  Deckung im Hof, Fässer, ein Kommandostand in der Mitte; rechts und oben/unten
+  offenes Gelände mit Wäldchen und Felsen, über das die Angreifer kommen.
+* **Ziel**: Der **KOMMANDOSTAND** (neues Wesen mit Leben, Funkmast-Bild) muss
+  `wellen` Wellen überstehen (Vorgabe 10). Verloren, wenn er fällt oder alle am
+  Boden liegen.
+* **Wellen aus GOAP-Soldaten** (Spezies `mp_bot`, Team 1): Trupps von außen,
+  Ziel ist der Kommandostand. Ab Welle 3 Panzerwagen, ab 5 ein Werfer, der auf
+  gesehene Ziele schießt, ab 7 Mechs per Höllenkapsel *hinter* der Mauer, Welle
+  10 Endkampf (BOLLWERK + Panzer). Angreifer tragen C4 und sprengen Mauern auf –
+  die Zerstörung wird zur Mechanik.
+* **Bauphase** zwischen den Wellen (Vorgabe 40 s): Punkte aus Abschüssen kaufen
+  Nachschub (Tafel wie SCHLACHT, eigene Liste): SANDSACKWAND, MAUER AUSBESSERN
+  (setzt zerstörte Mauerkacheln der Basis aus `kachel_log` zurück), MG-NEST
+  (Selbstschussanlage `geschuetz`), Munition, Sanität, Fahrzeuge und Mechs per
+  Höllenkapsel.
+* **Neu**: Kommandostand-Wesen, Wellen aus Soldaten-Trupps, Bauzone, Ausbessern.
+
+### 2. EVAKUIERUNG – Koop, Zombies mit Auftrag
+
+* **Spieler**: 1–4.
+* Start an einer zufälligen Stelle. Drei Aufgaben auf der Karte (Funkrelais
+  hochfahren: E halten im Kreis, während Zombies kommen). Danach ruft man den
+  Tragschrauber: 90 s Countdown, die Horde wird immer dichter, er landet an der
+  Landezone. Wer einsteigt, ist gerettet; Punkte für jeden Geretteten.
+* **Höllenkapseln als Stratagem**: jeder hat eine Taste für Nachschub (Munition,
+  Sanität, eine schwere Waffe) mit Abklingzeit – die Kapsel zerquetscht Zombies.
+* Brecher-Zombies schlagen Holzbarrikaden ein (Zerstörung: `zerstoeren` mit
+  Material `holz`, nur Holzkisten/Sandsäcke).
+
+### 3. KONVOI – zwei Teams, Begleitschutz
+
+* Ein Trosswagen fährt einen festen Weg (Wegpunkte im Kartenkopf). Er fährt nur,
+  wenn ein Angreifer nah dran und kein Verteidiger näher ist. Kontrollpunkte
+  verlängern die Zeit. Verteidiger dürfen Sandsäcke bauen, Angreifer sprengen sie.
+* Karte `karten/pass.txt` (neu): ein Gebirgspass mit Engstellen.
+
+### 4. STURMLANDUNG – zwei Teams, alles per Kapsel
+
+* Keine Startbasis: jeder landet per Höllenkapsel, wo er will (eigene Hälfte oder
+  bei Kameraden), auch nach dem Tod. Jede Seite hat drei **Funkmasten** (Wesen);
+  wer alle gegnerischen zerstört, gewinnt. Mechs als seltene Kapsel.
+
+### 5. MECHKÖNIG – klein, schnell
+
+* Ein Mech landet per Kapsel in der Mitte. Wer drin sitzt, punktet je Sekunde
+  (Team oder jeder für sich). Fällt er, landet ein anderer Mech woanders.
+
+### 6. BEUTEZUG – zwei Teams und Zombies
+
+* Zwei Teams auf einer Karte mit Zombiewellen in der Mitte (PVPVE mit Teams).
+  Erscheint ein Boss, bekommt die Seite, die ihn erlegt, eine Höllenkapsel mit
+  einem Mech. Punkte für Abschüsse und Bosse.
+
+## Stand
+
+| Modus | Stand |
+| --- | --- |
+| STELLUNG | in Arbeit |
+| EVAKUIERUNG | geplant |
+| KONVOI | geplant |
+| STURMLANDUNG | geplant |
+| MECHKÖNIG | geplant |
+| BEUTEZUG | geplant |
