@@ -2040,7 +2040,7 @@ SCHREITER = dict(
     ruecklauf_tempo=10.0,
     ruck=0.0,
     motor_klang=None,         # kein Motor: man hoert die Beine (mech_schritt, mech_servo)
-    leben=650.0,
+    leben=750.0,              # seit 0.34.166 (650): Mech gegen Mech dauerte fuenf Sekunden
     fahrer_anteil=0.2,
     explosion_radius=80.0,
     explosion_schaden=80.0,
@@ -2553,7 +2553,7 @@ PANZERUNG = {
                        feuer=0.1, nahkampf=0.05, ramm=0.35),
     # Der SCHREITER (seit 0.34.163): Kugeln kratzen, aber mehr als am Panzer;
     # gegen Hohlladung und Panzerbrecher ist er duenner.
-    "schreiter": dict(kugel=0.2, panzerbrechend=1.0, spreng=0.6, hohlladung=1.35,
+    "schreiter": dict(kugel=0.2, panzerbrechend=1.0, spreng=0.6, hohlladung=1.1,   # 1,35 bis 0.34.165
                       feuer=0.2, nahkampf=0.1, ramm=0.5),
 }
 # Woher ein Treffer kommt: vorn ist das Blech am dicksten, hinten am
@@ -2660,7 +2660,11 @@ FAHRZEUG_WAFFEN = {
         bild="minirakete_flug",
         explosion="klein",
         schadensart="hohlladung",
-        fahrzeug_schaden=55.0,
+        # Seit 0.34.166 38 statt 55 gegen Blech: eine volle Ladung (12) nahm
+        # einem Panzer fast alles (891 von 950), und zwei Mechs vernichteten
+        # sich in fuenf Sekunden gegenseitig. Jetzt eine Ladung gegen einen
+        # Mech 502 von 750 - das MG muss den Rest machen.
+        fahrzeug_schaden=38.0,
         salve=6,
         salve_takt=0.13,
         takt=1.8,             # von Salve zu Salve
