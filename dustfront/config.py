@@ -872,6 +872,11 @@ KLANG_NAMEN = (
     "panzer_motor",         # Ketten und Motor, in einem Takt, solange er faehrt
     "panzerwagen_motor",
     "rammen",               # ein Fahrzeug rammt jemanden
+    "holz_bruch",           # Baum oder Holzkiste bricht (seit 0.34.170)
+    "mauer_bruch",          # eine Mauer bricht
+    "metall_bruch",         # ein Fass reisst
+    "sand_bruch",           # ein Sandsack platzt oder wird geschoben
+    "metall_abprall",       # eine Kugel prallt vom Fass ab
     "mech_schritt",         # der SCHREITER setzt einen Fuss auf (seit 0.34.163)
     "mech_servo",           # sein Rumpf dreht: Servos surren
     "schuss_mech_mg",       # sein Zwillings-MG
@@ -4692,6 +4697,64 @@ def widerstand(kachel: int) -> int:
     d = KACHELN.get(kachel, {})
     return 4 if d.get("sicht") else (3 if d.get("fest") else 0)
 
+
+# Zerstoerung (seit 0.34.170, zerstoerung.py). Gewuenscht: "etwas geht
+# entweder gar nicht kaputt oder sofort" - kein Lebens-System (noch nicht:
+# siehe docs/ZERSTOERUNG.md, dort steht die Idee fuer spaeter). Was kaputt
+# geht, verschwindet ganz (Boden bleibt, kein Stumpf, kein Schutt); Splitter
+# fliegen in einem Kegel in die Richtung der Kraft - Fahrtrichtung, Flug-
+# richtung des Geschosses oder von der Explosion weg -, je mehr Kraft, desto
+# enger, weiter und mehr. Splitter einer Mauer schaden ein wenig und stossen,
+# alle anderen stossen nur.
+#   material: welche Kachel wie heisst (FELS, BROCKEN, SCHROTT: nie kaputt)
+#   explosion: je Ursache so viele px um den Zuendpunkt (bis zum naechsten
+#              Punkt der Kachel) geht dieses Material kaputt. C4 klebt an der
+#              Mauer und reisst ein grosses Loch (zum Breachen); der Werfer
+#              zerstoert viel (er schiesst selten auf Mauern); die Granate nur
+#              Baum, Holzkiste und - sehr nah - Sandsack; das Fass (Metall)
+#              braucht mehr als eine Granate.
+#   fahrzeug:  wer Baeume umfaehrt (nicht Buggy, Krad, Tragschrauber) und ab
+#              welchem Tempo (px/s; Panzer und Mechs schon im Anlauf), wer
+#              Holzkisten zermalmt und Sandsaecke schiebt (Panzer, Mechs)
+#   splitter:  Kegel, Reichweite, Stoss, Schaden der Mauersplitter
+ZERSTOERUNG = dict(
+    material={KAKTUS: "baum", HOLZKISTE: "holz", KISTE: "fass", SANDSACK: "sandsack",
+              WAND: "mauer"},
+    explosion=dict(
+        granate=dict(baum=72.0, holz=56.0, sandsack=26.0, fass=14.0),
+        klein=dict(baum=52.0, holz=42.0, sandsack=18.0),
+        rakete=dict(baum=76.0, holz=64.0, sandsack=46.0, fass=40.0),
+        maschinenkanone=dict(baum=40.0, holz=32.0),
+        plasma=dict(baum=44.0, holz=34.0),
+        panzer=dict(baum=84.0, holz=72.0, sandsack=60.0, fass=56.0, mauer=12.0),
+        c4=dict(baum=110.0, holz=100.0, sandsack=96.0, fass=90.0, mauer=56.0),
+        bombe=dict(baum=96.0, holz=84.0, sandsack=74.0, fass=70.0, mauer=34.0),
+        werfer=dict(baum=104.0, holz=92.0, sandsack=84.0, fass=80.0, mauer=44.0),
+        fahrzeug=dict(baum=72.0, holz=62.0, sandsack=40.0, fass=40.0),
+    ),
+    # So stark wirkt jede Ursache (0 bis 1): Kegel, Weite und Menge der Splitter.
+    kraft=dict(granate=0.55, klein=0.4, rakete=0.7, maschinenkanone=0.35, plasma=0.4,
+               panzer=0.85, c4=1.0, bombe=0.9, werfer=0.95, fahrzeug=0.6),
+    fahrzeug=dict(
+        baum_ab=dict(panzer=0.0, jagdpanzer=0.0, schreiter=0.0, brecher=0.0, glutstampfer=0.0,
+                     bollwerk=0.0, panzerwagen=45.0, trosswagen=55.0, spulenwagen=50.0,
+                     funkwagen=55.0, werfer=55.0, flakwagen=50.0),
+        holz=("panzer", "jagdpanzer", "schreiter", "brecher", "glutstampfer", "bollwerk"),
+        schieben=("panzer", "jagdpanzer", "schreiter", "brecher", "glutstampfer", "bollwerk"),
+        schieben_pause=0.45,      # so lange liegt ein geschobener Sandsack, bevor er wieder rutscht
+        voraus=5.0,               # so weit vor dem Wagen fuehlt er (px)
+    ),
+    splitter=dict(kegel_weit=70.0, kegel_eng=24.0, weite=(40.0, 140.0), stoss=(60.0, 260.0),
+                  mauer_schaden=(6.0, 22.0)),
+    # Holzkisten brennen (gewuenscht: "wenn sie laenger mit Feuer in Kontakt
+    # kommt ... kontinuierlich, nicht nur einmal kurz"): Feuer an der Kiste
+    # waermt sie um 1 je Sekunde, ohne kuehlt sie mit `abkuehlen`; ab `zuenden`
+    # brennt sie `brenndauer` s (eine Brandflaeche darauf) und ist dann weg.
+    brand=dict(zuenden=0.9, abkuehlen=0.6, brenndauer=6.0, radius=20.0),
+    # Fass (Metall): so oft prallt eine Kugel ab (mit Klang), statt stecken
+    # zu bleiben; der Rest des Schadens nach dem Abprall.
+    fass_abprall=0.35, fass_abprall_faktor=0.4,
+)
 
 # Wasser (seit 0.34.131): wie sehr seichtes Wasser bremst. Tiefes sperrt
 # ganz (KACHELN sperrt) - darum gibt es dort Furten und Bruecken.

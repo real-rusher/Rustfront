@@ -1076,6 +1076,9 @@ class Granate(Wesen):
                        None if fz is None else fz * anteil)
             abschuss_buchen(self.von, ziel, getattr(self, "waffe", "granate"), lebte)
         w.explosion(self.pos, self.ebene, r, d.get("explosion", "spreng"))
+        from . import zerstoerung
+        zerstoerung.explosion(w, self.pos, self.ebene,
+                              "klein" if d.get("explosion") == "klein" else "granate", self.von)
         w.kurz_langsam(0.05)
 
 
@@ -1276,6 +1279,8 @@ class Kugelblitz(Geschoss):
             schaden_an(ziel, d["platzen_schaden"] * anteil, schub, self.von, "spreng", self.pos)
             abschuss_buchen(self.von, ziel, self.waffe, lebte)
         w.explosion(self.pos, self.ebene, r, "plasma", self.von)
+        from . import zerstoerung
+        zerstoerung.explosion(w, self.pos, self.ebene, "plasma", self.von)
 
     @property
     def lebt(self):
@@ -1510,6 +1515,9 @@ class C4Ladung(Wesen):
                        self.pos)
             abschuss_buchen(self.von, ziel, "c4", lebte)
         w.explosion(self.pos, self.ebene, radius, "c4", von=self.von)
+        # Ein grosses Loch in die Mauer, an der sie klebt (seit 0.34.170).
+        from . import zerstoerung
+        zerstoerung.explosion(w, self.pos, self.ebene, "c4", self.von)
 
 
 class Rakete(Wesen):
@@ -1692,6 +1700,11 @@ class Rakete(Wesen):
                        fahrzeug_menge=None if fz is None else fz * anteil)
             abschuss_buchen(schuetze, ziel, self.waffe, lebte)
         w.explosion(self.pos, self.ebene, r, d.get("explosion", "spreng"))
+        from . import zerstoerung
+        flug = (math.degrees(math.atan2(self.tempo.y, self.tempo.x))
+                if self.tempo.length_squared() > 1.0 else None)
+        zerstoerung.explosion(w, self.pos, self.ebene,
+                              "klein" if d.get("explosion") == "klein" else "rakete", schuetze, flug)
         w.kurz_langsam(0.06)
 
 
@@ -3822,6 +3835,10 @@ class Spieler(Wesen):
         muendung = self.pos + pygame.Vector2(14, 0).rotate(self.winkel)
         reich = d["reichweite"]
         ende = w.strahl(muendung, pygame.Vector2(1, 0).rotate(self.winkel), reich, self.ebene)
+        # Die Flamme an einer Holzkiste waermt sie (seit 0.34.170).
+        from . import zerstoerung
+        zerstoerung.waermen(w, ende + pygame.Vector2(6, 0).rotate(self.winkel), self.ebene,
+                            d["takt"] * 2.0, 10.0)
         for ziel in self._ziele_vorn(reich, d["winkel"], koerper=True):
             if not w.sicht_frei(muendung, ziel.pos, self.ebene):
                 continue

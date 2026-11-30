@@ -1255,6 +1255,124 @@ def _jagd_holz(welt, pos, ebene: int, weite: int, richtung: float) -> None:
     welt.klang("buggy_aufprall", 0.45, pygame.Vector2(x, y), ebene)
 
 
+# ──────────────────────────────── Zerstoerung (seit 0.34.170, zerstoerung.py)
+
+# Je Material: (Brocken-Palette, Splitterfarben, Staubpalette, Klang, Brocken,
+# Splitter, Staubwolken). Die Zahlen gelten bei voller Kraft.
+_BRUCH = {
+    "baum": ("holz", ((176, 136, 86), (120, 84, 50), (86, 118, 58)), "staub", "holz_bruch", 7, 26, 1),
+    "holz": ("holz", ((196, 160, 104), (150, 112, 70), (96, 66, 40)), "staub", "holz_bruch", 9, 30, 1),
+    "fass": ("metall", ((150, 146, 136), (96, 92, 86), (255, 210, 140)), "grau", "metall_bruch", 6, 18, 1),
+    "sandsack": ("erde", ((214, 192, 146), (176, 154, 110), (120, 96, 66)), "staub", "sand_bruch", 5, 34, 3),
+    "mauer": ("stein", ((176, 160, 136), (128, 116, 100), (86, 78, 66)), "staub", "mauer_bruch", 12, 30, 4),
+}
+
+
+def bruch(welt, pos, ebene: int, code: float) -> None:
+    """Eine Kachel bricht (seit 0.34.170): Brocken und Splitter fliegen in
+    einem Kegel um die Richtung der Kraft, je staerker, desto enger, weiter
+    und mehr; dazu Staub und ein Klang je Material. Es bleibt nichts liegen,
+    was wie das Ding aussaehe - die Brocken liegen kurz und vergehen.
+    Im Gruenen und in der Stadt ist der "Kaktus" ein Baum (Laub), in der
+    Wueste ein Kaktus (gruenes Fleisch)."""
+    from .zerstoerung import dekodieren
+    mat, kraft, richtung = dekodieren(code)
+    art, farben, staub, klang, n_brocken, n_splitter, n_staub = _BRUCH[mat]
+    S = K.ZERSTOERUNG["splitter"]
+    r = _rnd(pos, 23)
+    x, y = pos[0], pos[1]
+    kegel = S["kegel_weit"] + (S["kegel_eng"] - S["kegel_weit"]) * kraft
+    tempo = 120.0 + 420.0 * kraft
+    menge = 0.55 + 0.75 * kraft
+    hoehe = {"mauer": 18.0, "baum": 22.0, "holz": 10.0, "fass": 10.0, "sandsack": 8.0}[mat]
+    gruen = mat == "baum" and getattr(welt, "satz", "") in ("gruen", "stadt")
+    # Grosse Brocken: in den Kegel, sie springen auf und liegen kurz.
+    for i in range(max(2, int(n_brocken * menge))):
+        f = Fx("brocken", x + r.uniform(-8, 8), y + r.uniform(-8, 8), r.uniform(2, hoehe), ebene, 12.0)
+        w = math.radians(richtung + r.gauss(0.0, kegel * 0.5))
+        v = r.uniform(tempo * 0.25, tempo * 0.75)
+        f.vx, f.vy, f.vz = math.cos(w) * v, math.sin(w) * v, v * r.uniform(0.15, 0.6)
+        f.g, f.zaeh, f.prallt = 520.0, 0.6, True
+        f.liegt = r.uniform(1.2, 2.8)
+        groesser = 2 if mat == "mauer" else 1
+        f.r0 = r.randint(1 + groesser, 3 + groesser)
+        f.palette = art if not (mat == "baum" and not gruen and i % 2) else "gruen"
+        f.variante = r.randrange(5)
+        f.winkel, f.dreh = r.uniform(0, 360), r.uniform(-720, 720)
+        _neu(welt, f)
+    # Splitter: schnelle helle Striche im Kegel.
+    for i in range(int(n_splitter * menge)):
+        f = Fx("funke", x + r.uniform(-6, 6), y + r.uniform(-6, 6), r.uniform(3, hoehe), ebene,
+               r.uniform(0.2, 0.5))
+        w = math.radians(richtung + r.gauss(0.0, kegel * 0.45))
+        v = r.uniform(tempo * 0.4, tempo * 1.1)
+        f.vx, f.vy, f.vz = math.cos(w) * v, math.sin(w) * v, r.uniform(10, 90)
+        f.g = 380.0
+        f.farbe = farben[i % len(farben)]
+        _neu(welt, f)
+    if mat == "baum":
+        # Laub oder Kaktusfleisch rieselt um die Stelle.
+        for i in range(int(14 * menge)):
+            f = Fx("funke", x + r.uniform(-12, 12), y + r.uniform(-12, 12), r.uniform(14, 28), ebene,
+                   r.uniform(0.9, 1.7))
+            w = math.radians(richtung + r.gauss(0.0, kegel))
+            v = r.uniform(20, 90) * (0.5 + kraft)
+            f.vx, f.vy, f.vz = math.cos(w) * v, math.sin(w) * v, r.uniform(-5, 20)
+            f.g, f.zaeh = 40.0, 2.2
+            f.farbe = (74, 112, 52) if gruen else (96, 138, 70)
+            _neu(welt, f)
+    if mat == "fass":
+        funken(welt, r, x, y, 6, ebene, int(10 * menge), tempo * 0.8, 0.3, farbe=(255, 214, 150),
+               richtung=richtung, streuung=kegel * 1.6, hoch=0.5)
+    # Staub: in den Kegel getragen, die Mauer am meisten.
+    w = math.radians(richtung)
+    for i in range(n_staub):
+        weit = r.uniform(0.0, 18.0 + 30.0 * kraft)
+        rauch(welt, r, x + math.cos(w) * weit, y + math.sin(w) * weit, 6, ebene, staub,
+              2, r.uniform(7, 10 + 6 * kraft), r.uniform(0.9, 1.6),
+              vx=math.cos(w) * 50.0 * kraft, vy=math.sin(w) * 50.0 * kraft, vz=8.0, zaeh=2.4,
+              verzoegert=i * 0.05)
+    if mat == "mauer":
+        welt.ruckeln(2.0 + 4.0 * kraft, "einschlag", pygame.Vector2(x, y), ebene)
+    welt.klang(klang, 0.55 + 0.45 * kraft, pygame.Vector2(x, y), ebene)
+
+
+def anschlag(welt, pos, ebene: int, mat: str, richtung: float, schaden: float) -> None:
+    """Eine Kugel in Holzkiste, Mauer, Sandsack oder Baum, die sie nicht
+    zerstoert (seit 0.34.170, gewuenscht: "als wuerde man sich mit dem Feuer
+    reingraben"): Splitter und Staub zurueck zum Schuetzen, je mehr Schaden,
+    desto mehr. Nichts davon aendert die Kachel."""
+    art, farben, staub, _klang, _nb, _ns, _nst = _BRUCH[mat]
+    r = _rnd(pos, 29)
+    x, y = pos[0], pos[1]
+    stark = max(0.2, min(1.6, schaden / 30.0))
+    zurueck = richtung + 180.0
+    for i in range(int(3 + 5 * stark)):
+        f = Fx("funke", x, y, r.uniform(3, 10), ebene, r.uniform(0.15, 0.35))
+        w = math.radians(zurueck + r.uniform(-55, 55))
+        v = r.uniform(60, 160) * (0.6 + stark * 0.5)
+        f.vx, f.vy, f.vz = math.cos(w) * v, math.sin(w) * v, r.uniform(10, 60)
+        f.g = 380.0
+        f.farbe = farben[i % len(farben)]
+        _neu(welt, f)
+    if stark >= 0.6:
+        for _ in range(1 + int(stark)):
+            f = Fx("brocken", x, y, r.uniform(3, 8), ebene, 12.0)
+            w = math.radians(zurueck + r.uniform(-45, 45))
+            v = r.uniform(40, 110)
+            f.vx, f.vy, f.vz = math.cos(w) * v, math.sin(w) * v, r.uniform(20, 60)
+            f.g, f.zaeh, f.prallt = 520.0, 0.6, True
+            f.liegt = r.uniform(0.6, 1.4)
+            f.r0 = r.randint(1, 2)
+            f.palette, f.variante = art, r.randrange(5)
+            f.winkel, f.dreh = r.uniform(0, 360), r.uniform(-720, 720)
+            _neu(welt, f)
+    if r.random() < 0.35 * stark:
+        rauch(welt, r, x, y, 6, ebene, staub, 2, r.uniform(4, 6), 0.6,
+              vx=math.cos(math.radians(zurueck)) * 30.0, vy=math.sin(math.radians(zurueck)) * 30.0,
+              vz=6.0, zaeh=2.8)
+
+
 def mg_heiss(welt, pos, ebene: int, richtung: float) -> None:
     """Ein Fahrzeug-MG ist heiss gelaufen (seit 0.34.154): Rauch steigt vom
     Lauf auf, ein paar Funken."""
@@ -1303,6 +1421,7 @@ ARTEN = {
     "jagd_abprall": lambda w, p, e, r: jagd_abprall(w, p, e, r),      # r = (Achse + 1) * 1000 + neue Richtung
     "jagd_durch": lambda w, p, e, r: jagd_durch(w, p, e, r),          # r = Blech, Weite, Richtung (0.34.155)
     "mg_heiss": lambda w, p, e, r: mg_heiss(w, p, e, r),              # r = Laufrichtung
+    "bruch": lambda w, p, e, r: bruch(w, p, e, r),                    # r = Material, Kraft, Richtung (0.34.170)
     # Die Abwurfkapsel (seit 0.34.155, kapsel.py): r = kapsel.kodieren(Laenge, Seite, Winkel).
     "kapsel_einschlag": lambda w, p, e, r: _kapsel().einschlag(w, p, e, r),
     "kapsel_auf": lambda w, p, e, r: _kapsel().auf(w, p, e, r),

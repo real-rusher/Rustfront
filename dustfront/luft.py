@@ -335,6 +335,8 @@ class LuftTeil:
                     # ueber einer Tafel auf der Tafel, nicht im Fels darunter.
                     unten = self.welt.oberste_ebene(p)
                     self.welt.explosion(p, unten, bo["radius"], "bombe", b.fahrer)
+                    from . import zerstoerung
+                    zerstoerung.explosion(self.welt, p, unten, "bombe", b.fahrer)
                     self.flaechenschaden(p, unten, bo["radius"], bo["schaden"], bo["fahrzeug"],
                                          b.fahrer, "bombe", bo["volltreffer"])
             if b.in_der_luft and b.bomben < f["bomben"] and not b.bomben_fall:

@@ -178,6 +178,33 @@ def bild(ebene) -> pygame.Surface:
     return s
 
 
+def kachel_neu(ebene, tx: int, ty: int) -> None:
+    """Eine Kachel hat sich geaendert (seit 0.34.170, zerstoerung.py): im
+    gemerkten Grundriss nur sie neu malen - das ganze Bild kostete auf den
+    grossen Karten eine Sekunde. Faellt eine Mauer, bleibt der Schatten
+    ihrer Nachbarn stehen; auf der Karte sieht man das nicht."""
+    fertig = _gross.get(id(ebene))
+    if fertig is None or fertig[0] is not ebene:
+        return
+    s = fertig[1]
+    p = pixel_je_kachel(ebene)
+    a = ebene.kachel(tx, ty)
+    F = _farben(ebene)
+    d = K.KACHELN[a]
+    x, y = tx * p, ty * p
+    if a == K.LEER:
+        s.fill((0, 0, 0, 0), (x, y, p, p))
+    elif not d["fest"]:
+        grund = F.get(_BODEN_SCHLUESSEL.get(a, "sand"), F["sand"])
+        s.fill(_hell(grund, _rauschen(tx, ty) * B["rauschen"]), (x, y, p, p))
+    elif d["sicht"]:
+        s.fill(F["fels"] if a == K.FELS else F["wand"], (x, y, p, p))
+    else:
+        s.fill(F["deckung"], (x, y, p, p))
+    for k in [k for k, v in _klein.items() if v[0] is ebene]:
+        del _klein[k]
+
+
 def in_groesse(ebene, groesse) -> pygame.Surface:
     """Der Grundriss, weich auf `groesse` gebracht (je Groesse gemerkt)."""
     groesse = (max(1, int(groesse[0])), max(1, int(groesse[1])))

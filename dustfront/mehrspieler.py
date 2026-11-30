@@ -1242,6 +1242,9 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, FrontTeil, 
         """
         self.welt.ruckeln = self._ruckeln
         self.welt.klang = self._klang
+        # Zerstoert wird nur, wo gerechnet wird (seit 0.34.170): der Gast
+        # bekommt die Kacheln vom Gastgeber gemeldet (_kacheln_senden).
+        self.welt.zerstoerung_an = getattr(self, "gast", None) is None
         # Wer wem schaden darf - ausser in der Lobby immer (lobby.py).
         self.welt.darf_treffen = self._darf_treffen
         self.welt.blutfleck = self._blutfleck
@@ -1989,6 +1992,8 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, FrontTeil, 
         # (seit 0.34.146) - Gegner auf einer Tafel, nicht den Fels darunter.
         unten = self.welt.oberste_ebene(p)
         self.welt.explosion(p, unten, 1.0, "einschlag", b.fahrer)
+        from . import zerstoerung
+        zerstoerung.explosion(self.welt, p, unten, "werfer", b.fahrer)
         self.flaechenschaden(p, unten, s["radius"], s["schaden"], s["fahrzeug"], b.fahrer, "werfer",
                              s["volltreffer"])
 

@@ -172,6 +172,110 @@ class Wegenetz:
     def _begehbar_anpassen(self) -> None:
         """Fuer Unterklassen (Fahrwegenetz): hier bleibt alles, wie es ist."""
 
+    # ---- Zerstoerung (seit 0.34.170) -------------------------------------
+    def _roh_frei(self, ebene: int, tx: int, ty: int) -> bool:
+        e = self.welt.ebene(ebene)
+        return e.begehbar(tx, ty) and not e.loch(tx, ty)
+
+    def _frei_neu(self, ebene: int, tx: int, ty: int) -> bool:
+        """Was `begehbar` nach einer Aenderung an dieser Kachel ist."""
+        return self._roh_frei(ebene, tx, ty)
+
+    def _rand_weite(self) -> int:
+        """So weit um eine geaenderte Kachel kann sich `begehbar` aendern."""
+        return 0
+
+    def kacheln_geaendert(self, ebene: int, zellen) -> None:
+        """Kacheln haben sich geaendert (ein Baum faellt, eine Mauer bricht,
+        ein Sandsack wird geschoben). Statt das ganze Netz neu zu rechnen
+        (100 bis 600 ms, ein Ruckler) nur dort: `begehbar`, die Nachbarlisten
+        und die Gebiete. Wo ein Loch zwei Gebiete verbindet, werden sie eins;
+        ein neu versperrtes Feld teilt nie (dafuer muesste die ganze Ebene
+        neu gezaehlt werden - ein Sandsack sperrt selten einen Durchgang).
+        Gemerkte Abstandsfelder gelten nicht mehr und werden beim naechsten
+        Fragen neu gerechnet."""
+        if not (0 <= ebene < self.ebenen):
+            return
+        b, h = self.breite[ebene], self.hoehe[ebene]
+        frei = self.begehbar[ebene]
+        r = self._rand_weite()
+        betroffen = set()
+        for (tx, ty) in zellen:
+            for dy in range(-r, r + 1):
+                for dx in range(-r, r + 1):
+                    x, y = tx + dx, ty + dy
+                    if 0 <= x < b and 0 <= y < h:
+                        betroffen.add((x, y))
+        geaendert = []
+        for (x, y) in betroffen:
+            i = y * b + x
+            neu = 1 if self._frei_neu(ebene, x, y) else 0
+            if frei[i] != neu:
+                frei[i] = neu
+                geaendert.append((x, y))
+        if not geaendert:
+            return
+        # Nachbarlisten: die geaenderten Kacheln und ihr Ring.
+        liste = self._nachbar_listen.get(ebene)
+        if liste is not None:
+            ring = set()
+            for (x, y) in geaendert:
+                for dy in (-1, 0, 1):
+                    for dx in (-1, 0, 1):
+                        if 0 <= x + dx < b and 0 <= y + dy < h:
+                            ring.add((x + dx, y + dy))
+            for (x, y) in ring:
+                i = y * b + x
+                if not frei[i]:
+                    liste[i] = ()
+                    continue
+                raus = []
+                for dx, dy in _NACHBARN:
+                    nx, ny = x + dx, y + dy
+                    if not (0 <= nx < b and 0 <= ny < h):
+                        continue
+                    j = ny * b + nx
+                    if not frei[j]:
+                        continue
+                    if dx and dy and not (frei[y * b + nx] and frei[ny * b + x]):
+                        continue
+                    raus.append(j)
+                liste[i] = tuple(raus)
+        # Gebiete: freigewordene Kacheln verbinden, versperrte herausnehmen.
+        nummer = self.gebiet[ebene]
+        for (x, y) in geaendert:
+            i = y * b + x
+            if not frei[i]:
+                nummer[i] = -1
+                continue
+            nachbarn = set()
+            for dx, dy in _NACHBARN[:4]:
+                nx, ny = x + dx, y + dy
+                if 0 <= nx < b and 0 <= ny < h and nummer[ny * b + nx] >= 0 and frei[ny * b + nx]:
+                    nachbarn.add(nummer[ny * b + nx])
+            if not nachbarn:
+                nummer[i] = max(nummer) + 1
+                continue
+            ziel = min(nachbarn)
+            nummer[i] = ziel
+            andere = nachbarn - {ziel}
+            if andere:
+                for j in range(b * h):
+                    if nummer[j] in andere:
+                        nummer[j] = ziel
+        # Was davon abhing: Zaehlung, Kanten der Treppen, Felder.
+        self.__dict__.pop("_gebiet_zahl", None)
+        self.kanten = {}
+        for nr, (i, tx, ty, ziel) in enumerate(self.treppen):
+            von = (i, self.gebiet[i][ty * self.breite[i] + tx])
+            nach = (ziel, self.gebiet[ziel][ty * self.breite[ziel] + tx])
+            if von[1] < 0 or nach[1] < 0:
+                continue
+            self.kanten.setdefault(von, []).append((nach, nr))
+        self._felder = {}
+        self._zielfelder = {}
+        self._spruenge_merk = {}
+
     # ---- Grundlagen -----------------------------------------------------
     def _frei(self, ebene: int, tx: int, ty: int) -> bool:
         if not (0 <= tx < self.breite[ebene] and 0 <= ty < self.hoehe[ebene]):
@@ -533,6 +637,18 @@ class Fahrwegenetz(Wegenetz):
                     if lauf >= 2 * r + 1:
                         neu[(y - r) * b + x] = 1
             self.begehbar[nr] = neu
+
+    def _rand_weite(self) -> int:
+        return max(0, self.rand)
+
+    def _frei_neu(self, ebene: int, tx: int, ty: int) -> bool:
+        """Befahrbar, wo das ganze Quadrat (2r+1)^2 um die Kachel frei ist."""
+        r = self.rand
+        for dy in range(-r, r + 1):
+            for dx in range(-r, r + 1):
+                if not self._roh_frei(ebene, tx + dx, ty + dy):
+                    return False
+        return True
 
     def naechste_frei(self, ebene: int, pos, weit: int = 4):
         """Die Mitte der naechsten befahrbaren Kachel um `pos` (hoechstens

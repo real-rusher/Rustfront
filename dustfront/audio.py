@@ -712,6 +712,45 @@ def _rammen(seed=0):
                     _schlag(620, 400, 0.12, 0.16, 3.4))
 
 
+# Zerstoerung (seit 0.34.170, zerstoerung.py): je Material ein Bruch.
+@platzhalter_klang("holz_bruch")
+def _holz_bruch(seed=0):
+    """Holz bricht: ein trockenes Krachen, Splittern, ein dumpfer Fall."""
+    return _mischen(_rauschen(0.08, 0.9, 9000, 2500, 5.0, seed + 171, hp=True),
+                    [0.0] * int(RATE * 0.02) + _rauschen(0.35, 0.55, 3200, 600, 2.6, seed + 172),
+                    _schlag(140, 70, 0.3, 0.6, 2.4))
+
+
+@platzhalter_klang("mauer_bruch")
+def _mauer_bruch(seed=0):
+    """Eine Mauer bricht: tiefer Schlag, dann rieselnde Steine."""
+    return _mischen(_schlag(70, 30, 0.9, 1.0, 1.6),
+                    _rauschen(0.9, 0.8, 3800, 160, 1.5, seed + 173),
+                    [0.0] * int(RATE * 0.25) + _rauschen(1.3, 0.35, 2600, 500, 1.8, seed + 174, hp=True))
+
+
+@platzhalter_klang("metall_bruch")
+def _metall_bruch(seed=0):
+    """Ein Fass reisst: Blech kreischt und scheppert."""
+    return _mischen(_schlag(520, 260, 0.35, 0.5, 3.0),
+                    _schlag(1240, 900, 0.25, 0.25, 3.6),
+                    _rauschen(0.4, 0.6, 7000, 1200, 2.4, seed + 175))
+
+
+@platzhalter_klang("sand_bruch")
+def _sand_bruch(seed=0):
+    """Ein Sandsack platzt: dumpfer Schlag, rieselnder Sand."""
+    return _mischen(_schlag(110, 60, 0.25, 0.7, 2.8),
+                    _rauschen(0.7, 0.5, 2400, 400, 1.7, seed + 176))
+
+
+@platzhalter_klang("metall_abprall")
+def _metall_abprall(seed=0):
+    """Eine Kugel prallt vom Fass ab: hell und kurz."""
+    return _mischen(_schlag(2400, 1500, 0.12, 0.45, 4.2),
+                    _rauschen(0.06, 0.35, 11000, 5000, 6.0, seed + 177, hp=True))
+
+
 @platzhalter_klang("menue")
 def _menue(seed=0):
     return _schlag(660, 720, 0.05, 0.22, 3.0)

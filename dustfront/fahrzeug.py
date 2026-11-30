@@ -424,6 +424,8 @@ class Buggy(Wesen):
             return
         r = f["explosion_radius"]
         w.explosion(self.pos, self.ebene, r, self.explosion_art, von)
+        from . import zerstoerung
+        zerstoerung.explosion(w, self.pos, self.ebene, "fahrzeug", von)
         w.klang("c4_explosion", 0.8, self.pos, self.ebene)
         for ding in list(w.nahe(self.pos, r + 30, self.ebene)):
             if (ding is self or ding is self.fahrer or not ding.lebt
@@ -657,6 +659,11 @@ class Buggy(Wesen):
                              self.werte.get("halb", 16.0) * 0.6, self.werte.get("halb", 16.0) * 1.6, 0.8,
                              (178, 214, 222))
         self._mauer_befreien()
+        if fahrer and self.welt is not None and getattr(self.welt, "zerstoerung_an", True):
+            # Baeume umfahren, Holzkisten zermalmen, Sandsaecke schieben
+            # (seit 0.34.170) - vor dem Fahren, sonst haelt ihn der Baum auf.
+            from . import zerstoerung
+            zerstoerung.fahrzeug_kontakt(self, dt)
         self._passt_merk = ((), False)          # ab hier merken (passt)
         try:
             self._drehen(dt)
@@ -1452,6 +1459,11 @@ class Panzergranate(Geschoss):
         art = d.get("explosion_art", "panzer")
         w.explosion(self.pos, self.ebene, d.get("explosion_groesse", r) if art != "panzer" else r,
                     art, self.von)
+        from . import zerstoerung
+        flug = (math.degrees(math.atan2(self.tempo.y, self.tempo.x))
+                if self.tempo.length_squared() > 1.0 else None)
+        zerstoerung.explosion(w, self.pos, self.ebene,
+                              "panzer" if art == "panzer" else "maschinenkanone", self.von, flug)
 
 
 class Flakgranate(Geschoss):
@@ -3755,6 +3767,8 @@ class Glutstampfer(_WeitererMech):
         hin = pygame.Vector2(1, 0).rotate(richtung)
         reich = d["reichweite"]
         ende = w.strahl(m, hin, reich, self.ebene)
+        from . import zerstoerung
+        zerstoerung.waermen(w, ende + hin * 6.0, self.ebene, d["takt"] * 2.0, 10.0)
         for ziel in list(w.nahe(m + hin * reich * 0.5, reich * 0.6, self.ebene)):
             if ziel is self or ziel is self.fahrer or not ziel.lebt or not getattr(ziel, "trefferbar", True):
                 continue

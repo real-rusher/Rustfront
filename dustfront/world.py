@@ -390,6 +390,14 @@ class Welt:
         self.flammen: list = []
         self.flammen_zeit = 0.0
         self._raster: dict[tuple, list] = {}
+        # Zerstoerte Kacheln (seit 0.34.170, zerstoerung.py): [ebene, tx, ty,
+        # neu, alt] in der Folge, in der es geschah. Der Gastgeber schickt sie
+        # den Gaesten (auch wer spaeter kommt, bekommt alle), und zu einer
+        # neuen Runde wird alles zurueckgesetzt. `zerstoerung_an`: nur wer die
+        # Welt rechnet, zerstoert - der Gast bekommt die Kacheln gemeldet.
+        self.kachel_log: list = []
+        self.zerstoerung_an = True
+        self.brennt: dict = {}           # (ebene, tx, ty) -> [Hitze, brennt seit] (Holzkisten)
         self.zeit = 0.0
         self.held = None                 # setzt die Spielszene
         self.muendungen: list = []       # kurze Lichtblitze am Lauf
@@ -1046,6 +1054,16 @@ class Welt:
         # nur, wer die Welt rechnet.
         for b in self.feuer:
             b.schritt(dt, self)
+        if self.feuer and self.zerstoerung_an:
+            # Feuer waermt Holzkisten daneben (seit 0.34.170): bleibt es eine
+            # Weile, faengt die Kiste Feuer und brennt ab (zerstoerung.py).
+            from . import zerstoerung
+            for b in self.feuer:
+                if b.lebt:
+                    zerstoerung.waermen(self, b.pos, b.ebene, dt, b.radius + 4.0)
+        if self.brennt:
+            from . import zerstoerung
+            zerstoerung.brand_schritt(self, dt)
         if any(not b.lebt for b in self.feuer):
             self.feuer = [b for b in self.feuer if b.lebt]
         for n in self.naegel:
@@ -1524,6 +1542,73 @@ class Welt:
             # Ohne Eintrag (alte Kartenkacheln): eine Mauer im Zweifel.
             return K.STEHEN["wand"]["hoehe"] if d["sicht"] else K.STEHEN["kiste"]["hoehe"]
         return float(st["hoehe"])
+
+    # ---- Kacheln aendern (seit 0.34.170) ---------------------------------
+    def kachel_aendern(self, ebene: int, tx: int, ty: int, neu: int) -> bool:
+        """Eine Kachel wird eine andere (zerstoert, geschoben). Merkt es fuer
+        Netz und Rundenwechsel und haelt Wegenetze und Kartenbild aktuell.
+        Gibt zurueck, ob sich etwas geaendert hat."""
+        e = self.ebene(ebene)
+        if not (0 <= tx < e.breite and 0 <= ty < e.hoehe):
+            return False
+        alt = e.kachel(tx, ty)
+        if alt == neu:
+            return False
+        e.setzen(tx, ty, neu)
+        self.kachel_log.append([int(ebene), int(tx), int(ty), int(neu), int(alt)])
+        self._kacheln_geaendert(ebene, [(tx, ty)])
+        return True
+
+    def _kacheln_geaendert(self, ebene: int, zellen) -> None:
+        for name in ("_wege", "_fahrwege"):
+            netz = self.__dict__.get(name)
+            if netz is not None:
+                netz.kacheln_geaendert(ebene, zellen)
+        self.brennt = {k: v for k, v in self.brennt.items()
+                       if not (k[0] == ebene and (k[1], k[2]) in zellen)}
+        try:
+            from . import kartenbild
+            for (tx, ty) in zellen:
+                kartenbild.kachel_neu(self.ebene(ebene), tx, ty)
+        except Exception:                      # noqa: BLE001  nie wegen der Karte
+            pass
+
+    def kacheln_uebernehmen(self, liste) -> int:
+        """Beim Gast: die gemeldeten Aenderungen anwenden (ohne Log-Pruefung
+        des Absenders). Gibt die Zahl der angewandten zurueck."""
+        n = 0
+        for eintrag in liste:
+            try:
+                ebene, tx, ty, neu = (int(eintrag[0]), int(eintrag[1]), int(eintrag[2]),
+                                      int(eintrag[3]))
+            except (TypeError, ValueError, IndexError):
+                continue
+            if neu not in K.KACHELN or not (0 <= ebene < len(self.ebenen)):
+                continue
+            self.kachel_aendern(ebene, tx, ty, neu)
+            n += 1
+        return n
+
+    def kacheln_zuruecksetzen(self) -> None:
+        """Alles Zerstoerte wieder wie auf der Karte (neue Runde). Die
+        Wegenetze werden dann ganz neu gerechnet - zum Rundenstart darf das
+        dauern."""
+        if not self.kachel_log:
+            return
+        for ebene, tx, ty, _neu, alt in reversed(self.kachel_log):
+            self.ebene(ebene).setzen(tx, ty, alt)
+        ebenen = {z[0] for z in self.kachel_log}
+        self.kachel_log = []
+        self.brennt = {}
+        self.__dict__.pop("_wege", None)
+        self.__dict__.pop("_fahrwege", None)
+        try:
+            from . import kartenbild
+            for ebene in ebenen:
+                kartenbild._gross.pop(id(self.ebene(ebene)), None)
+            kartenbild._klein.clear()
+        except Exception:                      # noqa: BLE001
+            pass
 
     def schuss_halt(self, pos, ebene: int, radius: float = 0.0,
                     nur_hoch: bool = False, durch_bis: int = 0) -> bool:
