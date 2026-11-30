@@ -23690,6 +23690,221 @@ _tm170.zeichnen(_b169, 0.5)
 _tm170._info_zeichnen(_b169)
 _tm170.verlassen()
 
+# ── 0.34.170: Zerstoerbare Karte ────────────────────────────────────────
+print("\n-- 0.34.170: Zerstoerbare Karte")
+from dustfront import zerstoerung as _ZS170
+from dustfront import effekte as _EF170
+_tm171 = _TM87.Testmodus(app, karte="staubtal_offen")
+_tm171.wiedereinstieg = False
+_w171 = _tm171.welt
+_e171 = _w171.ebene(0)
+_pl171 = _freie_flaeche86(_w171, random.Random(164), 28, 13)
+_x171, _y171 = _pl171
+_v171 = lambda x_, y_: pygame.Vector2((_x171 + x_ + 0.5) * K.TILE, (_y171 + y_ + 0.5) * K.TILE)
+_w171.wege
+_w171.fahrwege
+pruef("Material: Baum/Kaktus, Holzkiste, Fass, Sandsack, Mauer brechen - Fels, Brocken, Schrott nie",
+      [_ZS170.material(k_) for k_ in (K.KAKTUS, K.HOLZKISTE, K.KISTE, K.SANDSACK, K.WAND)]
+      == ["baum", "holz", "fass", "sandsack", "mauer"]
+      and all(_ZS170.material(k_) is None for k_ in (K.FELS, K.BROCKEN, K.SCHROTT, K.BODEN)))
+
+
+def _setze171(liste):
+    for (x_, y_, k_) in liste:
+        _e171.setzen(_x171 + x_, _y171 + y_, k_)
+    _w171.__dict__.pop("_wege", None)
+    _w171.__dict__.pop("_fahrwege", None)
+    _w171.wege
+    _w171.fahrwege
+
+
+def _k171(x_, y_):
+    return _e171.kachel(_x171 + x_, _y171 + y_)
+
+
+_setze171([(3, 2, K.KAKTUS), (3, 4, K.HOLZKISTE), (3, 6, K.KISTE), (3, 8, K.SANDSACK),
+           (3, 10, K.WAND), (5, 2, K.FELS)])
+for _y in (2, 4, 6, 8, 10):
+    _ZS170.explosion(_w171, _v171(3, _y), 0, "granate")
+_ZS170.explosion(_w171, _v171(5, 2), 0, "c4")
+pruef("Granate: Baum, Holzkiste, Sandsack weg - Fass (Metall) und Mauer halten; Fels haelt sogar C4",
+      [_k171(3, y_) for y_ in (2, 4, 6, 8, 10)] == [K.BODEN, K.BODEN, K.KISTE, K.BODEN, K.WAND]
+      and _k171(5, 2) == K.FELS,
+      str([_k171(3, y_) for y_ in (2, 4, 6, 8, 10)]))
+_ZS170.explosion(_w171, _v171(3, 6), 0, "rakete")
+pruef("... eine Rakete zerreisst das Fass", _k171(3, 6) == K.BODEN)
+_setze171([(10, y_, K.WAND) for y_ in range(1, 13)])
+_vor171 = len(_w171.kachel_log)
+_ZS170.explosion(_w171, _v171(10, 6) - pygame.Vector2(K.TILE * 0.5 + 3, 0), 0, "c4")
+_loch171 = [y_ for y_ in range(1, 13) if _k171(10, y_) == K.BODEN]
+pruef("C4 an der Mauer reisst ein grosses Loch (mindestens 3 Steine) - zum Breachen",
+      len(_loch171) >= 3 and 6 in _loch171, str(_loch171))
+_setze171([(14, y_, K.WAND) for y_ in range(1, 13)])
+_ZS170.explosion(_w171, _v171(14, 6) - pygame.Vector2(K.TILE * 0.5 + 2, 0), 0, "panzer", None, 0.0)
+_pz171 = [y_ for y_ in range(1, 13) if _k171(14, y_) == K.BODEN]
+pruef("Die Panzerkanone bricht einen bis zwei Steine", 1 <= len(_pz171) <= 2, str(_pz171))
+_ZS170.explosion(_w171, _v171(14, 3) - pygame.Vector2(K.TILE * 0.5 + 2, 0), 0, "granate")
+pruef("... eine Granate keinen", _k171(14, 3) == K.WAND)
+pruef("Was bricht, steht im Log (fuer Netz und Rundenwechsel)",
+      len(_w171.kachel_log) > _vor171 and all(len(z_) == 5 for z_ in _w171.kachel_log))
+pruef("Wege: das Loch ist sofort begehbar und befahrbar, ohne das Netz neu zu bauen",
+      _w171.wege._frei(0, _x171 + 10, _y171 + 6)
+      and _w171.wege.gebiet_bei(0, _v171(9, 6)) == _w171.wege.gebiet_bei(0, _v171(11, 6)))
+# Splitter: in Richtung der Kraft; Mauersplitter schaden, Baumsplitter nur stossen.
+_setze171([(20, 3, K.WAND), (20, 9, K.KAKTUS)])
+_p1 = _tm171.puppe_setzen(_v171(22, 3), 0, {"team": 1})
+_p2 = _tm171.puppe_setzen(_v171(22, 9), 0, {"team": 1})
+_p1.max_leben = _p1.leben = _p2.max_leben = _p2.leben = 500.0
+_tm171.schritt(K.FIXED_DT)            # ins Raster der Welt (welt.nahe)
+_fx0 = len(_w171.effekte)
+_ZS170.zerstoeren(_w171, 0, _x171 + 20, _y171 + 3, 0.0, 1.0)
+_fx171 = [f_ for f_ in _w171.effekte[_fx0:] if f_.art in ("brocken", "funke")]
+pruef("Splitter fliegen im Kegel in Richtung der Kraft (hier nach rechts)",
+      len(_fx171) >= 10 and sum(1 for f_ in _fx171 if f_.vx > 0) >= 0.8 * len(_fx171),
+      "%d von %d" % (sum(1 for f_ in _fx171 if f_.vx > 0), len(_fx171)))
+_ZS170.zerstoeren(_w171, 0, _x171 + 20, _y171 + 9, 0.0, 1.0)
+pruef("Mauersplitter treffen (ein wenig) und stossen; Baumsplitter stossen nur",
+      _p1.leben < 500.0 and _p2.leben == 500.0 and _p2.tempo.x > 0.0,
+      "%.1f / %.1f, Stoss %.0f" % (_p1.leben, _p2.leben, _p2.tempo.x))
+_schwach171 = []
+_stark171 = []
+for _kr, _ziel in ((0.1, _schwach171), (1.0, _stark171)):
+    _alt = len(_w171.effekte)
+    _EF170.bruch(_w171, _v171(25, 6), 0, _ZS170.kodieren("holz", _kr, 0.0))
+    _ziel.extend(f_ for f_ in _w171.effekte[_alt:] if f_.art in ("brocken", "funke"))
+pruef("Mehr Kraft: mehr Splitter, schneller",
+      len(_stark171) > len(_schwach171)
+      and max(abs(f_.vx) for f_ in _stark171) > max(abs(f_.vx) for f_ in _schwach171))
+# Fahrzeuge - auf freier Flaeche (das Log der Explosionen merken wir fuer HEILEN).
+_heil171 = len(_w171.kachel_log)
+_w171.kacheln_zuruecksetzen()
+_setze171([(x_, y_, K.BODEN) for x_ in range(28) for y_ in range(13)])
+_setze171([(x_, y_, K.KAKTUS) for x_ in (6, 7) for y_ in range(1, 12)])
+_f171 = _tm171.fahrer_setzen(_v171(1, 6), 0, {"team": 0, "fahrzeug": "panzer", "winkel": 0.0})
+_m171 = _f171.fahrzeug
+_f171.hirn = None
+for _ in range(int(7.0 / K.FIXED_DT)):
+    _m171.gas, _m171.lenk = 1.0, 0.0
+    _tm171.schritt(K.FIXED_DT)
+pruef("Der Panzer faehrt durch eine Baumreihe - die Baeume vor ihm sind weg, nichts bleibt",
+      _m171.pos.x > _v171(8, 6).x and all(_k171(x_, 6) == K.BODEN for x_ in (6, 7)),
+      "x %.0f" % _m171.pos.x)
+_m171.lebt = False
+_tm171.schritt(K.FIXED_DT)
+_setze171([(x_, y_, K.KAKTUS) for x_ in (16, 17) for y_ in range(1, 12)])
+_fb171 = _tm171.fahrer_setzen(_v171(12, 6), 0, {"team": 0, "fahrzeug": "buggy", "winkel": 0.0})
+_b171 = _fb171.fahrzeug
+_fb171.hirn = None
+for _ in range(int(3.0 / K.FIXED_DT)):
+    _b171.gas, _b171.lenk = 1.0, 0.0
+    _tm171.schritt(K.FIXED_DT)
+pruef("Der Buggy faellt keinen Baum (zu leicht)",
+      all(_k171(16, y_) == K.KAKTUS for y_ in range(1, 12)), "x %.0f" % _b171.pos.x)
+_b171.lebt = False
+_tm171.schritt(K.FIXED_DT)
+_setze171([(x_, y_, K.BODEN) for x_ in (16, 17) for y_ in range(1, 12)]
+          + [(x_, 6, K.SANDSACK) for x_ in (22, 23, 24)])
+_fs171 = _tm171.fahrer_setzen(_v171(18, 6), 0, {"team": 0, "fahrzeug": "schreiter", "winkel": 0.0})
+_s171 = _fs171.fahrzeug
+_fs171.hirn = None
+for _ in range(int(4.0 / K.FIXED_DT)):
+    _s171.gas, _s171.lenk = 1.0, 0.0
+    _tm171.schritt(K.FIXED_DT)
+pruef("Mech schiebt eine Reihe Sandsaecke vor sich her (keiner verschwindet)",
+      _k171(22, 6) != K.SANDSACK and sum(1 for x_ in range(22, 40) if _k171(x_, 6) == K.SANDSACK) == 3,
+      str([_k171(x_, 6) for x_ in range(21, 40)]))
+_s171.lebt = False
+_tm171.schritt(K.FIXED_DT)
+# Holzkiste brennt nach anhaltendem Feuer, nicht nach einem kurzen Funken
+from dustfront.entities import Brandflaeche as _BF171
+_setze171([(3, 2, K.HOLZKISTE), (8, 2, K.HOLZKISTE)])
+_ZS170.waermen(_w171, _v171(8, 2), 0, 0.1, 18.0)
+_w171.feuer.append(_BF171(_v171(3, 3) - pygame.Vector2(0, 10), 0, radius=24.0, dauer=3.0))
+for _ in range(int(9.0 / K.FIXED_DT)):
+    _tm171.schritt(K.FIXED_DT)
+pruef("Holzkiste: anhaltendes Feuer steckt sie in Brand, sie brennt ab und ist weg",
+      _k171(3, 2) == K.BODEN, str(_w171.brennt))
+pruef("... ein kurzer Funke nicht", _k171(8, 2) == K.HOLZKISTE)
+# Fass: Kugeln prallen manchmal mit Klang ab
+from dustfront.entities import Geschoss as _GS171
+_setze171([(x_, 12, K.KISTE) for x_ in range(1, 27)])
+_klang171 = []
+_alt_kl171 = _w171.klang
+_w171.klang = lambda n_, *a_, **k_: (_klang171.append(n_), _alt_kl171(n_, *a_, **k_))[1]
+_ab171 = 0
+for _i in range(40):
+    _g = _GS171(_v171(1 + (_i % 25), 10) + pygame.Vector2(_i * 0.37, 0), 90.0, K.WAFFEN["sturm"], 0, None, "sturm")
+    _w171.dazu(_g)
+    _w171.wesen.extend(_w171.neue)
+    _w171.neue.clear()
+    for _ in range(20):
+        _tm171.schritt(K.FIXED_DT)
+        if not _g.lebt or _g._fass_einmal:
+            break
+    _ab171 += 1 if _g._fass_einmal else 0
+_w171.klang = _alt_kl171
+pruef("Fass: manche Kugeln prallen ab (mit Metallklang), die meisten nicht",
+      3 <= _ab171 <= 25 and "metall_abprall" in _klang171, "%d von 40" % _ab171)
+pruef("Jedes neue Klanggeraeusch hat einen Klang",
+      all(n_ in K.KLANG_NAMEN for n_ in ("holz_bruch", "mauer_bruch", "metall_bruch", "sand_bruch",
+                                          "metall_abprall")))
+_b171b = pygame.Surface((K.GAME_W, K.GAME_H))
+_tm171.zeichnen(_b171b, 0.5)
+_ZS170.explosion(_w171, _v171(3, 12), 0, "c4")
+_weg171 = [x_ for x_ in range(1, 27) if _k171(x_, 12) == K.BODEN]
+_w171.kacheln_zuruecksetzen()
+pruef("KARTE HEILEN / neue Runde: alles steht wieder wie auf der Karte",
+      _heil171 > 0 and _weg171 and not _w171.kachel_log
+      and all(_k171(x_, 12) == K.KISTE for x_ in _weg171), str(_weg171))
+pruef("Testmodus: Reihen zum Ausprobieren und KARTE HEILEN im Menue",
+      all(any(e_.name == n_ for e_ in _TM87.eintraege()) for n_ in (
+          "ZERSTÖRBAR: BAUMREIHE", "ZERSTÖRBAR: HOLZKISTEN", "ZERSTÖRBAR: FÄSSER",
+          "ZERSTÖRBAR: SANDSÄCKE", "ZERSTÖRBAR: MAUER"))
+      and any(z_[0] == "heilen" for z_ in _tm171._menue_zeilen()))
+_tm171.reihe_setzen(_v171(2, 6), 0, K.WAND)
+_tm171.menue_wirken("heilen", 1, True)
+pruef("... KARTE HEILEN nimmt auch gesetzte Reihen wieder weg", not _w171.kachel_log)
+_tm171.verlassen()
+
+# Netz: der Gast sieht, was beim Gastgeber bricht - auch wer spaeter kommt.
+_w172, _g172 = gefechtspaar("pvp")
+_e172 = _w172.welt.ebene(0)
+_ziel172 = None
+for _ty in range(5, _e172.hoehe - 5):
+    for _tx in range(5, _e172.breite - 5):
+        if _e172.kachel(_tx, _ty) == K.WAND:
+            _ziel172 = (_tx, _ty)
+            break
+    if _ziel172:
+        break
+_ZS170.explosion(_w172.welt, pygame.Vector2((_ziel172[0] + 0.5) * K.TILE, (_ziel172[1] + 0.5) * K.TILE),
+                 0, "c4")
+for _ in range(20):
+    _w172.schritt(K.NETZ["takt"])
+    _g172.schritt(K.NETZ["takt"])
+pruef("Netz: die zerstoerte Mauer ist beim Gast auch weg (und nur dort, wo beim Gastgeber)",
+      _g172.welt.ebene(0).kachel(*_ziel172) == K.BODEN
+      and len(_g172.welt.kachel_log) == len(_w172.welt.kachel_log) > 0)
+pruef("... der Gast zerstoert nicht selbst (er bekommt es gemeldet)",
+      not _g172.welt.zerstoerung_an and _w172.welt.zerstoerung_an)
+_g172.welt.kacheln_zuruecksetzen()
+for _ in range(30):
+    _w172.schritt(K.NETZ["takt"])
+    _g172.schritt(K.NETZ["takt"])
+pruef("... wer zurueckliegt (spaet gekommen), holt die ganze Liste",
+      _g172.welt.ebene(0).kachel(*_ziel172) == K.BODEN, str(len(_g172.welt.kachel_log)))
+_w172._runde_neu()
+for _ in range(20):
+    _w172.schritt(K.NETZ["takt"])
+    _g172.schritt(K.NETZ["takt"])
+pruef("... neue Runde: bei beiden steht die Mauer wieder",
+      _w172.welt.ebene(0).kachel(*_ziel172) == K.WAND and _g172.welt.ebene(0).kachel(*_ziel172) == K.WAND)
+_w172.verlassen()
+_g172.verlassen()
+pruef("Mechs im Nachschub: BRECHER, GLUTSTAMPFER, BOLLWERK",
+      all(any(n_ == a_ for n_, _k, _t in K.SCHLACHT["belohnungen"])
+          for a_ in ("brecher", "glutstampfer", "bollwerk")))
+
 print()
 print("FEHLER:", fails or "keine")
 pygame.quit()

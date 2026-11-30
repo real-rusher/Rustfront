@@ -238,15 +238,20 @@ def _beruehrt(fz, vor, mitte, r: float) -> bool:
 
 
 def _sandsack_schieben(welt, fz, tx: int, ty: int, fahrt) -> bool:
-    """Eine Kachel weiter in Fahrtrichtung (die staerkere Achse), wenn dort
-    begehbarer Boden ohne jemanden darauf ist. Sonst haelt er den Wagen auf."""
+    """Eine Kachel weiter in Fahrtrichtung (die staerkere Achse). Liegen
+    mehrere hintereinander (eine Sandsackmauer), schiebt er die ganze Reihe
+    - bis zu `reihe` Saecke -, wenn hinter der letzten begehbarer Boden ohne
+    jemanden darauf ist. Sonst haelt die Reihe den Wagen auf."""
     pause = welt.__dict__.setdefault("_geschoben", {})
     jetzt = welt.zeit
     if pause.get((fz.ebene, tx, ty), -9.0) > jetzt:
         return False
     dx, dy = (1 if fahrt.x > 0 else -1, 0) if abs(fahrt.x) >= abs(fahrt.y) else (0, 1 if fahrt.y > 0 else -1)
-    nx, ny = tx + dx, ty + dy
     e = welt.ebene(fz.ebene)
+    reihe = 1
+    while reihe < K.ZERSTOERUNG["fahrzeug"]["reihe"] and e.kachel(tx + dx * reihe, ty + dy * reihe) == K.SANDSACK:
+        reihe += 1
+    nx, ny = tx + dx * reihe, ty + dy * reihe
     ziel = e.kachel(nx, ny)
     if not e.begehbar(nx, ny) or K.KACHELN[ziel].get("treppe") is not None:
         return False
@@ -256,9 +261,11 @@ def _sandsack_schieben(welt, fz, tx: int, ty: int, fahrt) -> bool:
             continue
         if (w.pos - mitte).length() < K.TILE * 0.5 + getattr(w, "radius", 8.0):
             return False
+    # Die Reihe ruecken: die erste Stelle wird Boden, hinter der letzten liegt einer mehr.
     welt.kachel_aendern(fz.ebene, tx, ty, ziel)
     welt.kachel_aendern(fz.ebene, nx, ny, K.SANDSACK)
-    pause[(fz.ebene, nx, ny)] = jetzt + K.ZERSTOERUNG["fahrzeug"]["schieben_pause"]
+    for i in range(1, reihe + 1):
+        pause[(fz.ebene, tx + dx * i, ty + dy * i)] = jetzt + K.ZERSTOERUNG["fahrzeug"]["schieben_pause"]
     winkel = math.degrees(math.atan2(dy, dx))
     welt.explosion(_mitte(tx, ty) + pygame.Vector2(dx, dy) * (K.TILE * 0.5), fz.ebene,
                    kodieren("sandsack", 0.15, winkel), "bruch", fz.fahrer)

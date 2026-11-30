@@ -1377,6 +1377,11 @@ SCHLACHT = dict(
         ("panzer", 9, "DROPZONE: PANZER"),
         ("jagdpanzer", 8, "DROPZONE: JAGDPANZER"),
         ("schreiter", 8, "DROPZONE: SCHREITER"),
+        # Seit 0.34.170 zum Testen im Spiel (gewuenscht: "mach die Mechs mal
+        # fuer mich zum Testen ins Main Game rein").
+        ("brecher", 9, "DROPZONE: BRECHER"),
+        ("glutstampfer", 8, "DROPZONE: GLUTSTAMPFER"),
+        ("bollwerk", 8, "DROPZONE: BOLLWERK"),
         ("spulenwagen", 8, "DROPZONE: SPULENWAGEN"),
         ("funkwagen", 6, "DROPZONE: FUNKWAGEN"),
         ("werfer", 10, "DROPZONE: WERFER"),
@@ -1403,6 +1408,7 @@ SCHLACHT = dict(
     stufe=dict(munition=0, medkit=0, krad=0, buggy=0, aufklaerung=0,
                panzerwagen=1, flakwagen=1, funkwagen=1, fallschirmjaeger=1, napalm=1,
                panzer=2, jagdpanzer=2, schreiter=2, spulenwagen=2, tragschrauber=2,
+               brecher=2, glutstampfer=2, bollwerk=2,
                werfer=3,
                waffe_flammenwerfer=0, waffe_panzerbuechse=0, waffe_minigun=1, waffe_raketenbuendel=1,
                waffe_spule=1),
@@ -1415,10 +1421,14 @@ SCHLACHT = dict(
     # So viele gekaufte je Seite gleichzeitig (lebend oder noch im Anflug) -
     # seit 0.34.130 nur mit der Regel HÖCHSTENS JE SEITE (Vorgabe aus).
     hoechstens_je_seite=dict(panzerwagen=3, flakwagen=2, funkwagen=1, jagdpanzer=2, schreiter=2,
+                             brecher=2, glutstampfer=2, bollwerk=2,
                              spulenwagen=1, panzer=2, tragschrauber=1, werfer=1),
     # Nur in der eigenen Haelfte abzuwerfen: wirkt auf Entfernung, gehoert nach hinten.
     nur_eigene_haelfte=("funkwagen", "werfer", "tragschrauber"),
     belohnung_hilfe=dict(flakwagen="BOT-FLAK GEGEN FLIEGER", tragschrauber="FLIEGT, SIEHT ALLES, ZWEI BOMBEN", werfer="SALVEN AUF GESEHENE ZIELE, SEHR ZERBRECHLICH", funkwagen="PEILEN ODER STÖREN, NUR AUFGEBAUT", spulenwagen="BLITZ UND EMP-FELD, NUR AUFGEBAUT", krad="EINMAL, SCHNELL, KEIN SCHUTZ", jagdpanzer="EINMAL, WEIT, NUR VON VORN DICK", schreiter="MECH: MG UND RAKETEN, DREHT DEN RUMPF",
+                         brecher="MECH: ZWEI MASCHINENKANONEN (LMB/RMB)",
+                         glutstampfer="MECH: FLAMMENWERFER UND PANZERKANONE",
+                         bollwerk="MECH: FLAK-ZWILLING, SCHILD AUF RMB",
                          munition="DREI KISTEN AM FALLSCHIRM", medkit="DREI MEDKITS AM FALLSCHIRM",
                          buggy="EINMAL, AUF FREIEM GELÄNDE", aufklaerung="DECKT AUF, MARKIERT LANGE",
                          panzerwagen="EINMAL, AUF FREIEM GELÄNDE", panzer="EINMAL, AUF FREIEM GELÄNDE",
@@ -4721,7 +4731,7 @@ ZERSTOERUNG = dict(
     material={KAKTUS: "baum", HOLZKISTE: "holz", KISTE: "fass", SANDSACK: "sandsack",
               WAND: "mauer"},
     explosion=dict(
-        granate=dict(baum=72.0, holz=56.0, sandsack=26.0, fass=14.0),
+        granate=dict(baum=72.0, holz=56.0, sandsack=26.0),
         klein=dict(baum=52.0, holz=42.0, sandsack=18.0),
         rakete=dict(baum=76.0, holz=64.0, sandsack=46.0, fass=40.0),
         maschinenkanone=dict(baum=40.0, holz=32.0),
@@ -4742,6 +4752,7 @@ ZERSTOERUNG = dict(
         holz=("panzer", "jagdpanzer", "schreiter", "brecher", "glutstampfer", "bollwerk"),
         schieben=("panzer", "jagdpanzer", "schreiter", "brecher", "glutstampfer", "bollwerk"),
         schieben_pause=0.45,      # so lange liegt ein geschobener Sandsack, bevor er wieder rutscht
+        reihe=4,                  # so viele Saecke hintereinander schiebt er auf einmal
         voraus=5.0,               # so weit vor dem Wagen fuehlt er (px)
     ),
     splitter=dict(kegel_weit=70.0, kegel_eng=24.0, weite=(40.0, 140.0), stoss=(60.0, 260.0),

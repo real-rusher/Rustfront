@@ -560,6 +560,7 @@ class Geschoss(Wesen):
         # K.WIDERSTAND; die Jagdkanone durch Baeume): ohne Bremse, je
         # Kachel einmal Splitter und `gelaende_faktor` vom Schaden.
         self.durch_gelaende = int(daten.get("durch_gelaende", 0))
+        self._fass_einmal = False       # hoechstens ein Abprall am Fass (seit 0.34.170)
         self.gelaende_faktor = float(daten.get("gelaende_faktor", 1.0))
         self._durch_kacheln = None
         if daten.get("bild_flug"):
@@ -648,15 +649,44 @@ class Geschoss(Wesen):
                         wolke(self.welt, self.pos, 6, 160, 0.2, (232, 196, 140), self.ebene,
                               1, "funke", 120, self.winkel + 180, 6.0)
                     continue
+                kachel_hier = self.welt.ebene(self.ebene).kachel(int(self.pos.x // K.TILE),
+                                                                   int(self.pos.y // K.TILE))
+                treffpunkt = pygame.Vector2(self.pos)
                 self.pos -= teil
                 if self.abprall > 0:
                     self._abprallen(teil)
                     return
+                if self._fass_abprall(kachel_hier, teil):
+                    return
+                if type(self) is Geschoss:
+                    # Scheinschaden (seit 0.34.170): Splitter aus Kiste und
+                    # Mauer, als graebe man sich hinein - die Kachel bleibt.
+                    from . import zerstoerung
+                    zerstoerung.anschlag(self.welt, treffpunkt, self.ebene, self.winkel,
+                                         self.schaden_wert)
                 self.einschlag(None)
                 return
             if self.rest <= 0:
                 self.lebt = False
                 return
+
+    def _fass_abprall(self, kachel: int, teil) -> bool:
+        """Vom Fass (Metall) prallt eine Kugel manchmal ab, mit Klang (seit
+        0.34.170, K.ZERSTOERUNG fass_abprall). Ob, haengt am Treffpunkt -
+        so prallt sie beim Gast, der die Kugel mitrechnet, genauso ab."""
+        if kachel != K.KISTE or type(self) is not Geschoss or self._fass_einmal:
+            return False
+        Z = K.ZERSTOERUNG
+        los = (int(self.pos.x * 7.0) + int(self.pos.y * 13.0)) % 100
+        if los >= int(Z["fass_abprall"] * 100):
+            return False
+        self._fass_einmal = True
+        self.abprall, faktor = 1, self.abprall_faktor
+        self.abprall_faktor = Z["fass_abprall_faktor"]
+        Geschoss._abprallen(self, teil)
+        self.abprall_faktor = faktor
+        self.welt.klang("metall_abprall", 0.5, pygame.Vector2(self.pos), self.ebene)
+        return True
 
     def _gelaende_pruefen(self) -> None:
         """Steckt das Geschoss in Gelaende, durch das es geht (Baum)? Dann
@@ -702,7 +732,9 @@ class Geschoss(Wesen):
         self.schaden_wert *= self.abprall_faktor
         self.winkel = math.degrees(math.atan2(self.tempo.y, self.tempo.x))
         self._durch_wen = []
-        wolke(w, self.pos, 6, 120, 0.2, self.daten_farbe("abprall_farbe", K.ENTLADUNG["tuerkis"]),
+        farbe = (self.daten_farbe("abprall_farbe", K.ENTLADUNG["tuerkis"]) if not self._fass_einmal
+                 else (255, 214, 140))        # am Fass gelbe Funken statt Laserfarbe
+        wolke(w, self.pos, 6, 120, 0.2, farbe,
               self.ebene, 1, "funke")
 
     def daten_farbe(self, schluessel: str, sonst):
@@ -1703,8 +1735,9 @@ class Rakete(Wesen):
         from . import zerstoerung
         flug = (math.degrees(math.atan2(self.tempo.y, self.tempo.x))
                 if self.tempo.length_squared() > 1.0 else None)
+        # Jede Rakete zerreisst Faesser - nur die kleinen der Mech-Salve nicht.
         zerstoerung.explosion(w, self.pos, self.ebene,
-                              "klein" if d.get("explosion") == "klein" else "rakete", schuetze, flug)
+                              "klein" if self.waffe == "mech_raketen" else "rakete", schuetze, flug)
         w.kurz_langsam(0.06)
 
 

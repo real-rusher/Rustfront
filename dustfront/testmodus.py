@@ -379,6 +379,19 @@ def eintraege() -> list:
                 lambda t, p, e, w: t.eroberungspunkt_setzen(p, w), mehrfach=False),
         Eintrag("STARTBASIS", "OBJEKTE", ("team",),
                 lambda t, p, e, w: t.startbasis_setzen(p, w), mehrfach=False),
+        # Seit 0.34.170: Zerstoerbares zum Ausprobieren (zerstoerung.py) - eine
+        # Reihe von 5 Kacheln quer zum Blick; mit C4, Granate, Panzer, Werfer,
+        # Flammenwerfer daran. Im Testmenue KARTE HEILEN setzt alles zurueck.
+        Eintrag("ZERSTÖRBAR: BAUMREIHE", "OBJEKTE", (),
+                lambda t, p, e, w: t.reihe_setzen(p, e, K.KAKTUS), mehrfach=False),
+        Eintrag("ZERSTÖRBAR: HOLZKISTEN", "OBJEKTE", (),
+                lambda t, p, e, w: t.reihe_setzen(p, e, K.HOLZKISTE), mehrfach=False),
+        Eintrag("ZERSTÖRBAR: FÄSSER", "OBJEKTE", (),
+                lambda t, p, e, w: t.reihe_setzen(p, e, K.KISTE), mehrfach=False),
+        Eintrag("ZERSTÖRBAR: SANDSÄCKE", "OBJEKTE", (),
+                lambda t, p, e, w: t.reihe_setzen(p, e, K.SANDSACK), mehrfach=False),
+        Eintrag("ZERSTÖRBAR: MAUER", "OBJEKTE", (),
+                lambda t, p, e, w: t.reihe_setzen(p, e, K.WAND), mehrfach=False),
         Eintrag("WASSER: SEICHT", "OBJEKTE", ("radius",),
                 lambda t, p, e, w: t.wasser_setzen(p, e, w, K.WASSER_SEICHT), mehrfach=False),
         Eintrag("WASSER: TIEF", "OBJEKTE", ("radius",),
@@ -2184,6 +2197,17 @@ class Testmodus(Gefecht):
         self._wege_neu(ebene)
         self.melde("WASSER %s" % ("TIEF" if kachel == K.WASSER_TIEF else "SEICHT"))
 
+    def reihe_setzen(self, pos, ebene: int, kachel: int) -> None:
+        """Fuenf Kacheln senkrecht untereinander, wo frei ist (seit 0.34.170).
+        Ueber Welt.kachel_aendern: Wege und Karte bleiben aktuell, und KARTE
+        HEILEN nimmt sie wieder weg."""
+        e = self.welt.ebene(ebene)
+        cx, cy = int(pos.x // K.TILE), int(pos.y // K.TILE)
+        for ty in range(cy - 2, cy + 3):
+            if 0 < cx < e.breite - 1 and 0 < ty < e.hoehe - 1 and e.begehbar(cx, ty):
+                self.welt.kachel_aendern(ebene, cx, ty, kachel)
+        self.melde("REIHE: %s" % K.KACHELN[kachel]["name"].upper())
+
     def _wege_neu(self, ebene: int) -> None:
         """Nach geaenderten Kacheln: Wegenetze und Kartenbild neu."""
         self.welt.__dict__.pop("_wege", None)
@@ -2262,6 +2286,8 @@ class Testmodus(Gefecht):
                          "AN" if schluessel in self.gott else "AUS"))
         raus += [
             ("wieder", "WIEDEREINSTIEG", "AN" if self.wiedereinstieg else "AUS"),
+            # Seit 0.34.170: was zerstoert (oder gesetzt) wurde, wieder wie auf der Karte.
+            ("heilen", "KARTE HEILEN (ZERSTÖRTES ZURÜCK)", "%d KACHELN" % len(self.welt.kachel_log)),
             ("wellen", "ZOMBIEWELLEN", "AN" if self.wellen_an else "AUS"),
             ("beute", "BEUTE NACHLEGEN", "AN" if self.beute_an else "AUS"),
             # Seit 0.34.157: Munition unendlich (dann keine Munitionskisten)
@@ -2432,6 +2458,9 @@ class Testmodus(Gefecht):
             self.gott = frozenset(self.gott ^ {art})
         elif schluessel == "wieder":
             self.wiedereinstieg = not self.wiedereinstieg
+        elif schluessel == "heilen":
+            self.welt.kacheln_zuruecksetzen()
+            self.melde("KARTE HEIL")
         elif schluessel == "wellen":
             self.wellen_an = not self.wellen_an
         elif schluessel == "beute":

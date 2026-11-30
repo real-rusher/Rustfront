@@ -1067,6 +1067,51 @@ def mechs_bot():
                   zahl["schuss"], zahl["zweit"], zahl["schild"], zahl["brand"], m.schritte))
 
 
+def durchs_loch():
+    """Seit 0.34.170 (gewuenscht: "Bots sollen die Aenderungen ohne Probleme
+    erkennen und in ihre Navigation einbeziehen"): eine lange Mauer trennt
+    einen Bot von dem Gegner, den er kennt; dann sprengt C4 ein Loch genau
+    zwischen ihnen. Der Weg fuehrt sofort hindurch (die Wege werden nicht neu
+    gebaut, nur dort nachgefuehrt, wege.kacheln_geaendert) - und der Bot geht
+    hindurch oder kaempft durch das Loch, statt aussen herum zu laufen."""
+    print("\n-- Ein Loch in der Mauer: Weg und Bot nehmen es")
+    from dustfront import zerstoerung as Z
+    wege, kampf = [], []
+    for seed in (81, 82, 83):
+        tm = neu(seed)
+        tx, ty, v = W.flaeche(tm, random.Random(seed), 20, 30)
+        W.setzen(tm, tx, ty, [(10, y) for y in range(0, 30)], K.WAND)
+        netz = tm.welt.wege
+        bot = tm.bot_setzen(v(6, 15), 0, {"team": 0, "hirn": "goap", "waffe": "sturm"})
+        feind = tm.puppe_setzen(v(15, 15), 0, {"team": 1})
+        feind.unverwundbar = 1e9
+        W.kennen([bot], [feind], tm)
+
+        def schritte(netz=netz, bot=bot, feind=feind):
+            _s, feld = netz.feld_zu(0, feind.pos)
+            bx, by = netz.kachel(bot.pos)
+            return feld[by * netz.breite[0] + bx]
+        laufen(tm, 0.5)
+        vorher = schritte()
+        Z.explosion(tm.welt, v(10, 15) - pygame.Vector2(K.TILE * 0.5 + 3, 0), 0, "c4")
+        nachher = schritte()
+        wege.append((vorher, nachher))
+        st = {"durch": False, "schiesst_durch": 0}
+
+        def messen(tm=tm, bot=bot, st=st, v=v, feind=feind):
+            if bot.pos.x > v(10, 15).x + K.TILE and abs(bot.pos.y - v(10, 15).y) < 4 * K.TILE:
+                st["durch"] = True
+            if bot.feuert and bot.hirn.sieht(feind) and abs(bot.pos.y - v(10, 15).y) < 8 * K.TILE:
+                st["schiesst_durch"] += 1
+        laufen(tm, 15.0, messen)
+        tm.verlassen()
+        kampf.append((st["durch"], st["schiesst_durch"]))
+    pruef("Der Weg fuehrt sofort durch das Loch (vorher aussen herum)",
+          all(n_ >= 0 and (v_ < 0 or n_ * 2 < v_) for v_, n_ in wege), str(wege))
+    pruef("... und der Bot geht hindurch oder kaempft durch das Loch (jeder Seed)",
+          all(d_ or f_ >= 10 for d_, f_ in kampf), str(kampf))
+
+
 def sniper_finden():
     """Gemeldet (0.34.163): "Bots koennen nicht gut rausfinden, wo ein Sniper
     ist. Ich konnte sie die ganze Zeit snipen ... sie sollen die ungefaehre
@@ -1996,7 +2041,7 @@ def armee_menschen():
 
 TEILE = [nach_der_schlacht, kein_fehlfeuer, deckung_dicht, abschnitte, bergen, feuerschutz, mauern,
          planer, bergen_fluessig, drehen, keine_flucht, marsch, grosse_trupps, gefahren,
-         panzer_bot, schreiter_bot, mechs_bot, sniper_finden, sniper_anlegen, mg_niederhalten_weit, spuren, feuer_umweg, fahrzeug_bots, vorstoss, fallschirmjaeger, napalm, front, verteilung, ausweichen, kolonne,
+         panzer_bot, schreiter_bot, mechs_bot, durchs_loch, sniper_finden, sniper_anlegen, mg_niederhalten_weit, spuren, feuer_umweg, fahrzeug_bots, vorstoss, fallschirmjaeger, napalm, front, verteilung, ausweichen, kolonne,
          krad_zu_zweit, panzerbuechse_schuetze,
          armee_raeumen, armee_kolonne, armee_vip, armee_verteidigen, armee_menschen]
 #

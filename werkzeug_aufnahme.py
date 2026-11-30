@@ -988,6 +988,88 @@ def szene_mechs_bots(tm, rnd):
             [blick], lambda: uhr["t"] > 20.0, 22, 1.7, jedes_bild)
 
 
+def szene_zerstoerung_fahrzeuge(tm, rnd):
+    """Seit 0.34.170: was Fahrzeuge zerstoeren. Oben faehrt ein Panzer durch
+    eine doppelte Kakteenreihe (Splitter fliegen in Fahrtrichtung), in der
+    Mitte schiebt ein Mech Sandsaecke vor sich her, unten prallt ein Buggy an
+    den Kakteen ab (zu leicht)."""
+    from dustfront import zerstoerung as Z  # noqa: F401
+    tx, ty, zelle = _feld_offen(tm, rnd, 26, 15)
+    e = tm.welt.ebene(0)
+    for x in (12, 13):
+        for y in range(0, 5):
+            tm.welt.kachel_aendern(0, tx + x, ty + y, K.KAKTUS)
+    for x in (14, 15, 16):
+        tm.welt.kachel_aendern(0, tx + x, ty + 7, K.SANDSACK)
+    for x in (13, 14):
+        for y in range(11, 15):
+            tm.welt.kachel_aendern(0, tx + x, ty + y, K.KAKTUS)
+    pz, fp = _fahrer_in(tm, "panzer", zelle(4, 2), 0.0)
+    me, fm = _fahrer_in(tm, "brecher", zelle(6, 7), 0.0)
+    bu, fb = _fahrer_in(tm, "buggy", zelle(4, 12), 0.0)
+    blick = _Blick(zelle(13, 7))
+    uhr = {"t": 0.0}
+
+    def jedes_bild():
+        uhr["t"] += 1.0 / BILDER_JE_SEKUNDE
+        t = uhr["t"]
+        _steuern(tm, fp, (0, -1) if t < 9.0 else (0, 0), pz.pos + pz.vorn * 300)
+        _steuern(tm, fm, (0, -1) if 0.8 < t < 9.5 else (0, 0), me.pos + me.vorn * 300)
+        _steuern(tm, fb, (0, -1) if 1.5 < t < 4.5 else (0, 0), bu.pos + bu.vorn * 300)
+
+    return ("Zerstoerung: Panzer faehrt durch Kakteen, Mech schiebt Sandsaecke, Buggy prallt ab",
+            [blick], lambda: uhr["t"] > 11.0, 13, 1.3, jedes_bild)
+
+
+def szene_zerstoerung_explosionen(tm, rnd):
+    """Seit 0.34.170: was Explosionen und Feuer zerstoeren. C4 an der Mauer
+    reisst ein Loch (Breach), ein MG graebt sich in Holzkisten (nur Splitter),
+    eine Granate zerlegt sie, ein Flammenwerfer setzt eine Kiste in Brand,
+    Kugeln prallen klingend von Faessern ab, ein Werfer-Einschlag reisst die
+    Mauer weiter auf."""
+    from dustfront import zerstoerung as Z
+    tx, ty, zelle = _feld_offen(tm, rnd, 26, 15)
+    for y in range(0, 15):
+        tm.welt.kachel_aendern(0, tx + 18, ty + y, K.WAND)
+    for y in (2, 3, 4):
+        tm.welt.kachel_aendern(0, tx + 10, ty + y, K.HOLZKISTE)
+    tm.welt.kachel_aendern(0, tx + 10, ty + 7, K.HOLZKISTE)
+    for y in (10, 11, 12):
+        tm.welt.kachel_aendern(0, tx + 10, ty + y, K.KISTE)
+    mg = tm.puppe_setzen(zelle(3, 3), 0, {"team": 0, "waffe_figur": "lmg"}, name="MG")
+    fl = tm.puppe_setzen(zelle(6, 7), 0, {"team": 0, "waffe_figur": "flammenwerfer"}, name="FLAMME")
+    st = tm.puppe_setzen(zelle(3, 11), 0, {"team": 0, "waffe_figur": "sturm"}, name="STURM")
+    blick = _Blick(zelle(12, 7))
+    uhr = {"t": 0.0, "c4": False, "granate": False, "werfer": False}
+
+    def jedes_bild():
+        uhr["t"] += 1.0 / BILDER_JE_SEKUNDE
+        t = uhr["t"]
+        for k in (mg, fl, st):
+            k.magazin[k.waffe_name] = K.WAFFEN[k.waffe_name]["magazin"]
+        _steuern(tm, mg, (0, 0), zelle(10, 3), feuert=0.5 < t < 3.5)
+        _steuern(tm, fl, (0, 0), zelle(10, 7), feuert=1.0 < t < 3.2)
+        _steuern(tm, st, (0, 0), zelle(10, 11), feuert=0.5 < t < 4.0)
+        if t > 4.0 and not uhr["granate"]:
+            uhr["granate"] = True
+            p = zelle(10, 3) - pygame.Vector2(K.TILE * 0.7, 0)
+            tm.welt.explosion(p, 0, K.WAFFEN["granate"]["radius"], "spreng")
+            Z.explosion(tm.welt, p, 0, "granate")
+        if t > 6.0 and not uhr["c4"]:
+            uhr["c4"] = True
+            p = zelle(18, 5) - pygame.Vector2(K.TILE * 0.5 + 3, 0)
+            tm.welt.explosion(p, 0, K.C4["radius"], "c4")
+            Z.explosion(tm.welt, p, 0, "c4")
+        if t > 8.5 and not uhr["werfer"]:
+            uhr["werfer"] = True
+            p = zelle(18, 11) - pygame.Vector2(K.TILE * 0.5 + 6, 0)
+            tm.welt.explosion(p, 0, 1.0, "einschlag")
+            Z.explosion(tm.welt, p, 0, "werfer")
+
+    return ("Zerstoerung: MG graebt sich in Kisten, Granate, Flamme, Fass-Abpraller, C4-Breach, Werfer",
+            [blick], lambda: uhr["t"] > 11.5, 13, 1.3, jedes_bild)
+
+
 SZENEN = {
     "duell": ("1_goap_gegen_klassisch", szene_duell),
     "flanke": ("2_flanke_und_niederhalten", szene_flanke),
@@ -1022,6 +1104,8 @@ SZENEN = {
     "jagdkanone": ("31_jagdkanone_durchschlag", szene_jagdkanone),
     "mechs": ("32_weitere_mechs", szene_mechs),
     "mechs_bots": ("33_mechs_mit_bots", szene_mechs_bots),
+    "zerstoerung_fahrzeuge": ("34_zerstoerung_fahrzeuge", szene_zerstoerung_fahrzeuge),
+    "zerstoerung_explosionen": ("35_zerstoerung_explosionen", szene_zerstoerung_explosionen),
 }
 
 

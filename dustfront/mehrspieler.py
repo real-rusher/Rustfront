@@ -4745,6 +4745,11 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, FrontTeil, 
                     self.gastgeber.an_einen(nummer, self._plan_meldung())
                     # Dazu die Spielerkosmetik, die schon da ist.
                     self._kos_neuer_gast(nummer)
+            elif art == "kacheln_bitte":
+                # Ein Gast liegt zurueck (seit 0.34.170): die ganze Liste.
+                self.gastgeber.an_einen(nummer, {
+                    "t": "kacheln", "kr": int(getattr(self, "kachel_runde", 0)),
+                    "liste": [z[:4] for z in self.welt.kachel_log]})
             elif art == "ein":
                 k = self.kaempfer.get(nummer)
                 if k is not None:
@@ -6198,6 +6203,36 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, FrontTeil, 
              for k in self.kaempfer.values()])
 
     # ---- Weltmeldung ----------------------------------------------------
+    def _kacheln_delta(self) -> list:
+        """[Runde, Zahl, neue Eintraege] - die Eintraege ohne den alten Wert."""
+        log = self.welt.kachel_log
+        ab = min(getattr(self, "_kacheln_gesendet", 0), len(log))
+        self._kacheln_gesendet = len(log)
+        return [int(getattr(self, "kachel_runde", 0)), len(log), [z[:4] for z in log[ab:]]]
+
+    def _kacheln_lesen(self, kz) -> None:
+        """Beim Gast: die gemeldeten Kacheln anwenden. Neue Runde: erst alles
+        zurueck. Fehlt etwas (spaet gekommen), die ganze Liste erbitten."""
+        if not isinstance(kz, (list, tuple)) or len(kz) != 3:
+            return
+        try:
+            runde, zahl = int(kz[0]), int(kz[1])
+        except (TypeError, ValueError):
+            return
+        if runde != getattr(self, "kachel_runde", 0):
+            self.welt.kacheln_zuruecksetzen()
+            self.kachel_runde = runde
+        hat = len(self.welt.kachel_log)
+        neu = kz[2] if isinstance(kz[2], list) else []
+        if hat == zahl:
+            return
+        if hat + len(neu) == zahl:
+            self.welt.kacheln_uebernehmen(neu)
+            return
+        if self.gast is not None and self.welt.zeit >= getattr(self, "_kacheln_gebeten", -9.0) + 1.0:
+            self._kacheln_gebeten = self.welt.zeit
+            self.gast.senden({"t": "kacheln_bitte"})
+
     def _weltmeldung(self) -> dict:
         spieler = []
         for k in self.kaempfer.values():
@@ -6462,6 +6497,10 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, FrontTeil, 
                 # SCHLACHT (seit 0.34.96): Dropzonen, Abwuerfe, Ueberfluege.
                 "sl": self.schlacht_meldung() if self.schlacht else None,
                 "wirkung": wirkung,
+                # Zerstoerte Kacheln (seit 0.34.170): Runde, Zahl und was seit
+                # der letzten Meldung dazukam. Wer zurueckliegt (spaet gekommen,
+                # ein Paket verpasst), holt die ganze Liste ("kacheln_bitte").
+                "kz": self._kacheln_delta(),
                 "spieler": spieler, "schuesse": flug, "beute": beute,
                 "gs": gerade,
                 "gegner": gegner, "welle": self.welle,
@@ -6580,6 +6619,14 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, FrontTeil, 
                     self._puffer_abgespielt(nachricht)
                 finally:
                     klaenge.versatz = basis
+            elif art == "kacheln":
+                # Die ganze Liste der zerstoerten Kacheln (seit 0.34.170).
+                self.welt.kacheln_zuruecksetzen()
+                try:
+                    self.kachel_runde = int(nachricht.get("kr", 0))
+                except (TypeError, ValueError):
+                    pass
+                self.welt.kacheln_uebernehmen(nachricht.get("liste") or [])
             elif art == "stand":
                 w = nachricht.get("w")
                 if isinstance(w, dict):
@@ -6712,6 +6759,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, FrontTeil, 
         else:
             gelesen, kopf = testkarte(), {}
         self.welt = gelesen
+        self._kacheln_gesendet = 0       # die neue Karte ist heil (seit 0.34.170)
         self.karte, self.karte_kopf = name, kopf
         self._welt_verdrahten()
         self.kreise = self._kreise_lesen()
@@ -7000,6 +7048,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, FrontTeil, 
         if self.schlacht:
             self.schlacht_uebernehmen(meldung.get("sl"))
         self._wirkung_nachspielen(meldung.get("wirkung", []))
+        self._kacheln_lesen(meldung.get("kz"))
         self._fremde_beute = [tuple(b) for b in meldung.get("beute", [])
                               if isinstance(b, (list, tuple)) and len(b) == 4]
         self._gegner_uebernehmen(meldung.get("gegner", []))
@@ -8059,6 +8108,11 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, FrontTeil, 
                 x.lebt = False
         # Kaputte inklusive: zur neuen Runde stehen alle wieder heil da.
         self._fahrzeuge_neu_aufstellen()
+        # Zerstoertes steht wieder (seit 0.34.170); die Gaeste sehen es an
+        # der neuen Rundennummer und setzen ebenso zurueck.
+        self.welt.kacheln_zuruecksetzen()
+        self.kachel_runde = int(getattr(self, "kachel_runde", 0)) + 1
+        self._kacheln_gesendet = 0
         self.welt.rauch = []
         self.welt.feuer = []
         self.welt.naegel = []
