@@ -99,7 +99,6 @@ BESCHREIBUNG = {
     "rotor": ("Fahrzeuge", "B", "Tragschrauber", "Rotorschlag, schleifbar"),
     "mech_schritt": ("Fahrzeuge", "A", "SCHREITER setzt einen Fuß auf (seit 0.34.163)",
                      "Servo zieht an, schwerer tiefer Stampfer, Metallklirren, Hydraulikzischen; 4+ Fassungen"),
-    "mech_servo": ("Fahrzeuge", "B", "SCHREITER dreht den Rumpf, in einem Takt", "Surrende Servos, schleifbar"),
     "schuss_mech_mg": ("Fahrzeuge", "A", "Zwillings-MG des SCHREITERS, je Kugel", "Kurz, etwas heller als das Bug-MG"),
     "buggy_tuer": ("Fahrzeuge", "A", "Einsteigen/Aussteigen, Abwurf setzt auf", "Autotür"),
     "buggy_aufprall": ("Fahrzeuge", "B", "Wagen rumst; Jagdkanone prallt ab (seit 0.34.154)", "Blech-Rums; eigener Abprall-Klang wäre schön"),

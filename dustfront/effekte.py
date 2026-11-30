@@ -269,7 +269,7 @@ class Fx:
             f = math.exp(-self.zaeh * dt)
             self.vx *= f
             self.vy *= f
-            if self.art not in ("brocken", "klappe"):
+            if self.art not in ("brocken", "klappe", "stueck"):
                 self.vz *= f
         self.x += self.vx * dt
         self.y += self.vy * dt
@@ -288,7 +288,12 @@ class Fx:
                 self.vx *= 0.2
                 self.vy *= 0.2
                 self.dreh = 0.0
-                if self.art in ("brocken", "fetzen", "klappe") and self.liegt > 0.0:
+                if self.art == "stueck" and self.liegt >= 30.0:
+                    # Truemmer bleiben liegen (seit 0.34.171): die Welt malt
+                    # es in den Boden (effekte.ablegen), das Teilchen geht.
+                    self.liegt = -1.0
+                    return False
+                if self.art in ("brocken", "fetzen", "klappe", "stueck") and self.liegt > 0.0:
                     # Gelandet: liegen bleiben, dann verblassen.
                     self.dauer = min(self.dauer, self.alter + self.liegt)
                     self.liegt = 0.0
@@ -392,6 +397,16 @@ def _zeichne(ziel, f: Fx, ex: float, ey: float) -> None:
             # Auf einer Kopie ausblenden: das Bild ist im Zwischenspeicher, und
             # set_alpha(None) danach schaltete bei ihm die Durchsichtigkeit ganz
             # ab - dann war jeder Brocken (und jedes fx_teil) ein schwarzes Quadrat.
+            s = s.copy()
+            s.set_alpha(int(255 * (1.0 - a) / 0.2))
+        ziel.blit(s, (int(x - s.get_width() / 2), int(y - s.get_height() / 2)))
+    elif f.art == "stueck":
+        # Ein Truemmerstueck aus dem Kachelbild (seit 0.34.171).
+        if f.z > 1.0 and f.r0 >= 2:
+            sch = _schatten(int(f.r0) + 1)
+            ziel.blit(sch, (int(x - sch.get_width() / 2), int(f.y - ey - sch.get_height() / 2)))
+        s = _stueck_bild(f)
+        if a > 0.8:
             s = s.copy()
             s.set_alpha(int(255 * (1.0 - a) / 0.2))
         ziel.blit(s, (int(x - s.get_width() / 2), int(y - s.get_height() / 2)))
@@ -1257,80 +1272,213 @@ def _jagd_holz(welt, pos, ebene: int, weite: int, richtung: float) -> None:
 
 # ──────────────────────────────── Zerstoerung (seit 0.34.170, zerstoerung.py)
 
-# Je Material: (Brocken-Palette, Splitterfarben, Staubpalette, Klang, Brocken,
-# Splitter, Staubwolken). Die Zahlen gelten bei voller Kraft.
+# Seit 0.34.171 sind die Truemmer Stuecke aus dem Bild der Kachel selbst
+# (gemeldet: "da fliegt jedes Mal irgendwas Komisches, Schwarzes weg - das
+# muss zu den tatsaechlichen Dingen passen"): eine Ziegelmauer zerfaellt in
+# Ziegel, eine Kiste in Bretter, ein Sandsack in Sackleinen - in jedem
+# Kartensatz. Sie fliegen kurz (K.ZERSTOERUNG truemmer), manche gar nicht,
+# und bleiben liegen: gelandet werden sie in den Boden gemalt (Ebene.dekal).
+# Das Bildarchiv setzt der Renderer; ohne (Tests ohne Bild) bleiben es die
+# gemalten Brocken.
+BILDER = None
+
+# Je Material: (Ersatz-Palette ohne Bild, Staubpalette, Klang, Teile,
+# Staubwolken, laenglich, Funken). Die Zahl der Teile gilt bei voller Kraft.
 _BRUCH = {
-    "baum": ("holz", ((176, 136, 86), (120, 84, 50), (86, 118, 58)), "staub", "holz_bruch", 7, 26, 1),
-    "holz": ("holz", ((196, 160, 104), (150, 112, 70), (96, 66, 40)), "staub", "holz_bruch", 9, 30, 1),
-    "fass": ("metall", ((150, 146, 136), (96, 92, 86), (255, 210, 140)), "grau", "metall_bruch", 6, 18, 1),
-    "sandsack": ("erde", ((214, 192, 146), (176, 154, 110), (120, 96, 66)), "staub", "sand_bruch", 5, 34, 3),
-    "mauer": ("stein", ((176, 160, 136), (128, 116, 100), (86, 78, 66)), "staub", "mauer_bruch", 12, 30, 4),
+    "baum": ("gruen", "staub", "holz_bruch", 10, 1, 1.6, False),
+    "holz": ("holz", "staub", "holz_bruch", 12, 1, 2.4, False),
+    "fass": ("metall", "grau", "metall_bruch", 7, 1, 1.3, True),
+    "sandsack": ("erde", "staub", "sand_bruch", 8, 3, 1.4, False),
+    "mauer": ("stein", "staub", "mauer_bruch", 16, 4, 1.2, False),
 }
+
+_STUECKE: dict = {}
+_KACHEL_VON = {}
+
+
+def kachelbild(welt, mat: str) -> str:
+    """Wie das Bild der Kachel heisst, die als `mat` bricht - im Kartensatz
+    der Welt (Gastgeber und Gast rechnen dasselbe)."""
+    if not _KACHEL_VON:
+        for k, m in K.ZERSTOERUNG["material"].items():
+            _KACHEL_VON.setdefault(m, k)
+    satz = K.KARTENSAETZE.get(getattr(welt, "satz", "") or "", {})
+    return K.satz_bild(satz, K.KACHELN[_KACHEL_VON[mat]])
+
+
+def _quelle(name: str):
+    if BILDER is None:
+        return None
+    from .core import _PLATZHALTER
+    if name not in _PLATZHALTER and BILDER.datei(name) is None:
+        return None
+    try:
+        return BILDER.bild(name)
+    except Exception:                       # noqa: BLE001
+        return None
+
+
+def stueck(name: str, variante: int, groesse: int, lang: float, winkel: int):
+    """Ein Bruchstueck aus dem Kachelbild `name`: ein unregelmaessiges
+    Vieleck, oben links eine Lichtkante, unten rechts eine Schattenkante im
+    Ton des Stuecks (kein Schwarz). `lang` > 1 streckt es (Brett, Ast).
+    None, wenn es kein Bild gibt."""
+    schluessel = (name, variante, groesse, lang, winkel)
+    s = _STUECKE.get(schluessel)
+    if s is not None:
+        return s
+    flach = _STUECKE.get((name, variante, groesse, lang, None))
+    if flach is None:
+        # Meist aus der Oberseite (die sieht man von oben), jedes dritte aus
+        # der Seite - bei der Stadtmauer ist das der rote Ziegel.
+        quelle = _quelle(name + "_oben") if variante % 3 else None
+        if quelle is None:
+            quelle = _quelle(name)
+        if quelle is None:
+            return None
+        r = random.Random(hash(name) % 100003 * 13 + variante * 31 + groesse * 7)
+        qb, qh = quelle.get_size()
+        n = int(groesse * 2 * max(1.0, lang)) + 4
+        # Eine Stelle mit Farbe (beim runden Fass nicht die leeren Ecken).
+        cx, cy = qb // 2, qh // 2
+        for _ in range(16):
+            x0, y0 = r.randrange(qb), r.randrange(qh)
+            if quelle.get_at((x0, y0))[3] > 200:
+                cx, cy = x0, y0
+                break
+        flach = pygame.Surface((n, n), pygame.SRCALPHA)
+        flach.blit(quelle, (n // 2 - cx, n // 2 - cy))
+        k = r.randint(5, 7)
+        ecken = []
+        for i in range(k):
+            w = i * 2 * math.pi / k + r.uniform(-0.35, 0.35)
+            rr = groesse * r.uniform(0.6, 1.0)
+            ecken.append((n / 2 + math.cos(w) * rr * lang, n / 2 + math.sin(w) * rr))
+        maske = pygame.Surface((n, n), pygame.SRCALPHA)
+        pygame.draw.polygon(maske, (255, 255, 255, 255), ecken)
+        flach.blit(maske, (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
+        try:
+            # Nur die deckenden Pixel (die leeren drumherum zoegen es ins Schwarze).
+            mittel = pygame.transform.average_color(flach, flach.get_bounding_rect(), consider_alpha=True)
+        except TypeError:                   # sehr altes pygame: ohne
+            mittel = pygame.transform.average_color(flach, flach.get_bounding_rect())
+        if mittel[3] < 20:
+            mittel = (128, 116, 100, 255)
+        dunkel = tuple(int(c * 0.55) for c in mittel[:3])
+        hell = tuple(min(255, int(c * 1.25 + 12)) for c in mittel[:3])
+        for i in range(k):
+            a, b = ecken[i], ecken[(i + 1) % k]
+            nx, ny = b[1] - a[1], -(b[0] - a[0])        # Aussennormale (Uhrzeigersinn im Bild)
+            licht = nx * -0.6 + ny * -0.8
+            if licht > 0.3 * math.hypot(nx, ny):
+                pygame.draw.line(flach, hell, a, b, 1)
+            elif licht < -0.2 * math.hypot(nx, ny):
+                pygame.draw.line(flach, dunkel, a, b, 1)
+        _STUECKE[(name, variante, groesse, lang, None)] = flach
+    s = pygame.transform.rotate(flach, winkel) if winkel else flach
+    if len(_STUECKE) > 3000:
+        _STUECKE.clear()
+    _STUECKE[schluessel] = s
+    return s
+
+
+def _stueck_bild(f):
+    w = int(f.winkel / 30.0) * 30 % 360
+    s = stueck(f.palette, f.variante % 12, int(f.r0), f.r1, w)
+    if s is None:
+        # Ohne Bildarchiv: der gemalte Brocken in der Ersatzfarbe.
+        s = brocken(int(f.r0), _BRUCH[_FARBE_MAT.get(tuple(f.farbe), "mauer")][0], f.variante % 5, w)
+    return s
+
+
+def ablegen(welt, f) -> None:
+    """Ein gelandetes Truemmerstueck bleibt liegen: in den Boden gemalt."""
+    try:
+        e = welt.ebene(f.ebene)
+    except Exception:                       # noqa: BLE001
+        return
+    s = _stueck_bild(f)
+    if s is None:
+        return
+    e.dekal(s, f.x, f.y)
+
+
+def _teile(welt, r, x, y, ebene, name, mat, anzahl, richtung, kegel, tempo, hoehe, lang,
+           groesse=(2, 4), bleibt=True, flach=False) -> None:
+    """`anzahl` Stuecke fliegen in den Kegel um `richtung`; viele kaum (ein
+    Bruchstueck faellt meist nah), wenige weiter. `flach`: liegen gleich."""
+    for i in range(anzahl):
+        f = Fx("stueck", x + r.uniform(-10, 10), y + r.uniform(-10, 10),
+               0.0 if flach else r.uniform(2, hoehe), ebene, 30.0)
+        w = math.radians(richtung + r.gauss(0.0, kegel * 0.5))
+        v = 0.0 if flach else tempo * r.random() ** 1.6
+        f.vx, f.vy = math.cos(w) * v, math.sin(w) * v
+        f.vz = 0.0 if flach else v * r.uniform(0.1, 0.45) + r.uniform(0.0, 50.0)
+        f.g, f.zaeh, f.prallt = 620.0, 0.4, True
+        f.liegt = 30.0 if bleibt else r.uniform(0.6, 1.4)
+        f.r0 = r.randint(groesse[0], groesse[1])
+        f.r1 = lang if i % 3 else 1.0
+        f.palette, f.variante = name, r.randrange(12)
+        f.farbe = _MAT_FARBE[mat]
+        f.winkel = r.uniform(0, 360)
+        f.dreh = 0.0 if flach else r.uniform(-540, 540)
+        _neu(welt, f)
+
+
+# Nur, um ohne Bildarchiv das Material wiederzufinden (Fx hat kein Feld dafuer).
+_MAT_FARBE = {"baum": (1, 0, 0), "holz": (2, 0, 0), "fass": (3, 0, 0), "sandsack": (4, 0, 0),
+              "mauer": (5, 0, 0)}
+_FARBE_MAT = {v: k for k, v in _MAT_FARBE.items()}
 
 
 def bruch(welt, pos, ebene: int, code: float) -> None:
-    """Eine Kachel bricht (seit 0.34.170): Brocken und Splitter fliegen in
-    einem Kegel um die Richtung der Kraft, je staerker, desto enger, weiter
-    und mehr; dazu Staub und ein Klang je Material. Es bleibt nichts liegen,
-    was wie das Ding aussaehe - die Brocken liegen kurz und vergehen.
-    Im Gruenen und in der Stadt ist der "Kaktus" ein Baum (Laub), in der
-    Wueste ein Kaktus (gruenes Fleisch)."""
+    """Eine Kachel bricht (seit 0.34.170, Truemmer neu 0.34.171): Stuecke
+    der Kachel fallen und fliegen ein Stueck in Richtung der Kraft - mehr
+    Kraft, weiter, aber nie weit -, und bleiben liegen; ein Teil faellt, wo
+    sie stand (bei der Mauer der meiste Schutt). Dazu Staub und ein Klang je
+    Material. Im Gruenen und in der Stadt ist der "Kaktus" ein Baum (Laub)."""
     from .zerstoerung import dekodieren
     mat, kraft, richtung = dekodieren(code)
-    art, farben, staub, klang, n_brocken, n_splitter, n_staub = _BRUCH[mat]
+    _pal, staub, klang, n_teile, n_staub, lang, funkt = _BRUCH[mat]
+    T = K.ZERSTOERUNG["truemmer"]
     S = K.ZERSTOERUNG["splitter"]
     r = _rnd(pos, 23)
     x, y = pos[0], pos[1]
+    name = kachelbild(welt, mat)
     kegel = S["kegel_weit"] + (S["kegel_eng"] - S["kegel_weit"]) * kraft
-    tempo = 120.0 + 420.0 * kraft
-    menge = 0.55 + 0.75 * kraft
-    hoehe = {"mauer": 18.0, "baum": 22.0, "holz": 10.0, "fass": 10.0, "sandsack": 8.0}[mat]
-    gruen = mat == "baum" and getattr(welt, "satz", "") in ("gruen", "stadt")
-    # Grosse Brocken: in den Kegel, sie springen auf und liegen kurz.
-    for i in range(max(2, int(n_brocken * menge))):
-        f = Fx("brocken", x + r.uniform(-8, 8), y + r.uniform(-8, 8), r.uniform(2, hoehe), ebene, 12.0)
-        w = math.radians(richtung + r.gauss(0.0, kegel * 0.5))
-        v = r.uniform(tempo * 0.25, tempo * 0.75)
-        f.vx, f.vy, f.vz = math.cos(w) * v, math.sin(w) * v, v * r.uniform(0.15, 0.6)
-        f.g, f.zaeh, f.prallt = 520.0, 0.6, True
-        f.liegt = r.uniform(1.2, 2.8)
-        groesser = 2 if mat == "mauer" else 1
-        f.r0 = r.randint(1 + groesser, 3 + groesser)
-        f.palette = art if not (mat == "baum" and not gruen and i % 2) else "gruen"
-        f.variante = r.randrange(5)
-        f.winkel, f.dreh = r.uniform(0, 360), r.uniform(-720, 720)
-        _neu(welt, f)
-    # Splitter: schnelle helle Striche im Kegel.
-    for i in range(int(n_splitter * menge)):
-        f = Fx("funke", x + r.uniform(-6, 6), y + r.uniform(-6, 6), r.uniform(3, hoehe), ebene,
-               r.uniform(0.2, 0.5))
-        w = math.radians(richtung + r.gauss(0.0, kegel * 0.45))
-        v = r.uniform(tempo * 0.4, tempo * 1.1)
-        f.vx, f.vy, f.vz = math.cos(w) * v, math.sin(w) * v, r.uniform(10, 90)
-        f.g = 380.0
-        f.farbe = farben[i % len(farben)]
-        _neu(welt, f)
+    tempo = T["tempo"][0] + (T["tempo"][1] - T["tempo"][0]) * kraft
+    hoehe = {"mauer": 18.0, "baum": 20.0, "holz": 12.0, "fass": 10.0, "sandsack": 8.0}[mat]
+    gross = (2, 4) if mat != "mauer" else (2, 5)
+    # Was fliegt (je staerker, desto mehr) ...
+    _teile(welt, r, x, y, ebene, name, mat, int(n_teile * (0.5 + 0.5 * kraft)), richtung, kegel,
+           tempo, hoehe, lang, gross)
+    # ... und was dort liegen bleibt, wo die Kachel stand.
+    _teile(welt, r, x, y, ebene, name, mat, T["reste"].get(mat, 3), richtung, kegel, 0.0, 0.0,
+           lang, (2, 3) if mat != "mauer" else (2, 4), flach=True)
     if mat == "baum":
-        # Laub oder Kaktusfleisch rieselt um die Stelle.
-        for i in range(int(14 * menge)):
-            f = Fx("funke", x + r.uniform(-12, 12), y + r.uniform(-12, 12), r.uniform(14, 28), ebene,
-                   r.uniform(0.9, 1.7))
+        # Blaetter (oder Kaktusfleisch) segeln langsam herunter und bleiben liegen.
+        for i in range(int(10 + 8 * kraft)):
+            f = Fx("stueck", x + r.uniform(-12, 12), y + r.uniform(-12, 12), r.uniform(10, 24),
+                   ebene, 30.0)
             w = math.radians(richtung + r.gauss(0.0, kegel))
-            v = r.uniform(20, 90) * (0.5 + kraft)
-            f.vx, f.vy, f.vz = math.cos(w) * v, math.sin(w) * v, r.uniform(-5, 20)
-            f.g, f.zaeh = 40.0, 2.2
-            f.farbe = (74, 112, 52) if gruen else (96, 138, 70)
+            v = r.uniform(5, 40) * (0.5 + kraft)
+            f.vx, f.vy, f.vz = math.cos(w) * v, math.sin(w) * v, r.uniform(-4, 6)
+            f.g, f.zaeh, f.prallt, f.liegt = 30.0, 1.6, False, 30.0
+            f.r0, f.r1 = 1, 1.0
+            f.palette, f.variante = name, r.randrange(12)
+            f.farbe = _MAT_FARBE[mat]
+            f.winkel, f.dreh = r.uniform(0, 360), r.uniform(-200, 200)
             _neu(welt, f)
-    if mat == "fass":
-        funken(welt, r, x, y, 6, ebene, int(10 * menge), tempo * 0.8, 0.3, farbe=(255, 214, 150),
-               richtung=richtung, streuung=kegel * 1.6, hoch=0.5)
-    # Staub: in den Kegel getragen, die Mauer am meisten.
+    if funkt:
+        funken(welt, r, x, y, 6, ebene, int(6 + 6 * kraft), 90.0 + 140.0 * kraft, 0.25,
+               farbe=(255, 214, 150), richtung=richtung, streuung=kegel * 1.6, hoch=0.5)
+    # Staub: wenig weit in den Kegel getragen, die Mauer am meisten.
     w = math.radians(richtung)
     for i in range(n_staub):
-        weit = r.uniform(0.0, 18.0 + 30.0 * kraft)
+        weit = r.uniform(0.0, 10.0 + 20.0 * kraft)
         rauch(welt, r, x + math.cos(w) * weit, y + math.sin(w) * weit, 6, ebene, staub,
               2, r.uniform(7, 10 + 6 * kraft), r.uniform(0.9, 1.6),
-              vx=math.cos(w) * 50.0 * kraft, vy=math.sin(w) * 50.0 * kraft, vz=8.0, zaeh=2.4,
+              vx=math.cos(w) * 30.0 * kraft, vy=math.sin(w) * 30.0 * kraft, vz=8.0, zaeh=2.4,
               verzoegert=i * 0.05)
     if mat == "mauer":
         welt.ruckeln(2.0 + 4.0 * kraft, "einschlag", pygame.Vector2(x, y), ebene)
@@ -1340,37 +1488,61 @@ def bruch(welt, pos, ebene: int, code: float) -> None:
 def anschlag(welt, pos, ebene: int, mat: str, richtung: float, schaden: float) -> None:
     """Eine Kugel in Holzkiste, Mauer, Sandsack oder Baum, die sie nicht
     zerstoert (seit 0.34.170, gewuenscht: "als wuerde man sich mit dem Feuer
-    reingraben"): Splitter und Staub zurueck zum Schuetzen, je mehr Schaden,
-    desto mehr. Nichts davon aendert die Kachel."""
-    art, farben, staub, _klang, _nb, _ns, _nst = _BRUCH[mat]
+    reingraben"): kleine Stuecke der Kachel und Staub zurueck zum Schuetzen,
+    je mehr Schaden, desto mehr; sie fallen nah und bleiben liegen. Nichts
+    davon aendert die Kachel."""
+    _pal, staub, _klang, _n, _nst, lang, _f = _BRUCH[mat]
     r = _rnd(pos, 29)
     x, y = pos[0], pos[1]
     stark = max(0.2, min(1.6, schaden / 30.0))
     zurueck = richtung + 180.0
-    for i in range(int(3 + 5 * stark)):
-        f = Fx("funke", x, y, r.uniform(3, 10), ebene, r.uniform(0.15, 0.35))
-        w = math.radians(zurueck + r.uniform(-55, 55))
-        v = r.uniform(60, 160) * (0.6 + stark * 0.5)
-        f.vx, f.vy, f.vz = math.cos(w) * v, math.sin(w) * v, r.uniform(10, 60)
-        f.g = 380.0
-        f.farbe = farben[i % len(farben)]
+    name = kachelbild(welt, mat)
+    for i in range(int(2 + 3 * stark)):
+        f = Fx("stueck", x, y, r.uniform(4, 10), ebene, 30.0)
+        w = math.radians(zurueck + r.uniform(-60, 60))
+        v = r.uniform(20, 90) * (0.6 + stark * 0.4)
+        f.vx, f.vy, f.vz = math.cos(w) * v, math.sin(w) * v, r.uniform(10, 50)
+        f.g, f.zaeh, f.prallt = 620.0, 0.4, True
+        # Die kleinsten vergehen, groessere bleiben liegen.
+        f.r0 = 1 if i % 2 else r.randint(1, 2)
+        f.liegt = 30.0 if f.r0 >= 2 else r.uniform(0.5, 1.0)
+        f.r1 = lang if i % 2 else 1.0
+        f.palette, f.variante = name, r.randrange(12)
+        f.farbe = _MAT_FARBE[mat]
+        f.winkel, f.dreh = r.uniform(0, 360), r.uniform(-720, 720)
         _neu(welt, f)
-    if stark >= 0.6:
-        for _ in range(1 + int(stark)):
-            f = Fx("brocken", x, y, r.uniform(3, 8), ebene, 12.0)
-            w = math.radians(zurueck + r.uniform(-45, 45))
-            v = r.uniform(40, 110)
-            f.vx, f.vy, f.vz = math.cos(w) * v, math.sin(w) * v, r.uniform(20, 60)
-            f.g, f.zaeh, f.prallt = 520.0, 0.6, True
-            f.liegt = r.uniform(0.6, 1.4)
-            f.r0 = r.randint(1, 2)
-            f.palette, f.variante = art, r.randrange(5)
-            f.winkel, f.dreh = r.uniform(0, 360), r.uniform(-720, 720)
-            _neu(welt, f)
-    if r.random() < 0.35 * stark:
+    if r.random() < 0.45 * stark:
         rauch(welt, r, x, y, 6, ebene, staub, 2, r.uniform(4, 6), 0.6,
-              vx=math.cos(math.radians(zurueck)) * 30.0, vy=math.sin(math.radians(zurueck)) * 30.0,
+              vx=math.cos(math.radians(zurueck)) * 25.0, vy=math.sin(math.radians(zurueck)) * 25.0,
               vz=6.0, zaeh=2.8)
+
+
+def kiste_brennt(welt, pos, ebene: int, anteil: float, dt: float) -> None:
+    """Eine Holzkiste brennt (seit 0.34.171, laeuft je Schritt, auch beim
+    Gast): Flammenzungen schlagen aus dem Deckel und steigen, Glut fliegt,
+    dunkler Rauch zieht hoch. `anteil`: wie weit sie abgebrannt ist (0..1) -
+    erst zuengelt es, dann lodert es, zuletzt sinkt es in sich zusammen.
+    Das verkohlende Holz selbst malt der Renderer (holzkiste_glut_*)."""
+    stark = min(1.0, anteil / 0.2) * (1.0 if anteil < 0.75 else max(0.35, 1.0 - (anteil - 0.75) * 2.6))
+    r = random.Random()
+    x, y = pos[0], pos[1]
+    oben = 15.0                                       # die Hoehe des Deckels (K.STEHEN holzkiste)
+    zungen = dt * 30.0 * stark
+    while zungen > 0.0:
+        if r.random() < zungen:
+            feuer(welt, r, x + r.uniform(-10, 10), y + r.uniform(-10, 10), oben + r.uniform(0, 3), ebene,
+                  2, r.uniform(5, 8 + 5 * stark), r.uniform(0.4, 0.75), vx=r.uniform(-6, 6),
+                  vy=r.uniform(-6, 6), vz=r.uniform(30, 60))
+        zungen -= 1.0
+    if r.random() < dt * 5.0 * stark:
+        f = Fx("glut", x + r.uniform(-8, 8), y + r.uniform(-8, 8), oben + 4, ebene, r.uniform(0.8, 1.6))
+        f.vx, f.vy, f.vz = r.uniform(-18, 18), r.uniform(-18, 18), r.uniform(40, 80)
+        f.g, f.zaeh, f.r0 = 40.0, 1.2, r.choice((1, 1, 2))
+        _neu(welt, f)
+    if r.random() < dt * (2.0 + 3.0 * stark):
+        rauch(welt, r, x + r.uniform(-5, 5), y + r.uniform(-5, 5), oben + 12, ebene,
+              "schwarz" if r.random() < 0.6 else "grau", 3, r.uniform(8, 13), r.uniform(1.6, 2.4),
+              vx=r.uniform(-4, 8), vy=r.uniform(-8, 2), vz=r.uniform(14, 24), zaeh=1.2)
 
 
 def mg_heiss(welt, pos, ebene: int, richtung: float) -> None:

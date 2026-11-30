@@ -660,7 +660,7 @@ class Buggy(Wesen):
                              (178, 214, 222))
         self._mauer_befreien()
         if fahrer and self.welt is not None and getattr(self.welt, "zerstoerung_an", True):
-            # Baeume umfahren, Holzkisten zermalmen, Sandsaecke schieben
+            # Baeume umfahren, Holzkisten zermalmen
             # (seit 0.34.170) - vor dem Fahren, sonst haelt ihn der Baum auf.
             from . import zerstoerung
             zerstoerung.fahrzeug_kontakt(self, dt)
@@ -3302,8 +3302,6 @@ class Schreiter(Panzer):
         self.salve_takt = 0.0
         self._rohr = 0                   # welches Rohr des Kastens als naechstes
         self._mg_lauf = 0                # welcher der beiden MG-Laeufe
-        self._servo_weg = 0.0            # Grad, die der Rumpf im Takt gedreht hat
-        self._servo_rest = 0.0
         self._aufbau_alt = self.aufbau
         self.schritte = 0                # aufgesetzte Fuesse, gezaehlt (Tests, INFO)
 
@@ -3349,7 +3347,6 @@ class Schreiter(Panzer):
             for m in range(int(math.ceil(a)) - 1, int(math.ceil(b)) - 1, -1):
                 self._stampfen(1 if m % 2 == 0 else -1, -1.0)
         self.ph_links = neu % 1.0
-        self._servo(dt)
 
     def fuss_ort(self, seite: int, richtung: float = 1.0) -> pygame.Vector2:
         """Wo der Fuss dieser Seite (-1 links, 1 rechts) gerade aufsetzt."""
@@ -3388,23 +3385,6 @@ class Schreiter(Panzer):
         """Das Bild des Fussabdrucks (je Mech eigen, seit 0.34.169)."""
         from .art_mech import fussabdruck
         return fussabdruck(self.winkel)
-
-    def _servo(self, dt: float) -> None:
-        """Dreht der Rumpf schnell genug, surren die Servos - im Takt, aus dem
-        Weg des Rumpfs ueber den Takt (beim Gast kommt der Winkel in Spruengen)."""
-        f = self.werte
-        diff = abs((self.aufbau - self._aufbau_alt + 180.0) % 360.0 - 180.0)
-        self._aufbau_alt = self.aufbau
-        if diff > 90.0:
-            diff = 0.0           # gesetzt (Spawner, Wiedereinsetzen), nicht gedreht
-        self._servo_weg += diff
-        self._servo_rest -= dt
-        if self._servo_rest > 0.0:
-            return
-        if self._servo_weg >= f["servo_ab"] * f["servo_takt"] and self.welt is not None:
-            self.welt.klang("mech_servo", f["servo_laut"], self.pos, self.ebene)
-        self._servo_rest = f["servo_takt"]
-        self._servo_weg = 0.0
 
     def _spuren(self) -> None:
         """Keine Kettenspuren - die Fuesse hinterlassen Abdruecke (_stampfen)."""

@@ -784,6 +784,9 @@ BILD_MASS = {
     "brocken_3_oben":   (24, 24),
     "sandsack_oben":    (TILE, TILE),
     "holzkiste_oben":   (26, 26),
+    # Die brennende Holzkiste (seit 0.34.171): Stufe 0 bis 3, zwei Flacker-Bilder.
+    **{"holzkiste_glut_%d_%d" % (_st, _fl): (TILE, TILE) for _st in range(4) for _fl in range(2)},
+    **{"holzkiste_glut_%d_%d_oben" % (_st, _fl): (26, 26) for _st in range(4) for _fl in range(2)},
     "kaktus_oben":      (18, 18),
     "schrott_oben":     (TILE, TILE),
     "schrott_2_oben":   (TILE, TILE),
@@ -878,7 +881,6 @@ KLANG_NAMEN = (
     "sand_bruch",           # ein Sandsack platzt oder wird geschoben
     "metall_abprall",       # eine Kugel prallt vom Fass ab
     "mech_schritt",         # der SCHREITER setzt einen Fuss auf (seit 0.34.163)
-    "mech_servo",           # sein Rumpf dreht: Servos surren
     "schuss_mech_mg",       # sein Zwillings-MG
 
     # Seit 0.34.72 (gemeldet: "Klaenge kannst du mal alle erzeugen"): die
@@ -1398,6 +1400,22 @@ SCHLACHT = dict(
         ("waffe_panzerbuechse", 3, "WAFFE: PANZERBÜCHSE"),
         ("waffe_spule", 3, "WAFFE: SPULENGEWEHR"),
     ),
+    # Die Nachschubtafel in Gruppen (seit 0.34.171, gewuenscht: "das Schlacht-
+    # Anforderungsmenue ein bisschen umdesignen, neu gliedern"): zwei Spalten,
+    # je Gruppe eine Ueberschrift. (Ueberschrift, Spalte, Eintraege). Was hier
+    # fehlt, steht unten in der rechten Spalte unter SONST.
+    nachschub_gruppen=(
+        ("UNTERSTÜTZUNG", 0, ("munition", "medkit", "aufklaerung", "fallschirmjaeger", "napalm")),
+        ("WAFFEN", 0, ("waffe_flammenwerfer", "waffe_panzerbuechse", "waffe_minigun",
+                       "waffe_raketenbuendel", "waffe_spule")),
+        ("SCHWER", 0, ("panzer", "jagdpanzer", "werfer")),
+        ("FAHRZEUGE", 1, ("krad", "buggy", "panzerwagen", "flakwagen", "funkwagen", "spulenwagen",
+                          "tragschrauber")),
+        ("MECHS", 1, ("schreiter", "brecher", "glutstampfer", "bollwerk")),
+    ),
+    # Kurze Namen fuer die Tafel (der volle steht unten, wenn man waehlt).
+    nachschub_kurz=dict(munition="MUNITION", medkit="SANITÄT", aufklaerung="DROHNE",
+                        fallschirmjaeger="FALLSCHIRM", napalm="NAPALM"),
     # FREISCHALTEN (seit 0.34.129, Regel der Runde): was man kaufen kann, kommt
     # in Stufen - nicht nach festen Minuten, sondern nach dem Spielverlauf,
     # damit es bei 5 wie bei 30 Minuten passt. Der Verlauf ist der Anteil der
@@ -2055,7 +2073,7 @@ SCHREITER = dict(
     ruecklauf=1.0,            # MG-Rohre laufen so weit zurueck
     ruecklauf_tempo=10.0,
     ruck=0.0,
-    motor_klang=None,         # kein Motor: man hoert die Beine (mech_schritt, mech_servo)
+    motor_klang=None,         # kein Motor: man hoert die Beine (mech_schritt)
     leben=750.0,              # seit 0.34.166 (650): Mech gegen Mech dauerte fuenf Sekunden
     fahrer_anteil=0.2,
     explosion_radius=80.0,
@@ -2084,10 +2102,6 @@ SCHREITER = dict(
     stampf_laut=0.75,
     stampf_ruckeln=2.2,
     stampf_staub=8,
-    # Servos im Rumpf: ab so vielen Grad je Sekunde surren sie, in diesem Takt.
-    servo_ab=40.0,
-    servo_takt=0.3,
-    servo_laut=0.35,
     wiegen=1.3,               # so viele Pixel wiegt der Rumpf zum stehenden Bein
     # Waffen: Rohre in Spielpixeln vor und neben der Rumpfmitte. Das MG zielt
     # auf den Zeiger, aber nur so viele Grad neben der Rumpfrichtung; der
@@ -2743,8 +2757,10 @@ FAHRZEUG_WAFFEN = {
         durchschlag=3, durch_faktor=0.75, durch_leicht_ab=0.7,
         # Durch sehr leichtes Gelaende (seit 0.34.169, K.WIDERSTAND Stufe 1:
         # Baum, Kaktus) - gewuenscht "wirklich sehr leichtes". Ohne Bremse;
-        # der Schaden sinkt je Stamm um `gelaende_faktor`.
-        durch_gelaende=1, gelaende_faktor=0.9,
+        # der Schaden sinkt je Stamm um `gelaende_faktor` (seit 0.34.171 die
+        # Haelfte, gewuenscht: "nicht nur 10%, sondern die Haelfte"). Den Baum
+        # selbst faellt sie nicht.
+        durch_gelaende=1, gelaende_faktor=0.5,
         abprall=1, abprall_faktor=0.25, abprall_winkel=40.0, abprall_farbe=(255, 214, 140),
         tempo=1800.0,          # 900 -> 1800 seit 0.34.155 (gewuenscht: "deutlich schneller")
         reichweite=1400.0,
@@ -2823,7 +2839,7 @@ FAHRZEUG_WAFFEN = {
         schaden=165.0, flaeche=0.0, radius=0.0, explosion=False,
         schadensart="panzerbrechend",
         durchschlag=2, durch_faktor=0.7, durch_leicht_ab=0.7,
-        durch_gelaende=1, gelaende_faktor=0.9,
+        durch_gelaende=1, gelaende_faktor=0.5,    # wie die Jagdkanone (0.34.171)
         tempo=1500.0, reichweite=1100.0, geschosse=1, takt=3.0, streuung=0.4,
         kamera=4.0, muendung=2.3, schub=200.0,
     ),
@@ -4750,13 +4766,17 @@ ZERSTOERUNG = dict(
                      bollwerk=0.0, panzerwagen=45.0, trosswagen=55.0, spulenwagen=50.0,
                      funkwagen=55.0, werfer=55.0, flakwagen=50.0),
         holz=("panzer", "jagdpanzer", "schreiter", "brecher", "glutstampfer", "bollwerk"),
-        schieben=("panzer", "jagdpanzer", "schreiter", "brecher", "glutstampfer", "bollwerk"),
-        schieben_pause=0.45,      # so lange liegt ein geschobener Sandsack, bevor er wieder rutscht
-        reihe=4,                  # so viele Saecke hintereinander schiebt er auf einmal
         voraus=5.0,               # so weit vor dem Wagen fuehlt er (px)
     ),
     splitter=dict(kegel_weit=70.0, kegel_eng=24.0, weite=(40.0, 140.0), stoss=(60.0, 260.0),
                   mauer_schaden=(6.0, 22.0)),
+    # Die sichtbaren Truemmer (seit 0.34.171, gemeldet: "fliegen viel zu weit
+    # und bleiben nicht liegen"): Stuecke aus dem Kachelbild, hoechstens so
+    # schnell (px/s, bei schwacher und voller Kraft; die meisten viel
+    # langsamer), sie bleiben liegen. `reste`: so viele fallen gleich dort,
+    # wo die Kachel stand.
+    truemmer=dict(tempo=(50.0, 190.0),
+                  reste=dict(mauer=10, holz=5, fass=3, sandsack=6, baum=3)),
     # Holzkisten brennen (gewuenscht: "wenn sie laenger mit Feuer in Kontakt
     # kommt ... kontinuierlich, nicht nur einmal kurz"): Feuer an der Kiste
     # waermt sie um 1 je Sekunde, ohne kuehlt sie mit `abkuehlen`; ab `zuenden`

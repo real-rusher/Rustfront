@@ -991,15 +991,17 @@ def szene_mechs_bots(tm, rnd):
 def szene_zerstoerung_fahrzeuge(tm, rnd):
     """Seit 0.34.170: was Fahrzeuge zerstoeren. Oben faehrt ein Panzer durch
     eine doppelte Kakteenreihe (Splitter fliegen in Fahrtrichtung), in der
-    Mitte schiebt ein Mech Sandsaecke vor sich her, unten prallt ein Buggy an
-    den Kakteen ab (zu leicht)."""
+    Mitte zermalmt ein Mech eine Holzkiste und bleibt an Sandsaecken stehen
+    (geschoben wird seit 0.34.171 nicht mehr), unten prallt ein Buggy an den
+    Kakteen ab (zu leicht). Die Truemmer bleiben liegen."""
     from dustfront import zerstoerung as Z  # noqa: F401
     tx, ty, zelle = _feld_offen(tm, rnd, 26, 15)
     e = tm.welt.ebene(0)
     for x in (12, 13):
         for y in range(0, 5):
             tm.welt.kachel_aendern(0, tx + x, ty + y, K.KAKTUS)
-    for x in (14, 15, 16):
+    tm.welt.kachel_aendern(0, tx + 12, ty + 7, K.HOLZKISTE)
+    for x in (16, 17):
         tm.welt.kachel_aendern(0, tx + x, ty + 7, K.SANDSACK)
     for x in (13, 14):
         for y in range(11, 15):
@@ -1017,7 +1019,7 @@ def szene_zerstoerung_fahrzeuge(tm, rnd):
         _steuern(tm, fm, (0, -1) if 0.8 < t < 9.5 else (0, 0), me.pos + me.vorn * 300)
         _steuern(tm, fb, (0, -1) if 1.5 < t < 4.5 else (0, 0), bu.pos + bu.vorn * 300)
 
-    return ("Zerstoerung: Panzer faehrt durch Kakteen, Mech schiebt Sandsaecke, Buggy prallt ab",
+    return ("Zerstoerung: Panzer faehrt durch Kakteen, Mech zermalmt Kiste und haelt an Sandsaecken, Buggy prallt ab",
             [blick], lambda: uhr["t"] > 11.0, 13, 1.3, jedes_bild)
 
 
@@ -1070,6 +1072,52 @@ def szene_zerstoerung_explosionen(tm, rnd):
             [blick], lambda: uhr["t"] > 11.5, 13, 1.3, jedes_bild)
 
 
+def szene_einschlaege_mauer(tm, rnd):
+    """Seit 0.34.171 (gewuenscht: "verschiedene Einschlaege auf eine Mauer
+    zeigen"): eine Mauer, an der von oben nach unten der Reihe nach Gewehr,
+    MG und Scharfschuetze (nur Splitter und Staub, nichts bricht), eine
+    Granate und eine Rakete (halten), die Panzerkanone (ein Stein), ein
+    Werfer-Einschlag (drei) und C4 an der Mauer (Breach, fuenf) einschlagen.
+    Links steht bei jeder Reihe ein Schild mit dem, was dort einschlaegt. Die
+    Truemmer bleiben liegen."""
+    from dustfront import zerstoerung as Z
+    tx, ty, zelle = _feld_offen(tm, rnd, 26, 21)
+    for y in range(0, 21):
+        tm.welt.kachel_aendern(0, tx + 18, ty + y, K.WAND)
+    schuetzen = [tm.puppe_setzen(zelle(9, 0), 0, {"team": 0, "waffe_figur": "sturm"}, name="STURMGEWEHR"),
+                 tm.puppe_setzen(zelle(9, 2), 0, {"team": 0, "waffe_figur": "lmg"}, name="MG"),
+                 tm.puppe_setzen(zelle(9, 4), 0, {"team": 0, "waffe_figur": "scharf"}, name="SCHARFSCHUETZE")]
+    schilder = [("GRANATE", 5), ("RAKETE", 7), ("PANZERKANONE", 9), ("WERFER", 12), ("C4", 17)]
+    for name, y in schilder:
+        tm.puppe_setzen(zelle(10, y), 0, {"team": 0}, name=name)
+    blick = _Blick(zelle(12, 10))
+    uhr = {"t": 0.0, "fertig": set()}
+
+    def knall(name, y, art, groesse, ursache, richtung=0.0):
+        p = zelle(18, y) - pygame.Vector2(K.TILE * 0.5 + 4, 0)
+        tm.welt.explosion(p, 0, groesse, art)
+        Z.explosion(tm.welt, p, 0, ursache, None, richtung)
+
+    def jedes_bild():
+        uhr["t"] += 1.0 / BILDER_JE_SEKUNDE
+        t = uhr["t"]
+        for i, k in enumerate(schuetzen):
+            k.magazin[k.waffe_name] = K.WAFFEN[k.waffe_name]["magazin"]
+            _steuern(tm, k, (0, 0), zelle(18, 2 * i), feuert=0.5 + i * 0.4 < t < 4.0 + i * 0.4)
+        plan = [(4.5, "GRANATE", 5, "spreng", K.WAFFEN["granate"]["radius"], "granate"),
+                (5.5, "RAKETE", 7, "einschlag", 0.8, "rakete"),
+                (6.5, "PANZERKANONE", 9, "einschlag", 0.7, "panzer"),
+                (8.0, "WERFER", 12, "einschlag", 1.0, "werfer"),
+                (9.5, "C4", 17, "c4", K.C4["radius"], "c4")]
+        for zeit, name, y, art, groesse, ursache in plan:
+            if t > zeit and name not in uhr["fertig"]:
+                uhr["fertig"].add(name)
+                knall(name, y, art, groesse, ursache)
+
+    return ("Einschlaege auf eine Mauer: Gewehr, MG, Scharfschuetze, Granate, Rakete, Kanone, C4, Werfer",
+            [blick], lambda: uhr["t"] > 12.5, 13, 2.0, jedes_bild)
+
+
 SZENEN = {
     "duell": ("1_goap_gegen_klassisch", szene_duell),
     "flanke": ("2_flanke_und_niederhalten", szene_flanke),
@@ -1106,6 +1154,7 @@ SZENEN = {
     "mechs_bots": ("33_mechs_mit_bots", szene_mechs_bots),
     "zerstoerung_fahrzeuge": ("34_zerstoerung_fahrzeuge", szene_zerstoerung_fahrzeuge),
     "zerstoerung_explosionen": ("35_zerstoerung_explosionen", szene_zerstoerung_explosionen),
+    "einschlaege_mauer": ("36_einschlaege_mauer", szene_einschlaege_mauer),
 }
 
 

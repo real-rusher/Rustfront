@@ -893,6 +893,28 @@ class Welt:
         self.aufschrift(pos, ebene, text, farbe)
         self.klang("aufheben", 0.75)
 
+    def _kisten_brand(self, dt: float) -> None:
+        """Brennende Holzkisten (seit 0.34.171): eine Brandflaeche genau auf
+        der Mitte einer Holzkiste ist ihr Feuer (zerstoerung.brand_schritt).
+        So weiss es auch der Gast, der nur die Brandflaechen bekommt. Je
+        Ebene steht in `glut`, wie weit jede schon verkohlt ist (fuer den
+        Renderer), und die Flammen steigen aus ihr."""
+        T = K.TILE
+        glut: dict = {}
+        for b in self.feuer:
+            if not b.lebt:
+                continue
+            tx, ty = int(b.pos.x // T), int(b.pos.y // T)
+            if abs(b.pos.x - (tx + 0.5) * T) > 0.6 or abs(b.pos.y - (ty + 0.5) * T) > 0.6:
+                continue
+            if self.ebene(b.ebene).kachel(tx, ty) != K.HOLZKISTE:
+                continue
+            anteil = min(1.0, b.alter / max(0.1, b.dauer - 1.0))
+            glut.setdefault(b.ebene, {})[(tx, ty)] = min(3, int(anteil * 4))
+            effekte_modul.kiste_brennt(self, b.pos, b.ebene, anteil, dt)
+        for i, e in enumerate(self.ebenen):
+            e.glut = glut.get(i, {})
+
     def effekte_schritt(self, dt: float) -> None:
         """Alles altern lassen, was nur Rueckmeldung ist und nichts entscheidet.
 
@@ -925,8 +947,20 @@ class Welt:
             for f in self.feuerbaelle:
                 f.schritt(dt)
             self.feuerbaelle = [f for f in self.feuerbaelle if f.lebt]
+        if self.feuer:
+            self._kisten_brand(dt)
+        elif any(getattr(e, "glut", None) for e in self.ebenen):
+            for e in self.ebenen:
+                e.glut = {}
         if self.effekte:
-            self.effekte = [f for f in self.effekte if f.schritt(dt)]
+            neu = []
+            for f in self.effekte:
+                if f.schritt(dt):
+                    neu.append(f)
+                elif f.liegt < 0.0:
+                    # Gelandete Truemmer bleiben liegen (seit 0.34.171).
+                    effekte_modul.ablegen(self, f)
+            self.effekte = neu
             # Nie mehr als so viele auf einmal (seit 0.34.127 mehr: die dichten
             # Teilchenwolken der grossen Explosionen kosten kaum etwas).
             if len(self.effekte) > K.EFFEKTE_HOECHSTENS:

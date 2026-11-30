@@ -22997,8 +22997,8 @@ pruef("Der Rumpf mit Pilot ist ein anderes Bild als leer; MG-Ruecklauf veraender
       and pygame.image.tobytes(_AM163.rumpf(None, 1.0), "RGBA") != pygame.image.tobytes(_AM163.rumpf(None), "RGBA"))
 pruef("Skins: der Pilot im Rumpf traegt den Skin seines Fahrers (art_figuren._INSASSEN)",
       "schreiter_rumpf" in _AF163._INSASSEN)
-pruef("Klaenge fuer Schritt, Servo und MG sind vorgebaut (K.KLANG_NAMEN)",
-      all(n_ in K.KLANG_NAMEN for n_ in ("mech_schritt", "mech_servo", "schuss_mech_mg")))
+pruef("Klaenge fuer Schritt und MG sind vorgebaut (K.KLANG_NAMEN)",
+      all(n_ in K.KLANG_NAMEN for n_ in ("mech_schritt", "schuss_mech_mg")))
 _nb163 = _FZ163.neu("schreiter", (0, 0), 0, 0.0, nur_bild=True)
 _nb163.raketen = 7
 _nb2_163 = _FZ163.neu("schreiter", (0, 0), 0, 0.0, nur_bild=True)
@@ -23050,7 +23050,8 @@ pruef("Jeder Schritt stampft: Klang, Fussabdruck, Ruckeln - und sonst nichts im 
 pruef("Der Rumpf dreht zum Zeiger (oben), die Beine laufen geradeaus weiter",
       abs(_m163.winkel - _winkel163) < 1.0 and abs(((_m163.aufbau + 90.0 + 180.0) % 360.0) - 180.0) < 3.0,
       "Beine %.1f, Rumpf %.1f" % (_m163.winkel, _m163.aufbau))
-pruef("... und die Servos surren dabei", "mech_servo" in _kl163)
+# Seit 0.34.171 ohne Servo-Surren beim Drehen (gemeldet: "der hohe Sound ... mach den raus").
+pruef("... ohne hohes Servo-Surren dabei", "mech_servo" not in _kl163 and "mech_servo" not in K.KLANG_NAMEN)
 _n163 = _m163.schritte
 for _i in range(int(1.5 / K.FIXED_DT)):
     _tm163._anwenden(_f163, {"will": [0, 0], "ziel": [_m163.pos.x, _m163.pos.y - 300], "knoepfe": []})
@@ -23813,9 +23814,14 @@ _fs171.hirn = None
 for _ in range(int(4.0 / K.FIXED_DT)):
     _s171.gas, _s171.lenk = 1.0, 0.0
     _tm171.schritt(K.FIXED_DT)
-pruef("Mech schiebt eine Reihe Sandsaecke vor sich her (keiner verschwindet)",
-      _k171(22, 6) != K.SANDSACK and sum(1 for x_ in range(22, 40) if _k171(x_, 6) == K.SANDSACK) == 3,
-      str([_k171(x_, 6) for x_ in range(21, 40)]))
+# Seit 0.34.171 schiebt niemand mehr Sandsaecke (gemeldet: "sieht nicht gut aus").
+pruef("Sandsaecke halten den Mech auf - nichts wird geschoben, nichts verschwindet",
+      [_k171(x_, 6) for x_ in (22, 23, 24)] == [K.SANDSACK] * 3
+      and sum(1 for x_ in range(25, 40) if _k171(x_, 6) == K.SANDSACK) == 0
+      and _s171.pos.x < _v171(22, 6).x,
+      str([_k171(x_, 6) for x_ in range(21, 40)]) + " x %.0f" % _s171.pos.x)
+pruef("... und es gibt kein Schieben mehr im Code", not hasattr(_ZS170, "_sandsack_schieben")
+      and "schieben" not in K.ZERSTOERUNG["fahrzeug"])
 _s171.lebt = False
 _tm171.schritt(K.FIXED_DT)
 # Holzkiste brennt nach anhaltendem Feuer, nicht nach einem kurzen Funken
@@ -23922,6 +23928,119 @@ _g172.verlassen()
 pruef("Mechs im Nachschub: BRECHER, GLUTSTAMPFER, BOLLWERK",
       all(any(n_ == a_ for n_, _k, _t in K.SCHLACHT["belohnungen"])
           for a_ in ("brecher", "glutstampfer", "bollwerk")))
+
+# ── 0.34.171: Truemmer, brennende Kiste, Nachschubtafel, Mechs, Klaenge ──
+print("\n-- 0.34.171: Truemmer, Brand, Nachschub, Mechs")
+_tm173 = _TM87.Testmodus(app, karte="staubtal_offen")
+_tm173.wiedereinstieg = False
+_w173 = _tm173.welt
+_e173 = _w173.ebene(0)
+_x173, _y173 = _freie_flaeche86(_w173, random.Random(164), 28, 13)
+_v173 = lambda x_, y_: pygame.Vector2((_x173 + x_ + 0.5) * K.TILE, (_y173 + y_ + 0.5) * K.TILE)
+_k173 = lambda x_, y_: _e173.kachel(_x173 + x_, _y173 + y_)
+for _y in range(2, 11):
+    _w173.kachel_aendern(0, _x173 + 14, _y173 + _y, K.WAND)
+_w173.effekte.clear()
+_dek173 = sum(1 for _ in _e173.dekale)
+_mitte173 = _v173(14, 6)
+_ZS170.explosion(_w173, _mitte173 - pygame.Vector2(K.TILE * 0.5 + 3, 0), 0, "c4")
+_st173 = [f_ for f_ in _w173.effekte if f_.art == "stueck"]
+_funken173 = [f_ for f_ in _w173.effekte if f_.art == "funke"]
+pruef("Bricht eine Mauer, fallen Stuecke aus ihrem Bild (keine dunklen Splitterstriche)",
+      len(_st173) >= 20 and not _funken173, "%d Stuecke, %d Funken" % (len(_st173), len(_funken173)))
+_flach173 = [f_ for f_ in _st173 if f_.z == 0.0 and f_.vx == 0.0 and f_.vy == 0.0]
+pruef("... ein Teil faellt gleich dort, wo die Mauer stand (Schutt)",
+      len(_flach173) >= 2 * K.ZERSTOERUNG["truemmer"]["reste"]["mauer"], str(len(_flach173)))
+_weit173 = 0.0
+for _ in range(int(3.0 / K.FIXED_DT)):
+    for f_ in _w173.effekte:
+        if f_.art == "stueck":
+            _weit173 = max(_weit173, math.hypot(f_.x - _mitte173.x, f_.y - _mitte173.y))
+    _tm173.schritt(K.FIXED_DT)
+_rest173 = [f_ for f_ in _w173.effekte if f_.art == "stueck"]
+pruef("Truemmer fliegen nicht weit (C4 hoechstens gut vier Kacheln von der Mauer)",
+      0.0 < _weit173 < K.TILE * 4.5, "%.0f px" % _weit173)
+pruef("... und bleiben liegen: gelandet sind sie in den Boden gemalt",
+      not _rest173 and sum(1 for _ in _e173.dekale) >= _dek173, "%d fliegen noch" % len(_rest173))
+_name173 = _EF170.kachelbild(_w173, "mauer")
+_bild173 = _EF170.stueck(_name173, 1, 4, 1.0, 0)
+_quelle173 = _tm173.renderer.bilder.bild(_name173 + "_oben")
+_m1173 = pygame.transform.average_color(_bild173, _bild173.get_bounding_rect(), consider_alpha=True)
+_m2173 = pygame.transform.average_color(_quelle173)
+pruef("Ein Mauerstueck hat die Farbe der Mauer (aus ihrem Bild geschnitten)",
+      _bild173 is not None and sum(abs(_m1173[i] - _m2173[i]) for i in range(3)) < 90,
+      "%s gegen %s" % (_m1173[:3], _m2173[:3]))
+pruef("Jeder Kartensatz hat sein Bild: in der Stadt ist es der Ziegel",
+      _EF170.kachelbild(type("W", (), {"satz": "stadt"})(), "mauer") == "ziegel"
+      and _EF170.kachelbild(type("W", (), {"satz": "gruen"})(), "baum") == "baum"
+      and _EF170.kachelbild(type("W", (), {"satz": ""})(), "holz") == "holzkiste")
+# Die brennende Holzkiste
+_w173.kachel_aendern(0, _x173 + 4, _y173 + 3, K.HOLZKISTE)
+_n173 = _tm173.kisten_anzuenden(_v173(4, 3), 40.0)
+for _ in range(int(1.0 / K.FIXED_DT)):
+    _tm173.schritt(K.FIXED_DT)
+_glut173 = getattr(_e173, "glut", {})
+_feuer173 = [f_ for f_ in _w173.effekte if f_.art == "feuer" and f_.z >= 14.0
+             and abs(f_.x - _v173(4, 3).x) < 20 and abs(f_.y - _v173(4, 3).y) < 20]
+pruef("Testmodus: HOLZKISTEN IM BILD ANZUENDEN - sie brennt",
+      _n173 == 1 and (_x173 + 4, _y173 + 3) in _glut173, str(_glut173))
+pruef("... die Flammen schlagen oben aus dem Deckel (nicht nur unter der Kiste)", len(_feuer173) >= 3,
+      str(len(_feuer173)))
+_hk173 = pygame.transform.average_color(_tm173.renderer.bilder.bild("holzkiste_oben"))
+_gl173 = [pygame.transform.average_color(_tm173.renderer.bilder.bild("holzkiste_glut_%d_0_oben" % i_))
+          for i_ in range(4)]
+pruef("Das Holz verkohlt in Stufen (eigene Bilder, dunkler als das Holz, jede anders)",
+      all(sum(g_[:3]) < sum(_hk173[:3]) for g_ in _gl173) and len(set(_gl173)) == 4
+      and pygame.image.tobytes(_tm173.renderer.bilder.bild("holzkiste_glut_1_0"), "RGBA")
+      != pygame.image.tobytes(_tm173.renderer.bilder.bild("holzkiste_glut_1_1"), "RGBA"),
+      str([sum(g_[:3]) for g_ in _gl173] + [sum(_hk173[:3])]))
+_b173 = pygame.Surface((K.GAME_W, K.GAME_H))
+_tm173.zeichnen(_b173, 0.5)
+for _ in range(int(7.0 / K.FIXED_DT)):
+    _tm173.schritt(K.FIXED_DT)
+pruef("... und brennt ab (danach ist sie weg und glueht nicht mehr)",
+      _k173(4, 3) == K.BODEN and not getattr(_e173, "glut", {}))
+_tm173.verlassen()
+pruef("Jagdkanone (und Mech-Panzerkanone) verlieren je Baum die Haelfte des Schadens",
+      K.FAHRZEUG_WAFFEN["jagdkanone"]["gelaende_faktor"] == 0.5
+      and K.FAHRZEUG_WAFFEN["mech_panzerkanone"]["gelaende_faktor"] == 0.5)
+# Die Nachschubtafel in Gruppen
+from dustfront import schlacht as _SL173
+_koepfe173, _zeilen173, _reihe173 = _SL173.SchlachtTeil._tafel()
+_karte173 = pygame.Rect(270, 46, 354, 262)
+pruef("Nachschubtafel: jeder Eintrag steht genau einmal in einer Gruppe, die Mechs unter MECHS",
+      sorted(_reihe173) == list(range(len(K.SCHLACHT["belohnungen"])))
+      and [k_ for k_, _r in _koepfe173] == ["UNTERSTÜTZUNG", "WAFFEN", "SCHWER", "FAHRZEUGE", "MECHS"]
+      and all(a_ in dict(((g_[0], g_[2]) for g_ in K.SCHLACHT["nachschub_gruppen"]))["MECHS"]
+              for a_ in ("schreiter", "brecher", "glutstampfer", "bollwerk")),
+      str([k_ for k_, _r in _koepfe173]))
+_alle173 = list(_zeilen173.values()) + [r_ for _k, r_ in _koepfe173]
+pruef("... zwei Spalten links der Karte, nichts ueberlappt, Zeilen gut zu treffen",
+      all(r_.right < _karte173.left for r_ in _alle173)
+      and not any(a_.colliderect(b_) for i_, a_ in enumerate(_alle173) for b_ in _alle173[i_ + 1:])
+      and _SL173.SchlachtTeil._zeilen_schritt() >= 13
+      and _SL173.SchlachtTeil._belohnung_hilfe_rect().bottom + 2 + 14 < K.GAME_H - 36)
+pruef("... die kurzen Namen passen in die Zeile (auch mit Wartezeit)",
+      all(_SCHRIFT87.breite(_SL173.SchlachtTeil._kurzname(n_, t_), 1) + 9 + 5 + 3 + _SCHRIFT87.breite("0:29", 1) + 4
+          <= _SL173.SchlachtTeil.SPALTE_BREIT for n_, _k, t_ in K.SCHLACHT["belohnungen"]),
+      str([t_ for n_, _k, t_ in K.SCHLACHT["belohnungen"]
+           if _SCHRIFT87.breite(_SL173.SchlachtTeil._kurzname(n_, t_), 1) + 24 + _SCHRIFT87.breite("0:29", 1)
+           > _SL173.SchlachtTeil.SPALTE_BREIT]))
+# Mechs neu gezeichnet: mehr Teile (Lager, Kolben, Naehte) - und der Schild
+from dustfront import art_mechs as _AM173
+pruef("Mechs: Bausteine fuer Lager, Kolben, Naehte, Gitter; der Schild ist neu (Scharniere, Segmente)",
+      all(hasattr(_AM173, n_) for n_ in ("_lager", "_kolben", "_naht", "_gitter", "_fase", "_abrieb"))
+      and "Scharniere" in (_AM173.schild.__doc__ or "")
+      and all(_AM173.rumpf(a_).get_bounding_rect().width > 40 for a_ in _AM173.ARTEN))
+# Klaenge: kein hohes Surren mehr beim Drehen, kein Pfeifen beim Ueberhitzen
+from dustfront import audio as _AU173
+_ueb173 = _AU173._ueberhitzt(0)
+_n173b = len(_ueb173)
+import inspect as _IN173
+pruef("Ueberhitzen: Klacken und Dampf, ohne das hohe Pfeifen (kein Ton-Oszillator mehr, der Dampf bleibt)",
+      "phase" not in _IN173.getsource(_AU173._ueberhitzt) and "_rauschen" in _IN173.getsource(_AU173._ueberhitzt)
+      and _n173b > _AU173.RATE * 0.8 and "mech_servo" not in K.KLANG_NAMEN
+      and "_servo(" not in _IN173.getsource(_AU173._mech_schritt))
 
 print()
 print("FEHLER:", fails or "keine")

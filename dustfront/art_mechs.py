@@ -62,13 +62,6 @@ def _farben(name: str):
     return w["farbe"], w["farbe_hell"], w["farbe_dk"]
 
 
-def _platte(b, name, umriss, fx=0.93, fy=0.91):
-    """Wie art_mech._platte, in der Farbe dieses Mechs."""
-    lack, _hell, _dk = _farben(name)
-    b.poly(PZ_DK, umriss)
-    b.poly(lack, _schrumpfen(umriss, fx, fy, -0.2))
-
-
 def _warnwinkel(b, x0, y0, breite, hoehe, schraeg=1.0, n=4):
     """Gelb-schwarze Warnwinkel in einem Rechteck (Schulter, Schildkante)."""
     b.rect(WARN_DK, x0, y0, breite, hoehe, 0.2)
@@ -233,175 +226,385 @@ def _luke(b, mg, c, fahrer, rr_px=9.0):
         b.segment((52, 50, 40), innen + 0.4 / mg, rr - 0.3, -180, 180, c[0], c[1])
 
 
+# ──────────────────────────────── Bausteine (seit 0.34.171)
+#
+# Gemeldet: die drei sahen "nicht mechanisch genug", "zu simpel und low
+# quality" aus - sie sollen das Niveau des SCHREITERS haben. Darum bauen sie
+# jetzt aus denselben Teilen wie ein Panzer: gefaste Platten (Licht oben,
+# Schatten unten), Plattennaehte mit Nieten, Lager mit Bolzen an den
+# Schultern, Hydraulikkolben zu den Armen, Lueftungsgitter, Leitungen,
+# Abrieb an den Kanten, Staub und Rost.
+
+
+def _rand(name):
+    """Die Umrisslinie: dunkler als der dunkle Ton des Lacks (nicht Khaki)."""
+    _l, _h, dk = _farben(name)
+    return tuple(int(c * 0.62) for c in dk)
+
+
+def _platte(b, name, umriss, fx=0.93, fy=0.91):
+    """Dunkler Rand, Lack innen (wie art_mech._platte, in der Farbe des Mechs)."""
+    lack, _hell, _dk = _farben(name)
+    b.poly(_rand(name), umriss)
+    b.poly(lack, _schrumpfen(umriss, fx, fy, -0.2))
+
+
+def _fase(b, name, umriss, f=0.86, dick=0.6):
+    """Die Fase einer Platte: Kanten zum Licht (oben, -y) hell, zur
+    Schattenseite (+y) dunkel - wie beim SCHREITER."""
+    _l, hell, dk = _farben(name)
+    pk = _schrumpfen(umriss, f, f * 0.98, -0.1)
+    n = len(pk)
+    for i in range(n):
+        a, e = pk[i], pk[(i + 1) % n]
+        nx, ny = e[1] - a[1], -(e[0] - a[0])
+        lang = math.hypot(nx, ny) or 1.0
+        ny /= lang
+        if ny < -0.35:
+            b.linie(hell, a, e, dick)
+        elif ny > 0.35:
+            b.linie(dk, a, e, dick)
+
+
+def _naht(b, name, a, e, nieten=3):
+    """Eine Plattennaht mit Nieten."""
+    _l, hell, dk = _farben(name)
+    b.linie(dk, a, e, 0.45)
+    b.linie(hell, (a[0] + 0.35, a[1] + 0.05), (e[0] + 0.35, e[1] + 0.05), 0.2)
+    for i in range(nieten):
+        t = (i + 0.5) / nieten
+        q = (a[0] + (e[0] - a[0]) * t + 0.8, a[1] + (e[1] - a[1]) * t)
+        b.kreis(dk, q, 0.42)
+        b.kreis(hell, (q[0] - 0.12, q[1] - 0.12), 0.16)
+
+
+def _lager(b, c, r, bolzen=6):
+    """Ein Schulterlager von oben: Ring, Bolzen rundherum, Kappe mit Glanz."""
+    b.kreis(STAHL_DK, c, r)
+    b.kreis(GELENK, c, r * 0.82)
+    b.kreis(STAHL_DK, c, r * 0.5)
+    b.kreis(STAHL, c, r * 0.38)
+    b.kreis(STAHL_HELL, (c[0] - r * 0.15, c[1] - r * 0.15), r * 0.14)
+    for i in range(bolzen):
+        w = math.radians(i * 360.0 / bolzen + 15)
+        q = (c[0] + math.cos(w) * r * 0.66, c[1] + math.sin(w) * r * 0.66)
+        b.kreis(STAHL_DK, q, 0.3)
+        b.kreis(STAHL_HELL, (q[0] - 0.08, q[1] - 0.08), 0.12)
+
+
+def _kolben(b, a, e, dick=0.9):
+    """Ein Hydraulikkolben: dicker Zylinder bis zur Mitte, blanke Stange."""
+    m = (a[0] + (e[0] - a[0]) * 0.55, a[1] + (e[1] - a[1]) * 0.55)
+    b.rohr(a, m, dick, GELENK, STAHL_DK)
+    b.rohr(m, e, dick * 0.5, (196, 192, 180), STAHL_DK)
+    b.kreis(STAHL_DK, a, dick * 0.9)
+    b.kreis(STAHL_DK, e, dick * 0.7)
+    b.kreis(STAHL_HELL, (e[0] - 0.1, e[1] - 0.1), dick * 0.25)
+
+
+def _gitter(b, x, y, breite, hoehe, n, quer=False):
+    """Ein Lueftungsgitter: dunkler Kasten, helle Lamellen."""
+    b.rect(STAHL_DK, x, y, breite, hoehe, 0.3)
+    for i in range(n):
+        if quer:
+            yy = y + (i + 0.5) * hoehe / n
+            b.linie(GELENK, (x + 0.3, yy), (x + breite - 0.3, yy), 0.35)
+        else:
+            xx = x + (i + 0.5) * breite / n
+            b.linie(GELENK, (xx, y + 0.3), (xx, y + hoehe - 0.3), 0.35)
+
+
+def _abrieb(b, rnd, umriss, n):
+    """Blankes Metall, wo die Kanten abgestossen sind."""
+    for _ in range(n):
+        i = rnd.randrange(len(umriss))
+        a, e = umriss[i], umriss[(i + 1) % len(umriss)]
+        t = rnd.random()
+        q = (a[0] + (e[0] - a[0]) * t, a[1] + (e[1] - a[1]) * t)
+        b.kreis(STAHL_HELL if rnd.random() < 0.6 else STAHL, (q[0] * 0.95, q[1] * 0.95),
+                rnd.uniform(0.2, 0.45))
+
+
+def _lauf(b, a_x, e_x, y, dick, loecher=0, mantel=None):
+    """Ein Rohr mit Kuehlmantel (Lochreihe) von a_x bis e_x auf Hoehe y."""
+    b.rohr((a_x, y), (e_x, y), dick, STAHL, STAHL_DK)
+    b.linie(STAHL_HELL, (a_x + 0.4, y - dick * 0.35), (e_x - 0.4, y - dick * 0.35), 0.22)
+    if mantel is not None:
+        m0, m1 = mantel
+        b.rect(STAHL_DK, m0, y - dick * 0.95, m1 - m0, dick * 1.9, 0.4)
+        b.rect(GELENK, m0 + 0.2, y - dick * 0.75, m1 - m0 - 0.4, dick * 1.5, 0.3)
+        for i in range(loecher):
+            xx = m0 + 0.7 + i * (m1 - m0 - 1.4) / max(1, loecher - 1)
+            b.kreis((22, 20, 18), (xx, y), dick * 0.32)
+
+
+def _kabine(b, name, um, bug_x, rnd, sitze=()):
+    """Die Kabine: Schlagschatten, Platte, gefaste Kanten, Bugplatte im Licht
+    mit Naht, Plattennaehte mit Nieten, Abrieb, Staub, Rost."""
+    lack, hell, dk = _farben(name)
+    b.poly((24, 22, 18), [(x * 1.05 + 0.6, y * 1.06 + 0.6) for x, y in um])
+    _platte(b, name, um)
+    _fase(b, name, um)
+    vorn = [(x, y) for x, y in _schrumpfen(um, 0.9, 0.9) if x >= bug_x - 0.01]
+    if len(vorn) >= 2:
+        y0 = min(y for _x, y in vorn)
+        y1 = max(y for _x, y in vorn)
+        bug = [(bug_x, y0)] + [p for p in vorn] + [(bug_x, y1)]
+        bug = sorted(vorn, key=lambda p: math.atan2(p[1], p[0] - bug_x + 0.01))
+        b.poly(hell, [(bug_x, y1)] + [p for p in sorted(vorn, key=lambda p: p[1])][::-1] + [(bug_x, y0)])
+        b.linie(_rand(name), (bug_x, y0), (bug_x, y1), 0.6)
+        b.linie(lack, (bug_x + 0.6, y0 + 0.8), (bug_x + 0.6, y1 - 0.8), 0.3)
+    for x in sitze:
+        top = min(y for _x, y in um) * 0.86
+        _naht(b, name, (x, top), (x, top + 2.6), 2)
+        _naht(b, name, (x, -top - 2.6), (x, -top), 2)
+    _abrieb(b, rnd, um, 18)
+    _staub(b, rnd, 30, min(x for x, _ in um) * 0.9, bug_x, min(y for _, y in um) * 0.85,
+           max(y for _, y in um) * 0.85, _STAUB_FARBEN)
+    for _ in range(7):
+        b.kreis(rnd.choice(_ROST), (rnd.uniform(min(x for x, _ in um) * 0.9, bug_x),
+                                    rnd.choice((-1, 1)) * rnd.uniform(abs(min(y for _, y in um)) * 0.7,
+                                                                      abs(min(y for _, y in um)) * 0.88)),
+                rnd.uniform(0.3, 0.7))
+
+
 def _rumpf_brecher(fahrer, rk) -> pygame.Surface:
+    """Zwei Maschinenkanonen auf schweren Schulterlafetten, eine breite,
+    flache Kabine mit drei Sehschlitzen, Kuehlgitter hinten."""
     name = "brecher"
     mg = mass(name)
     lack, hell, dk = _farben(name)
     b = _Blatt(N, mg)
     rnd = random.Random(7710)
     r = -rk / mg
-    # Breite, flache Kabine: sechseckig, vorn ein schraeges Bugblech
+    # Schulterlafetten hinter der Kabine: Kolben zur Kabine, Lager
+    for sy in (-1, 1):
+        _kolben(b, (-9.0, sy * 9.0), (-4.0, sy * 13.2), 0.9)
     um = [(10.5, -6.5), (8.0, -11.5), (-8.5, -12.0), (-11.5, -8.0), (-11.5, 8.0), (-8.5, 12.0),
           (8.0, 11.5), (10.5, 6.5)]
-    b.poly((36, 36, 26), [(x * 1.05, y * 1.05) for x, y in um])
-    _platte(b, name, um)
-    b.poly(hell, [(10.0, -6.2), (8.0, -10.6), (5.0, -10.6), (5.0, 10.6), (8.0, 10.6), (10.0, 6.2)])
-    b.linie(PZ_DK, (5.0, -10.6), (5.0, 10.6), 0.6)
+    _kabine(b, name, um, 5.0, rnd, sitze=(-6.0, 1.0))
     for yy in (-4.2, 0.0, 4.2):                                         # drei Sehschlitze
-        b.rect((30, 38, 44), 8.0, yy - 1.0, 1.4, 2.0, 0.3)
+        b.rect((20, 24, 28), 7.8, yy - 1.1, 1.6, 2.2, 0.3)
+        b.rect((58, 84, 100), 8.1, yy - 0.8, 0.5, 1.0, 0.1)
     team = _streifen(fahrer)
     if team is not None:
-        b.rect(team, 6.0, -10.0, 1.3, 20.0, 0.3)
-    for x in (-8.0, -3.5, 1.0):
-        for sy in (-1, 1):
-            b.kreis(PZ_DK, (x, sy * 10.8), 0.5)
-    for i in range(3):                                                  # Luefter hinten
-        b.rect(PZ_DK, -11.0, -5.0 + i * 3.6, 1.6, 2.4, 0.3)
-    _staub(b, rnd, 36, -10, 9, -10.5, 10.5, _STAUB_FARBEN)
+        b.rect(team, 5.8, -10.2, 1.3, 20.4, 0.3)
+    _gitter(b, -11.0, -6.2, 2.4, 12.4, 6, quer=True)                    # Kuehlgitter hinten
+    for sy in (-1, 1):                                                  # Auspuff
+        b.rect(STAHL_DK, -12.6, sy * 8.6 - 1.0, 2.2, 2.0, 0.5)
+        b.kreis((18, 16, 14), (-12.2, sy * 8.6), 0.6)
+    b.linie(STAHL_DK, (-9.4, -10.0), (-13.4, -13.6), 0.35)               # Antenne
+    b.kreis(STAHL_HELL, (-13.4, -13.6), 0.35)
     _luke(b, mg, (-3.0, 0.0), fahrer, 9.5)
-    # Zwei Kanonenarme mit Trommel und Muendungsbremse, darueber das Schulterstueck
     for sy in (-1, 1):
         y = sy * 16.1
-        arm = [(-6.0, y - 3.2), (6.0, y - 3.2), (7.0, y - 2.2), (7.0, y + 2.2), (6.0, y + 3.2),
-               (-6.0, y + 3.2)]
+        # Armgehaeuse: gefaste Platte mit Naht
+        arm = [(-6.5, y - 3.4), (6.0, y - 3.4), (7.2, y - 2.3), (7.2, y + 2.3), (6.0, y + 3.4),
+               (-6.5, y + 3.4)]
         _platte(b, name, arm, 0.94, 0.84)
-        b.rect(STAHL_DK, 5.0, y - 1.9, 4.0, 3.8, 0.5)                   # Verschluss
-        b.rect(STAHL, 5.4, y - 1.5, 3.2, 3.0, 0.4)
-        b.rohr((8.0 + r, y), (18.6 + r, y), 1.15, STAHL, STAHL_DK)
-        b.rect(STAHL_DK, 18.2 + r, y - 1.4, 2.6, 2.8, 0.4)             # Muendungsbremse
-        b.rect((40, 38, 34), 18.8 + r, y - 1.4, 0.5, 2.8, 0.1)
-        b.rect((40, 38, 34), 19.7 + r, y - 1.4, 0.5, 2.8, 0.1)
-        b.rect(STAHL_DK, 12.0 + r * 0.5, y - 1.5, 1.0, 3.0, 0.3)       # Rohrschelle
-        b.kreis(STAHL_DK, (-1.6, y), 3.2)                               # Trommel
-        b.kreis(dk, (-1.6, y), 2.6)
-        b.kreis(lack, (-1.6, y), 1.8)
-        b.kreis(STAHL_DK, (-1.6, y), 0.6)
-        # Schulterstueck mit Warnwinkeln, innen am Arm
-        sx0, sy0 = -9.5, (y - sy * 3.4) - (1.8 if sy > 0 else 0.0)
-        b.rect(PZ_DK, sx0, sy0, 7.6, 1.8, 0.3)
-        _warnwinkel(b, sx0 + 0.3, sy0 + 0.3, 7.0, 1.2, 0.6, 5)
-    _staub(b, rnd, 12, -6, 7, -19, -13, _STAUB_FARBEN)
-    _staub(b, rnd, 12, -6, 7, 13, 19, _STAUB_FARBEN)
-    for _ in range(6):
-        b.kreis(rnd.choice(_ROST), (rnd.uniform(-10, 8), rnd.choice((-1, 1)) * rnd.uniform(9, 11)),
-                rnd.uniform(0.3, 0.7))
+        _fase(b, name, arm, 0.9)
+        _naht(b, name, (1.6, y - 2.6), (1.6, y + 2.6), 2)
+        _abrieb(b, rnd, arm, 6)
+        # Verschluss und Zufuehrung
+        b.rect(STAHL_DK, 4.8, y - 2.1, 4.4, 4.2, 0.6)
+        b.rect(STAHL, 5.2, y - 1.7, 3.6, 3.4, 0.5)
+        b.linie(STAHL_HELL, (5.4, y - 1.5), (8.4, y - 1.5), 0.3)
+        b.rect(STAHL_DK, 6.4, y - 1.1, 1.2, 2.2, 0.2)
+        # Rohr mit gelochtem Kuehlmantel, Rohrschelle, Muendungsbremse mit Schlitzen
+        _lauf(b, 8.6 + r, 18.4 + r, y, 1.2, 4, (10.0 + r, 14.4 + r))
+        b.rect(STAHL_DK, 15.6 + r, y - 1.6, 0.9, 3.2, 0.3)
+        b.rect(STAHL_DK, 18.0 + r, y - 1.6, 3.2, 3.2, 0.5)
+        b.rect(STAHL, 18.3 + r, y - 1.3, 2.6, 2.6, 0.4)
+        for xx in (18.9, 20.0):
+            b.rect((26, 24, 22), xx + r, y - 1.6, 0.45, 3.2, 0.1)
+        # Trommelmagazin mit Rippen, Zufuehrschacht zum Verschluss
+        b.kreis(STAHL_DK, (-1.8, y), 3.4)
+        b.kreis(dk, (-1.8, y), 2.9)
+        for i in range(10):
+            w = math.radians(i * 36.0)
+            b.linie(lack, (-1.8 + math.cos(w) * 1.2, y + math.sin(w) * 1.2),
+                    (-1.8 + math.cos(w) * 2.6, y + math.sin(w) * 2.6), 0.35)
+        b.kreis(STAHL_DK, (-1.8, y), 1.1)
+        b.kreis(STAHL_HELL, (-2.1, y - 0.3), 0.4)
+        for i in range(4):                                              # Gurt in den Verschluss
+            b.rect((148, 120, 56), 1.4 + i * 0.85, y - 0.9 - sy * 0.6, 0.6, 1.8, 0.1)
+        # Schulterstueck mit Warnwinkeln und Lager
+        sx0, sy0 = -9.8, (y - sy * 3.6) - (1.9 if sy > 0 else 0.0)
+        b.rect(_rand(name), sx0, sy0, 8.0, 1.9, 0.3)
+        _warnwinkel(b, sx0 + 0.3, sy0 + 0.3, 7.4, 1.3, 0.6, 5)
+        _lager(b, (-4.4, y), 2.0)
+    _staub(b, rnd, 14, -6, 7, -19.5, -13, _STAUB_FARBEN)
+    _staub(b, rnd, 14, -6, 7, 13, 19.5, _STAUB_FARBEN)
     return b.fertig()
 
 
+def _tank(b, name, x0, x1, y, r, rnd):
+    """Ein Brennstofftank von oben: Zylinder mit gewoelbten Enden, zwei
+    Spannbaender, Ventil, Warnband."""
+    lack, hell, dk = _farben(name)
+    b.rect(_rand(name), x0, y - r, x1 - x0, 2 * r, r * 0.55)
+    b.rect(dk, x0 + 0.3, y - r + 0.3, x1 - x0 - 0.6, 2 * r - 0.6, r * 0.5)
+    b.rect(lack, x0 + 0.6, y - r + 0.6, x1 - x0 - 1.2, r * 1.1, r * 0.4)
+    b.linie(hell, (x0 + r * 0.8, y - r * 0.55), (x1 - r * 0.8, y - r * 0.55), 0.5)
+    for xx in (x0 + (x1 - x0) * 0.3, x0 + (x1 - x0) * 0.7):            # Spannbaender
+        b.rect(STAHL_DK, xx - 0.5, y - r - 0.2, 1.0, 2 * r + 0.4, 0.2)
+        b.rect(STAHL, xx - 0.25, y - r, 0.5, 2 * r, 0.1)
+        b.kreis(STAHL_DK, (xx, y + r + 0.1), 0.35)
+    _warnwinkel(b, x0 + (x1 - x0) * 0.42, y - r + 0.4, (x1 - x0) * 0.18, 2 * r - 0.8, 0.5, 2)
+    b.kreis(STAHL_DK, (x0 + 0.4, y), 1.0)                               # Ventil
+    b.kreis((150, 40, 30), (x0 + 0.4, y), 0.6)
+    b.kreis(STAHL_HELL, (x0 + 0.25, y - 0.15), 0.2)
+
+
 def _rumpf_glut(fahrer, rk) -> pygame.Surface:
+    """Flammenwerfer und Panzerkanone, zwei Brennstofftanks im Ruecken mit
+    Leitungen zum Flammenarm, eine runde Kabine mit Hitzeflecken."""
     name = "glutstampfer"
     mg = mass(name)
     lack, hell, dk = _farben(name)
     b = _Blatt(N, mg)
     rnd = random.Random(7720)
     r = -rk / mg
-    # Zwei Brennstofftanks im Ruecken, Leitung zum Flammenarm
+    # Tankgestell und Tanks
+    b.rect(STAHL_DK, -15.0, -9.0, 6.4, 18.0, 0.8)
+    b.rect(GELENK, -14.6, -8.6, 5.6, 17.2, 0.6)
     for sy in (-1, 1):
-        y = sy * 4.6
-        b.rect(PZ_DK, -17.0, y - 3.4, 9.0, 6.8, 3.2)
-        b.rect(dk, -16.6, y - 3.0, 8.2, 6.0, 2.8)
-        b.rect(lack, -16.2, y - 2.4, 7.4, 3.0, 1.4)
-        _warnwinkel(b, -13.6, y - 3.0, 2.4, 6.0, 0.4, 3)
-        b.kreis(STAHL_DK, (-17.4, y), 1.0)                              # Verschluss
-    b.rohr((-9.0, -4.6), (-6.0, -12.8), 0.7, STAHL_DK, STAHL_DK)
-    b.rohr((-9.0, -4.6), (-6.0, -12.8), 0.4, (176, 172, 160), STAHL_DK)
-    # Runde Kabine (Achteck mit weichen Ecken)
+        _tank(b, name, -18.4, -8.6, sy * 4.4, 3.2, rnd)
+    # Leitungen: vom Tank um die Kabine zum Flammenarm (Schlauch mit Schellen)
+    pfad = [(-9.6, -6.2), (-9.0, -9.4), (-6.8, -11.4), (-3.0, -12.2)]
+    b.linien(STAHL_DK, pfad, 1.0)
+    b.linien((60, 56, 50), pfad, 0.6)
+    for q in pfad[1:3]:
+        b.rect(STAHL_DK, q[0] - 0.5, q[1] - 0.6, 1.0, 1.2, 0.2)
     um = [(9.5, -4.0), (7.0, -8.6), (2.0, -10.0), (-6.0, -9.6), (-9.6, -6.0), (-9.6, 6.0),
           (-6.0, 9.6), (2.0, 10.0), (7.0, 8.6), (9.5, 4.0)]
-    b.poly((40, 30, 22), [(x * 1.05, y * 1.05) for x, y in um])
-    _platte(b, name, um)
-    b.poly(hell, [(9.0, -3.6), (6.8, -7.8), (4.0, -8.6), (4.0, 8.6), (6.8, 7.8), (9.0, 3.6)])
-    b.linie(PZ_DK, (4.0, -8.6), (4.0, 8.6), 0.6)
-    b.poly((34, 44, 52), [(8.6, -2.6), (7.0, -2.6), (7.0, 2.6), (8.6, 2.6)])  # Sichtscheibe
-    b.linie((96, 120, 140), (8.2, -2.2), (8.2, -0.4), 0.4)
+    _kabine(b, name, um, 4.0, rnd, sitze=(-5.0,))
+    b.poly((20, 26, 32), [(8.8, -2.8), (6.8, -2.8), (6.8, 2.8), (8.8, 2.8)])     # Sichtscheibe
+    b.poly((52, 70, 86), [(8.5, -2.4), (7.3, -2.4), (7.3, -0.6), (8.5, -0.6)])
+    b.linie((150, 176, 196), (8.2, -2.1), (7.5, -1.0), 0.25)
     team = _streifen(fahrer)
     if team is not None:
         b.rect(team, 5.0, -8.4, 1.2, 16.8, 0.3)
-    _staub(b, rnd, 30, -9, 8, -9, 9, _STAUB_FARBEN)
-    for _ in range(9):                                                  # Hitzeflecken
-        b.kreis((70, 48, 34), (rnd.uniform(-8, 6), rnd.uniform(-9, -4)), rnd.uniform(0.6, 1.4))
+    for _ in range(10):                                                 # Hitzeflecken, angelaufen
+        q = (rnd.uniform(-8, 6), rnd.uniform(-9, -4))
+        b.kreis((86, 56, 40), q, rnd.uniform(0.7, 1.5))
+        b.kreis((70, 66, 96), (q[0] + 0.3, q[1] + 0.2), 0.3)
     _luke(b, mg, (-2.4, 0.0), fahrer, 8.6)
-    # Links: der Flammenwerfer - kurzer Kastenarm, dicke Duese, Russ, Zuendflamme
+    # Links: der Flammenwerfer
     y = -13.4
-    arm = [(-5.0, y - 2.6), (5.0, y - 2.6), (6.0, y - 1.6), (6.0, y + 1.6), (5.0, y + 2.6),
-           (-5.0, y + 2.6)]
+    arm = [(-5.5, y - 2.8), (5.0, y - 2.8), (6.2, y - 1.7), (6.2, y + 1.7), (5.0, y + 2.8),
+           (-5.5, y + 2.8)]
     _platte(b, name, arm, 0.94, 0.82)
-    b.rect(STAHL_DK, 5.5, y - 1.8, 3.2, 3.6, 0.6)
-    b.rohr((8.4, y), (15.6, y), 1.25, (64, 70, 92), STAHL_DK)           # angelaufener Stahl
-    b.rect(STAHL_DK, 15.2, y - 1.8, 2.4, 3.6, 0.8)                      # Duese
-    b.kreis(RUSS, (16.8, y), 1.6)
-    b.kreis((12, 10, 8), (17.2, y), 0.9)
-    b.kreis(GLUT, (17.0, y + 1.9), 0.55)                                # Zuendflamme
-    b.kreis((255, 220, 140), (17.0, y + 1.9), 0.25)
-    b.rect(WARN_GELB, 9.6, y - 1.5, 0.8, 3.0, 0.2)
-    b.rect(WARN_DK, 10.4, y - 1.5, 0.8, 3.0, 0.2)
-    # Rechts: die Panzerkanone - langes Rohr, Rueckholer, Muendungsbremse
+    _fase(b, name, arm, 0.9)
+    _abrieb(b, rnd, arm, 5)
+    _lager(b, (-3.2, y), 1.8)
+    b.rect(STAHL_DK, 5.4, y - 2.0, 3.4, 4.0, 0.6)                        # Pumpe
+    b.rect(STAHL, 5.8, y - 1.6, 2.6, 3.2, 0.5)
+    b.rohr((-1.0, y + 1.6), (8.6, y + 1.6), 0.45, (150, 40, 30), STAHL_DK)   # Brennstoffleitung
+    b.rohr((8.4, y), (14.8, y), 1.25, (70, 72, 96), STAHL_DK)            # angelaufenes Rohr
+    for i in range(5):                                                  # Kuehlrippen
+        xx = 9.4 + i * 1.1
+        b.rect(STAHL_DK, xx, y - 1.6, 0.5, 3.2, 0.1)
+    b.rect(STAHL_DK, 14.6, y - 1.9, 2.8, 3.8, 0.8)                       # Duese
+    b.rect(STAHL, 14.9, y - 1.5, 1.4, 3.0, 0.5)
+    b.kreis(RUSS, (16.9, y), 1.7)
+    b.kreis((12, 10, 8), (17.3, y), 1.0)
+    b.rect(STAHL_DK, 15.2, y + 1.9, 1.6, 0.8, 0.2)                       # Zuender
+    b.kreis(GLUT, (17.0, y + 2.3), 0.6)
+    b.kreis((255, 230, 160), (17.0, y + 2.3), 0.28)
+    _warnwinkel(b, 1.0, y - 2.4, 3.4, 1.0, 0.5, 3)
+    # Rechts: die Panzerkanone mit Rauchabsauger und Rueckholern
     y = 12.75
-    arm = [(-5.5, y - 2.4), (7.5, y - 2.4), (8.5, y - 1.4), (8.5, y + 1.4), (7.5, y + 2.4),
-           (-5.5, y + 2.4)]
+    arm = [(-6.0, y - 2.6), (7.5, y - 2.6), (8.7, y - 1.5), (8.7, y + 1.5), (7.5, y + 2.6),
+           (-6.0, y + 2.6)]
     _platte(b, name, arm, 0.94, 0.82)
-    b.rect(STAHL_DK, 6.0, y - 1.9, 5.0, 3.8, 0.5)                       # Wiege
-    b.rohr((9.0 + r * 0.4, y - 1.6), (13.0 + r * 0.4, y - 1.6), 0.5, (176, 172, 160), STAHL_DK)
-    b.rohr((10.0 + r, y), (23.0 + r, y), 0.95, STAHL, STAHL_DK)
-    b.rect(STAHL_DK, 22.6 + r, y - 1.7, 1.2, 3.4, 0.3)                  # Bremse: zwei Platten
-    b.rect(STAHL_DK, 24.0 + r, y - 1.7, 1.2, 3.4, 0.3)
-    b.rect(STAHL_DK, 15.5 + r * 0.6, y - 1.2, 1.0, 2.4, 0.3)
+    _fase(b, name, arm, 0.9)
+    _naht(b, name, (2.0, y - 1.8), (2.0, y + 1.8), 2)
+    _abrieb(b, rnd, arm, 5)
+    _lager(b, (-3.4, y), 1.8)
+    b.rect(STAHL_DK, 6.0, y - 2.1, 5.4, 4.2, 0.5)                        # Wiege
+    b.rect(STAHL, 6.4, y - 1.7, 4.6, 3.4, 0.4)
+    for k in (-1, 1):                                                   # Rueckholer
+        b.rohr((9.0 + r * 0.4, y + k * 1.7), (13.6 + r * 0.4, y + k * 1.7), 0.5,
+               (190, 186, 176), STAHL_DK)
+    _lauf(b, 10.0 + r, 23.0 + r, y, 1.0)
+    b.rect(STAHL_DK, 15.2 + r, y - 1.35, 2.6, 2.7, 0.9)                  # Rauchabsauger
+    b.rect(STAHL, 15.5 + r, y - 1.05, 2.0, 1.2, 0.5)
+    b.rect(STAHL_DK, 22.4 + r, y - 1.8, 1.3, 3.6, 0.3)                   # Bremse: zwei Platten
+    b.rect(STAHL_DK, 24.0 + r, y - 1.8, 1.3, 3.6, 0.3)
+    b.linie(STAHL_HELL, (22.5 + r, y - 1.6), (25.2 + r, y - 1.6), 0.25)
     _staub(b, rnd, 10, -5, 7, -16, -11, _STAUB_FARBEN)
     _staub(b, rnd, 10, -5, 8, 10.5, 15, _STAUB_FARBEN)
     return b.fertig()
 
 
 def _rumpf_bollwerk(fahrer, rk) -> pygame.Surface:
+    """Flak-Zwilling rechts, links der Schwenkarm des Schilds (der Schild
+    ist ein eigenes Bild), eine kantige Kabine mit Ueberrollbuegel und
+    Sensormast."""
     name = "bollwerk"
     mg = mass(name)
     lack, hell, dk = _farben(name)
     b = _Blatt(N, mg)
     rnd = random.Random(7730)
     r = -rk / mg
-    # Schildhalter links (der Schild selbst ist ein eigenes Bild)
-    b.rect(STAHL_DK, -4.0, -14.8, 7.0, 4.6, 0.8)
-    b.rect(GELENK, -3.6, -14.4, 6.2, 3.8, 0.6)
-    b.kreis(STAHL_DK, (0.0, -14.0), 1.6)
-    b.kreis(STAHL_HELL, (-0.3, -14.3), 0.5)
-    # Kantige Kabine mit Ueberrollbuegel
+    # Schildarm: schwerer Schwenkblock an der Schulter, zwei Kolben
+    blk = [(-5.0, -16.4), (4.0, -16.4), (5.0, -15.4), (5.0, -10.2), (-5.0, -10.2)]
+    _platte(b, name, blk, 0.92, 0.84)
+    _fase(b, name, blk, 0.88)
+    _gitter(b, -4.2, -15.6, 3.0, 2.2, 4)
+    _kolben(b, (-6.8, -9.0), (-1.4, -14.4), 0.85)
+    _kolben(b, (6.6, -9.0), (3.0, -14.6), 0.75)
+    _lager(b, (0.6, -13.6), 2.2, 8)
     um = [(9.6, -8.0), (8.6, -10.6), (-9.0, -10.6), (-10.4, -9.0), (-10.4, 9.0), (-9.0, 10.6),
           (8.6, 10.6), (9.6, 8.0)]
-    b.poly((30, 32, 34), [(x * 1.05, y * 1.05) for x, y in um])
-    _platte(b, name, um)
-    b.poly(hell, [(9.2, -7.6), (8.4, -9.8), (5.4, -9.8), (5.4, 9.8), (8.4, 9.8), (9.2, 7.6)])
-    b.linie(PZ_DK, (5.4, -9.8), (5.4, 9.8), 0.6)
-    b.rect((28, 36, 42), 7.4, -5.0, 1.2, 10.0, 0.3)                     # breiter Sehschlitz
-    for yy in (-2.5, 0.0, 2.5):
-        b.linie(PZ_DK, (7.4, yy), (8.6, yy), 0.3)
+    _kabine(b, name, um, 5.4, rnd, sitze=(-5.6, 0.8))
+    b.rect((18, 22, 26), 7.2, -5.2, 1.6, 10.4, 0.3)                     # breiter Sehschlitz
+    b.rect((60, 88, 104), 7.5, -4.8, 0.5, 4.0, 0.1)
+    for yy in (-2.6, 0.0, 2.6):
+        b.linie(_rand(name), (7.2, yy), (8.8, yy), 0.35)
     team = _streifen(fahrer)
     if team is not None:
         b.rect(team, 6.2, -9.4, 1.2, 18.8, 0.3)
-    for sy in (-1, 1):                                                  # Ueberrollbuegel
-        b.rohr((-8.6, sy * 9.4), (3.6, sy * 9.4), 0.55, STAHL_DK, STAHL_DK)
-    b.rohr((-8.6, -9.4), (-8.6, 9.4), 0.55, STAHL_DK, STAHL_DK)
-    _staub(b, rnd, 34, -9.5, 8.5, -9.5, 9.5, _STAUB_FARBEN)
+    for sy in (-1, 1):                                                  # Ueberrollbuegel mit Fuessen
+        b.rohr((-8.6, sy * 9.2), (3.6, sy * 9.2), 0.6, STAHL, STAHL_DK)
+        b.rect(STAHL_DK, 3.0, sy * 9.2 - 0.9, 1.4, 1.8, 0.3)
+    b.rohr((-8.6, -9.2), (-8.6, 9.2), 0.6, STAHL, STAHL_DK)
+    _gitter(b, -10.0, -3.2, 1.8, 6.4, 5, quer=True)
     _luke(b, mg, (-2.0, 1.0), fahrer, 8.6)
-    # Sensormast hinten rechts: Mast, kleine Schuessel, Antenne
-    b.rect(STAHL_DK, -10.6, 4.0, 3.0, 3.0, 0.4)
-    b.kreis(STAHL_DK, (-9.1, 5.5), 2.2)
-    b.kreis(STAHL, (-9.1, 5.5), 1.6)
-    b.kreis(STAHL_HELL, (-9.5, 5.1), 0.6)
+    # Sensormast: Sockel, Schuessel mit Speichen, Antenne mit Licht
+    b.rect(STAHL_DK, -11.2, 3.6, 3.6, 3.6, 0.5)
+    b.kreis(STAHL_DK, (-9.4, 5.4), 2.5)
+    b.kreis(STAHL, (-9.4, 5.4), 1.9)
+    for i in range(4):
+        w = math.radians(45 + i * 90)
+        b.linie(STAHL_DK, (-9.4, 5.4), (-9.4 + math.cos(w) * 1.8, 5.4 + math.sin(w) * 1.8), 0.25)
+    b.kreis(STAHL_HELL, (-9.9, 4.9), 0.55)
     b.linie(STAHL_DK, (-10.4, -2.0), (-14.6, -6.0), 0.35)
-    b.kreis((220, 70, 60), (-14.6, -6.0), 0.4)
-    # Rechts: der Flak-Zwilling - Wiege, zwei Rohre mit Feuerdaempfer
+    b.kreis((220, 70, 60), (-14.6, -6.0), 0.45)
+    # Rechts: der Flak-Zwilling - Wiege, Munitionskasten mit Gurt, zwei Rohre
     y0 = 14.8
-    arm = [(-5.5, y0 - 3.0), (6.5, y0 - 3.0), (7.5, y0 - 2.0), (7.5, y0 + 2.0), (6.5, y0 + 3.0),
-           (-5.5, y0 + 3.0)]
+    arm = [(-6.0, y0 - 3.2), (6.5, y0 - 3.2), (7.7, y0 - 2.1), (7.7, y0 + 2.1), (6.5, y0 + 3.2),
+           (-6.0, y0 + 3.2)]
     _platte(b, name, arm, 0.94, 0.84)
-    b.rect(STAHL_DK, 5.0, 11.6, 4.0, 6.4, 0.6)
+    _fase(b, name, arm, 0.9)
+    _naht(b, name, (1.6, y0 - 2.4), (1.6, y0 + 2.4), 2)
+    _abrieb(b, rnd, arm, 6)
+    b.rect(STAHL_DK, 4.8, 11.4, 4.6, 6.8, 0.6)
+    b.rect(STAHL, 5.2, 11.8, 3.8, 6.0, 0.5)
+    b.linie(STAHL_HELL, (5.4, 12.0), (8.8, 12.0), 0.3)
     for y in (13.6, 16.0):
-        b.rohr((8.4 + r, y), (19.4 + r, y), 0.75, STAHL, STAHL_DK)
-        b.rect(STAHL_DK, 18.6 + r, y - 0.95, 2.4, 1.9, 0.5)             # Feuerdaempfer
-        for xx in (19.0, 19.9):
-            b.rect((36, 34, 30), xx + r, y - 0.95, 0.35, 1.9, 0.1)
-    b.rect(STAHL_DK, 12.6 + r * 0.5, 12.6, 0.9, 4.4, 0.3)
-    b.rect((40, 50, 34), -4.6, 12.4, 5.0, 4.8, 0.5)                     # Munitionskasten
-    b.rect((86, 104, 62), -4.2, 12.8, 4.2, 4.0, 0.4)
+        _lauf(b, 8.6 + r, 19.0 + r, y, 0.8, 3, (10.0 + r, 13.2 + r))
+        b.rect(STAHL_DK, 18.4 + r, y - 1.0, 2.6, 2.0, 0.5)              # Feuerdaempfer
+        for xx in (18.9, 19.8, 20.5):
+            b.rect((30, 28, 26), xx + r, y - 1.0, 0.3, 2.0, 0.1)
+    b.rect(STAHL_DK, 12.8 + r * 0.5, 12.4, 1.0, 4.8, 0.3)
+    b.rect((40, 50, 34), -5.0, 12.2, 5.4, 5.2, 0.5)                     # Munitionskasten
+    b.rect((86, 104, 62), -4.6, 12.6, 4.6, 4.4, 0.4)
+    b.linie((112, 132, 80), (-4.4, 12.8), (-0.4, 12.8), 0.3)
+    for i in range(5):
+        b.rect((160, 130, 60), 0.6 + i * 0.8, 14.2, 0.55, 1.6, 0.1)
+    _lager(b, (-2.2, 11.0), 1.4, 5)
     _staub(b, rnd, 12, -5, 7, 12, 17.5, _STAUB_FARBEN)
     return b.fertig()
 
@@ -422,27 +625,58 @@ def zeichner(name: str):
 # ──────────────────────────────── Der Schild des BOLLWERKS
 
 def schild() -> pygame.Surface:
-    """Die Schildplatte, quer zur Blickrichtung (spannt in y), Mitte (0, 0):
-    dick genug, Sehschlitz, Nieten, Warnwinkel an beiden Enden."""
+    """Die Schildplatte, quer zur Blickrichtung (spannt in y), Mitte (0, 0).
+    Seit 0.34.171 neu (gemeldet: "nicht mechanisch genug, zu simpel"): eine
+    dicke, vorn gefaste Panzerplatte aus drei Segmenten mit Naehten und
+    Bolzen, vorn ein Sichtblock mit Glas, hinten zwei Scharniere mit Bolzen
+    fuer den Schwenkarm, an den Enden Warnwinkel, Einschlaege mit blankem
+    Rand."""
     name = "bollwerk"
     lack, hell, dk = _farben(name)
     b = _Blatt(N, mass(name))
     rnd = random.Random(7740)
-    um = [(1.6, -14.0), (2.6, -12.5), (2.6, 12.5), (1.6, 14.0), (-1.6, 14.0), (-1.6, -14.0)]
-    b.poly((24, 26, 28), [(x * 1.12, y * 1.04) for x, y in um])
-    b.poly(PZ_DK, um)
-    b.poly(lack, _schrumpfen(um, 0.72, 0.95, 0.0))
-    b.linie(hell, (2.0, -12.0), (2.0, 12.0), 0.6)
-    b.rect((22, 26, 30), 0.4, -1.8, 1.6, 3.6, 0.3)                      # Sehschlitz
-    for yy in (-10.5, -6.0, 6.0, 10.5):
-        b.kreis(PZ_DK, (0.0, yy), 0.45)
-    _warnwinkel(b, -1.2, -13.8, 2.4, 2.6, 0.0, 2)
-    _warnwinkel(b, -1.2, 11.2, 2.4, 2.6, 0.0, 2)
-    _staub(b, rnd, 14, -1.2, 2.0, -12.0, 12.0, _STAUB_FARBEN)
-    for _ in range(5):                                                  # Einschlaege
-        q = (rnd.uniform(-0.8, 1.8), rnd.uniform(-11, 11))
-        b.kreis((44, 46, 48), q, rnd.uniform(0.35, 0.6))
-        b.kreis(STAHL_HELL, (q[0] - 0.15, q[1] - 0.15), 0.18)
+    rand = _rand(name)
+    # Scharniere hinten (zum Arm), unter der Platte
+    for yy in (-6.5, 6.5):
+        b.rect(STAHL_DK, -4.4, yy - 1.6, 3.0, 3.2, 0.4)
+        b.rect(GELENK, -4.0, yy - 1.2, 2.2, 2.4, 0.3)
+        b.kreis(STAHL_DK, (-3.0, yy), 0.75)
+        b.kreis(STAHL_HELL, (-3.2, yy - 0.2), 0.25)
+    # Die Platte: hinten gerade, vorn gefast (Keil), Enden abgeschraegt
+    um = [(-2.0, -14.6), (1.8, -14.6), (3.4, -12.8), (3.4, 12.8), (1.8, 14.6), (-2.0, 14.6)]
+    b.poly((22, 24, 26), [(x + 0.5, y * 1.02 + 0.5) for x, y in um])
+    b.poly(rand, um)
+    b.poly(dk, _schrumpfen(um, 0.86, 0.97, -0.05))
+    vorn = [(0.9, -13.6), (2.0, -13.6), (3.0, -12.4), (3.0, 12.4), (2.0, 13.6), (0.9, 13.6)]
+    b.poly(lack, vorn)                                                  # Fase vorn im Licht
+    b.linie(hell, (2.9, -12.2), (2.9, 12.2), 0.4)
+    b.linie(hell, (1.0, -13.5), (2.0, -13.5), 0.35)
+    b.linie(rand, (0.9, -13.6), (0.9, 13.6), 0.35)
+    # Drei Segmente: Naehte mit Bolzenreihen
+    for yy in (-4.6, 4.6):
+        b.linie(rand, (-1.8, yy), (3.2, yy), 0.5)
+        b.linie(hell, (-1.6, yy + 0.4), (3.0, yy + 0.4), 0.2)
+        for xx in (-1.0, 0.2, 1.6):
+            b.kreis(rand, (xx, yy - 0.9), 0.32)
+            b.kreis(hell, (xx - 0.08, yy - 0.98), 0.12)
+    for yy in (-12.6, -8.6, 8.6, 12.6):
+        b.kreis(rand, (-0.9, yy), 0.4)
+        b.kreis(STAHL_HELL, (-1.0, yy - 0.1), 0.15)
+    # Sichtblock vorn in der Mitte
+    b.rect(rand, 2.4, -2.6, 2.4, 5.2, 0.4)
+    b.rect(lack, 2.6, -2.3, 1.8, 4.6, 0.3)
+    b.rect((18, 22, 28), 3.6, -1.6, 0.9, 3.2, 0.2)
+    b.rect((70, 104, 124), 3.8, -1.3, 0.35, 1.2, 0.1)
+    b.linie(hell, (2.7, -2.2), (4.2, -2.2), 0.25)
+    # Warnwinkel an beiden Enden
+    _warnwinkel(b, -1.6, -14.2, 3.0, 2.4, 0.0, 2)
+    _warnwinkel(b, -1.6, 11.8, 3.0, 2.4, 0.0, 2)
+    _staub(b, rnd, 16, -1.6, 2.8, -12.0, 12.0, _STAUB_FARBEN)
+    _abrieb(b, rnd, um, 10)
+    for _ in range(7):                                                  # Einschlaege
+        q = (rnd.uniform(0.6, 2.8), rnd.uniform(-11.5, 11.5))
+        b.kreis(STAHL_HELL, q, rnd.uniform(0.4, 0.6))
+        b.kreis((34, 36, 40), q, rnd.uniform(0.22, 0.34))
     return b.fertig()
 
 

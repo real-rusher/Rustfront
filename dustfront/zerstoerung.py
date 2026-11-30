@@ -5,8 +5,9 @@ DUSTFRONT - Zerstoerbare Karte (seit 0.34.170)
 Gewuenscht: Baeume, Kisten, Faesser, Sandsaecke und Mauern sollen kaputt
 gehen koennen - "entweder gar nicht oder sofort", ohne Lebens-System (die
 Idee dafuer steht in docs/ZERSTOERUNG.md). Was kaputt geht, verschwindet
-ganz: es bleibt Boden, kein Stumpf und kein Schutt. Dafuer fliegen Splitter in
-einem Kegel dorthin, wohin die Kraft ging - in Fahrtrichtung, in Flugrichtung
+ganz: es bleibt Boden, kein Stumpf. Seine Truemmer (Stuecke aus dem
+Kachelbild, seit 0.34.171) fallen und fliegen ein kurzes Stueck dorthin, wohin
+die Kraft ging - in Fahrtrichtung, in Flugrichtung
 der Granate, von der Explosion weg -, je staerker, desto enger, weiter und
 mehr. Mauersplitter schaden und stossen, alle anderen stossen nur.
 
@@ -19,7 +20,7 @@ Was womit kaputt geht, steht in K.ZERSTOERUNG:
   das eine Weile an ihr bleibt, steckt sie in Brand (`brand_schritt`).
 * **Fass/Metallkiste** - erst groessere Explosionen (Rakete, Kanone, C4 ...);
   Kugeln prallen manchmal mit Klang ab (entities.Geschoss).
-* **Sandsack** - Explosionen; Panzer und Mechs schieben ihn eine Kachel weit.
+* **Sandsack** - Explosionen (geschoben wird er seit 0.34.171 nicht mehr).
 * **Mauer** - nur schwere Sprengung: Kanone (ein Stein), Bombe, Werfer und
   C4 - C4 an der Mauer reisst ein grosses Loch, zum Breachen.
 * **Fels, Beton, Brocken/Truemmer, Wrack** - nie.
@@ -171,10 +172,11 @@ def explosion(welt, pos, ebene: int, ursache: str, von=None, richtung=None) -> i
 # ──────────────────────────────── Fahrzeuge
 
 def fahrzeug_kontakt(fz, dt: float) -> None:
-    """Ein schwerer Wagen faehrt an Baum, Holzkiste oder Sandsack (vor dem
+    """Ein schwerer Wagen faehrt an Baum oder Holzkiste (vor dem
     Fahrschritt, damit er nicht erst daran haengen bleibt): Baeume faellt er
-    ab seinem Tempo, Holzkisten zermalmen Panzer und Mechs, Sandsaecke
-    schieben sie eine Kachel weiter, wenn dahinter Platz ist."""
+    ab seinem Tempo, Holzkisten zermalmen Panzer und Mechs. Sandsaecke
+    halten ihn auf - geschoben werden sie seit 0.34.171 nicht mehr
+    (gemeldet: "sieht nicht gut aus, kannst du komplett rausnehmen")."""
     welt = fz.welt
     if welt is None or not getattr(welt, "zerstoerung_an", True) or fz.kaputt:
         return
@@ -204,7 +206,7 @@ def fahrzeug_kontakt(fz, dt: float) -> None:
         for tx in range(x0, x1 + 1):
             kachel = e.kachel(tx, ty)
             mat = material(kachel)
-            if mat not in ("baum", "holz", "sandsack"):
+            if mat not in ("baum", "holz"):
                 continue
             mitte = _mitte(tx, ty)
             form, rx, ry, rb, rh = welt.huelle(kachel)
@@ -220,8 +222,6 @@ def fahrzeug_kontakt(fz, dt: float) -> None:
                 zerstoeren(welt, fz.ebene, tx, ty, winkel, kraft, fz.fahrer)
             elif mat == "holz" and fz.art in Z["holz"]:
                 zerstoeren(welt, fz.ebene, tx, ty, winkel, kraft, fz.fahrer)
-            elif mat == "sandsack" and fz.art in Z["schieben"]:
-                _sandsack_schieben(welt, fz, tx, ty, fahrt)
 
 
 def _beruehrt(fz, vor, mitte, r: float) -> bool:
@@ -235,41 +235,6 @@ def _beruehrt(fz, vor, mitte, r: float) -> bool:
             return fz.beruehrt(mitte, r)
         finally:
             fz.pos.update(alt)
-
-
-def _sandsack_schieben(welt, fz, tx: int, ty: int, fahrt) -> bool:
-    """Eine Kachel weiter in Fahrtrichtung (die staerkere Achse). Liegen
-    mehrere hintereinander (eine Sandsackmauer), schiebt er die ganze Reihe
-    - bis zu `reihe` Saecke -, wenn hinter der letzten begehbarer Boden ohne
-    jemanden darauf ist. Sonst haelt die Reihe den Wagen auf."""
-    pause = welt.__dict__.setdefault("_geschoben", {})
-    jetzt = welt.zeit
-    if pause.get((fz.ebene, tx, ty), -9.0) > jetzt:
-        return False
-    dx, dy = (1 if fahrt.x > 0 else -1, 0) if abs(fahrt.x) >= abs(fahrt.y) else (0, 1 if fahrt.y > 0 else -1)
-    e = welt.ebene(fz.ebene)
-    reihe = 1
-    while reihe < K.ZERSTOERUNG["fahrzeug"]["reihe"] and e.kachel(tx + dx * reihe, ty + dy * reihe) == K.SANDSACK:
-        reihe += 1
-    nx, ny = tx + dx * reihe, ty + dy * reihe
-    ziel = e.kachel(nx, ny)
-    if not e.begehbar(nx, ny) or K.KACHELN[ziel].get("treppe") is not None:
-        return False
-    mitte = _mitte(nx, ny)
-    for w in welt.nahe(mitte, K.TILE, fz.ebene):
-        if w is fz or not getattr(w, "lebt", False) or getattr(w, "fraktion", "") == "geschoss":
-            continue
-        if (w.pos - mitte).length() < K.TILE * 0.5 + getattr(w, "radius", 8.0):
-            return False
-    # Die Reihe ruecken: die erste Stelle wird Boden, hinter der letzten liegt einer mehr.
-    welt.kachel_aendern(fz.ebene, tx, ty, ziel)
-    welt.kachel_aendern(fz.ebene, nx, ny, K.SANDSACK)
-    for i in range(1, reihe + 1):
-        pause[(fz.ebene, tx + dx * i, ty + dy * i)] = jetzt + K.ZERSTOERUNG["fahrzeug"]["schieben_pause"]
-    winkel = math.degrees(math.atan2(dy, dx))
-    welt.explosion(_mitte(tx, ty) + pygame.Vector2(dx, dy) * (K.TILE * 0.5), fz.ebene,
-                   kodieren("sandsack", 0.15, winkel), "bruch", fz.fahrer)
-    return True
 
 
 # ──────────────────────────────── Feuer an Holzkisten

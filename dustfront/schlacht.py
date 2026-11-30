@@ -1614,7 +1614,8 @@ class SchlachtTeil:
     # Solange das Menue offen ist, kommt keine Eingabe ins Spiel
     # (Gefecht._meine_eingabe, Gefecht.schritt).
     def belohnung_karte_rect(self) -> pygame.Rect:
-        return pygame.Rect(232, 46, 392, 262)
+        # Seit 0.34.171 schmaler: links stehen zwei Spalten (_tafel).
+        return pygame.Rect(270, 46, 354, 262)
 
     def belohnung_oeffnen(self) -> None:
         self.belohnung_offen = True
@@ -1649,31 +1650,77 @@ class SchlachtTeil:
         return bool(k is not None and getattr(k, "konto", None)
                     and str(getattr(k, "name", "")).strip().lower() == "admin")
 
+    # Die Tafel seit 0.34.171 in zwei Spalten und Gruppen (K.SCHLACHT
+    # nachschub_gruppen): je Spalte SPALTE_BREIT, Zeilen ZEILE hoch, darueber
+    # je Gruppe eine Ueberschrift (KOPF). Vorher eine Liste von 24 Zeilen zu
+    # 10 Pixeln - zu eng zum Lesen und Treffen.
+    SPALTE_BREIT = 122
+    ZEILE = 14
+    KOPF = 12
+
     @staticmethod
     def _zeilen_schritt() -> int:
-        # Seit 0.34.154 (mit den Waffen 19 Eintraege) enger, sobald 15 nicht
-        # mehr passen - sonst rutschen Hilfe und ADMIN unter den Rand. Seit
-        # 0.34.155 aus dem Platz gerechnet: von y 62 bis ueber die Stand-Zeile
-        # (GAME_H - 36) muessen alle Zeilen, die Hilfe (14) und ADMIN (16) passen.
-        # Seit 0.34.170 (24 Eintraege mit den Mechs) beginnt die Tafel hoeher
-        # (TAFEL_OBEN), die beiden Kopfzeilen stehen enger.
-        platz = K.GAME_H - 36 - SchlachtTeil.TAFEL_OBEN - 30
-        return max(10, min(15, platz // max(1, len(S["belohnungen"]))))
+        return SchlachtTeil.ZEILE
+
+    @classmethod
+    def _tafel(cls):
+        """Die Ordnung der Tafel: ([(Ueberschrift, Rect)], {Index: Rect},
+        [Indizes in Lesereihenfolge]). Der Index ist der in
+        S["belohnungen"] - Kauf und Netz bleiben so, wie sie waren."""
+        hit = cls.__dict__.get("_tafel_merk")
+        if hit is not None and hit[0] is S["belohnungen"]:
+            return hit[1]
+        nummer = {n: i for i, (n, _k, _t) in enumerate(S["belohnungen"])}
+        gruppen = [(kopf, spalte, [n for n in namen if n in nummer])
+                   for kopf, spalte, namen in S.get("nachschub_gruppen", ())]
+        drin = {n for _k, _s, namen in gruppen for n in namen}
+        rest = [n for n, _k, _t in S["belohnungen"] if n not in drin]
+        if rest:
+            gruppen.append(("SONST", 1, rest))
+        koepfe, zeilen, reihe = [], {}, []
+        for spalte in (0, 1):
+            x = 16 + spalte * (cls.SPALTE_BREIT + 4)
+            y = cls.TAFEL_OBEN
+            for kopf, sp, namen in gruppen:
+                if sp != spalte or not namen:
+                    continue
+                koepfe.append((kopf, pygame.Rect(x, y, cls.SPALTE_BREIT, cls.KOPF)))
+                y += cls.KOPF
+                for n in namen:
+                    zeilen[nummer[n]] = pygame.Rect(x, y, cls.SPALTE_BREIT, cls.ZEILE - 1)
+                    reihe.append(nummer[n])
+                    y += cls.ZEILE
+                y += 3
+        ergebnis = (koepfe, zeilen, reihe)
+        cls._tafel_merk = (S["belohnungen"], ergebnis)
+        return ergebnis
+
+    @classmethod
+    def _tafel_unten(cls) -> int:
+        koepfe, zeilen, _r = cls._tafel()
+        return max([r.bottom for r in zeilen.values()] + [r.bottom for _k, r in koepfe]
+                   + [cls.TAFEL_OBEN])
 
     @classmethod
     def _belohnung_zeile(cls, i: int) -> pygame.Rect:
-        # Eine Zeile je Eintrag (seit 0.34.110, damit auch 14 passen; seit
-        # 0.34.114 enger, damit 15 passen); was der gewaehlte tut, steht
-        # darunter (`_belohnung_hilfe_rect`).
-        schritt = cls._zeilen_schritt()
-        return pygame.Rect(16, cls.TAFEL_OBEN + i * schritt, 206, schritt - 1)
+        return cls._tafel()[1].get(i, pygame.Rect(0, 0, 0, 0))
 
     @classmethod
     def _belohnung_hilfe_rect(cls) -> pygame.Rect:
-        return pygame.Rect(16, cls.TAFEL_OBEN + len(S["belohnungen"]) * cls._zeilen_schritt() + 2, 206, 12)
+        return pygame.Rect(16, cls._tafel_unten() + 2, 244, 20)
 
     def _gratis_rect(self) -> pygame.Rect:
-        return pygame.Rect(16, self.TAFEL_OBEN + len(S["belohnungen"]) * self._zeilen_schritt() + 16, 206, 14)
+        return pygame.Rect(16, self._tafel_unten() + 24, 244, 14)
+
+    @staticmethod
+    def _kurzname(name: str, text: str) -> str:
+        """"DROPZONE: PANZER" -> "PANZER": die Gruppe sagt schon, was es ist.
+        Zu lange Namen kuerzt K.SCHLACHT nachschub_kurz; der volle Name steht
+        unten, wenn man ihn waehlt."""
+        kurz = S.get("nachschub_kurz", {}).get(name)
+        if kurz:
+            return kurz
+        return text.split(": ", 1)[1] if ": " in text else text
 
     def belohnung_ereignis(self, ev) -> bool:
         """Tasten und Maus, solange das Menue offen ist. True: verbraucht."""
@@ -1692,14 +1739,16 @@ class SchlachtTeil:
                 else:
                     self.belohnung_schliessen()
                 return True
-            if pygame.K_1 <= ev.key <= pygame.K_9 and ev.key - pygame.K_1 < len(liste):
-                self._wahl(ev.key - pygame.K_1)
+            reihe = self._tafel()[2]
+            if pygame.K_1 <= ev.key <= pygame.K_9 and ev.key - pygame.K_1 < len(reihe):
+                self._wahl(reihe[ev.key - pygame.K_1])
                 return True
-            if ev.key in (pygame.K_UP, pygame.K_w):
-                self._wahl((max(0, self.belohnung_wahl) - 1) % len(liste))
-                return True
-            if ev.key in (pygame.K_DOWN, pygame.K_s):
-                self._wahl((self.belohnung_wahl + 1) % len(liste))
+            if ev.key in (pygame.K_UP, pygame.K_w, pygame.K_DOWN, pygame.K_s) and reihe:
+                schritt = -1 if ev.key in (pygame.K_UP, pygame.K_w) else 1
+                stelle = reihe.index(self.belohnung_wahl) if self.belohnung_wahl in reihe else -1
+                if stelle < 0 and schritt < 0:
+                    stelle = 0
+                self._wahl(reihe[(stelle + schritt) % len(reihe)])
                 return True
             return True
         if ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 3:
@@ -1806,24 +1855,45 @@ class SchlachtTeil:
         SCHRIFT.zeichnen(ziel, "KILL +%d  FAHRZEUG +HALBER PREIS  HELFEN +%d" % (
             S["punkte"]["abschuss"], S["punkte"]["aufhelfen"]),
             16, 40, K.C_MUTED, 1)
+        koepfe, _zeilen, reihe = self._tafel()
+        for kopf, r in koepfe:
+            # Gruppenkopf: Name in Bernstein, eine feine Linie bis zum Rand.
+            SCHRIFT.zeichnen(ziel, kopf, r.x + 1, r.y + 3, K.C_AMBER, 1)
+            breit = SCHRIFT.breite(kopf, 1) if hasattr(SCHRIFT, "breite") else len(kopf) * 6
+            pygame.draw.line(ziel, (96, 74, 46), (r.x + breit + 5, r.y + 6), (r.right - 1, r.y + 6))
+        taste = {i_: n_ + 1 for n_, i_ in enumerate(reihe[:9])}
         for i, (name, kosten, text) in enumerate(S["belohnungen"]):
             r = self._belohnung_zeile(i)
+            if not r.width:
+                continue
             gewaehlt = i == self.belohnung_wahl
             bis = self.gesperrt_bis(name)            # seit 0.34.129: noch nicht frei
             leistbar = (gratis or punkte >= kosten) and not bis
-            pygame.draw.rect(ziel, (40, 30, 20) if gewaehlt else (20, 15, 11), r)
-            pygame.draw.rect(ziel, K.C_AMBER if gewaehlt else (70, 56, 40), r, 1)
+            pygame.draw.rect(ziel, (46, 34, 22) if gewaehlt else (22, 17, 12), r)
+            pygame.draw.rect(ziel, K.C_AMBER if gewaehlt else (64, 50, 36), r, 1)
+            if leistbar:
+                # Ein Strich links: das kann man jetzt kaufen.
+                pygame.draw.line(ziel, K.C_AMBER, (r.x + 1, r.y + 2), (r.x + 1, r.bottom - 3))
             farbe = K.C_CREAM if leistbar else K.C_MUTED_DK
             oben = r.y + (r.height - 6) // 2
-            SCHRIFT.zeichnen(ziel, "%d  %s" % (i + 1, text), r.x + 5, oben, farbe, 1)
+            links = r.x + 5
+            if i in taste:
+                SCHRIFT.zeichnen(ziel, str(taste[i]), links, oben, K.C_MUTED if leistbar else K.C_MUTED_DK, 1)
+                links += 9
+            SCHRIFT.zeichnen(ziel, self._kurzname(name, text), links, oben, farbe, 1)
             # Gesperrt: nur die Zeit ("0:46"), damit lange Namen Platz haben.
-            SCHRIFT.zeichnen(ziel, bis.replace("IN ", "") or ("GRATIS" if gratis else "%d P" % kosten),
-                             r.right - 5, oben,
+            SCHRIFT.zeichnen(ziel, bis.replace("IN ", "") or ("0" if gratis else "%d" % kosten),
+                             r.right - 4, oben,
                              K.C_AMBER if leistbar else K.C_MUTED_DK, 1, ausrichtung="rechts")
         wahl_ = self.belohnung_wahl
         if 0 <= wahl_ < len(S["belohnungen"]):
-            SCHRIFT.zeichnen(ziel, S["belohnung_hilfe"].get(S["belohnungen"][wahl_][0], ""),
-                             16, self._belohnung_hilfe_rect().y + 2, K.C_MUTED, 1)
+            name_, kosten_, text_ = S["belohnungen"][wahl_]
+            hilfe_ = S["belohnung_hilfe"].get(name_, "")
+            bis_ = self.gesperrt_bis(name_)
+            SCHRIFT.zeichnen(ziel, "%s  %d P%s" % (text_, kosten_, ("  FREI " + bis_) if bis_ else ""),
+                             16, self._belohnung_hilfe_rect().y + 2, K.C_CREAM, 1)
+            if hilfe_:
+                SCHRIFT.zeichnen(ziel, hilfe_, 16, self._belohnung_hilfe_rect().y + 11, K.C_MUTED, 1)
         if self._ist_admin_lokal():
             r = self._gratis_rect()
             pygame.draw.rect(ziel, (16, 30, 28), r)
@@ -1840,7 +1910,7 @@ class SchlachtTeil:
         if meldung and getattr(self, "_sl_meldung_rest", 0.0) > 0.0:
             SCHRIFT.zeichnen(ziel, meldung, 428, K.GAME_H - 46, K.C_AMBER, 1, ausrichtung="mitte")
         if self.belohnung_wahl < 0:
-            hilfe = "1. [1-%d] ODER KLICK LINKS: WAS ANFORDERN   [TAB] ZU" % len(S["belohnungen"])
+            hilfe = "1. [1-9] ODER KLICK LINKS: WAS ANFORDERN   [TAB] ZU"
         else:
             hilfe = "2. [KLICK AUF DIE KARTE] WOHIN   [RECHTSKLICK] ZURÜCK   [TAB] ZU"
         SCHRIFT.zeichnen(ziel, hilfe, K.GAME_W // 2, K.GAME_H - 18, K.C_MUTED, 1,

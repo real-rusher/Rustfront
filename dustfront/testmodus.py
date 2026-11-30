@@ -2197,6 +2197,21 @@ class Testmodus(Gefecht):
         self._wege_neu(ebene)
         self.melde("WASSER %s" % ("TIEF" if kachel == K.WASSER_TIEF else "SEICHT"))
 
+    def kisten_anzuenden(self, mitte, weite: float = 420.0) -> int:
+        """Holzkisten um `mitte` so heiss machen, dass sie im naechsten
+        Schritt Feuer fangen (zerstoerung.brand_schritt) - dieselbe Regel wie
+        im Spiel, nur ohne Flammenwerfer. Gibt die Zahl zurueck."""
+        T = K.TILE
+        e = self.welt.ebene(0)
+        zahl = 0
+        for ty in range(int((mitte.y - weite) // T), int((mitte.y + weite) // T) + 1):
+            for tx in range(int((mitte.x - weite) // T), int((mitte.x + weite) // T) + 1):
+                if e.kachel(tx, ty) != K.HOLZKISTE or (0, tx, ty) in self.welt.brennt:
+                    continue
+                self.welt.brennt[(0, tx, ty)] = [K.ZERSTOERUNG["brand"]["zuenden"] + 0.5, -1.0, self.welt.zeit]
+                zahl += 1
+        return zahl
+
     def reihe_setzen(self, pos, ebene: int, kachel: int) -> None:
         """Fuenf Kacheln senkrecht untereinander, wo frei ist (seit 0.34.170).
         Ueber Welt.kachel_aendern: Wege und Karte bleiben aktuell, und KARTE
@@ -2288,6 +2303,9 @@ class Testmodus(Gefecht):
             ("wieder", "WIEDEREINSTIEG", "AN" if self.wiedereinstieg else "AUS"),
             # Seit 0.34.170: was zerstoert (oder gesetzt) wurde, wieder wie auf der Karte.
             ("heilen", "KARTE HEILEN (ZERSTÖRTES ZURÜCK)", "%d KACHELN" % len(self.welt.kachel_log)),
+            # Seit 0.34.171: Holzkisten im Bild brennen sofort (das neue Brandbild).
+            ("anzuenden", "HOLZKISTEN IM BILD ANZÜNDEN", "%d BRENNEN" % sum(
+                len(getattr(e_, "glut", {}) or {}) for e_ in self.welt.ebenen)),
             ("wellen", "ZOMBIEWELLEN", "AN" if self.wellen_an else "AUS"),
             ("beute", "BEUTE NACHLEGEN", "AN" if self.beute_an else "AUS"),
             # Seit 0.34.157: Munition unendlich (dann keine Munitionskisten)
@@ -2461,6 +2479,8 @@ class Testmodus(Gefecht):
         elif schluessel == "heilen":
             self.welt.kacheln_zuruecksetzen()
             self.melde("KARTE HEIL")
+        elif schluessel == "anzuenden":
+            self.melde("%d HOLZKISTEN BRENNEN" % self.kisten_anzuenden(pygame.Vector2(self.kamera.pos)))
         elif schluessel == "wellen":
             self.wellen_an = not self.wellen_an
         elif schluessel == "beute":

@@ -433,6 +433,9 @@ class Ueberblendung:
 class Renderer:
     def __init__(self, bilder) -> None:
         self.bilder = bilder
+        # Truemmer werden aus den Kachelbildern geschnitten (seit 0.34.171).
+        from . import effekte
+        effekte.BILDER = bilder
         self._dunkel: dict[tuple, tuple] = {}     # (Quelle, dunkle Fassung), siehe dunkel
         self._schatten_cache: dict[tuple, pygame.Surface] = {}
         self._tiefen: dict[int, pygame.Surface] = {}
@@ -672,7 +675,15 @@ class Renderer:
         # Alle Schatten in einem Aufruf (seit 0.34.75), in derselben Folge.
         T, ex = K.TILE, ecke.x
         schatten = []
+        # Brennende Holzkisten (seit 0.34.171, Welt._kisten_brand): ihr Deckel
+        # verkohlt in Stufen und glueht, in zwei Flacker-Bildern.
+        glut = getattr(e, "glut", None)
+        flacker = (pygame.time.get_ticks() // 110) % 2 if glut else 0
         for (tx, ty, name, sy, info) in fest:
+            if glut:
+                stufe = glut.get((tx, ty))
+                if stufe is not None:
+                    name = "holzkiste_glut_%d_%d" % (stufe, flacker)
             st = info[0]
             if st is not None and not info[1]:            # nicht voll (_stehend_fest)
                 # Ein Kaktus, ein Fass, eine Kiste: der Schatten hat ihre Form.
@@ -1088,13 +1099,26 @@ class Renderer:
         faktoren = {}
         achse_x, achse_y = {}, {}
         l_n, l_s, l_w, l_o = licht[(0, -1)], licht[(0, 1)], licht[(-1, 0)], licht[(1, 0)]
+        # Brennende Holzkisten (seit 0.34.171, Welt._kisten_brand): ihr Deckel
+        # verkohlt in Stufen und glueht, in zwei Flacker-Bildern.
+        glut = getattr(e, "glut", None)
+        flacker = (pygame.time.get_ticks() // 110) % 2 if glut else 0
         for (tx, ty, name, sy, info) in fest:
+            if glut:
+                stufe = glut.get((tx, ty))
+                if stufe is not None:
+                    name = "holzkiste_glut_%d_%d" % (stufe, flacker)
             st = info[0]
             if st is None:
                 flach.append((tx, ty, name, sy))
                 continue
             (st, voll_k, offen_n, offen_s, offen_w, offen_o, grund,
              rx, ry, rb, rh, hoehe, rund, zu) = info
+            if glut and (tx, ty) in glut:
+                # Auch die Seiten verkohlen.
+                k = 1.0 - 0.2 * (glut[(tx, ty)] + 1)
+                grund = (int(grund[0] * k + 30 * (1 - k)), int(grund[1] * k + 22 * (1 - k)),
+                         int(grund[2] * k + 17 * (1 - k)))
             x0, y0 = tx * T - ex + rx, sy + ry
             # Die Perspektive je Spalte und je Zeile nur einmal im Bild
             # (seit 0.34.75): sie haengt an x0 (bzw. y0), der Breite und der

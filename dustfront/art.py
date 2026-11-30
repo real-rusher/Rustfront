@@ -2278,6 +2278,48 @@ def _holzkiste_oben():
     return s
 
 
+def _holzkiste_glut(quelle_fn, stufe: int, flacker: int, saat: int) -> pygame.Surface:
+    """Eine brennende Holzkiste (seit 0.34.171, gewuenscht: "wenn das Ganze
+    brennt, soll es auch wirklich brennen ... was Neues dafuer designen"):
+    das Holz verkohlt von den Raendern her (Stufe 0 bis 3), die Fugen und
+    Risse gluehen, in zwei Flacker-Bildern. Die Flammen darueber kommen aus
+    effekte.kiste_brennt."""
+    import random as _random
+    s = quelle_fn().copy()
+    b, h = s.get_size()
+    r = _random.Random(saat * 13 + stufe * 7)
+    kohle = (30, 22, 17)
+    anteil = (0.30, 0.55, 0.78, 0.92)[stufe]
+    glut_hell = ((255, 214, 120), (255, 170, 64))[flacker]
+    glut = ((236, 104, 30), (214, 82, 24))[flacker]
+    flecken = [(r.uniform(0, b), r.uniform(0, h), r.uniform(3, 7)) for _ in range(5 + stufe * 2)]
+    for y in range(h):
+        for x in range(b):
+            c = s.get_at((x, y))
+            if c[3] == 0:
+                continue
+            rand = min(x, y, b - 1 - x, h - 1 - y) / (min(b, h) / 2.0)
+            fleck = max([max(0.0, 1.0 - math.hypot(x - fx, y - fy) / fr) for fx, fy, fr in flecken] + [0.0])
+            k = min(1.0, anteil * (1.25 - rand * 0.7) + fleck * 0.6 + r.uniform(-0.12, 0.12))
+            farbe = [int(c[i] * (1.0 - k) + kohle[i] * k) for i in range(3)]
+            # Die dunklen Fugen und Risse gluehen, je spaeter, desto mehr.
+            hell = (c[0] + c[1] + c[2]) / 3.0
+            if stufe >= 1 and hell < 80 and r.random() < 0.35 + 0.15 * stufe:
+                farbe = list(glut_hell if r.random() < 0.3 else glut)
+            elif k > 0.7 and r.random() < 0.05 * stufe + 0.02 * flacker:
+                farbe = list(glut)
+            s.set_at((x, y), (farbe[0], farbe[1], farbe[2], c[3]))
+    return s
+
+
+for _stufe in range(4):
+    for _fl in range(2):
+        platzhalter("holzkiste_glut_%d_%d" % (_stufe, _fl))(
+            lambda st=_stufe, fl=_fl: _holzkiste_glut(_holzkiste, st, fl, 1))
+        platzhalter("holzkiste_glut_%d_%d_oben" % (_stufe, _fl))(
+            lambda st=_stufe, fl=_fl: _holzkiste_glut(_holzkiste_oben, st, fl, 2))
+
+
 @platzhalter("kaktus_oben")
 def _kaktus_oben():
     """Ein Fasskaktus von oben: Rippen sternfoermig, Stacheln, eine Bluete."""
