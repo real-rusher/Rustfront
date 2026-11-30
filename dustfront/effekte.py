@@ -289,7 +289,7 @@ class Fx:
                 self.vy *= 0.2
                 self.dreh = 0.0
                 if self.art == "stueck" and self.liegt >= 30.0:
-                    # Truemmer bleiben liegen (seit 0.34.171): die Welt malt
+                    # Truemmer bleiben liegen (seit 0.34.172): die Welt malt
                     # es in den Boden (effekte.ablegen), das Teilchen geht.
                     self.liegt = -1.0
                     return False
@@ -401,7 +401,7 @@ def _zeichne(ziel, f: Fx, ex: float, ey: float) -> None:
             s.set_alpha(int(255 * (1.0 - a) / 0.2))
         ziel.blit(s, (int(x - s.get_width() / 2), int(y - s.get_height() / 2)))
     elif f.art == "stueck":
-        # Ein Truemmerstueck aus dem Kachelbild (seit 0.34.171).
+        # Ein Truemmerstueck aus dem Kachelbild (seit 0.34.172).
         if f.z > 1.0 and f.r0 >= 2:
             sch = _schatten(int(f.r0) + 1)
             ziel.blit(sch, (int(x - sch.get_width() / 2), int(f.y - ey - sch.get_height() / 2)))
@@ -1272,7 +1272,7 @@ def _jagd_holz(welt, pos, ebene: int, weite: int, richtung: float) -> None:
 
 # ──────────────────────────────── Zerstoerung (seit 0.34.170, zerstoerung.py)
 
-# Seit 0.34.171 sind die Truemmer Stuecke aus dem Bild der Kachel selbst
+# Seit 0.34.172 sind die Truemmer Stuecke aus dem Bild der Kachel selbst
 # (gemeldet: "da fliegt jedes Mal irgendwas Komisches, Schwarzes weg - das
 # muss zu den tatsaechlichen Dingen passen"): eine Ziegelmauer zerfaellt in
 # Ziegel, eine Kiste in Bretter, ein Sandsack in Sackleinen - in jedem
@@ -1432,7 +1432,7 @@ _FARBE_MAT = {v: k for k, v in _MAT_FARBE.items()}
 
 
 def bruch(welt, pos, ebene: int, code: float) -> None:
-    """Eine Kachel bricht (seit 0.34.170, Truemmer neu 0.34.171): Stuecke
+    """Eine Kachel bricht (seit 0.34.170, Truemmer neu 0.34.172): Stuecke
     der Kachel fallen und fliegen ein Stueck in Richtung der Kraft - mehr
     Kraft, weiter, aber nie weit -, und bleiben liegen; ein Teil faellt, wo
     sie stand (bei der Mauer der meiste Schutt). Dazu Staub und ein Klang je
@@ -1518,7 +1518,7 @@ def anschlag(welt, pos, ebene: int, mat: str, richtung: float, schaden: float) -
 
 
 def kiste_brennt(welt, pos, ebene: int, anteil: float, dt: float) -> None:
-    """Eine Holzkiste brennt (seit 0.34.171, laeuft je Schritt, auch beim
+    """Eine Holzkiste brennt (seit 0.34.172, laeuft je Schritt, auch beim
     Gast): Flammenzungen schlagen aus dem Deckel und steigen, Glut fliegt,
     dunkler Rauch zieht hoch. `anteil`: wie weit sie abgebrannt ist (0..1) -
     erst zuengelt es, dann lodert es, zuletzt sinkt es in sich zusammen.

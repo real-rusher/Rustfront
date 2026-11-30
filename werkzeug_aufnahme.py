@@ -992,7 +992,7 @@ def szene_zerstoerung_fahrzeuge(tm, rnd):
     """Seit 0.34.170: was Fahrzeuge zerstoeren. Oben faehrt ein Panzer durch
     eine doppelte Kakteenreihe (Splitter fliegen in Fahrtrichtung), in der
     Mitte zermalmt ein Mech eine Holzkiste und bleibt an Sandsaecken stehen
-    (geschoben wird seit 0.34.171 nicht mehr), unten prallt ein Buggy an den
+    (geschoben wird seit 0.34.172 nicht mehr), unten prallt ein Buggy an den
     Kakteen ab (zu leicht). Die Truemmer bleiben liegen."""
     from dustfront import zerstoerung as Z  # noqa: F401
     tx, ty, zelle = _feld_offen(tm, rnd, 26, 15)
@@ -1073,7 +1073,7 @@ def szene_zerstoerung_explosionen(tm, rnd):
 
 
 def szene_einschlaege_mauer(tm, rnd):
-    """Seit 0.34.171 (gewuenscht: "verschiedene Einschlaege auf eine Mauer
+    """Seit 0.34.172 (gewuenscht: "verschiedene Einschlaege auf eine Mauer
     zeigen"): eine Mauer, an der von oben nach unten der Reihe nach Gewehr,
     MG und Scharfschuetze (nur Splitter und Staub, nichts bricht), eine
     Granate und eine Rakete (halten), die Panzerkanone (ein Stein), ein

@@ -12649,11 +12649,19 @@ _tm.verlassen()
 # Aktion ueber den Koepfen." Die saubere Ansicht und werkzeug_aufnahme.py.
 print("\n-- Saubere Ansicht und Aufnahmen (0.34.32)")
 _tm = _TM87.Testmodus(app, karte="staubtal")
+# Seit 0.34.171 in Bereichen: jede Zeile, wenn ihr Bereich offen ist (dann ist
+# sie zu sehen) - und jede Zeile wird in einem Bereich gezeigt.
+_drin32, _gezeigt32 = True, set()
+for _n32, _a32, _e32 in _tm._menue_spannen():
+    _tm._tm_zeile = _a32
+    for _i32, _r32 in enumerate(_tm._menue_flaechen()):
+        if _r32.w > 0:
+            _gezeigt32.add(_i32)
+            _drin32 = _drin32 and _tm.MENUE.contains(_r32)
+_tm._tm_zeile = 0
 pruef("Das Testmenue passt in seinen Kasten, jede Zeile",
-      all(_tm.MENUE.contains(r_) for r_ in _tm._menue_flaechen()),
-      "%d Zeilen, unterste bei %d, Kasten bis %d" % (len(_tm._menue_flaechen()),
-                                                    _tm._menue_flaechen()[-1].bottom,
-                                                    _tm.MENUE.bottom))
+      _drin32 and _gezeigt32 == set(range(len(_tm._menue_zeilen()))),
+      "%d Zeilen, %d gezeigt, Kasten bis %d" % (len(_tm._menue_zeilen()), len(_gezeigt32), _tm.MENUE.bottom))
 _tm.nebel = True                   # seit 0.34.91 aus als Vorgabe - hier geht es um ihn
 # Ganz heraus: seit 0.34.95 ist bis Zoom K.ZOOM klar (1,5) alles klar.
 _tm.zoom_ziel = _tm._zoom_weich = max(K.ZOOM["stufen"])
@@ -23050,7 +23058,7 @@ pruef("Jeder Schritt stampft: Klang, Fussabdruck, Ruckeln - und sonst nichts im 
 pruef("Der Rumpf dreht zum Zeiger (oben), die Beine laufen geradeaus weiter",
       abs(_m163.winkel - _winkel163) < 1.0 and abs(((_m163.aufbau + 90.0 + 180.0) % 360.0) - 180.0) < 3.0,
       "Beine %.1f, Rumpf %.1f" % (_m163.winkel, _m163.aufbau))
-# Seit 0.34.171 ohne Servo-Surren beim Drehen (gemeldet: "der hohe Sound ... mach den raus").
+# Seit 0.34.172 ohne Servo-Surren beim Drehen (gemeldet: "der hohe Sound ... mach den raus").
 pruef("... ohne hohes Servo-Surren dabei", "mech_servo" not in _kl163 and "mech_servo" not in K.KLANG_NAMEN)
 _n163 = _m163.schritte
 for _i in range(int(1.5 / K.FIXED_DT)):
@@ -23762,7 +23770,7 @@ _p1.max_leben = _p1.leben = _p2.max_leben = _p2.leben = 500.0
 _tm171.schritt(K.FIXED_DT)            # ins Raster der Welt (welt.nahe)
 _fx0 = len(_w171.effekte)
 _ZS170.zerstoeren(_w171, 0, _x171 + 20, _y171 + 3, 0.0, 1.0)
-# Seit 0.34.171 sind die Truemmer "stueck" (aus dem Kachelbild); was gleich am
+# Seit 0.34.172 sind die Truemmer "stueck" (aus dem Kachelbild); was gleich am
 # Ort liegen bleibt (der Schutt, ohne Tempo), fliegt nicht und zaehlt hier nicht.
 _flieg171 = lambda f_: f_.art == "stueck" and (f_.vx or f_.vy)
 _fx171 = [f_ for f_ in _w171.effekte[_fx0:] if _flieg171(f_)]
@@ -23817,7 +23825,7 @@ _fs171.hirn = None
 for _ in range(int(4.0 / K.FIXED_DT)):
     _s171.gas, _s171.lenk = 1.0, 0.0
     _tm171.schritt(K.FIXED_DT)
-# Seit 0.34.171 schiebt niemand mehr Sandsaecke (gemeldet: "sieht nicht gut aus").
+# Seit 0.34.172 schiebt niemand mehr Sandsaecke (gemeldet: "sieht nicht gut aus").
 pruef("Sandsaecke halten den Mech auf - nichts wird geschoben, nichts verschwindet",
       [_k171(x_, 6) for x_ in (22, 23, 24)] == [K.SANDSACK] * 3
       and sum(1 for x_ in range(25, 40) if _k171(x_, 6) == K.SANDSACK) == 0
@@ -23932,8 +23940,8 @@ pruef("Mechs im Nachschub: BRECHER, GLUTSTAMPFER, BOLLWERK",
       all(any(n_ == a_ for n_, _k, _t in K.SCHLACHT["belohnungen"])
           for a_ in ("brecher", "glutstampfer", "bollwerk")))
 
-# ── 0.34.171: Truemmer, brennende Kiste, Nachschubtafel, Mechs, Klaenge ──
-print("\n-- 0.34.171: Truemmer, Brand, Nachschub, Mechs")
+# ── 0.34.172: Truemmer, brennende Kiste, Nachschubtafel, Mechs, Klaenge ──
+print("\n-- 0.34.172: Truemmer, Brand, Nachschub, Mechs")
 _tm173 = _TM87.Testmodus(app, karte="staubtal_offen")
 _tm173.wiedereinstieg = False
 _w173 = _tm173.welt
@@ -24044,6 +24052,33 @@ pruef("Ueberhitzen: Klacken und Dampf, ohne das hohe Pfeifen (kein Ton-Oszillato
       "phase" not in _IN173.getsource(_AU173._ueberhitzt) and "_rauschen" in _IN173.getsource(_AU173._ueberhitzt)
       and _n173b > _AU173.RATE * 0.8 and "mech_servo" not in K.KLANG_NAMEN
       and "_servo(" not in _IN173.getsource(_AU173._mech_schritt))
+# ── 0.34.171: Testmenue in Bereichen ────────────────────────────────────────
+print("\n-- 0.34.171: Testmenue in Bereichen")
+_tm171 = _TM87.Testmodus(app, karte="staubtal")
+_tm171.menue_offen = True
+_z171 = _tm171._menue_zeilen()
+_sp171 = _tm171._menue_spannen(_z171)
+pruef("Jede Zeile gehoert zu genau einem Bereich, die Bereiche liegen am Stueck, keine in SONST",
+      sum(e_ - a_ for _n, a_, e_ in _sp171) == len(_z171) and len({n_ for n_, _a, _e in _sp171}) == len(_sp171)
+      and "SONST" not in [n_ for n_, _a, _e in _sp171], str([(n_, e_ - a_) for n_, a_, e_ in _sp171]))
+_fl171 = _tm171._menue_flaechen()
+_sicht171 = [r_ for r_ in _fl171 if r_.w > 0]
+pruef("Sichtbar sind nur die Zeilen des gewaehlten Bereichs, jede mindestens 12 px hoch, alle im Kasten",
+      len(_sicht171) == _sp171[0][2] - _sp171[0][1]
+      and all(r_.h >= 12 and _tm171.MENUE.contains(r_) for r_ in _sicht171))
+_tm171._menue_taste_tm(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_TAB, mod=0))
+_nach_tab171 = _tm171._tm_zeile
+_tm171._menue_taste_tm(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_TAB, mod=pygame.KMOD_SHIFT))
+pruef("TAB springt an den Anfang des naechsten Bereichs, Umschalt+TAB zurueck",
+      _nach_tab171 == _sp171[1][1] and _tm171._tm_zeile == _sp171[0][1])
+_r171 = _tm171._menue_reiter()[2]
+_tm171._menue_maus_tm(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=_r171.center), _r171.center)
+pruef("Ein Klick auf einen Bereich springt hin", _tm171._tm_zeile == _sp171[2][1])
+_tm171._tm_zeile = _sp171[1][1]
+_tm171._menue_taste_tm(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_UP, mod=0))
+pruef("Pfeil hoch an der ersten Zeile eines Bereichs: letzte Zeile des vorigen", _tm171._tm_zeile == _sp171[0][2] - 1)
+_tm171.zeichnen(pygame.Surface((K.GAME_W, K.GAME_H)), 1.0)
+_tm171.verlassen()
 
 print()
 print("FEHLER:", fails or "keine")

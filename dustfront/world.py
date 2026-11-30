@@ -894,7 +894,7 @@ class Welt:
         self.klang("aufheben", 0.75)
 
     def _kisten_brand(self, dt: float) -> None:
-        """Brennende Holzkisten (seit 0.34.171): eine Brandflaeche genau auf
+        """Brennende Holzkisten (seit 0.34.172): eine Brandflaeche genau auf
         der Mitte einer Holzkiste ist ihr Feuer (zerstoerung.brand_schritt).
         So weiss es auch der Gast, der nur die Brandflaechen bekommt. Je
         Ebene steht in `glut`, wie weit jede schon verkohlt ist (fuer den
@@ -958,7 +958,7 @@ class Welt:
                 if f.schritt(dt):
                     neu.append(f)
                 elif f.liegt < 0.0:
-                    # Gelandete Truemmer bleiben liegen (seit 0.34.171).
+                    # Gelandete Truemmer bleiben liegen (seit 0.34.172).
                     effekte_modul.ablegen(self, f)
             self.effekte = neu
             # Nie mehr als so viele auf einmal (seit 0.34.127 mehr: die dichten

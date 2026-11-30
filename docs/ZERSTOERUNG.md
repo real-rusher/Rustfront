@@ -11,7 +11,7 @@ Gewünscht: *„etwas geht entweder gar nicht kaputt oder sofort“*. Es gibt
 
 * Was kaputt geht, **verschwindet als Kachel**: es bleibt Boden, kein Stumpf,
   keine Ruine.
-* Seine **Trümmer** (seit 0.34.171) sind Stücke aus dem Bild der Kachel selbst –
+* Seine **Trümmer** (seit 0.34.172) sind Stücke aus dem Bild der Kachel selbst –
   Ziegel, Bretter, Blech, Sackleinen, Laub oder Kaktusfleisch, in jedem
   Kartensatz das, was man vorher sah. Sie fallen und fliegen ein kurzes Stück
   in die Richtung der Kraft (Fahrtrichtung, Flugrichtung, von der Explosion
@@ -29,9 +29,9 @@ Gewünscht: *„etwas geht entweder gar nicht kaputt oder sofort“*. Es gibt
 | Kachel (Widerstand) | Fahrzeuge | Explosionen | Sonst |
 |---|---|---|---|
 | Baum / Kaktus (1) | schwere Fahrzeuge fahren ihn um: Panzer, Jagdpanzer und Mechs schon im Anlauf, Panzerwagen, Trosswagen, Funk-, Spulen-, Flakwagen und Werfer ab ihrem Mindesttempo (`baum_ab`). Buggy, Krad, Tragschrauber nie. | jede Explosion in der Nähe | Jagdkanone schlägt durch (ohne ihn zu fällen) |
-| Holzkiste (2) | Panzer und Mechs zermalmen sie | kleine Explosionen (Granate, Granatwerfer, die Salve des SCHREITERS …) | **brennt**, wenn Feuer eine Weile an ihr bleibt (Flammenwerfer, Brandfläche): das Holz verkohlt in vier Stufen und glüht in den Fugen, Flammen schlagen oben aus dem Deckel, Glut fliegt, Rauch steigt (seit 0.34.171); nach dem Abbrennen ist sie weg. MG-Feuer: nur Splitter |
+| Holzkiste (2) | Panzer und Mechs zermalmen sie | kleine Explosionen (Granate, Granatwerfer, die Salve des SCHREITERS …) | **brennt**, wenn Feuer eine Weile an ihr bleibt (Flammenwerfer, Brandfläche): das Holz verkohlt in vier Stufen und glüht in den Fugen, Flammen schlagen oben aus dem Deckel, Glut fliegt, Rauch steigt (seit 0.34.172); nach dem Abbrennen ist sie weg. MG-Feuer: nur Splitter |
 | Fass / Metallkiste (2) | – | erst größere: Rakete (Einwegwerfer, Raketenbündel), Kanone, C4, Bombe, Werfer, explodierendes Fahrzeug | Kugeln **prallen manchmal ab** (nur Streifschüsse, flacher als 35°, davon 35 %, mit Metallklang; danach fliegen sie höchstens noch 110 px). Wer das Fass mitten trifft, bleibt stecken |
-| Sandsack (3) | hält jeden Wagen auf (geschoben wird seit 0.34.171 nicht mehr) | Explosionen (die Granate nur sehr nah) | – |
+| Sandsack (3) | hält jeden Wagen auf (geschoben wird seit 0.34.172 nicht mehr) | Explosionen (die Granate nur sehr nah) | – |
 | Mauer (4) | – | nur schwere Sprengung: Kanone (1–2 Steine), Bombe, Werfer (viel), **C4 an der Mauer: großes Loch zum Breachen** | MG/Gewehr: nur Splitter und Staub („als grübe man sich hinein“) |
 | Fels, Beton (5) | – | nie | – |
 | Brocken/Trümmer, Wrack | – | nie | – |

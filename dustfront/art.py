@@ -2279,7 +2279,7 @@ def _holzkiste_oben():
 
 
 def _holzkiste_glut(quelle_fn, stufe: int, flacker: int, saat: int) -> pygame.Surface:
-    """Eine brennende Holzkiste (seit 0.34.171, gewuenscht: "wenn das Ganze
+    """Eine brennende Holzkiste (seit 0.34.172, gewuenscht: "wenn das Ganze
     brennt, soll es auch wirklich brennen ... was Neues dafuer designen"):
     das Holz verkohlt von den Raendern her (Stufe 0 bis 3), die Fugen und
     Risse gluehen, in zwei Flacker-Bildern. Die Flammen darueber kommen aus

@@ -369,7 +369,7 @@ def _buggy_tuer(seed=0):
 def _ueberhitzt(seed=0):
     """Eine Chor-Waffe oder ein Fahrzeug-MG ist zu heiss und kuehlt ab (seit
     0.34.130): ein Klacken und Dampf, der zischend entweicht. Einmal, kurz.
-    Das elektrische Pfeifen, das darin herunterfuhr, ist seit 0.34.171 weg
+    Das elektrische Pfeifen, das darin herunterfuhr, ist seit 0.34.172 weg
     (gemeldet: "dieser hohe Sound soll raus" - der Dampf "ist richtig gut")."""
     return _mischen(_schlag(900, 380, 0.05, 0.35, 3.0),
                     [0.0] * int(RATE * 0.04) + _rauschen(0.95, 0.32, 7600, 2400, 1.3, seed + 131, hp=True),
@@ -1074,7 +1074,7 @@ def _mech_schritt(seed=0):
     der Reihenfolge, in der ein Bein arbeitet: das Knie-Servo zieht hoch,
     dann der schwere, tiefe Aufschlag samt Erde, das Klirren der Zehenplatte
     im Scharnier, zuletzt zischt die Hydraulik nach, die den Stoss abfaengt.
-    Seit 0.34.171 ohne das hohe Surren des Knie-Servos (gemeldet: "solche
+    Seit 0.34.172 ohne das hohe Surren des Knie-Servos (gemeldet: "solche
     Sounds will ich gar nicht mehr hoeren") - es bleibt eine kurze Pause."""
     vor = 0.07
     return _mischen(

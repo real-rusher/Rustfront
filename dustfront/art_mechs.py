@@ -226,7 +226,7 @@ def _luke(b, mg, c, fahrer, rr_px=9.0):
         b.segment((52, 50, 40), innen + 0.4 / mg, rr - 0.3, -180, 180, c[0], c[1])
 
 
-# ──────────────────────────────── Bausteine (seit 0.34.171)
+# ──────────────────────────────── Bausteine (seit 0.34.172)
 #
 # Gemeldet: die drei sahen "nicht mechanisch genug", "zu simpel und low
 # quality" aus - sie sollen das Niveau des SCHREITERS haben. Darum bauen sie
@@ -626,7 +626,7 @@ def zeichner(name: str):
 
 def schild() -> pygame.Surface:
     """Die Schildplatte, quer zur Blickrichtung (spannt in y), Mitte (0, 0).
-    Seit 0.34.171 neu (gemeldet: "nicht mechanisch genug, zu simpel"): eine
+    Seit 0.34.172 neu (gemeldet: "nicht mechanisch genug, zu simpel"): eine
     dicke, vorn gefaste Panzerplatte aus drei Segmenten mit Naehten und
     Bolzen, vorn ein Sichtblock mit Glas, hinten zwei Scharniere mit Bolzen
     fuer den Schwenkarm, an den Enden Warnwinkel, Einschlaege mit blankem

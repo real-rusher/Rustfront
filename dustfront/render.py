@@ -433,7 +433,7 @@ class Ueberblendung:
 class Renderer:
     def __init__(self, bilder) -> None:
         self.bilder = bilder
-        # Truemmer werden aus den Kachelbildern geschnitten (seit 0.34.171).
+        # Truemmer werden aus den Kachelbildern geschnitten (seit 0.34.172).
         from . import effekte
         effekte.BILDER = bilder
         self._dunkel: dict[tuple, tuple] = {}     # (Quelle, dunkle Fassung), siehe dunkel
@@ -675,7 +675,7 @@ class Renderer:
         # Alle Schatten in einem Aufruf (seit 0.34.75), in derselben Folge.
         T, ex = K.TILE, ecke.x
         schatten = []
-        # Brennende Holzkisten (seit 0.34.171, Welt._kisten_brand): ihr Deckel
+        # Brennende Holzkisten (seit 0.34.172, Welt._kisten_brand): ihr Deckel
         # verkohlt in Stufen und glueht, in zwei Flacker-Bildern.
         glut = getattr(e, "glut", None)
         flacker = (pygame.time.get_ticks() // 110) % 2 if glut else 0
@@ -1099,7 +1099,7 @@ class Renderer:
         faktoren = {}
         achse_x, achse_y = {}, {}
         l_n, l_s, l_w, l_o = licht[(0, -1)], licht[(0, 1)], licht[(-1, 0)], licht[(1, 0)]
-        # Brennende Holzkisten (seit 0.34.171, Welt._kisten_brand): ihr Deckel
+        # Brennende Holzkisten (seit 0.34.172, Welt._kisten_brand): ihr Deckel
         # verkohlt in Stufen und glueht, in zwei Flacker-Bildern.
         glut = getattr(e, "glut", None)
         flacker = (pygame.time.get_ticks() // 110) % 2 if glut else 0

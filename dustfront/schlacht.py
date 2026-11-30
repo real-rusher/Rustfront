@@ -1614,7 +1614,7 @@ class SchlachtTeil:
     # Solange das Menue offen ist, kommt keine Eingabe ins Spiel
     # (Gefecht._meine_eingabe, Gefecht.schritt).
     def belohnung_karte_rect(self) -> pygame.Rect:
-        # Seit 0.34.171 schmaler: links stehen zwei Spalten (_tafel).
+        # Seit 0.34.172 schmaler: links stehen zwei Spalten (_tafel).
         return pygame.Rect(270, 46, 354, 262)
 
     def belohnung_oeffnen(self) -> None:
@@ -1650,7 +1650,7 @@ class SchlachtTeil:
         return bool(k is not None and getattr(k, "konto", None)
                     and str(getattr(k, "name", "")).strip().lower() == "admin")
 
-    # Die Tafel seit 0.34.171 in zwei Spalten und Gruppen (K.SCHLACHT
+    # Die Tafel seit 0.34.172 in zwei Spalten und Gruppen (K.SCHLACHT
     # nachschub_gruppen): je Spalte SPALTE_BREIT, Zeilen ZEILE hoch, darueber
     # je Gruppe eine Ueberschrift (KOPF). Vorher eine Liste von 24 Zeilen zu
     # 10 Pixeln - zu eng zum Lesen und Treffen.

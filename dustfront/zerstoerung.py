@@ -6,7 +6,7 @@ Gewuenscht: Baeume, Kisten, Faesser, Sandsaecke und Mauern sollen kaputt
 gehen koennen - "entweder gar nicht oder sofort", ohne Lebens-System (die
 Idee dafuer steht in docs/ZERSTOERUNG.md). Was kaputt geht, verschwindet
 ganz: es bleibt Boden, kein Stumpf. Seine Truemmer (Stuecke aus dem
-Kachelbild, seit 0.34.171) fallen und fliegen ein kurzes Stueck dorthin, wohin
+Kachelbild, seit 0.34.172) fallen und fliegen ein kurzes Stueck dorthin, wohin
 die Kraft ging - in Fahrtrichtung, in Flugrichtung
 der Granate, von der Explosion weg -, je staerker, desto enger, weiter und
 mehr. Mauersplitter schaden und stossen, alle anderen stossen nur.
@@ -20,7 +20,7 @@ Was womit kaputt geht, steht in K.ZERSTOERUNG:
   das eine Weile an ihr bleibt, steckt sie in Brand (`brand_schritt`).
 * **Fass/Metallkiste** - erst groessere Explosionen (Rakete, Kanone, C4 ...);
   Kugeln prallen manchmal mit Klang ab (entities.Geschoss).
-* **Sandsack** - Explosionen (geschoben wird er seit 0.34.171 nicht mehr).
+* **Sandsack** - Explosionen (geschoben wird er seit 0.34.172 nicht mehr).
 * **Mauer** - nur schwere Sprengung: Kanone (ein Stein), Bombe, Werfer und
   C4 - C4 an der Mauer reisst ein grosses Loch, zum Breachen.
 * **Fels, Beton, Brocken/Truemmer, Wrack** - nie.
@@ -175,7 +175,7 @@ def fahrzeug_kontakt(fz, dt: float) -> None:
     """Ein schwerer Wagen faehrt an Baum oder Holzkiste (vor dem
     Fahrschritt, damit er nicht erst daran haengen bleibt): Baeume faellt er
     ab seinem Tempo, Holzkisten zermalmen Panzer und Mechs. Sandsaecke
-    halten ihn auf - geschoben werden sie seit 0.34.171 nicht mehr
+    halten ihn auf - geschoben werden sie seit 0.34.172 nicht mehr
     (gemeldet: "sieht nicht gut aus, kannst du komplett rausnehmen")."""
     welt = fz.welt
     if welt is None or not getattr(welt, "zerstoerung_an", True) or fz.kaputt:

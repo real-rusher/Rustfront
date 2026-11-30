@@ -784,7 +784,7 @@ BILD_MASS = {
     "brocken_3_oben":   (24, 24),
     "sandsack_oben":    (TILE, TILE),
     "holzkiste_oben":   (26, 26),
-    # Die brennende Holzkiste (seit 0.34.171): Stufe 0 bis 3, zwei Flacker-Bilder.
+    # Die brennende Holzkiste (seit 0.34.172): Stufe 0 bis 3, zwei Flacker-Bilder.
     **{"holzkiste_glut_%d_%d" % (_st, _fl): (TILE, TILE) for _st in range(4) for _fl in range(2)},
     **{"holzkiste_glut_%d_%d_oben" % (_st, _fl): (26, 26) for _st in range(4) for _fl in range(2)},
     "kaktus_oben":      (18, 18),
@@ -1400,7 +1400,7 @@ SCHLACHT = dict(
         ("waffe_panzerbuechse", 3, "WAFFE: PANZERBÜCHSE"),
         ("waffe_spule", 3, "WAFFE: SPULENGEWEHR"),
     ),
-    # Die Nachschubtafel in Gruppen (seit 0.34.171, gewuenscht: "das Schlacht-
+    # Die Nachschubtafel in Gruppen (seit 0.34.172, gewuenscht: "das Schlacht-
     # Anforderungsmenue ein bisschen umdesignen, neu gliedern"): zwei Spalten,
     # je Gruppe eine Ueberschrift. (Ueberschrift, Spalte, Eintraege). Was hier
     # fehlt, steht unten in der rechten Spalte unter SONST.
@@ -2757,7 +2757,7 @@ FAHRZEUG_WAFFEN = {
         durchschlag=3, durch_faktor=0.75, durch_leicht_ab=0.7,
         # Durch sehr leichtes Gelaende (seit 0.34.169, K.WIDERSTAND Stufe 1:
         # Baum, Kaktus) - gewuenscht "wirklich sehr leichtes". Ohne Bremse;
-        # der Schaden sinkt je Stamm um `gelaende_faktor` (seit 0.34.171 die
+        # der Schaden sinkt je Stamm um `gelaende_faktor` (seit 0.34.172 die
         # Haelfte, gewuenscht: "nicht nur 10%, sondern die Haelfte"). Den Baum
         # selbst faellt sie nicht.
         durch_gelaende=1, gelaende_faktor=0.5,
@@ -2839,7 +2839,7 @@ FAHRZEUG_WAFFEN = {
         schaden=165.0, flaeche=0.0, radius=0.0, explosion=False,
         schadensart="panzerbrechend",
         durchschlag=2, durch_faktor=0.7, durch_leicht_ab=0.7,
-        durch_gelaende=1, gelaende_faktor=0.5,    # wie die Jagdkanone (0.34.171)
+        durch_gelaende=1, gelaende_faktor=0.5,    # wie die Jagdkanone (0.34.172)
         tempo=1500.0, reichweite=1100.0, geschosse=1, takt=3.0, streuung=0.4,
         kamera=4.0, muendung=2.3, schub=200.0,
     ),
@@ -4770,7 +4770,7 @@ ZERSTOERUNG = dict(
     ),
     splitter=dict(kegel_weit=70.0, kegel_eng=24.0, weite=(40.0, 140.0), stoss=(60.0, 260.0),
                   mauer_schaden=(6.0, 22.0)),
-    # Die sichtbaren Truemmer (seit 0.34.171, gemeldet: "fliegen viel zu weit
+    # Die sichtbaren Truemmer (seit 0.34.172, gemeldet: "fliegen viel zu weit
     # und bleiben nicht liegen"): Stuecke aus dem Kachelbild, hoechstens so
     # schnell (px/s, bei schwacher und voller Kraft; die meisten viel
     # langsamer), sie bleiben liegen. `reste`: so viele fallen gleich dort,
