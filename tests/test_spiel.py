@@ -23762,7 +23762,10 @@ _p1.max_leben = _p1.leben = _p2.max_leben = _p2.leben = 500.0
 _tm171.schritt(K.FIXED_DT)            # ins Raster der Welt (welt.nahe)
 _fx0 = len(_w171.effekte)
 _ZS170.zerstoeren(_w171, 0, _x171 + 20, _y171 + 3, 0.0, 1.0)
-_fx171 = [f_ for f_ in _w171.effekte[_fx0:] if f_.art in ("brocken", "funke")]
+# Seit 0.34.171 sind die Truemmer "stueck" (aus dem Kachelbild); was gleich am
+# Ort liegen bleibt (der Schutt, ohne Tempo), fliegt nicht und zaehlt hier nicht.
+_flieg171 = lambda f_: f_.art == "stueck" and (f_.vx or f_.vy)
+_fx171 = [f_ for f_ in _w171.effekte[_fx0:] if _flieg171(f_)]
 pruef("Splitter fliegen im Kegel in Richtung der Kraft (hier nach rechts)",
       len(_fx171) >= 10 and sum(1 for f_ in _fx171 if f_.vx > 0) >= 0.8 * len(_fx171),
       "%d von %d" % (sum(1 for f_ in _fx171 if f_.vx > 0), len(_fx171)))
@@ -23775,7 +23778,7 @@ _stark171 = []
 for _kr, _ziel in ((0.1, _schwach171), (1.0, _stark171)):
     _alt = len(_w171.effekte)
     _EF170.bruch(_w171, _v171(25, 6), 0, _ZS170.kodieren("holz", _kr, 0.0))
-    _ziel.extend(f_ for f_ in _w171.effekte[_alt:] if f_.art in ("brocken", "funke"))
+    _ziel.extend(f_ for f_ in _w171.effekte[_alt:] if _flieg171(f_))
 pruef("Mehr Kraft: mehr Splitter, schneller",
       len(_stark171) > len(_schwach171)
       and max(abs(f_.vx) for f_ in _stark171) > max(abs(f_.vx) for f_ in _schwach171))
