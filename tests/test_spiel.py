@@ -23296,6 +23296,18 @@ pruef("INFO zeichnet die Peilung (Linie zur geschaetzten Stelle) ohne Fehler",
       _opfer164.hirn.peilung is not None)
 _tm164.verlassen()
 
+# ── 0.34.167: Fahrzeuge leuchten nur bei Treffern auf, die etwas anrichten ──
+print("\n-- 0.34.167: Aufleuchten nur bei echtem Schaden")
+from dustfront import fahrzeug as _FZ167
+_m167 = _FZ167.neu("schreiter", (0, 0), 0, 0.0)
+_m167.schaden(12.0, None, None, kugel=True)
+_kugel167 = _m167.blitz
+_m167.blitz = 0.0
+_m167.schaden(40.0, None, None, art="hohlladung")
+pruef("Eine MG-Kugel kratzt am Mech nur den Lack: kein Aufleuchten; eine Rakete: Aufleuchten",
+      _kugel167 == 0.0 and _m167.blitz > 0.0 and K.TREFFER["blitz_fahrzeug_ab"] > 12.0 * K.PANZERUNG["schreiter"]["kugel"],
+      "Kugel %.2f, Rakete %.2f" % (_kugel167, _m167.blitz))
+
 print()
 print("FEHLER:", fails or "keine")
 pygame.quit()

@@ -343,6 +343,7 @@ GLUT = dict(
 
 TREFFER = dict(
     blitz=0.09,               # Sekunden, die ein Getroffener hell aufleuchtet
+    blitz_fahrzeug_ab=5.0,    # ein Fahrzeug leuchtet erst ab so viel Schaden (nach Panzerung) auf
     rueckstoss=118.0,         # Schub, den ein Treffer dem Ziel gibt
     zeitlupe=0.045,           # kurze Verlangsamung beim Toeten
 )

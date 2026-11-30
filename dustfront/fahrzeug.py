@@ -315,7 +315,11 @@ class Buggy(Wesen):
         anteil = self.panzerung(art, herkunft)
         self.leben -= menge * anteil
         self.letzter_treffer = (art or "-", self.seite(herkunft), anteil, menge * anteil)
-        self.blitz = K.TREFFER["blitz"]
+        if menge * anteil >= K.TREFFER["blitz_fahrzeug_ab"]:
+            # Nur was wirklich etwas anrichtet, laesst das Blech aufleuchten (seit
+            # 0.34.167): unter MG-Feuer stand ein Mech oder Panzer sonst fast
+            # dauernd weiss da - jede Kugel, die nur den Lack kratzt, blitzte.
+            self.blitz = K.TREFFER["blitz"]
         if self.leben <= 0.0:
             self._zerstoeren(von)
 
