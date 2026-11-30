@@ -1115,7 +1115,7 @@ def sniper_anlegen():
     legen sie an (Fokus, stehen, wer sich traut) und halten vor. Je Seed ein
     Bot mit dem Scharfschuetzengewehr gegen ein Ziel, das 870 px weit quer
     hin und her laeuft. Vorher (gemessen auf 12 Seeds): aus 550 px und mehr
-    1 Treffer bei 47 Schuss, im Laufen ohne Fokus; jetzt 9 bei 32."""
+    1 Treffer bei 47 Schuss, im Laufen ohne Fokus; jetzt (8 Seeds) 4 bei 19."""
     print("\n-- Scharfschuetze legt an und haelt vor")
     from dustfront.entities import Geschoss
     lang_s = lang_t = 0

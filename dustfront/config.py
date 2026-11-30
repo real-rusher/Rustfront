@@ -2993,10 +2993,14 @@ BOTS = dict(
     # auch nur ansatzweise getroffen"). Gemessen: aus "aus Deckung feuern",
     # "niederhalten" und "angreifen" schossen sie im Laufen ohne Fokus (20 Grad
     # Streuung) und hielten nie vor. Jetzt gilt fuer jede Waffe mit Fokus
-    # (fokus_dauer): kein Schuss unter `schwelle` Fokus; der Schusswunsch
-    # bleibt `halten` s stehen, bis der Fokus da ist. Wer sich traut (nicht
-    # unterdrueckt, ohne Panik, Stress hoechstens `stress_bis`, und
-    # zuversichtlich ab Stufe `stufe_ab` oder ganz ruhig bis `ruhig_bis`),
+    # (fokus_dauer) auf Weite (ab `weite_ab`): kein Schuss unter `schwelle` Fokus; der Schusswunsch
+    # bleibt `halten` s stehen, bis der Fokus da ist - aber nur in den
+    # Kampfaktionen `aktionen`: in jeder anderen (zum Kameraden, Rauch werfen,
+    # Niederhalten ...) verfaellt er sofort, sonst blieb der Retter stehen und
+    # legte erst noch an (Szene bergen). Wer sich traut (nicht unterdrueckt,
+    # ohne Panik, Stress hoechstens `stress_bis`, kein Kamerad wird gerade
+    # geborgen, und zuversichtlich ab Stufe `stufe_ab`, ganz ruhig bis
+    # `ruhig_bis` oder ein Draufgaenger),
     # bleibt im Freien stehen, wartet auf `schwelle_mutig` und zielt um
     # `fehler_mutig` genauer (gewuenscht: "20-30% genauer"). Vorhalt: auf
     # laufende Ziele `vorhalt` der Strecke, die sie in der Flugzeit laufen.
@@ -3010,7 +3014,14 @@ BOTS = dict(
     druck_weite=dict(lmg=900.0, minigun=780.0, sturm=440.0, praezision=600.0,
                      repetierer=480.0),
     anlegen=dict(schwelle=0.8, schwelle_mutig=0.97, halten=2.2, fehler_mutig=0.75,
-                 stress_bis=0.45, stufe_ab=3, ruhig_bis=0.15, vorhalt=0.85),
+                 stress_bis=0.45, stufe_ab=3, ruhig_bis=0.15, vorhalt=0.85,
+                 aktionen=("angreifen", "aus_deckung_feuern", "dauerfeuer", "abwarten",
+                           "sektor_halten", "nachsetzen"),
+                 # Nur auf Weite (ab `weite_ab` px, so weit sieht er ohne Glas):
+                 # gemeldet war der Schuss durchs Zielfernrohr. Naeher schiesst
+                 # er wie bisher - in den Trupp-Szenen (bergen, feuerschutz)
+                 # brachte jede Aenderung dort den ganzen Ablauf durcheinander.
+                 weite_ab=450.0),
     # Seit 0.34.135 um das neue Lauftempo kuerzer (vorher 0.45-0.85): alle
     # laufen 1,3 mal so schnell, ein Gegner steht also kuerzer offen - mit der
     # alten Zeit kam der Feuerschutz kaum noch zum Schuss (test_verhalten).

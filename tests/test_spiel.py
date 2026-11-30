@@ -23501,8 +23501,18 @@ _h169 = _bot169.hirn
 _bot169.fokus = 0.0
 _h169.unterdrueckt = 0.0
 _h169.innen.stress = 0.0
+_fern169 = _tm169.puppe_setzen(_bot169.pos + pygame.Vector2(700, 0), 0, {"team": 1})
+_nah169 = _tm169.puppe_setzen(_bot169.pos + pygame.Vector2(300, 0), 0, {"team": 1})
+_h169.ziel = _nah169
+_h169.gesehen[_nah169] = (pygame.Vector2(_nah169.pos), 0, _w169.zeit)
 _wl169, _f169, _z169 = _h169._anlegen(K.FIXED_DT, pygame.Vector2(1, 0), True, False)
-pruef("Anlegen: ohne Fokus kein Schuss - er legt an (zielt) und bleibt stehen, weil er sich traut",
+pruef("Anlegen: auf kurze Weite (bis weite_ab) schiesst er wie bisher, ohne zu warten",
+      _f169 and _h169._schuss_will == 0.0)
+_h169.ziel = _fern169
+_h169.gesehen[_fern169] = (pygame.Vector2(_fern169.pos), 0, _w169.zeit)
+_h169.gehirn.plan = [a_ for a_ in _h169.gehirn.aktionen if a_.name == "angreifen"][:1]
+_wl169, _f169, _z169 = _h169._anlegen(K.FIXED_DT, pygame.Vector2(1, 0), True, False)
+pruef("Anlegen: auf Weite ohne Fokus kein Schuss - er legt an (zielt) und bleibt stehen, weil er sich traut",
       _h169.traut_sich() and not _f169 and _z169 and _wl169.length_squared() == 0.0
       and _h169._schuss_will > 0.0)
 _bot169.fokus = 1.0
@@ -23514,7 +23524,7 @@ _wl169, _f169, _z169 = _h169._anlegen(K.FIXED_DT, pygame.Vector2(1, 0), True, Fa
 pruef("... unter Stress traut er sich nicht: er laeuft weiter und schiesst schon bei 80 Prozent",
       not _h169.traut_sich() and _f169 and _wl169.length_squared() > 0.0)
 _h169.innen.stress = 0.0
-_ziel169 = _tm169.puppe_setzen(_bot169.pos + pygame.Vector2(700, 0), 0, {"team": 1})
+_ziel169 = _fern169
 _ziel169.tempo.update(0, 150)
 _h169.ziel = _ziel169
 _h169.gesehen[_ziel169] = (pygame.Vector2(_ziel169.pos), 0, _w169.zeit)
@@ -23523,9 +23533,21 @@ _soll169 = 700.0 / K.WAFFEN["scharf"]["tempo"] * 150.0 * K.BOTS["anlegen"]["vorh
 pruef("Vorhalt: auf ein laufendes Ziel um die Strecke, die es in der Flugzeit laeuft",
       abs((_vp169 - _ziel169.pos).y - _soll169) < 2.0 and abs((_vp169 - _ziel169.pos).x) < 0.5,
       "%.1f soll %.1f" % ((_vp169 - _ziel169.pos).y, _soll169))
-pruef("Niederhalten: ein MG reicht dabei weiter als gezielt (gemeldet: MG stand stumm in Stellung)",
+_nah169.tempo.update(0, 150)
+_h169.ziel = _nah169
+pruef("... auf kurze Weite haelt er nicht vor (wie bisher)",
+      _h169._vorhalt(pygame.Vector2(_nah169.pos)) == _nah169.pos)
+_h169.ziel = _fern169
+_weit169 = _tm169.puppe_setzen(_bot169.pos + pygame.Vector2(800, 0), 0, {"team": 1})
+_h169.druck_gegen = _weit169
+_h169.gesehen.pop(_weit169, None)
+pruef("Niederhalten: auf einen weiten Schuetzen, den er nicht sieht, reicht ein MG weiter als gezielt",
       _h169.druck_reichweite("lmg") >= 800.0 > _h169.reichweite_jetzt("lmg"),
       "%.0f / %.0f" % (_h169.druck_reichweite("lmg"), _h169.reichweite_jetzt("lmg")))
+_h169.druck_gegen = _nah169
+pruef("... auf einen nahen (in Sichtweite) wie bisher",
+      _h169.druck_reichweite("lmg") == _h169.reichweite_jetzt("lmg"))
+_h169.druck_gegen = _weit169
 pruef("... nie weiter als die Kugel fliegt",
       all(_h169.druck_reichweite(n_) <= max(K.WAFFEN[n_]["reichweite"], _h169.reichweite_jetzt(n_))
           for n_ in K.BOTS["druck_weite"]))

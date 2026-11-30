@@ -2808,8 +2808,8 @@ class Testmodus(Gefecht):
                 else:
                     pygame.draw.circle(ziel, K.C_TEAL, (int(q.x), int(q.y)), 3, 1)
             p = kam.zu_bild(b.pos)
-            SCHRIFT.zeichnen(ziel, "%s  GANG %.2f  WEITE %.2f  SCHRITTE %d  %s" % (
-                b.werte["name"], b.ph_links, b.ph_rechts, b.schritte, b.info_text()),
+            SCHRIFT.zeichnen(ziel, "GANG %.2f  WEITE %.2f  SCHRITTE %d  %s  (%s)" % (
+                b.ph_links, b.ph_rechts, b.schritte, b.info_text(), b.werte["name"]),
                 int(p.x), int(p.y) - int(b.huelle_radius) - 12, K.C_TEAL, 1, ausrichtung="mitte")
 
     def _info_zeichnen(self, ziel) -> None:

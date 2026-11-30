@@ -239,6 +239,8 @@ class GoapHirn(BotHirn):
         innen = self.innen
         if self.unterdrueckt > 0.0 or innen.panik or innen.stress > a["stress_bis"]:
             return False
+        if self.gehirn is not None and self.gehirn.fakten.get("bergung_halten"):
+            return False             # waehrend einer geborgen wird: nicht offen stehen
         return (innen.stufe >= a["stufe_ab"] or innen.stress <= a["ruhig_bis"]
                 or self._draufgaenger())
 
@@ -1861,9 +1863,10 @@ class GoapHirn(BotHirn):
         punkt = self.druckpunkt(ort, ebene)
         weiteste = max((self.druck_reichweite(n) for _nr, n in self._waffen_mit_munition()),
                        default=0.0)
-        if self.k.pos.distance_to(punkt) > weiteste:
-            # Keine Waffe reicht so weit (seit 0.34.169): nicht stumm in der
-            # Stellung stehen, sondern etwas anderes planen (naeher heran).
+        if self.k.pos.distance_to(punkt) > weiteste and not self._sieht_druck_gegen():
+            # Keine Waffe reicht so weit (seit 0.34.169), und er sieht den
+            # Schuetzen nicht: nicht stumm in der Stellung stehen, sondern
+            # etwas anderes planen (naeher heran).
             self.druck_rest = 0.0
             return _nichts("gescheitert")
         will = pygame.Vector2(0, 0)

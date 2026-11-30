@@ -1051,7 +1051,7 @@ class BotHirn(Taktik):
         if k._waffe_lesen().get("fokus_dauer"):
             # Angelegt (seit 0.34.169): wer sich traut, zielt genauer. Den
             # Vorhalt rechnet _anlegen, fuer jede Aktion gleich.
-            if self.traut_sich():
+            if self._weit_weg(z) and self.traut_sich():
                 fehler *= b["anlegen"]["fehler_mutig"]
         self.fehler.rotate_ip(self.rnd.uniform(-40, 40) * dt * 3)
         ziel_punkt = mitte_ziel + self.fehler * (fehler * massstab)
@@ -3106,25 +3106,50 @@ class BotHirn(Taktik):
         return self.unterdrueckt <= 0.0
 
     def _anlegen(self, dt: float, will, feuern: bool, zielt: bool):
-        """Waffen mit Fokus (das Scharfschuetzengewehr) feuern nur angelegt
-        (seit 0.34.169, K.BOTS anlegen): der Wunsch zu schiessen haelt eine
-        Weile, er legt an, und erst mit genug Fokus bricht der Schuss. Wer
-        sich traut, bleibt dafuer stehen."""
+        """Waffen mit Fokus (das Scharfschuetzengewehr) feuern auf Weite nur
+        angelegt (seit 0.34.169, K.BOTS anlegen): der Wunsch zu schiessen
+        haelt eine Weile, er legt an, und erst mit genug Fokus bricht der
+        Schuss - auch beim Niederhalten und beim Peilfeuer (dort schoss er
+        vorher mit 20 Grad Streuung, gemessen). Wer sich traut und ein Ziel
+        sieht, bleibt dafuer stehen. Naeher als `weite_ab` und beim
+        Feuerschutz fuer einen Retter wie bisher."""
         k = self.k
         d = k._waffe_lesen()
-        if not d.get("fokus_dauer") or k.fahrzeug is not None:
+        a = K.BOTS["anlegen"]
+        gehirn = getattr(self, "gehirn", None)
+        aktion = gehirn.aktion.name if gehirn is not None and gehirn.aktion is not None else ""
+        drueckt = aktion in ("niederhalten", "peilfeuer") or (
+            gehirn is None and getattr(self, "druck_rest", 0.0) > 0.0)
+        z = self.ziel
+        ort = z if z is not None else getattr(self, "druck_gegen", None)
+        if aktion == "peilfeuer" and ort is None:
+            lage = self.peil_lage() if hasattr(self, "peil_lage") else None
+            ort = lage["ort"] if lage is not None else None
+        if ort is None and hasattr(self, "_gefahr"):
+            # Kein Ziel in Sicht: dorthin, wo er den Gegner zuletzt sah.
+            gefahr = self._gefahr()
+            ort = gefahr[0] if gefahr is not None else None
+        if (not d.get("fokus_dauer") or k.fahrzeug is not None
+                or not self._weit_weg(ort)
+                or (gehirn is not None and not drueckt and aktion not in a["aktionen"])
+                or (gehirn is not None and gehirn.fakten.get("bergung_halten"))):
+            # Nah, Feuerschutz beim Bergen, oder er tut gerade etwas anderes
+            # (zum Kameraden, Rauch werfen ...): wie bisher, ohne Warten.
             self._schuss_will = 0.0
             return will, feuern, zielt
-        a = K.BOTS["anlegen"]
         rest = getattr(self, "_schuss_will", 0.0)
         if feuern:
             rest = a["halten"]
         elif rest > 0.0:
             rest -= dt
+            if not drueckt and (z is None or not self.ziel_ok(z) or getattr(z, "am_boden", False)):
+                # Das Ziel liegt oder ist weg (und er haelt niemanden nieder):
+                # der Wunsch verfaellt - sonst schoss er noch, als alles lag.
+                rest = 0.0
         if rest <= 0.0 or k.nachlade_rest > 0.0 or k.magazin.get(k.waffe_name, 0) <= 0:
             self._schuss_will = 0.0
             return will, feuern, zielt
-        mutig = self.traut_sich()
+        mutig = self.traut_sich() and not drueckt
         self._mutig_angelegt = mutig
         zielt = True
         if mutig:
@@ -3134,13 +3159,18 @@ class BotHirn(Taktik):
         self._schuss_will = 0.0 if feuern else rest
         return will, feuern, zielt
 
+    def _weit_weg(self, z) -> bool:
+        """Steht das Ziel so weit, dass er durchs Glas schiesst (seit 0.34.169,
+        K.BOTS anlegen weite_ab)? Nur dann legt er an und haelt vor."""
+        return z is not None and self.k.pos.distance_to(getattr(z, "pos", z)) > K.BOTS["anlegen"]["weite_ab"]
+
     def _vorhalt(self, ziel_punkt):
         """Auf ein laufendes Ziel vorhalten (seit 0.34.169): mit einer
         Waffe mit Fokus, wenn er es gerade sieht und auf es zielt (der Punkt
         liegt nah bei ihm) - um die Strecke, die es in der Flugzeit laeuft."""
         k, z = self.k, self.ziel
         d = k._waffe_lesen()
-        if ziel_punkt is None or z is None or not d.get("fokus_dauer"):
+        if ziel_punkt is None or z is None or not d.get("fokus_dauer") or not self._weit_weg(z):
             return ziel_punkt
         g = self.gesehen.get(z)
         if g is None or g[2] < self.g.welt.zeit - 0.15:

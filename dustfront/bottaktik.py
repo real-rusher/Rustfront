@@ -483,12 +483,29 @@ class Taktik:
                 return True
         return False
 
+    def _sieht_druck_gegen(self) -> bool:
+        """Sieht er den, den er niederhaelt, gerade (in der letzten halben
+        Sekunde)?"""
+        g = getattr(self, "druck_gegen", None)
+        e = self.gesehen.get(g) if g is not None else None
+        if e is not None and e[2] >= self.g.welt.zeit - 0.5:
+            return True
+        # Wer naeher steht als die gewohnte Sicht, zaehlt wie gesehen: die
+        # Weite gilt nur fuer Schuetzen weit draussen (dort lag der Fehler).
+        ort = e[0] if e is not None else getattr(g, "pos", None)
+        return ort is None or self.k.pos.distance_to(ort) <= K.BOTS["sicht"]
+
     def druck_reichweite(self, name=None) -> float:
         """So weit haelt er mit dieser Waffe nieder (seit 0.34.169, K.BOTS
         druck_weite): weiter als er gezielt schiesst, nie weiter als die
-        Kugel fliegt."""
+        Kugel fliegt - aber nur auf einen Schuetzen, den er nicht sieht (der
+        gemeldete Fall: ein Scharfschuetze weit draussen). Wen er sieht, den
+        haelt er wie bisher in seiner gewohnten Reichweite nieder (die
+        Szenen bergen und feuerschutz sind darauf abgestimmt)."""
         name = name or self.k.waffe_name
         reich = self.reichweite_jetzt(name)
+        if self._sieht_druck_gegen():
+            return reich
         weit = K.BOTS["druck_weite"].get(name)
         if weit is None:
             return reich
