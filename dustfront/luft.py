@@ -35,6 +35,7 @@ import pygame
 from . import ausruestung as ausruestung_modul
 from . import config as K
 from . import fahrzeug as fahrzeug_modul
+from . import kapsel as kapsel_modul
 from .font import SCHRIFT
 
 S = K.SCHLACHT
@@ -92,9 +93,10 @@ class LuftTeil:
         liste = []
         hub = S["abwurf"]["bild_hub"]
         for ab in getattr(self, "abwuerfe", ()):
-            if getattr(ab, "gerissen", 0.0) > 0.0 or str(getattr(ab, "art", "")).startswith("waffe_"):
+            if getattr(ab, "gerissen", 0.0) > 0.0 or kapsel_modul.ist_kapsel(str(getattr(ab, "art", ""))):
                 # Der Schirm ist ab, oder es ist eine Kapsel (seit 0.34.155, eine
-                # halbe Sekunde im Fall): daran ist nichts zu schiessen.
+                # halbe Sekunde im Fall; seit 0.34.164 auch Medkits und Munition):
+                # daran ist nichts zu schiessen.
                 continue
             liste.append(LuftZiel(ab, "abwurf", "team%d" % ab.team if ab.team >= 0 else "", ab.pos,
                                   max(0.0, ab.hoehe) * hub, 26.0, True, self._abwurf_treffer))
@@ -140,7 +142,7 @@ class LuftTeil:
                 kandidaten.append((pygame.Vector2(w.pos.x, w.pos.y - K.HOCH_OBEN["hoehe"]), 14.0))
         if flak:
             for ab in getattr(self, "abwuerfe", ()):
-                if str(getattr(ab, "art", "")).startswith("waffe_"):
+                if kapsel_modul.ist_kapsel(str(getattr(ab, "art", ""))):
                     continue
                 hoch = max(0.0, getattr(ab, "hoehe", 0.0)) * S["abwurf"]["bild_hub"]
                 kandidaten.append((pygame.Vector2(ab.pos.x, ab.pos.y - hoch), 26.0))
