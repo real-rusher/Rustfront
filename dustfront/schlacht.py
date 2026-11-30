@@ -196,6 +196,10 @@ def _napalm_bombe(winkel: float) -> pygame.Surface:
 class SchlachtTeil:
     """Was das Gefecht in SCHLACHT zusaetzlich tut. Ein Anteil wie BotTeil."""
 
+    # Wo die Nachschubtafel beginnt (seit 0.34.170 52 statt 62: mit den Mechs
+    # 24 Eintraege - so passen sie mit 10 px je Zeile ueber die Stand-Zeile).
+    TAFEL_OBEN = 52
+
     # ---- Aufbau ---------------------------------------------------------
     def _schlacht_anlegen(self) -> None:
         self.dropzonen: list = []
@@ -1651,7 +1655,9 @@ class SchlachtTeil:
         # mehr passen - sonst rutschen Hilfe und ADMIN unter den Rand. Seit
         # 0.34.155 aus dem Platz gerechnet: von y 62 bis ueber die Stand-Zeile
         # (GAME_H - 36) muessen alle Zeilen, die Hilfe (14) und ADMIN (16) passen.
-        platz = K.GAME_H - 36 - 62 - 30
+        # Seit 0.34.170 (24 Eintraege mit den Mechs) beginnt die Tafel hoeher
+        # (TAFEL_OBEN), die beiden Kopfzeilen stehen enger.
+        platz = K.GAME_H - 36 - SchlachtTeil.TAFEL_OBEN - 30
         return max(10, min(15, platz // max(1, len(S["belohnungen"]))))
 
     @classmethod
@@ -1660,14 +1666,14 @@ class SchlachtTeil:
         # 0.34.114 enger, damit 15 passen); was der gewaehlte tut, steht
         # darunter (`_belohnung_hilfe_rect`).
         schritt = cls._zeilen_schritt()
-        return pygame.Rect(16, 62 + i * schritt, 206, schritt - 1)
+        return pygame.Rect(16, cls.TAFEL_OBEN + i * schritt, 206, schritt - 1)
 
     @classmethod
     def _belohnung_hilfe_rect(cls) -> pygame.Rect:
-        return pygame.Rect(16, 62 + len(S["belohnungen"]) * cls._zeilen_schritt() + 2, 206, 12)
+        return pygame.Rect(16, cls.TAFEL_OBEN + len(S["belohnungen"]) * cls._zeilen_schritt() + 2, 206, 12)
 
     def _gratis_rect(self) -> pygame.Rect:
-        return pygame.Rect(16, 62 + len(S["belohnungen"]) * self._zeilen_schritt() + 16, 206, 14)
+        return pygame.Rect(16, self.TAFEL_OBEN + len(S["belohnungen"]) * self._zeilen_schritt() + 16, 206, 14)
 
     def belohnung_ereignis(self, ev) -> bool:
         """Tasten und Maus, solange das Menue offen ist. True: verbraucht."""
@@ -1796,10 +1802,10 @@ class SchlachtTeil:
         gratis = bool(getattr(self, "belohnung_gratis", False)) and self._ist_admin_lokal()
         punkte = getattr(ich, "schlacht_punkte", 0) if ich is not None else 0
         SCHRIFT.zeichnen(ziel, "PUNKTE: %d" % punkte + ("  (GRATIS)" if gratis else ""),
-                         16, 34, K.C_TEAL if gratis else K.C_CREAM, 1)
+                         16, 30, K.C_TEAL if gratis else K.C_CREAM, 1)
         SCHRIFT.zeichnen(ziel, "KILL +%d  FAHRZEUG +HALBER PREIS  HELFEN +%d" % (
             S["punkte"]["abschuss"], S["punkte"]["aufhelfen"]),
-            16, 46, K.C_MUTED, 1)
+            16, 40, K.C_MUTED, 1)
         for i, (name, kosten, text) in enumerate(S["belohnungen"]):
             r = self._belohnung_zeile(i)
             gewaehlt = i == self.belohnung_wahl

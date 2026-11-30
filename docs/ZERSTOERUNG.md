@@ -26,7 +26,7 @@ Gewünscht: *„etwas geht entweder gar nicht kaputt oder sofort“*. Es gibt
 |---|---|---|---|
 | Baum / Kaktus (1) | schwere Fahrzeuge fahren ihn um: Panzer, Jagdpanzer und Mechs schon im Anlauf, Panzerwagen, Trosswagen, Funk-, Spulen-, Flakwagen und Werfer ab ihrem Mindesttempo (`baum_ab`). Buggy, Krad, Tragschrauber nie. | jede Explosion in der Nähe | Jagdkanone schlägt durch (ohne ihn zu fällen) |
 | Holzkiste (2) | Panzer und Mechs zermalmen sie | kleine Explosionen (Granate, Granatwerfer, die Salve des SCHREITERS …) | **brennt**, wenn Feuer eine Weile an ihr bleibt (Flammenwerfer, Brandfläche), und ist nach dem Abbrennen weg. MG-Feuer: nur Splitter |
-| Fass / Metallkiste (2) | – | erst größere: Rakete (Einwegwerfer, Raketenbündel), Kanone, C4, Bombe, Werfer, explodierendes Fahrzeug | Kugeln **prallen manchmal ab** (35 %, mit Metallklang) |
+| Fass / Metallkiste (2) | – | erst größere: Rakete (Einwegwerfer, Raketenbündel), Kanone, C4, Bombe, Werfer, explodierendes Fahrzeug | Kugeln **prallen manchmal ab** (nur Streifschüsse, flacher als 35°, davon 35 %, mit Metallklang; danach fliegen sie höchstens noch 110 px). Wer das Fass mitten trifft, bleibt stecken |
 | Sandsack (3) | Panzer und Mechs **schieben** ihn (bis zu 4 hintereinander) | Explosionen (die Granate nur sehr nah) | – |
 | Mauer (4) | – | nur schwere Sprengung: Kanone (1–2 Steine), Bombe, Werfer (viel), **C4 an der Mauer: großes Loch zum Breachen** | MG/Gewehr: nur Splitter und Staub („als grübe man sich hinein“) |
 | Fels, Beton (5) | – | nie | – |

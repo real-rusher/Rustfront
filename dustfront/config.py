@@ -4765,6 +4765,11 @@ ZERSTOERUNG = dict(
     # Fass (Metall): so oft prallt eine Kugel ab (mit Klang), statt stecken
     # zu bleiben; der Rest des Schadens nach dem Abprall.
     fass_abprall=0.35, fass_abprall_faktor=0.4,
+    fass_winkel=35.0,         # nur flacher als so viele Grad zur Oberflaeche (Streifschuss)
+    # Ein Abpraller taumelt und ist bald kraftlos: er fliegt hoechstens noch
+    # so weit (px). Weiter flogen sie bis zu den eigenen Schuetzen zurueck und
+    # drueckten sie in Deckung (Szene feuerschutz, gemessen).
+    fass_abprall_weite=110.0,
 )
 
 # Wasser (seit 0.34.131): wie sehr seichtes Wasser bremst. Tiefes sperrt

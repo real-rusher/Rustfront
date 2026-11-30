@@ -11492,7 +11492,10 @@ _falsch84 = []
 for _z84 in "Xbshkwr#":
     for _satz84 in ("", "wueste", "schnee"):
         _k84 = _kugel84("....%s........." % _z84, _satz84)
-        if _k84.lebt or not (3 * K.TILE <= _k84.pos.x < 5 * K.TILE):
+        # Seit 0.34.170 prallt eine Kugel vom Fass (X) manchmal ab und fliegt
+        # zurueck - durch kommt sie weiter nie.
+        zurueck_ = _z84 == "X" and _k84._fass_einmal and _k84.pos.x < 5 * K.TILE
+        if _k84.lebt or not (3 * K.TILE <= _k84.pos.x < 5 * K.TILE or zurueck_):
             _falsch84.append("%s/%s: x %.0f" % (_z84, _satz84 or "-", _k84.pos.x))
 pruef("Jedes Hindernis mit Bild haelt die Kugel auf, auf jedem Kartensatz",
       not _falsch84, ", ".join(_falsch84))
@@ -19512,9 +19515,9 @@ _vorschlag129 = dict(munition=3, medkit=3, buggy=4, krad=3, aufklaerung=5, napal
 _preis129 = {n_: c_ for n_, c_, _t in K.SCHLACHT["belohnungen"]}
 pruef("Preise: alles billiger als im Vorschlag, der Konter Flak billiger als der Tragschrauber",
       # Seit 0.34.154 kommen die gerufenen Waffen dazu (waffe_*), seit 0.34.163 der
-      # SCHREITER - die gab es im Vorschlag nicht.
+      # SCHREITER, seit 0.34.170 die weiteren Mechs - die gab es im Vorschlag nicht.
       set(_vorschlag129) <= set(_preis129)
-      and all(n_ in _vorschlag129 or n_.startswith("waffe_") or n_ == "schreiter" for n_ in _preis129)
+      and all(n_ in _vorschlag129 or n_.startswith("waffe_") or n_ in K.MECH_ARTEN for n_ in _preis129)
       and all(_preis129[n_] < _vorschlag129[n_] for n_ in _vorschlag129)
       and _preis129["flakwagen"] < _preis129["tragschrauber"], str(_preis129))
 pruef("... Panzer, Napalm und Tragschrauber frueher als im Vorschlag (dort erst ganz am Ende)",
@@ -23832,8 +23835,11 @@ _klang171 = []
 _alt_kl171 = _w171.klang
 _w171.klang = lambda n_, *a_, **k_: (_klang171.append(n_), _alt_kl171(n_, *a_, **k_))[1]
 _ab171 = 0
+_mitte171 = 0
 for _i in range(40):
-    _g = _GS171(_v171(1 + (_i % 25), 10) + pygame.Vector2(_i * 0.37, 0), 90.0, K.WAFFEN["sturm"], 0, None, "sturm")
+    # Streifschuss: senkrecht, aber knapp am runden Rand des Fasses.
+    _g = _GS171(_v171(1 + (_i % 25), 10) + pygame.Vector2((1 if _i % 2 else -1) * (9.5 + (_i % 7) * 0.4), 0),
+                90.0, K.WAFFEN["sturm"], 0, None, "sturm")
     _w171.dazu(_g)
     _w171.wesen.extend(_w171.neue)
     _w171.neue.clear()
@@ -23842,9 +23848,21 @@ for _i in range(40):
         if not _g.lebt or _g._fass_einmal:
             break
     _ab171 += 1 if _g._fass_einmal else 0
+for _i in range(20):
+    # Mitten drauf: senkrecht auf die Mitte des Fasses.
+    _g = _GS171(_v171(1 + _i, 10), 90.0, K.WAFFEN["sturm"], 0, None, "sturm")
+    _w171.dazu(_g)
+    _w171.wesen.extend(_w171.neue)
+    _w171.neue.clear()
+    for _ in range(20):
+        _tm171.schritt(K.FIXED_DT)
+        if not _g.lebt or _g._fass_einmal:
+            break
+    _mitte171 += 1 if _g._fass_einmal else 0
 _w171.klang = _alt_kl171
-pruef("Fass: manche Kugeln prallen ab (mit Metallklang), die meisten nicht",
-      3 <= _ab171 <= 25 and "metall_abprall" in _klang171, "%d von 40" % _ab171)
+pruef("Fass: Streifschuesse prallen manchmal ab (mit Metallklang), die meisten nicht",
+      4 <= _ab171 <= 30 and "metall_abprall" in _klang171, "%d von 40" % _ab171)
+pruef("... wer das Fass mitten trifft, bleibt stecken", _mitte171 == 0, "%d von 20" % _mitte171)
 pruef("Jedes neue Klanggeraeusch hat einen Klang",
       all(n_ in K.KLANG_NAMEN for n_ in ("holz_bruch", "mauer_bruch", "metall_bruch", "sand_bruch",
                                           "metall_abprall")))

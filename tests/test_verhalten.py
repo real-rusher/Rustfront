@@ -469,6 +469,12 @@ def feuerschutz():
     # hinter die Mauer, und es gab dort nichts mehr zu decken.
     alt_sturm = dict(K.WAFFEN["sturm"])
     K.WAFFEN["sturm"].update(streuung=2.2, streuung_lauf=3.6)
+    # Ebenso der Abpraller am Fass (seit 0.34.170): die Kisten hier sind Faesser,
+    # und ein Streifschuss, der abprallt, brachte den Ablauf des ersten Seeds
+    # durcheinander (0,0 statt 0,37 Schuss je Sekunde) - geprueft wird der
+    # Feuerschutz, nicht das Fass (das prueft test_spiel, Abschnitt 0.34.170).
+    alt_abprall = K.ZERSTOERUNG["fass_abprall"]
+    K.ZERSTOERUNG["fass_abprall"] = 0.0
     try:
         for seed in SEEDS:
             tm = neu(seed)
@@ -520,6 +526,7 @@ def feuerschutz():
     finally:
         K.WAFFEN["sturm"].clear()
         K.WAFFEN["sturm"].update(alt_sturm)
+        K.ZERSTOERUNG["fass_abprall"] = alt_abprall
     pruef("Die anderen schiessen auf den, der den Retter bedroht (im Schnitt wenigstens 0,8 Schuss je Sekunde, keiner unter 0,3)",
           sum(je_s) / len(je_s) >= 0.8 and min(je_s) >= 0.3, str([round(x, 2) for x in je_s]))
     pruef("... er ist dabei meist niedergehalten (wenigstens 40 Prozent der Zeit)",

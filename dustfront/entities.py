@@ -656,7 +656,7 @@ class Geschoss(Wesen):
                 if self.abprall > 0:
                     self._abprallen(teil)
                     return
-                if self._fass_abprall(kachel_hier, teil):
+                if self._fass_abprall(kachel_hier, teil, treffpunkt):
                     return
                 if type(self) is Geschoss:
                     # Scheinschaden (seit 0.34.170): Splitter aus Kiste und
@@ -670,13 +670,25 @@ class Geschoss(Wesen):
                 self.lebt = False
                 return
 
-    def _fass_abprall(self, kachel: int, teil) -> bool:
+    def _fass_abprall(self, kachel: int, teil, treffpunkt) -> bool:
         """Vom Fass (Metall) prallt eine Kugel manchmal ab, mit Klang (seit
         0.34.170, K.ZERSTOERUNG fass_abprall). Ob, haengt am Treffpunkt -
         so prallt sie beim Gast, der die Kugel mitrechnet, genauso ab."""
         if kachel != K.KISTE or type(self) is not Geschoss or self._fass_einmal:
             return False
         Z = K.ZERSTOERUNG
+        # Nur ein Streifschuss prallt ab (flacher als `fass_winkel` zur
+        # Oberflaeche); wer das Fass mitten trifft, bleibt stecken.
+        # Der Treffpunkt, nicht self.pos: die Kugel ist schon zurueckgesetzt
+        # und steht oft in der Kachel davor.
+        T = K.TILE
+        mitte = pygame.Vector2((int(treffpunkt.x // T) + 0.5) * T, (int(treffpunkt.y // T) + 0.5) * T)
+        normal = treffpunkt - mitte
+        if normal.length_squared() < 1.0 or self.tempo.length_squared() < 1.0:
+            return False
+        flach = 90.0 - abs(pygame.Vector2(self.tempo).normalize().angle_to(-normal.normalize()))
+        if abs((flach + 180.0) % 360.0 - 180.0) > Z["fass_winkel"]:
+            return False
         los = (int(self.pos.x * 7.0) + int(self.pos.y * 13.0)) % 100
         if los >= int(Z["fass_abprall"] * 100):
             return False
@@ -685,6 +697,7 @@ class Geschoss(Wesen):
         self.abprall_faktor = Z["fass_abprall_faktor"]
         Geschoss._abprallen(self, teil)
         self.abprall_faktor = faktor
+        self.rest = min(self.rest, Z["fass_abprall_weite"])
         self.welt.klang("metall_abprall", 0.5, pygame.Vector2(self.pos), self.ebene)
         return True
 

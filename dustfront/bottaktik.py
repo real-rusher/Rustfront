@@ -696,6 +696,10 @@ def unterdrueckung_pruefen(g) -> None:
     for gs in g.welt.wesen:
         if not isinstance(gs, Geschoss) or not gs.lebt:
             continue
+        if getattr(gs, "_fass_einmal", False):
+            # Vom Fass abgeprallt (seit 0.34.170): taumelt kraftlos, und seine
+            # Richtung zeigt nicht mehr zum Schuetzen - sie verriete die Peilung.
+            continue
         for x in bots:
             if gs.ebene != x.ebene or gs.quelle_fraktion == x.fraktion:
                 continue
