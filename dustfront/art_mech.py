@@ -275,7 +275,8 @@ def rumpf_schatten(bilder, name: str, winkel: float) -> pygame.Surface:
     """Der Schatten des Rumpfs auf den Beinen, gedreht und gemerkt - der
     Umriss ist fuer jeden Insassen derselbe."""
     k = _raster(winkel)
-    return _merken(("schreiter_rumpf_schatten", k),
+    # Je Mech ein eigener Umriss (seit 0.34.169): der Schluessel traegt die Art.
+    return _merken((name.split("_rumpf")[0] + "_rumpf_schatten", k),
                    lambda: _rumpf_schatten_aus(bilder.gedreht(name, k)))
 
 

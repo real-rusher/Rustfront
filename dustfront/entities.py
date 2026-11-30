@@ -289,6 +289,69 @@ def wolke(welt, pos, anzahl, tempo, dauer, farbe, ebene, groesse=1,
             dauer * RND.uniform(0.6, 1.2), farbe, groesse, art, reibung, ebene))
 
 
+def _huelse_weg(reibung: float, dauer: float) -> float:
+    """Wie weit eine Huelse je px/s Starttempo rollt (Partikel.schritt
+    bremst um `reibung` je Sekunde)."""
+    if reibung <= 0.0:
+        return dauer
+    return (1.0 - math.exp(-reibung * dauer)) / reibung
+
+
+def _auf_fahrzeug(welt, punkt, ebene, traeger, rand):
+    """Das Fahrzeug, auf dessen Blech `punkt` liegt (auch der eigene Wagen)."""
+    kandidaten = [a for a in welt.nahe(punkt, 48.0, ebene) if getattr(a, "ist_fahrzeug", False)]
+    if traeger is not None and getattr(traeger, "ist_fahrzeug", False) and traeger not in kandidaten:
+        kandidaten.append(traeger)
+    for a in kandidaten:
+        if getattr(a, "lebt", True) and a.beruehrt(punkt, rand):
+            return a
+    return None
+
+
+def huelse_werfen(welt, von, tempo, dauer: float, reibung: float, ebene: int,
+                  traeger=None) -> None:
+    """Eine Patronenhuelse auswerfen (seit 0.34.169, K.HUELSE): sie bleibt
+    nicht auf einem Fahrzeug liegen (sie rollt herunter), nicht in einer
+    Mauer (sie prallt ab) und nicht auf dem Wasser (sie versinkt)."""
+    h = K.HUELSE
+    von = pygame.Vector2(von)
+    v = pygame.Vector2(tempo)
+    if welt.schuss_halt(von, ebene):
+        return                       # der Lauf steckt in der Mauer: keine Huelse
+    weg = _huelse_weg(reibung, dauer)
+    rest = von + v * weg
+    if v.length_squared() > 1.0 and _auf_fahrzeug(welt, rest, ebene, traeger, 1.0) is not None:
+        # Vom Blech herunter: in Wurfrichtung weiter, bis sie daneben liegt.
+        richtung = v.normalize()
+        weiter = 0.0
+        while weiter < h["abrollen"]:
+            weiter += h["schritt"]
+            if _auf_fahrzeug(welt, rest + richtung * weiter, ebene, traeger, h["rand"]) is None:
+                break
+        rest = rest + richtung * weiter
+        v = (rest - von) / max(1e-6, weg)
+    # Feste Kacheln auf dem Weg: dort abprallen, davor liegen bleiben.
+    strecke = rest - von
+    laenge = strecke.length()
+    if laenge > 0.5:
+        schritte = max(1, int(laenge / h["schritt"]))
+        teil = strecke / schritte
+        p = pygame.Vector2(von)
+        for i in range(schritte):
+            q = p + teil
+            if welt.schuss_halt(q, ebene):
+                frei = p - von
+                v = frei / max(1e-6, weg)
+                v -= teil.normalize() * (v.length() * h["abprall"]) if teil.length_squared() > 0 else 0
+                rest = p
+                break
+            p = q
+    d = K.KACHELN.get(welt.ebene(ebene).kachel(int(rest.x // K.TILE), int(rest.y // K.TILE)), {})
+    if d.get("sperrt") or d.get("seicht") or d.get("loch"):
+        dauer = min(dauer, h["sinken"])
+    welt.partikel.append(Partikel(von, v, dauer, (176, 140, 62), 1, "huelse", reibung, ebene))
+
+
 # ══════════════════════════════════════════════════════════════════
 # Der Tod (seit 0.34.33)
 # ══════════════════════════════════════════════════════════════════
@@ -493,6 +556,12 @@ class Geschoss(Wesen):
         # Je Koerper, durch den es geht, so viel des Schadens bleibt (seit
         # 0.34.154, Jagdkanone; sonst 1).
         self.durch_faktor = float(daten.get("durch_faktor", 1.0))
+        # Durch Gelaende bis zu dieser Widerstandsstufe (seit 0.34.169,
+        # K.WIDERSTAND; die Jagdkanone durch Baeume): ohne Bremse, je
+        # Kachel einmal Splitter und `gelaende_faktor` vom Schaden.
+        self.durch_gelaende = int(daten.get("durch_gelaende", 0))
+        self.gelaende_faktor = float(daten.get("gelaende_faktor", 1.0))
+        self._durch_kacheln = None
         if daten.get("bild_flug"):
             self.bild = daten["bild_flug"]
             self.spur = None
@@ -569,8 +638,10 @@ class Geschoss(Wesen):
                 return
             # Jede feste Kachel haelt die Kugel auf (seit 0.34.26) - die
             # Panzerbuechse nur eine Mauer (seit 0.34.62).
+            if self.durch_gelaende > 0:
+                self._gelaende_pruefen()
             if self.welt.schuss_halt(self.pos, self.ebene, self.radius,
-                                     self.durch_deckung):
+                                     self.durch_deckung, self.durch_gelaende):
                 if self.durchdringen > 0.0:
                     if self._eindringen is None:
                         self._eindringen = self.durchdringen
@@ -586,6 +657,31 @@ class Geschoss(Wesen):
             if self.rest <= 0:
                 self.lebt = False
                 return
+
+    def _gelaende_pruefen(self) -> None:
+        """Steckt das Geschoss in Gelaende, durch das es geht (Baum)? Dann
+        einmal je Kachel: weniger Schaden und Splitter, auch beim Gast."""
+        e = self.welt.ebene(self.ebene)
+        tx, ty = int(self.pos.x // K.TILE), int(self.pos.y // K.TILE)
+        kachel = e.kachel(tx, ty)
+        if not K.KACHELN[kachel]["fest"] or K.widerstand(kachel) > self.durch_gelaende:
+            return
+        if self._durch_kacheln is None:
+            self._durch_kacheln = set()
+        if (tx, ty) in self._durch_kacheln:
+            return
+        # Nur, wenn es den Stamm wirklich beruehrt (runde Huelle), nicht
+        # schon die Ecke der Kachel daneben.
+        if not self.welt.schuss_halt(self.pos, self.ebene, self.radius):
+            return
+        self._durch_kacheln.add((tx, ty))
+        self.schaden_wert *= self.gelaende_faktor
+        self._gelaende_durch(kachel)
+
+    def _gelaende_durch(self, kachel: int) -> None:
+        """Was man sieht, wenn es durch Gelaende geht - hier nur Funken."""
+        wolke(self.welt, self.pos, 6, 140, 0.2, (196, 160, 110), self.ebene,
+              1, "funke", 40.0, self.winkel)
 
     def _durchschlaegt(self, ziel) -> bool:
         """Geht es durch dieses Ziel hindurch? Durch alles ausser rechteckig
@@ -3432,9 +3528,11 @@ class Spieler(Wesen):
                               self.waffe_name, self)
         for _ in range(d["huelsen"]):
             aus = self.winkel + 90 + RND.uniform(-20, 20)
-            self.welt.partikel.append(Partikel(
-                self.pos, pygame.Vector2(RND.uniform(60, 110), 0).rotate(aus),
-                0.8, (176, 140, 62), 1, "huelse", 4.0, self.ebene))
+            # Ueber huelse_werfen (seit 0.34.169): wer im Wagen oder Mech
+            # sitzt, dessen Huelsen rollen vom Blech.
+            huelse_werfen(self.welt, self.pos, pygame.Vector2(RND.uniform(60, 110), 0).rotate(aus),
+                          0.8, 4.0, self.ebene, getattr(self, "fahrzeug", None)
+                          or getattr(self, "mitfahrt", None))
 
     def schlagen(self, daten: dict | None = None) -> None:
         """Kurzer Schlag in einen Kegel vor dem Spieler.

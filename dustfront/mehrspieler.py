@@ -4497,12 +4497,12 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, FrontTeil, 
                                  K.C_AMBER if rest <= 0.0 else K.C_MUTED, 1,
                                  ausrichtung="mitte")
                 unten += 10
-            if schwer and wagen.art == "schreiter" and not wagen.kaputt:
-                # Der Raketenkasten (seit 0.34.163): wie viele noch drin sind.
-                voll = K.FAHRZEUG_WAFFEN["mech_raketen"]["magazin"]
-                text = "RAKETEN %d/%d" % (wagen.raketen, voll)
+            if schwer and getattr(wagen, "ist_mech", False) and not wagen.kaputt:
+                # Die Munition des Mechs (seit 0.34.163 der Raketenkasten, seit
+                # 0.34.169 je Mech eigen: Schreiter.munition_text).
+                text, bereit = wagen.munition_text()
                 SCHRIFT.zeichnen(ziel, text, int(p.x), int(p.y) + unten,
-                                 K.C_AMBER if wagen.raketen > 0 else K.C_MUTED, 1,
+                                 K.C_AMBER if bereit else K.C_MUTED, 1,
                                  ausrichtung="mitte")
                 unten += 10
             if (wagen is not None and not wagen.kaputt and getattr(wagen, "mg_waffe", None)
@@ -4612,7 +4612,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, FrontTeil, 
                     self._tastenname("links"), self._tastenname("rechts"),
                     ("[LMB] KANONE  [RMB] MG" if wagen.art == "panzer"
                      else "[LMB] KANONE  [RMB] ZIELFERNROHR" if wagen.art == "jagdpanzer"
-                     else "[LMB] ZWILLINGS-MG  [RMB] RAKETEN" if wagen.art == "schreiter"
+                     else wagen.steuer_hilfe() if getattr(wagen, "ist_mech", False)
                      else "[LMB] MG"),
                     taste_e)
             elif wagen is not None and wagen.art == "tragschrauber":

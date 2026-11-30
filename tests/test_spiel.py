@@ -23433,6 +23433,241 @@ pruef("... vier Mann im Osten und ein Wagen im Norden: die Front zeigt nach Oste
       _r168f.x > 0.85, "%.2f %.2f" % (_r168f.x, _r168f.y))
 _tm168.verlassen()
 
+# ── 0.34.169: Widerstand, Jagdkanone durch Baeume, Anlegen, Niederhalten, Huelsen ─
+print("\n-- 0.34.169: Widerstand des Gelaendes, Bots legen an, Huelsen")
+pruef("Widerstand: Kaktus/Baum 1 (sehr leicht), Kisten 2, Sandsack 3, Mauer 4, Fels 5",
+      (K.widerstand(K.KAKTUS), K.widerstand(K.HOLZKISTE), K.widerstand(K.SANDSACK),
+       K.widerstand(K.WAND), K.widerstand(K.FELS)) == (1, 2, 3, 4, 5))
+pruef("... jede feste Kachel hat eine Stufe; niedrig (bis 3) heisst nicht sichtdicht, ab 4 sichtdicht",
+      all((K.widerstand(k_) >= 4) == bool(d_["sicht"]) and K.widerstand(k_) >= 1
+          for k_, d_ in K.KACHELN.items() if d_["fest"])
+      and all(K.widerstand(k_) == 0 for k_, d_ in K.KACHELN.items() if not d_["fest"]),
+      str({d_["name"]: K.widerstand(k_) for k_, d_ in K.KACHELN.items()}))
+pruef("... fuer jede Stufe ein Name", len(K.WIDERSTAND_NAMEN) == 6)
+_tm169 = _TM87.Testmodus(app, karte="staubtal_offen")
+_tm169.wiedereinstieg = False
+_w169 = _tm169.welt
+_e169 = _w169.ebene(0)
+_pl169 = _freie_flaeche86(_w169, random.Random(169), 16, 6)
+_tx169, _ty169 = _pl169
+_e169.setzen(_tx169 + 4, _ty169 + 2, K.KAKTUS)
+_e169.setzen(_tx169 + 7, _ty169 + 2, K.KAKTUS)
+_e169.setzen(_tx169 + 11, _ty169 + 2, K.WAND)
+_ex169 = []
+_alt_ex169 = _w169.explosion
+
+
+def _ex169f(p_, e_, r_, art_="spreng", von_=None):
+    _ex169.append((art_, r_))
+    return _alt_ex169(p_, e_, r_, art_, von_)
+
+
+_w169.explosion = _ex169f
+from dustfront.fahrzeug import Panzergranate as _PG169
+_start169 = pygame.Vector2((_tx169 + 1) * K.TILE, (_ty169 + 2) * K.TILE + 16)
+_g169 = _PG169(pygame.Vector2(_start169), 0.0, K.FAHRZEUG_WAFFEN["jagdkanone"], 0, None, "jagdkanone")
+_w169.dazu(_g169); _w169.wesen.extend(_w169.neue); _w169.neue.clear()
+_s0169 = _g169.schaden_wert
+for _ in range(60):
+    _tm169.schritt(K.FIXED_DT)
+    if not _g169.lebt:
+        break
+_durch169 = [r_ for a_, r_ in _ex169 if a_ == "jagd_durch"]
+pruef("Die Jagdkanone geht durch zwei Baeume (Holz-Effekt) und schlaegt erst an der Mauer ein",
+      len(_durch169) == 2 and all(int(r_) // 100000 == 2 for r_ in _durch169)
+      and _g169.pos.x >= (_tx169 + 10) * K.TILE and any(a_ == "jagd_einschlag" for a_, _r in _ex169),
+      "%s, x %.0f" % (_ex169, _g169.pos.x))
+pruef("... ohne langsamer zu werden; der Schaden sinkt je Stamm um gelaende_faktor",
+      abs(_g169.tempo.length() - K.FAHRZEUG_WAFFEN["jagdkanone"]["tempo"]) < 1.0
+      and abs(_g169.schaden_wert - _s0169 * K.FAHRZEUG_WAFFEN["jagdkanone"]["gelaende_faktor"] ** 2) < 0.5,
+      "%.1f / %.1f" % (_g169.tempo.length(), _g169.schaden_wert))
+from dustfront.entities import Geschoss as _GS169
+_k169 = _GS169(pygame.Vector2(_start169), 0.0, K.WAFFEN["sturm"], 0, None, "sturm")
+_w169.dazu(_k169); _w169.wesen.extend(_w169.neue); _w169.neue.clear()
+for _ in range(60):
+    _tm169.schritt(K.FIXED_DT)
+    if not _k169.lebt:
+        break
+pruef("... eine gewoehnliche Kugel bleibt im ersten Baum stecken",
+      not _k169.lebt and _k169.pos.x < (_tx169 + 5) * K.TILE, "x %.0f" % _k169.pos.x)
+_b169 = pygame.Surface((K.GAME_W, K.GAME_H))
+_tm169.zeichnen(_b169, 0.5)
+_w169.explosion = _alt_ex169
+
+# Anlegen: der Bot-Scharfschuetze schiesst nur mit Fokus, wer sich traut, steht.
+_bot169 = _tm169.bot_setzen(pygame.Vector2((_tx169 + 1) * K.TILE + 16, (_ty169 + 5) * K.TILE + 16), 0,
+                            {"team": 0, "hirn": "goap", "waffe": "scharf"})
+_h169 = _bot169.hirn
+_bot169.fokus = 0.0
+_h169.unterdrueckt = 0.0
+_h169.innen.stress = 0.0
+_wl169, _f169, _z169 = _h169._anlegen(K.FIXED_DT, pygame.Vector2(1, 0), True, False)
+pruef("Anlegen: ohne Fokus kein Schuss - er legt an (zielt) und bleibt stehen, weil er sich traut",
+      _h169.traut_sich() and not _f169 and _z169 and _wl169.length_squared() == 0.0
+      and _h169._schuss_will > 0.0)
+_bot169.fokus = 1.0
+_wl169, _f169, _z169 = _h169._anlegen(K.FIXED_DT, pygame.Vector2(1, 0), False, False)
+pruef("... der Wunsch haelt, und mit vollem Fokus bricht der Schuss", _f169 and _z169)
+_h169.innen.stress = 0.9
+_bot169.fokus = 0.85
+_wl169, _f169, _z169 = _h169._anlegen(K.FIXED_DT, pygame.Vector2(1, 0), True, False)
+pruef("... unter Stress traut er sich nicht: er laeuft weiter und schiesst schon bei 80 Prozent",
+      not _h169.traut_sich() and _f169 and _wl169.length_squared() > 0.0)
+_h169.innen.stress = 0.0
+_ziel169 = _tm169.puppe_setzen(_bot169.pos + pygame.Vector2(700, 0), 0, {"team": 1})
+_ziel169.tempo.update(0, 150)
+_h169.ziel = _ziel169
+_h169.gesehen[_ziel169] = (pygame.Vector2(_ziel169.pos), 0, _w169.zeit)
+_vp169 = _h169._vorhalt(pygame.Vector2(_ziel169.pos))
+_soll169 = 700.0 / K.WAFFEN["scharf"]["tempo"] * 150.0 * K.BOTS["anlegen"]["vorhalt"]
+pruef("Vorhalt: auf ein laufendes Ziel um die Strecke, die es in der Flugzeit laeuft",
+      abs((_vp169 - _ziel169.pos).y - _soll169) < 2.0 and abs((_vp169 - _ziel169.pos).x) < 0.5,
+      "%.1f soll %.1f" % ((_vp169 - _ziel169.pos).y, _soll169))
+pruef("Niederhalten: ein MG reicht dabei weiter als gezielt (gemeldet: MG stand stumm in Stellung)",
+      _h169.druck_reichweite("lmg") >= 800.0 > _h169.reichweite_jetzt("lmg"),
+      "%.0f / %.0f" % (_h169.druck_reichweite("lmg"), _h169.reichweite_jetzt("lmg")))
+pruef("... nie weiter als die Kugel fliegt",
+      all(_h169.druck_reichweite(n_) <= max(K.WAFFEN[n_]["reichweite"], _h169.reichweite_jetzt(n_))
+          for n_ in K.BOTS["druck_weite"]))
+_txt169 = []
+_alt_s169 = _TM87.SCHRIFT.zeichnen
+_TM87.SCHRIFT.zeichnen = lambda z_, t_, *a_, **k_: (_txt169.append(t_), _alt_s169(z_, t_, *a_, **k_))[1]
+_bot169.fokus = 0.4
+_h169._schuss_will = 1.0
+_h169._mutig_angelegt = True
+_tm169.blick = 0
+try:
+    _tm169._info_zeichnen(_b169)
+finally:
+    _TM87.SCHRIFT.zeichnen = _alt_s169
+pruef("Testmodus INFO: LEGT AN mit Fokus und TRAUT SICH", any("LEGT AN 40%" in t_ and "TRAUT SICH" in t_
+                                                              for t_ in _txt169), str(_txt169[:12]))
+
+# Huelsen: nie auf einem Fahrzeug, nie in einer Mauer, im Wasser versinken sie.
+from dustfront.entities import huelse_werfen as _hw169
+_m169 = _tm169.fahrer_setzen(pygame.Vector2((_tx169 + 8) * K.TILE, (_ty169 + 4) * K.TILE), 0,
+                             {"team": 0, "fahrzeug": "schreiter", "winkel": 0.0}).fahrzeug
+_m169.fahrer.hirn = None
+_n169 = len(_w169.partikel)
+for _i in range(int(1.5 / K.FIXED_DT)):
+    _m169.feuer = True
+    _tm169.schritt(K.FIXED_DT)
+_hs169 = [p_ for p_ in _w169.partikel if p_.art == "huelse"]
+_ende169 = [p_.pos + p_.tempo * ((1 - math.exp(-p_.reibung * p_.leben)) / p_.reibung) for p_ in _hs169]
+pruef("Huelsen des SCHREITERS rollen vom Blech: keine bleibt auf dem Mech liegen (vorher alle)",
+      len(_hs169) >= 5 and not any(_m169.beruehrt(q_, 0.0) for q_ in _ende169),
+      "%d Huelsen, %d auf dem Mech" % (len(_hs169), sum(1 for q_ in _ende169 if _m169.beruehrt(q_, 0.0))))
+_wand169 = pygame.Vector2((_tx169 + 11) * K.TILE - 6, (_ty169 + 2) * K.TILE + 16)
+_vor169 = len(_w169.partikel)
+_hw169(_w169, _wand169 - pygame.Vector2(8, 0), pygame.Vector2(200, 0), 0.8, 4.0, 0)
+_p169 = _w169.partikel[-1]
+_q169 = _p169.pos + _p169.tempo * ((1 - math.exp(-4.0 * 0.8)) / 4.0)
+pruef("... an einer Mauer prallt sie ab und bleibt davor liegen",
+      len(_w169.partikel) == _vor169 + 1 and not _w169.schuss_halt(_q169, 0)
+      and _q169.x < (_tx169 + 11) * K.TILE, "%.1f" % _q169.x)
+_e169.setzen(_tx169 + 14, _ty169 + 2, K.WASSER_TIEF)
+_hw169(_w169, pygame.Vector2((_tx169 + 14) * K.TILE - 10, (_ty169 + 2) * K.TILE + 16),
+       pygame.Vector2(80, 0), 0.8, 4.0, 0)
+pruef("... faellt sie ins tiefe Wasser, versinkt sie", _w169.partikel[-1].dauer <= K.HUELSE["sinken"])
+_tm169.zeichnen(_b169, 0.5)
+_tm169.verlassen()
+
+# Weitere Mechs (testweise): BRECHER, GLUTSTAMPFER, BOLLWERK.
+from dustfront import fahrzeug as _FZ169, art_mechs as _AM169, kartensymbole as _KS169
+from dustfront.core import Bilder as _Bilder169
+_bild169 = _Bilder169(None)
+_namen169 = []
+for _a in _AM169.ARTEN:
+    _namen169 += [_a, _a + "_wrack", _a + "_schatten", _a + "_rumpf", _a + "_rumpf_fahrer"]
+    _namen169 += ["%s_rumpf_%s_fahrer" % (_a, k_["name"].lower()) for k_ in K.TEAMS["kombi"]]
+_namen169.append("bollwerk_schild")
+_fehlt169 = [n_ for n_ in _namen169 if _bild169.bild(n_) is None
+             or _bild169.bild(n_).get_size() != tuple(K.BILD_MASS[n_])]
+pruef("Weitere Mechs: jedes Bild (Beine, Rumpf leer/Pilot/Mannschaft, Wrack, Schatten, Schild) baut sich",
+      not _fehlt169, str(_fehlt169))
+pruef("... und es gibt sie als Fahrzeugart, im Testmodus-Spawner und als Kartensymbol",
+      all(a_ in _FZ169.ARTEN and a_ in _KS169.ZEICHNER and a_ in K.PANZERUNG for a_ in _AM169.ARTEN)
+      and all(any(e_.name.startswith(a_.upper()) for e_ in _TM87.eintraege()) for a_ in _AM169.ARTEN))
+_fl169 = {}
+for _a in _AM169.ARTEN:
+    _bb = _AM169.beine(_a, 0.25, 1.0)
+    _fl169[_a] = pygame.mask.from_surface(_bb, 30).count()
+pruef("... jeder hat eigene Beine (die Bilder unterscheiden sich)",
+      len(set(_fl169.values())) == 3, str(_fl169))
+_tm170 = _TM87.Testmodus(app, karte="staubtal_offen")
+_tm170.wiedereinstieg = False
+_pl170 = _freie_flaeche86(_tm170.welt, random.Random(170), 26, 10)
+_v170 = lambda x_, y_: pygame.Vector2((_pl170[0] + x_ + 0.5) * K.TILE, (_pl170[1] + y_ + 0.5) * K.TILE)
+_erg170 = {}
+for _a, _knopf, _weit in (("brecher", "feuer", 12), ("brecher", "zweit", 12),
+                          ("glutstampfer", "feuer", 6), ("glutstampfer", "zweit", 12),
+                          ("bollwerk", "feuer", 12)):
+    _f170 = _tm170.fahrer_setzen(_v170(2, 4), 0, {"team": 0, "fahrzeug": _a, "winkel": 0.0})
+    _m170 = _f170.fahrzeug
+    _f170.hirn = None
+    _z170 = _tm170.puppe_setzen(_v170(2 + _weit, 4), 0, {"team": 1})
+    _z170.max_leben = _z170.leben = 5000.0
+    for _ in range(int(3.0 / K.FIXED_DT)):
+        setattr(_m170, _knopf, True)
+        _f170.ziel = pygame.Vector2(_z170.pos)
+        _tm170.schritt(K.FIXED_DT)
+    _erg170[(_a, _knopf)] = 5000.0 - _z170.leben
+    _tm170.loeschen(_m170) if hasattr(_tm170, "loeschen") else None
+    _z170.lebt = False
+    _f170.lebt = False
+    _tm170.schritt(K.FIXED_DT)
+pruef("BRECHER: beide Maschinenkanonen treffen (LMB links, RMB rechts)",
+      _erg170[("brecher", "feuer")] > 100 and _erg170[("brecher", "zweit")] > 100, str(_erg170))
+pruef("GLUTSTAMPFER: Flamme nah, Panzerkanone weit", _erg170[("glutstampfer", "feuer")] > 100
+      and _erg170[("glutstampfer", "zweit")] > 100, str(_erg170))
+pruef("BOLLWERK: der Flak-Zwilling trifft am Boden", _erg170[("bollwerk", "feuer")] > 50, str(_erg170))
+_f170 = _tm170.fahrer_setzen(_v170(10, 4), 0, {"team": 0, "fahrzeug": "bollwerk", "winkel": 0.0})
+_m170 = _f170.fahrzeug
+_f170.hirn = None
+from dustfront.entities import schaden_an as _sa170
+_schad170 = []
+for _oben in (False, True):
+    for _ in range(80):
+        _m170.zweit = _oben
+        _f170.ziel = _m170.pos + pygame.Vector2(300, 0)
+        _tm170.schritt(K.FIXED_DT)
+    _l0 = _m170.leben
+    _sa170(_m170, 100.0, None, None, "panzerbrechend", _m170.pos + pygame.Vector2(200, 0))
+    _schad170.append(_l0 - _m170.leben)
+pruef("BOLLWERK: RMB faehrt den Schild vor den Rumpf, er haelt von vorn den groessten Teil ab",
+      _m170.schild_oben and _schad170[1] <= _schad170[0] * (1.0 - K.BOLLWERK["schild_halt"]) + 0.5,
+      str(_schad170))
+_tempo170 = []
+for _oben in (False, True):
+    _hoch170 = 0.0
+    for _i in range(int(2.0 / K.FIXED_DT)):
+        _m170.zweit = _oben
+        _m170.gas = 1.0
+        _f170.ziel = _m170.pos + pygame.Vector2(300, 0)
+        _tm170.schritt(K.FIXED_DT)
+        if _i * K.FIXED_DT >= 1.0:          # erst, wenn der Schild steht
+            _hoch170 = max(_hoch170, _m170.geschw.length())
+    _tempo170.append(_hoch170)
+pruef("... und mit dem Schild vorn schreitet er langsamer (schild_tempo)",
+      _tempo170[1] <= K.BOLLWERK["hoechst"] * K.BOLLWERK["schild_tempo"] + 1.0 < _tempo170[0],
+      "%.1f / %.1f" % tuple(_tempo170))
+_kop170 = _FZ169.neu("bollwerk", _m170.pos)
+_kop170.netz_extra_setzen(_m170.netz_extra())
+_br170 = _FZ169.neu("brecher", _m170.pos)
+_br170.links.rest, _br170.rechts.rest = 7, 12
+_br2_170 = _FZ169.neu("brecher", _m170.pos)
+_br2_170.netz_extra_setzen(_br170.netz_extra())
+pruef("Netz: Magazine und Schildstand kommen beim Gast an (netz_extra)",
+      _kop170.schild_stand == round(_m170.schild_stand, 1) and _kop170.flak_mag.rest == _m170.flak_mag.rest
+      and (_br2_170.links.rest, _br2_170.rechts.rest) == (7, 12))
+pruef("Anzeige: jeder Mech sagt, wie er bedient wird und was er noch hat",
+      all(_FZ169.neu(a_, _m170.pos).steuer_hilfe().startswith("[LMB]")
+          and _FZ169.neu(a_, _m170.pos).munition_text()[0] for a_ in _AM169.ARTEN + ("schreiter",)))
+_tm170.blick = 0
+_tm170.zeichnen(_b169, 0.5)
+_tm170._info_zeichnen(_b169)
+_tm170.verlassen()
+
 print()
 print("FEHLER:", fails or "keine")
 pygame.quit()

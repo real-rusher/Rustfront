@@ -483,6 +483,17 @@ class Taktik:
                 return True
         return False
 
+    def druck_reichweite(self, name=None) -> float:
+        """So weit haelt er mit dieser Waffe nieder (seit 0.34.169, K.BOTS
+        druck_weite): weiter als er gezielt schiesst, nie weiter als die
+        Kugel fliegt."""
+        name = name or self.k.waffe_name
+        reich = self.reichweite_jetzt(name)
+        weit = K.BOTS["druck_weite"].get(name)
+        if weit is None:
+            return reich
+        return max(reich, min(float(weit), float(K.WAFFEN[name].get("reichweite", weit))))
+
     def _abdruecken(self, dt: float, punkt, ein: dict) -> bool:
         """Auf einen Punkt schiessen, auf den das Fadenkreuz gerade zeigt -
         in Feuerstoessen wie im Kampf, mit der Waffe, die passt."""
@@ -490,6 +501,12 @@ class Taktik:
         b = K.BOTS
         abstand = k.pos.distance_to(punkt)
         waffe = self._beste_waffe(abstand)
+        if waffe is not None and abstand > self.druck_reichweite(waffe[1]):
+            # Auf Weite die Waffe, die so weit niederhalten kann (das MG).
+            weiter = [p for p in self._waffen_mit_munition()
+                      if self.druck_reichweite(p[1]) >= abstand]
+            if weiter:
+                waffe = max(weiter, key=lambda p: self.druck_reichweite(p[1]))
         if waffe is None:
             return False
         nr, _name = waffe
@@ -502,7 +519,7 @@ class Taktik:
                 ein["knoepfe"].append("nachladen")
             return False
         if (k.nachlade_rest > 0 or self.reaktion_rest > 0.0
-                or abstand > self.reichweite_jetzt()):
+                or abstand > self.druck_reichweite()):
             return False
         from .bots import _winkel_diff, _winkel_zu
         if abs(_winkel_diff(self.blick, _winkel_zu(k.pos, punkt))) > 6.0:

@@ -706,6 +706,9 @@ def aufbau_bild(bilder, name: str, winkel: float, rueckstoss: float) -> pygame.S
             from .art_neue_fahrzeuge import flak_lafette as zeichner
         elif name.startswith("schreiter_rumpf"):
             from .art_mech import rumpf as zeichner     # die MG-Rohre laufen zurueck
+        elif name.startswith(("brecher_rumpf", "glutstampfer_rumpf", "bollwerk_rumpf")):
+            from .art_mechs import zeichner as _z       # seit 0.34.169
+            zeichner = _z(name)
         else:
             zeichner = panzer_turm if name.startswith("panzer_turm") else panzerwagen_ring
         roh = _WANNEN.get((name, rk))

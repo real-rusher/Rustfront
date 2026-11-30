@@ -176,7 +176,7 @@ OPTIONEN = {
     # Seit 0.34.73: die Klasse (K.KLASSEN) - Waffen, Vorteile, Faehigkeit (C).
     "klasse": ("KLASSE", lambda: [""] + list(K.KLASSEN),
                lambda v: K.KLASSEN[v]["name"] if v in K.KLASSEN else "KEINE"),
-    "fahrzeug": ("FAHRZEUG", lambda: ["panzer", "panzerwagen", "buggy", "krad", "jagdpanzer", "trosswagen", "spulenwagen", "funkwagen", "werfer", "tragschrauber", "flakwagen", "schreiter"],
+    "fahrzeug": ("FAHRZEUG", lambda: ["panzer", "panzerwagen", "buggy", "krad", "jagdpanzer", "trosswagen", "spulenwagen", "funkwagen", "werfer", "tragschrauber", "flakwagen", "schreiter", "brecher", "glutstampfer", "bollwerk"],
                  lambda v: v.upper()),
     "fuehrer": ("ANFÜHRER", lambda: ["funk", "ohne", "keiner"],
                 lambda v: {"funk": "MIT FUNK", "ohne": "OHNE FUNK", "keiner": "KEINER"}[v]),
@@ -331,6 +331,16 @@ def eintraege() -> list:
         # Zeiger, LMB Zwillings-MG, RMB Raketensalve. INFO (8) zeigt die Fuesse.
         Eintrag("SCHREITER", "OBJEKTE", ("anzahl", "streuung", "winkel"),
                 lambda t, p, e, w: t.fahrzeug_setzen("schreiter", p, e, w)),
+        # Seit 0.34.169 testweise die weiteren Mechs (art_mechs.py): BRECHER
+        # mit zwei Maschinenkanonen (LMB links, RMB rechts), GLUTSTAMPFER mit
+        # Flammenwerfer (LMB) und Panzerkanone (RMB), BOLLWERK mit Flak-Zwilling
+        # (LMB) und Schild (RMB halten). Noch nicht im Nachschub.
+        Eintrag("BRECHER (MECH)", "OBJEKTE", ("anzahl", "streuung", "winkel"),
+                lambda t, p, e, w: t.fahrzeug_setzen("brecher", p, e, w)),
+        Eintrag("GLUTSTAMPFER (MECH)", "OBJEKTE", ("anzahl", "streuung", "winkel"),
+                lambda t, p, e, w: t.fahrzeug_setzen("glutstampfer", p, e, w)),
+        Eintrag("BOLLWERK (MECH)", "OBJEKTE", ("anzahl", "streuung", "winkel"),
+                lambda t, p, e, w: t.fahrzeug_setzen("bollwerk", p, e, w)),
         # Seit 0.34.108: Nachschub fuer die Front. Mit einer Figur (SPIELER,
         # ICH) hinten dranstellen und E druecken.
         Eintrag("TROSSWAGEN", "OBJEKTE", ("anzahl", "streuung", "winkel"),
@@ -2788,7 +2798,7 @@ class Testmodus(Gefecht):
         Kreis rechts), Gang, Schritte und Raketen."""
         kam = self.kamera
         for b in self.fahrzeuge:
-            if b.art != "schreiter" or b.ebene != self.blick or b.kaputt:
+            if not getattr(b, "ist_mech", False) or b.ebene != self.blick or b.kaputt:
                 continue
             for seite in (-1, 1):
                 q = kam.zu_bild(b.fuss_ort(seite))
@@ -2798,8 +2808,8 @@ class Testmodus(Gefecht):
                 else:
                     pygame.draw.circle(ziel, K.C_TEAL, (int(q.x), int(q.y)), 3, 1)
             p = kam.zu_bild(b.pos)
-            SCHRIFT.zeichnen(ziel, "GANG %.2f  WEITE %.2f  SCHRITTE %d  RAKETEN %d" % (
-                b.ph_links, b.ph_rechts, b.schritte, b.raketen),
+            SCHRIFT.zeichnen(ziel, "%s  GANG %.2f  WEITE %.2f  SCHRITTE %d  %s" % (
+                b.werte["name"], b.ph_links, b.ph_rechts, b.schritte, b.info_text()),
                 int(p.x), int(p.y) - int(b.huelle_radius) - 12, K.C_TEAL, 1, ausrichtung="mitte")
 
     def _info_zeichnen(self, ziel) -> None:
@@ -2877,6 +2887,14 @@ class Testmodus(Gefecht):
                 zustand += " (NIEDERGEH.)"
             if hasattr(h, "flankiert") and h.flankiert():
                 zustand += " FLANKIERT"
+            if getattr(h, "_schuss_will", 0.0) > 0.0:
+                # Anlegen (seit 0.34.169): wie weit der Fokus ist, und ob er
+                # sich traut, dafuer im Freien stehen zu bleiben.
+                zustand += " LEGT AN %d%%%s" % (int(k.fokus * 100),
+                                                " (TRAUT SICH)" if getattr(h, "_mutig_angelegt", False) else "")
+            if gehirn is not None and gehirn.aktion is not None and gehirn.aktion.name in ("niederhalten", "peilfeuer"):
+                # Niederhalten auf Weite (seit 0.34.169): wie weit er reicht.
+                zustand += " BIS %d PX" % int(h.druck_reichweite())
             # Seit 0.34.71: wer faehrt, wer ein Schild traegt.
             if k.fahrzeug is not None:
                 zustand = "FÄHRT %s" % k.fahrzeug.art.upper()

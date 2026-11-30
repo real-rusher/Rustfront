@@ -1160,10 +1160,15 @@ def jagd_durch(welt, pos, ebene: int, code: float) -> None:
     """Die Granate der Jagdkanone geht durch etwas hindurch (seit 0.34.155):
     am Eintritt ein kurzer Schlag zurueck, am Austritt (`weite` dahinter) ein
     groesserer Ausbruch in Flugrichtung. Bei Blech Funken, Splitter und ein
-    Rauchstoss, bei Koerpern Blut.
-    `code` = Blech (0/1) * 100000 + Weite * 1000 + Richtung."""
+    Rauchstoss, bei Koerpern Blut, bei Holz (seit 0.34.169: ein Baum, ein
+    Kaktus) Spaene, Rinde und Laub.
+    `code` = Stoff (0 Koerper, 1 Blech, 2 Holz) * 100000 + Weite * 1000 + Richtung."""
     c = int(round(code))
-    metall = c >= 100000
+    stoff = c // 100000
+    if stoff == 2:
+        _jagd_holz(welt, pos, ebene, (c // 1000) % 100, float(c % 1000))
+        return
+    metall = stoff == 1
     weite = (c // 1000) % 100
     richtung = float(c % 1000)
     r = _rnd(pos, 16)
@@ -1198,6 +1203,56 @@ def jagd_durch(welt, pos, ebene: int, code: float) -> None:
             f.g = 360.0
             f.farbe = K.C_BLUT
             _neu(welt, f)
+
+
+def _jagd_holz(welt, pos, ebene: int, weite: int, richtung: float) -> None:
+    """Die Granate schlaegt durch einen Stamm: am Eintritt Rinde zurueck,
+    am Austritt ein Faecher heller Spaene, Laub rieselt, Holzstaub. Kein
+    Feuer - Vollgeschoss."""
+    r = _rnd(pos, 17)
+    x, y = pos[0], pos[1]
+    w = math.radians(richtung)
+    ax, ay = x + math.cos(w) * weite, y + math.sin(w) * weite
+    hell, dunkel, laub = (214, 182, 128), (98, 70, 44), (74, 112, 52)
+    for i in range(5):                       # Rinde zurueck
+        f = Fx("funke", x, y, r.uniform(8, 16), ebene, r.uniform(0.15, 0.3))
+        ww = math.radians(richtung + 180.0 + r.uniform(-50, 50))
+        v = r.uniform(60, 160)
+        f.vx, f.vy, f.vz = math.cos(ww) * v, math.sin(ww) * v, r.uniform(10, 50)
+        f.g = 320.0
+        f.farbe = dunkel
+        _neu(welt, f)
+    for i in range(18):                      # Spaene in Flugrichtung
+        f = Fx("funke", ax, ay, r.uniform(8, 18), ebene, r.uniform(0.25, 0.55))
+        ww = math.radians(richtung + r.gauss(0.0, 22.0))
+        v = r.uniform(160, 420)
+        f.vx, f.vy, f.vz = math.cos(ww) * v, math.sin(ww) * v, r.uniform(20, 90)
+        f.g = 380.0
+        f.farbe = hell if i % 3 else dunkel
+        _neu(welt, f)
+    # Grobe Splitter, die liegen bleiben, in Flugrichtung.
+    for i in range(5):
+        f = Fx("brocken", ax, ay, 12.0, ebene, 12.0)
+        ww = math.radians(richtung + r.uniform(-35, 35))
+        v = r.uniform(90, 220)
+        f.vx, f.vy, f.vz = math.cos(ww) * v, math.sin(ww) * v, v * r.uniform(0.2, 0.6)
+        f.g, f.zaeh, f.prallt = 520.0, 0.6, True
+        f.liegt = r.uniform(3.0, 5.0)
+        f.r0 = r.randint(2, 4)
+        f.palette, f.variante = "holz", r.randrange(5)
+        f.winkel, f.dreh = r.uniform(0, 360), r.uniform(-720, 720)
+        _neu(welt, f)
+    for i in range(10):                      # Laub rieselt von der Krone
+        f = Fx("funke", x + r.uniform(-10, 10), y + r.uniform(-10, 10), r.uniform(20, 30),
+               ebene, r.uniform(0.9, 1.6))
+        f.vx, f.vy, f.vz = r.uniform(-40, 40), r.uniform(-40, 40), r.uniform(-5, 15)
+        f.g = 40.0
+        f.zaeh = 2.4
+        f.farbe = laub
+        _neu(welt, f)
+    rauch(welt, r, ax, ay, 8, ebene, "staub", 2, r.uniform(6, 9), 0.7,
+          vx=math.cos(w) * 70.0, vy=math.sin(w) * 70.0, vz=8.0, zaeh=2.8)
+    welt.klang("buggy_aufprall", 0.45, pygame.Vector2(x, y), ebene)
 
 
 def mg_heiss(welt, pos, ebene: int, richtung: float) -> None:

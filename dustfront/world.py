@@ -1526,7 +1526,7 @@ class Welt:
         return float(st["hoehe"])
 
     def schuss_halt(self, pos, ebene: int, radius: float = 0.0,
-                    nur_hoch: bool = False) -> bool:
+                    nur_hoch: bool = False, durch_bis: int = 0) -> bool:
         """Haelt etwas an dieser Stelle eine Kugel auf?
 
         Seit 0.34.26 jede feste Kachel, mit ihrer Grundflaeche (`huelle`),
@@ -1538,11 +1538,16 @@ class Welt:
         dahinter und war doch nicht in Deckung.
 
         `nur_hoch` (seit 0.34.62): nur, was auch die Sicht nimmt (Mauern) -
-        fuer die Panzerbuechse, die durch Kisten und Sandsaecke geht."""
+        fuer die Panzerbuechse, die durch Kisten und Sandsaecke geht.
+
+        `durch_bis` (seit 0.34.169): was hoechstens diese Widerstandsstufe hat
+        (K.WIDERSTAND), haelt nicht auf - die Jagdkanone geht durch Baeume."""
         e = self.ebene(ebene)
         tx, ty = int(pos.x // K.TILE), int(pos.y // K.TILE)
         kachel = e.kachel(tx, ty)
         d = K.KACHELN[kachel]
+        if durch_bis > 0 and d["fest"] and K.widerstand(kachel) <= durch_bis:
+            return False
         if d["sicht"]:
             return True
         if not d["fest"] or nur_hoch:

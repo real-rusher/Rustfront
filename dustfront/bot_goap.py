@@ -231,6 +231,17 @@ class GoapHirn(BotHirn):
             f *= K.VERWUNDET["danach_fehler"]
         return f
 
+    def traut_sich(self) -> bool:
+        """Im Freien stehen bleiben und anlegen (seit 0.34.169, K.BOTS
+        anlegen): nicht unterdrueckt, keine Panik, wenig Stress - und
+        zuversichtlich, ein Draufgaenger oder ganz ruhig."""
+        a = K.BOTS["anlegen"]
+        innen = self.innen
+        if self.unterdrueckt > 0.0 or innen.panik or innen.stress > a["stress_bis"]:
+            return False
+        return (innen.stufe >= a["stufe_ab"] or innen.stress <= a["ruhig_bis"]
+                or self._draufgaenger())
+
     # ── Sinne ─────────────────────────────────────────────────────
     def _gefahr(self):
         """Wo der Gegner ist, vor dem er sich in Acht nimmt: (Ort, Ebene,
@@ -1848,6 +1859,13 @@ class GoapHirn(BotHirn):
                 return _nichts("gescheitert")
             self._druck_lief = True
         punkt = self.druckpunkt(ort, ebene)
+        weiteste = max((self.druck_reichweite(n) for _nr, n in self._waffen_mit_munition()),
+                       default=0.0)
+        if self.k.pos.distance_to(punkt) > weiteste:
+            # Keine Waffe reicht so weit (seit 0.34.169): nicht stumm in der
+            # Stellung stehen, sondern etwas anderes planen (naeher heran).
+            self.druck_rest = 0.0
+            return _nichts("gescheitert")
         will = pygame.Vector2(0, 0)
         p = self._stellung()
         if p is not None and self.trupp.gedeckt_hier(p, self.k.ebene, ort):

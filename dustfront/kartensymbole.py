@@ -202,10 +202,47 @@ def _schreiter(m):
     m.rect(56, 82, 28, 9, rund=3)
 
 
+def _brecher(m):
+    """BRECHER (seit 0.34.169): breite Kabine, Kanone nach vorn, Trommel
+    oben, Saeulenbeine mit runden Fuessen."""
+    m.rect(24, 14, 52, 28, rund=4)                    # Kabine
+    m.rect(62, 22, 10, 6, loch=True)                  # Sehschlitz
+    m.balken((70, 26), (98, 26), 8)                   # Maschinenkanone
+    m.rect(36, 4, 18, 12, rund=6)                     # Trommel
+    m.balken((40, 42), (36, 84), 11)                  # Saeulen
+    m.balken((62, 42), (66, 84), 11)
+    m.rect(24, 82, 24, 10, rund=5)
+    m.rect(54, 82, 24, 10, rund=5)
+
+
+def _glutstampfer(m):
+    """GLUTSTAMPFER (seit 0.34.169): runde Kabine, Tanks hinten, langes Rohr,
+    Rueckwaertsknie."""
+    m.rect(34, 12, 40, 28, rund=10)                   # Kabine
+    m.rect(10, 14, 22, 12, rund=6)                    # Tanks
+    m.rect(10, 28, 22, 10, rund=5)
+    m.balken((72, 24), (100, 24), 5)                  # Kanone
+    m.balken((46, 40), (62, 60), 8)                   # Oberschenkel nach vorn
+    m.balken((62, 60), (48, 84), 7)                   # Schienbein zurueck
+    m.rect(40, 82, 32, 7, rund=3)
+
+
+def _bollwerk(m):
+    """BOLLWERK (seit 0.34.169): kantige Kabine, Schild vorn, kurze Beine."""
+    m.rect(30, 16, 40, 30, rund=2)                    # Kabine
+    m.rect(76, 6, 10, 56, rund=2)                     # Schild
+    m.balken((40, 6), (40, 16), 3)                    # Mast
+    m.balken((40, 46), (38, 80), 10)
+    m.balken((60, 46), (62, 80), 10)
+    m.rect(22, 78, 28, 12, rund=2)
+    m.rect(50, 78, 28, 12, rund=2)
+
+
 ZEICHNER = {"buggy": _buggy, "krad": _krad, "panzer": _panzer, "jagdpanzer": _jagdpanzer,
             "panzerwagen": _panzerwagen, "flakwagen": _flakwagen, "trosswagen": _trosswagen,
             "funkwagen": _funkwagen, "werfer": _werfer, "spulenwagen": _spulenwagen,
-            "tragschrauber": _tragschrauber, "schreiter": _schreiter}
+            "tragschrauber": _tragschrauber, "schreiter": _schreiter,
+            "brecher": _brecher, "glutstampfer": _glutstampfer, "bollwerk": _bollwerk}
 
 _MERK: dict = {}
 _PIKTO: dict = {}

@@ -105,6 +105,7 @@ def _winkel_zu(von, nach) -> float:
 # was selten ist und viel bewirkt, zuerst - und damit eine Seite ihre Basis
 # nutzt, steigen Fahrer dort ein, wo so etwas frei steht (front._fahrer_basis).
 FAHRZEUG_VORZUG = {"tragschrauber": 520.0, "werfer": 480.0, "panzer": 420.0, "schreiter": 410.0,
+                   "brecher": 410.0, "glutstampfer": 400.0, "bollwerk": 400.0,
                    "jagdpanzer": 400.0,
                    "spulenwagen": 340.0, "funkwagen": 320.0, "panzerwagen": 280.0, "flakwagen": 260.0,
                    "trosswagen": 220.0, "buggy": 60.0, "krad": 40.0}
@@ -404,6 +405,9 @@ class BotHirn(Taktik):
             will, ziel_punkt, feuern, zielt = self._entscheiden(dt, ein)
             ziel_punkt, feuern = self._luft_abwehr(dt, ziel_punkt, feuern)
         feuern, zielt = self._abzug(feuern, zielt)
+        if springer is None and not beiwagen:
+            will, feuern, zielt = self._anlegen(dt, will, feuern, zielt)
+            ziel_punkt = self._vorhalt(ziel_punkt)
         # Seit 0.34.70: steht er in Feuer, Gas oder am Rand einer Falle,
         # geht er zuerst dort heraus - schiessen darf er dabei weiter.
         self.gefahr_rest -= dt
@@ -1044,6 +1048,11 @@ class BotHirn(Taktik):
             if fz is not None and not getattr(fz, "kaputt", False):
                 mitte_ziel = pygame.Vector2(fz.pos)
                 ziel_radius = max(ziel_radius, fz.werte.get("halb", fz.werte.get("kreis", 16.0)))
+        if k._waffe_lesen().get("fokus_dauer"):
+            # Angelegt (seit 0.34.169): wer sich traut, zielt genauer. Den
+            # Vorhalt rechnet _anlegen, fuer jede Aktion gleich.
+            if self.traut_sich():
+                fehler *= b["anlegen"]["fehler_mutig"]
         self.fehler.rotate_ip(self.rnd.uniform(-40, 40) * dt * 3)
         ziel_punkt = mitte_ziel + self.fehler * (fehler * massstab)
         # Mehrere dicht beieinander: ungefaehr in die Richtung, hin und her
@@ -2917,19 +2926,10 @@ class BotHirn(Taktik):
             return
         soll = math.degrees(math.atan2(weg.y, weg.x))
         fehl = abs(_winkel_diff(b.aufbau, soll))
-        if b.art == "schreiter":
-            # Der Mech (seit 0.34.163): das MG, wenn der Rumpf auf ihn zeigt;
-            # Raketen auf Fahrzeuge und auf mittlere Entfernung, nicht auf
-            # den, der schon an ihm klebt (die Salve traefe ihn selbst).
-            if z is None:
-                return
-            mg = K.FAHRZEUG_WAFFEN["mech_mg"]
-            frei = welt.sicht_frei(mitte, z.pos, b.ebene)
-            ein["feuert"] = fehl <= f["mg_winkel"] and dist <= mg["reichweite"] and frei
-            r = K.FAHRZEUG_WAFFEN["mech_raketen"]
-            ein["zielt"] = (frei and b.raketen > 0 and fehl <= b.werte["raketen_schwenk"]
-                            and r["radius"] * 3.0 <= dist <= r["reichweite"] * 0.8
-                            and (getattr(z, "ist_fahrzeug", False) or dist >= 260.0))
+        if getattr(b, "ist_mech", False):
+            # Die Mechs (seit 0.34.163, seit 0.34.169 je Mech eigen): jeder
+            # weiss selbst, wie seine Arme bedient werden (Schreiter.bot_waffen).
+            b.bot_waffen(self, z, mitte, dist, fehl, ein)
             return
         if b.art == "jagdpanzer":
             # Die Jagdkanone (seit 0.34.131 mit Bot): weit und genau - sie
@@ -3098,6 +3098,59 @@ class BotHirn(Taktik):
             if k.ladung > 0.0 and z is not None and z.lebt:
                 feuern = True
         return feuern, zielt
+
+    def traut_sich(self) -> bool:
+        """Traut er sich, im Freien stehen zu bleiben und in Ruhe zu zielen
+        (seit 0.34.169)? Ohne Gehirn: wer nicht unterdrueckt ist. Das
+        GOAP-Gehirn fragt dazu Stress, Panik und Zuversicht (bot_goap)."""
+        return self.unterdrueckt <= 0.0
+
+    def _anlegen(self, dt: float, will, feuern: bool, zielt: bool):
+        """Waffen mit Fokus (das Scharfschuetzengewehr) feuern nur angelegt
+        (seit 0.34.169, K.BOTS anlegen): der Wunsch zu schiessen haelt eine
+        Weile, er legt an, und erst mit genug Fokus bricht der Schuss. Wer
+        sich traut, bleibt dafuer stehen."""
+        k = self.k
+        d = k._waffe_lesen()
+        if not d.get("fokus_dauer") or k.fahrzeug is not None:
+            self._schuss_will = 0.0
+            return will, feuern, zielt
+        a = K.BOTS["anlegen"]
+        rest = getattr(self, "_schuss_will", 0.0)
+        if feuern:
+            rest = a["halten"]
+        elif rest > 0.0:
+            rest -= dt
+        if rest <= 0.0 or k.nachlade_rest > 0.0 or k.magazin.get(k.waffe_name, 0) <= 0:
+            self._schuss_will = 0.0
+            return will, feuern, zielt
+        mutig = self.traut_sich()
+        self._mutig_angelegt = mutig
+        zielt = True
+        if mutig:
+            will = pygame.Vector2(0, 0)
+        schwelle = a["schwelle_mutig"] if mutig else a["schwelle"]
+        feuern = k.fokus >= schwelle
+        self._schuss_will = 0.0 if feuern else rest
+        return will, feuern, zielt
+
+    def _vorhalt(self, ziel_punkt):
+        """Auf ein laufendes Ziel vorhalten (seit 0.34.169): mit einer
+        Waffe mit Fokus, wenn er es gerade sieht und auf es zielt (der Punkt
+        liegt nah bei ihm) - um die Strecke, die es in der Flugzeit laeuft."""
+        k, z = self.k, self.ziel
+        d = k._waffe_lesen()
+        if ziel_punkt is None or z is None or not d.get("fokus_dauer"):
+            return ziel_punkt
+        g = self.gesehen.get(z)
+        if g is None or g[2] < self.g.welt.zeit - 0.15:
+            return ziel_punkt
+        v = getattr(z, "tempo", None)
+        flug = float(d.get("tempo", 0.0) or 0.0)
+        if v is None or flug <= 0.0 or pygame.Vector2(ziel_punkt).distance_to(z.pos) > 80.0:
+            return ziel_punkt
+        zeit = k.pos.distance_to(z.pos) / flug
+        return pygame.Vector2(ziel_punkt) + pygame.Vector2(v) * (zeit * K.BOTS["anlegen"]["vorhalt"])
 
     def _nicht_stecken(self, dt: float, will):
         """Kommt er nicht vom Fleck, obwohl er will: kurz anders herum."""

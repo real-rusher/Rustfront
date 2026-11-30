@@ -1756,6 +1756,11 @@ class Renderer:
                 continue
             f = max(0.0, p.leben / p.dauer)
             if p.art == "huelse":
+                # Ein Wagen ueber einer liegenden Huelse (seit 0.34.169): sie
+                # liegt unter ihm, nicht auf seinem Dach.
+                if any(getattr(a, "ist_fahrzeug", False) and a.beruehrt(wp, 0.5)
+                       for a in welt.nahe(wp, 8.0, index)):
+                    continue
                 s = self.bilder.gedreht("huelse", p.winkel)
                 ziel.blit(s, (q.x - s.get_width() / 2, q.y - s.get_height() / 2))
                 continue

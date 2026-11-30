@@ -62,7 +62,7 @@ import pygame
 from . import config as K
 from .core import Bilder, naehern
 from .entities import (RND, Geschoss, Nagelfeld, Partikel, Rauchwolke, Wesen, abschuss_buchen,
-                       schaden_an, tod_blut, wolke)
+                       huelse_werfen, schaden_an, tod_blut, wolke)
 
 
 _SPURPUNKTE: dict = {}
@@ -1373,6 +1373,16 @@ class Panzergranate(Geschoss):
         code = metall * 100000 + max(4, min(99, int(weite))) * 1000 + richtung
         self.welt.explosion(pygame.Vector2(self.pos), self.ebene, float(code), "jagd_durch", self.von)
 
+    def _gelaende_durch(self, kachel: int) -> None:
+        """Durch einen Baum oder Kaktus (seit 0.34.169): Holz als Effekt,
+        den auch der Gast sieht. Weite: der Stamm (K.STEHEN-Huelle)."""
+        if self.welt is None:
+            return
+        form, rx, ry, rb, rh = self.welt.huelle(kachel)
+        richtung = int(round(math.degrees(math.atan2(self.tempo.y, self.tempo.x)))) % 360
+        code = 200000 + max(4, min(99, int(rb))) * 1000 + richtung
+        self.welt.explosion(pygame.Vector2(self.pos), self.ebene, float(code), "jagd_durch", self.von)
+
     def _abprallen(self, teil) -> None:
         """Nur wer flach auf die Mauer trifft, prallt ab (seit 0.34.154,
         `abprall_winkel`); steil schlaegt die Granate ein."""
@@ -1438,7 +1448,10 @@ class Panzergranate(Geschoss):
             lebte = a.lebt
             schaden_an(a, d["flaeche"] * anteil, schub, self.von, "spreng", self.pos)
             abschuss_buchen(self.von, a, self.waffe, lebte)
-        w.explosion(self.pos, self.ebene, r, "panzer", self.von)
+        # Die Maschinenkanone der Mechs (seit 0.34.169) zuendet klein.
+        art = d.get("explosion_art", "panzer")
+        w.explosion(self.pos, self.ebene, d.get("explosion_groesse", r) if art != "panzer" else r,
+                    art, self.von)
 
 
 class Flakgranate(Geschoss):
@@ -1817,9 +1830,10 @@ class Schwer(Buggy):
         if hasattr(self.fahrer, "zaehlen"):
             self.fahrer.zaehlen("schuesse", 1.0, waffe)
         aus = richtung + 90 + RND.uniform(-20, 20)
-        self.welt.partikel.append(Partikel(
-            huelse_von, pygame.Vector2(RND.uniform(60, 95), 0).rotate(aus) + self.geschw,
-            0.9, (176, 140, 62), 1, "huelse", 3.0, self.ebene))
+        # Vom Blech herunter, nie darauf liegen (seit 0.34.169, entities.huelse_werfen).
+        huelse_werfen(self.welt, huelse_von,
+                      pygame.Vector2(RND.uniform(60, 95), 0).rotate(aus) + self.geschw,
+                      0.9, 3.0, self.ebene, self)
 
     # ---- Rammen -------------------------------------------------------
     def _beiseite_schieben(self) -> None:
@@ -3263,6 +3277,9 @@ class Schreiter(Panzer):
     werte = K.SCHREITER
     aufbau_name = "schreiter_rumpf"
     mg_waffe = "mech_mg"
+    # Seit 0.34.169 gibt es weitere Mechs (Unterklassen unten): wer nach
+    # einem Mech fragt, fragt `ist_mech`, nicht die Art.
+    ist_mech = True
 
     def __init__(self, pos, ebene: int = 0, winkel: float = 0.0,
                  nur_bild: bool = False) -> None:
@@ -3345,16 +3362,20 @@ class Schreiter(Panzer):
         w.klang("mech_schritt", f["stampf_laut"] * (0.55 + 0.45 * schwer), p, self.ebene)
         w.ruckeln(f["stampf_ruckeln"] * schwer, "schritt", p, self.ebene, self.fahrer)
         from . import effekte
-        from .art_mech import fussabdruck
         from .entities import wolke
         if w.seicht(p, self.ebene):
             effekte.ring(w, p.x, p.y, self.ebene, 4.0, 16.0, 0.6, (178, 214, 222))
             return
         wolke(w, p, int(f["stampf_staub"] * schwer) + 2, 55.0, 0.7, K.C_SAND_KORN,
               self.ebene, 2, "bodenstaub")
-        abdruck = fussabdruck(self.winkel)
+        abdruck = self._abdruck()
         w.ebene(self.ebene).dekal(abdruck, p.x - abdruck.get_width() / 2.0,
                                   p.y - abdruck.get_height() / 2.0)
+
+    def _abdruck(self):
+        """Das Bild des Fussabdrucks (je Mech eigen, seit 0.34.169)."""
+        from .art_mech import fussabdruck
+        return fussabdruck(self.winkel)
 
     def _servo(self, dt: float) -> None:
         """Dreht der Rumpf schnell genug, surren die Servos - im Takt, aus dem
@@ -3492,6 +3513,35 @@ class Schreiter(Panzer):
             s.fill((140, 140, 140), special_flags=pygame.BLEND_RGB_ADD)
         ziel.blit(s, s.get_rect(center=(hx, hy)))
 
+    # ---- Anzeige und Bots (seit 0.34.169 je Mech) -------------------------
+    def steuer_hilfe(self) -> str:
+        return "[LMB] ZWILLINGS-MG  [RMB] RAKETEN"
+
+    def munition_text(self):
+        """(Text, bereit?) unter dem Mech, fuer den, der ihn steuert."""
+        voll = K.FAHRZEUG_WAFFEN["mech_raketen"]["magazin"]
+        return "RAKETEN %d/%d" % (self.raketen, voll), self.raketen > 0
+
+    def info_text(self) -> str:
+        """Fuer die INFO-Ansicht des Testmodus."""
+        return "RAKETEN %d" % self.raketen
+
+    def bot_waffen(self, hirn, z, mitte, dist: float, fehl: float, ein: dict) -> None:
+        """Wie ein Bot die Waffen bedient (bots.BotHirn._fahrzeug_feuern):
+        das MG, wenn der Rumpf auf ihn zeigt; Raketen auf Fahrzeuge und auf
+        mittlere Entfernung, nicht auf den, der schon an ihm klebt."""
+        if z is None:
+            return
+        f = K.BOTS["fahren"]
+        welt = self.welt
+        mg = K.FAHRZEUG_WAFFEN["mech_mg"]
+        frei = welt.sicht_frei(mitte, z.pos, self.ebene)
+        ein["feuert"] = fehl <= f["mg_winkel"] and dist <= mg["reichweite"] and frei
+        r = K.FAHRZEUG_WAFFEN["mech_raketen"]
+        ein["zielt"] = (frei and self.raketen > 0 and fehl <= self.werte["raketen_schwenk"]
+                        and r["radius"] * 3.0 <= dist <= r["reichweite"] * 0.8
+                        and (getattr(z, "ist_fahrzeug", False) or dist >= 260.0))
+
     # ---- Netz -----------------------------------------------------------
     def netz_extra(self):
         """Wie viele Raketen noch im Kasten sind (fuer die Anzeige beim Gast)."""
@@ -3512,12 +3562,398 @@ class Schreiter(Panzer):
         self._aufbau_alt = self.aufbau
 
 
+class _MechMagazin:
+    """Ein Magazin, das sich leer von selbst nachlaedt (Arme der Mechs)."""
+
+    def __init__(self, waffe: str) -> None:
+        self.waffe = waffe
+        self.voll = int(K.FAHRZEUG_WAFFEN[waffe]["magazin"])
+        self.rest = self.voll
+        self.laden = 0.0
+
+    def schritt(self, dt: float) -> None:
+        if self.rest <= 0:
+            self.laden -= dt
+            if self.laden <= 0.0:
+                self.rest = self.voll
+
+    def nehmen(self) -> bool:
+        if self.rest <= 0:
+            return False
+        self.rest -= 1
+        if self.rest <= 0:
+            self.laden = float(K.FAHRZEUG_WAFFEN[self.waffe]["nachladen"])
+        return True
+
+    def text(self) -> str:
+        return ("%d" % self.rest) if self.rest > 0 else "LÄDT %.1f" % max(0.0, self.laden)
+
+
+class _WeitererMech(Schreiter):
+    """Gemeinsames der weiteren Mechs (seit 0.34.169, art_mechs.py): eigene
+    Beine, eigener Rumpf, eigener Fussabdruck; keine Raketen."""
+
+    mg_waffe = None
+
+    def _wanne_flaeche(self, bilder):
+        if self.kaputt:
+            return bilder.gedreht(self.bild, self.winkel)
+        from .art_mechs import beine_bild
+        return beine_bild(bilder, self.art, self.winkel, self.ph_links, self.ph_rechts)
+
+    def _abdruck(self):
+        from .art_mechs import fussabdruck
+        return fussabdruck(self.art, self.winkel)
+
+    def schritt(self, dt: float) -> None:
+        Panzer.schritt(self, dt)
+        if self.nur_bild or self.welt is None or self.kaputt:
+            return
+        for m in self._magazine():
+            m.schritt(dt)
+
+    def _magazine(self) -> tuple:
+        return ()
+
+    def _muendung(self, rohr) -> pygame.Vector2:
+        return self.aufbau_mitte() + pygame.Vector2(rohr).rotate(self.aufbau)
+
+    def _granate(self, waffe: str, rohr, schwenk: float, klasse=None) -> None:
+        """Eine Granate aus diesem Rohr, zum Zeiger (hoechstens `schwenk`)."""
+        d = K.FAHRZEUG_WAFFEN[waffe]
+        m = self._muendung(rohr)
+        richtung = self._richtung_zum_zeiger(m, schwenk) + RND.uniform(-d["streuung"], d["streuung"])
+        start = pygame.Vector2(m)
+        hin = pygame.Vector2(1, 0).rotate(richtung)
+        for _ in range(20):
+            if not self.beruehrt(start, 4.0):
+                break
+            start += hin * 3.0
+        g = (klasse or Panzergranate)(start, richtung, d, self.ebene, self.fahrer, waffe, traeger=self)
+        self.welt.dazu(g)
+        self.welt.schussknall(m, richtung, self.ebene, waffe, self.fahrer)
+        if hasattr(self.fahrer, "zaehlen"):
+            self.fahrer.zaehlen("schuesse", 1.0, waffe)
+        return g
+
+    def netz_extra(self):
+        """Je Magazin der Rest (0 bis 99), zu einer Zahl."""
+        wert = 0
+        for m in self._magazine():
+            wert = wert * 100 + max(0, min(99, m.rest))
+        return wert
+
+    def netz_extra_setzen(self, wert) -> None:
+        try:
+            wert = int(wert)
+        except (TypeError, ValueError):
+            return
+        for m in reversed(self._magazine()):
+            m.rest = wert % 100
+            wert //= 100
+
+    def zuruecksetzen(self) -> None:
+        super().zuruecksetzen()
+        for m in self._magazine():
+            m.rest = m.voll
+            m.laden = 0.0
+
+    def info_text(self) -> str:
+        return self.munition_text()[0]
+
+
+class Brecher(_WeitererMech):
+    """Der BRECHER (seit 0.34.169): zwei Maschinenkanonen - links auf LMB,
+    rechts auf RMB, je ein Magazin, das sich leer selbst nachlaedt. Die
+    Granaten zuenden klein am Ziel und knacken Panzerung an."""
+
+    art = "brecher"
+    werte = K.BRECHER
+    aufbau_name = "brecher_rumpf"
+
+    def __init__(self, pos, ebene: int = 0, winkel: float = 0.0,
+                 nur_bild: bool = False) -> None:
+        super().__init__(pos, ebene, winkel, nur_bild)
+        self.links = _MechMagazin("mech_maschinenkanone")
+        self.rechts = _MechMagazin("mech_maschinenkanone")
+
+    def _magazine(self) -> tuple:
+        return (self.links, self.rechts)
+
+    def _schiessen(self) -> None:
+        f = self.werte
+        d = K.FAHRZEUG_WAFFEN["mech_maschinenkanone"]
+        for knopf, mag, rohr, takt in ((self.feuer, self.links, f["kanonen_muendung"][0], "links"),
+                                       (self.zweit, self.rechts, f["kanonen_muendung"][1], "rechts")):
+            if not knopf or self.takt.get(takt, 0.0) > 0.0 or not mag.nehmen():
+                continue
+            self.takt[takt] = d["takt"]
+            self._granate("mech_maschinenkanone", rohr, f["kanonen_schwenk"])
+            self.ruecklauf = f["ruecklauf"]
+
+    def steuer_hilfe(self) -> str:
+        return "[LMB] KANONE LINKS  [RMB] KANONE RECHTS"
+
+    def munition_text(self):
+        return ("KANONEN %s | %s" % (self.links.text(), self.rechts.text()),
+                self.links.rest > 0 or self.rechts.rest > 0)
+
+    def bot_waffen(self, hirn, z, mitte, dist: float, fehl: float, ein: dict) -> None:
+        """Beide Kanonen, wenn der Rumpf auf ihn zeigt und er in Reichweite
+        ist - die Granaten zuenden klein, nah dran reicht."""
+        if z is None:
+            return
+        d = K.FAHRZEUG_WAFFEN["mech_maschinenkanone"]
+        treffer = getattr(z, "radius", 9.0) + d["radius"] * 0.6
+        vorbei = dist * math.sin(math.radians(min(fehl, 89.0)))
+        frei = self.welt.sicht_frei(mitte, z.pos, self.ebene)
+        schiesst = frei and vorbei <= treffer and d["radius"] * 1.5 <= dist <= d["reichweite"]
+        ein["feuert"] = schiesst
+        ein["zielt"] = schiesst
+
+
+class Glutstampfer(_WeitererMech):
+    """Der GLUTSTAMPFER (seit 0.34.169): links der Flammenwerfer (LMB, ein
+    Tank, der sich leer nachfuellt), rechts die Panzerkanone (RMB, ein
+    Vollgeschoss wie die Jagdkanone, nur kuerzer und schneller geladen)."""
+
+    art = "glutstampfer"
+    werte = K.GLUTSTAMPFER
+    aufbau_name = "glutstampfer_rumpf"
+
+    def __init__(self, pos, ebene: int = 0, winkel: float = 0.0,
+                 nur_bild: bool = False) -> None:
+        super().__init__(pos, ebene, winkel, nur_bild)
+        self.tank = _MechMagazin("mech_flamme")
+        self._streifen = 0.0
+
+    def _magazine(self) -> tuple:
+        return (self.tank,)
+
+    def _schiessen(self) -> None:
+        f = self.werte
+        if self.feuer and self.takt.get("mech_flamme", 0.0) <= 0.0 and self.tank.nehmen():
+            self._flamme()
+        d = K.FAHRZEUG_WAFFEN["mech_panzerkanone"]
+        if self.zweit and self.takt.get("mech_panzerkanone", 0.0) <= 0.0:
+            self.takt["mech_panzerkanone"] = d["takt"]
+            self._granate("mech_panzerkanone", f["kanone_muendung"], f["kanone_schwenk"])
+            self.ruecklauf = f["ruecklauf"]
+            self.welt.ruckeln(d["kamera"], "schuss", self.pos, self.ebene, self.fahrer)
+
+    def _flamme(self) -> None:
+        """Ein Zug Feuer (wie entities.Kaempfer._flammen): Schaden im Kegel,
+        brennende Streifen, der Strom selbst ueber den Schussknall - so sieht
+        ihn auch der Gast."""
+        from .entities import Brandflaeche
+        d = K.FAHRZEUG_WAFFEN["mech_flamme"]
+        f = self.werte
+        w = self.welt
+        self.takt["mech_flamme"] = d["takt"]
+        m = self._muendung(f["flamme_muendung"])
+        richtung = self._richtung_zum_zeiger(m, f["flamme_schwenk"])
+        hin = pygame.Vector2(1, 0).rotate(richtung)
+        reich = d["reichweite"]
+        ende = w.strahl(m, hin, reich, self.ebene)
+        for ziel in list(w.nahe(m + hin * reich * 0.5, reich * 0.6, self.ebene)):
+            if ziel is self or ziel is self.fahrer or not ziel.lebt or not getattr(ziel, "trefferbar", True):
+                continue
+            ab = ziel.pos - m
+            weit = ab.length()
+            if weit > reich + getattr(ziel, "radius", 8.0) or weit < 1.0:
+                continue
+            if abs((math.degrees(math.atan2(ab.y, ab.x)) - richtung + 180.0) % 360.0 - 180.0) > d["winkel"]:
+                continue
+            if not w.sicht_frei(m, ziel.pos, self.ebene):
+                continue
+            lebte = ziel.lebt
+            schaden_an(ziel, d["schaden"], None, self.fahrer, "feuer", m)
+            abschuss_buchen(self.fahrer, ziel, "mech_flamme", lebte)
+        self._streifen -= d["takt"]
+        if self._streifen <= 0.0:
+            self._streifen = d["streifen_takt"]
+            ort = m.lerp(ende, RND.uniform(d["streifen_ab"], 1.0))
+            w.feuer.append(Brandflaeche(ort, self.ebene, radius=d["streifen_radius"],
+                                        dauer=d["streifen_dauer"], von=self.fahrer))
+            if hasattr(self.fahrer, "zaehlen"):
+                self.fahrer.zaehlen("schuesse", 1.0, "mech_flamme")
+        for r in w.rauch:
+            if r.ebene == self.ebene and r.pos.distance_to(ende) < r.radius:
+                r.alter = max(r.alter, r.dauer - K.RAUCH["abbau"] * d["rauch_fressen"])
+        w.schussknall(m, richtung, self.ebene, "mech_flamme", self.fahrer)
+
+    def steuer_hilfe(self) -> str:
+        return "[LMB] FLAMMENWERFER  [RMB] PANZERKANONE"
+
+    def munition_text(self):
+        rest = self.takt.get("mech_panzerkanone", 0.0)
+        kanone = "BEREIT" if rest <= 0.0 else "%.1f" % rest
+        return "TANK %s  KANONE %s" % (self.tank.text(), kanone), self.tank.rest > 0 or rest <= 0.0
+
+    def bot_waffen(self, hirn, z, mitte, dist: float, fehl: float, ein: dict) -> None:
+        """Nah die Flamme, auf Fahrzeuge und auf Weite die Kanone."""
+        if z is None:
+            return
+        frei = self.welt.sicht_frei(mitte, z.pos, self.ebene)
+        flamme = K.FAHRZEUG_WAFFEN["mech_flamme"]
+        ein["feuert"] = frei and dist <= flamme["reichweite"] * 0.9 and fehl <= flamme["winkel"] * 0.7
+        treffer = getattr(z, "radius", 9.0) + 5.0
+        vorbei = dist * math.sin(math.radians(min(fehl, 89.0)))
+        ein["zielt"] = (frei and vorbei <= treffer and dist <= K.FAHRZEUG_WAFFEN["mech_panzerkanone"]["reichweite"]
+                        and (getattr(z, "ist_fahrzeug", False) or getattr(z, "im_fahrzeug", False)
+                             or dist > flamme["reichweite"]))
+
+
+class Bollwerk(_WeitererMech):
+    """Das BOLLWERK (seit 0.34.169): rechts der Flak-Zwilling (LMB, Granaten
+    mit Zeitzuender wie die Flak - gegen Flieger und Gruppen), links der
+    Schild: RMB halten faehrt ihn vor den Rumpf. Oben haelt er von vorn den
+    groessten Teil jedes Treffers ab, dafuer laeuft der Mech langsam. Unten
+    deckt er die linke Flanke."""
+
+    art = "bollwerk"
+    werte = K.BOLLWERK
+    aufbau_name = "bollwerk_rumpf"
+    flak = False                 # kein Flakwagen (der zielt anders)
+
+    def __init__(self, pos, ebene: int = 0, winkel: float = 0.0,
+                 nur_bild: bool = False) -> None:
+        super().__init__(pos, ebene, winkel, nur_bild)
+        self.flak_mag = _MechMagazin("mech_flak")
+        self.schild_stand = 0.0      # 0 an der Flanke, 1 vor dem Rumpf
+        self._rohr = 0
+
+    def _magazine(self) -> tuple:
+        return (self.flak_mag,)
+
+    @property
+    def schild_oben(self) -> bool:
+        return self.schild_stand >= 0.95
+
+    def schritt(self, dt: float) -> None:
+        if not self.kaputt and not self.nur_bild:
+            f = self.werte
+            soll = 1.0 if (self.zweit and self.fahrer is not None) else 0.0
+            # Beim Gast kommt `zweit` nicht an; dort gilt der gemeldete Stand.
+            if self.welt is not None and not getattr(self, "_gast_stand", False):
+                self.schild_stand = naehern(self.schild_stand, soll, dt / f["schild_zeit"])
+        super().schritt(dt)
+        if self.schild_stand > 0.0 and not self.kaputt:
+            # Mit dem Schild vorn schreitet er langsam (`schild_tempo`).
+            f = self.werte
+            grenze = f["hoechst"] * (1.0 - (1.0 - f["schild_tempo"]) * self.schild_stand)
+            if self.geschw.length_squared() > grenze * grenze:
+                self.geschw.scale_to_length(grenze)
+
+    def _schiessen(self) -> None:
+        f = self.werte
+        d = K.FAHRZEUG_WAFFEN["mech_flak"]
+        if not self.feuer or self.takt.get("mech_flak", 0.0) > 0.0 or not self.flak_mag.nehmen():
+            return
+        self.takt["mech_flak"] = d["takt"]
+        rohr = f["flak_muendung"][self._rohr]
+        self._rohr = (self._rohr + 1) % len(f["flak_muendung"])
+        schwenk = f["flak_schwenk"] * (0.5 if self.schild_oben else 1.0)
+        g = self._granate("mech_flak", rohr, schwenk, Flakgranate)
+        m = self._muendung(rohr)
+        ziel = getattr(self.fahrer, "ziel", None)
+        if ziel is not None:
+            g.rest = max(80.0, min(d["reichweite"], m.distance_to(pygame.Vector2(ziel))))
+        # Die Leuchtspur wie beim Flakwagen (effekte.flak_schuss).
+        a = math.degrees(math.atan2(g.tempo.y, g.tempo.x))
+        lz = getattr(self.fahrer, "luft_ziel", None)
+        hoch = int(max(0.0, min(127.0, lz.versatz))) if lz is not None else 0
+        code = int(round(a)) % 360 + 360 * (int(min(2047.0, g.rest)) + 2048 * hoch)
+        self.welt.explosion(pygame.Vector2(m), self.ebene, float(code), "flak_schuss", self.fahrer)
+        self.ruecklauf = f["ruecklauf"]
+
+    def schaden(self, menge, schub=None, von=None, kugel: bool = False,
+                art=None, herkunft=None) -> None:
+        """Der Schild haelt ab, was aus seiner Richtung kommt (seit 0.34.169)."""
+        if herkunft is not None and not self.kaputt and self.schild_stand > 0.0:
+            f = self.werte
+            ab = pygame.Vector2(herkunft) - self.pos
+            if ab.length_squared() > 1.0:
+                rel = (math.degrees(math.atan2(ab.y, ab.x)) - self.aufbau + 180.0) % 360.0 - 180.0
+                oben = self.schild_stand
+                if oben >= 0.5 and abs(rel) <= f["schild_bogen"]:
+                    menge = float(menge) * (1.0 - f["schild_halt"])
+                    self._schild_funken(herkunft)
+                elif oben < 0.5 and abs(rel + 90.0) <= f["schild_seite"]:
+                    menge = float(menge) * (1.0 - f["schild_halt"] * 0.7)
+                    self._schild_funken(herkunft)
+        super().schaden(menge, schub, von, kugel, art, herkunft)
+
+    def _schild_funken(self, herkunft) -> None:
+        if self.welt is None:
+            return
+        from .entities import wolke
+        hin = pygame.Vector2(herkunft) - self.pos
+        if hin.length_squared() < 1.0:
+            return
+        hin = hin.normalize()
+        ort = self.pos + hin * (self.werte["halb"] * 0.9)
+        wolke(self.welt, ort, 5, 150, 0.2, (255, 220, 160), self.ebene, 1, "funke", 70,
+              math.degrees(math.atan2(hin.y, hin.x)))
+
+    def zeichnen_oben(self, renderer, ziel, p, dunkel=None) -> None:
+        super().zeichnen_oben(renderer, ziel, p, dunkel)
+        if self.kaputt:
+            return
+        from .art_mechs import schild_bild
+        hx, hy = self._mitte_bild(p)
+        wiegen = self._wiegen()
+        s, versatz = schild_bild(renderer.bilder, self.aufbau, self.schild_stand)
+        if dunkel is not None:
+            s = renderer.dunkel(s, dunkel)
+        mitte = (hx + round(wiegen.x + versatz.x), hy + round(wiegen.y + versatz.y))
+        sch = pygame.mask.from_surface(s, 30).to_surface(setcolor=(0, 0, 0, 60), unsetcolor=(0, 0, 0, 0))
+        ziel.blit(sch, sch.get_rect(center=(mitte[0] + 1, mitte[1] + 2)))
+        ziel.blit(s, s.get_rect(center=mitte))
+
+    def steuer_hilfe(self) -> str:
+        return "[LMB] FLAK-ZWILLING  [RMB HALTEN] SCHILD"
+
+    def munition_text(self):
+        schild = "OBEN" if self.schild_oben else ("FÄHRT" if self.schild_stand > 0.05 else "UNTEN")
+        return "FLAK %s  SCHILD %s" % (self.flak_mag.text(), schild), self.flak_mag.rest > 0
+
+    def bot_waffen(self, hirn, z, mitte, dist: float, fehl: float, ein: dict) -> None:
+        """Flak, wenn der Rumpf auf ihn zeigt; den Schild hoch, wenn er auf
+        mittlere Weite ist und frei schiessen kann (dann schiesst er zurueck)."""
+        if z is None:
+            ein["zielt"] = False
+            return
+        d = K.FAHRZEUG_WAFFEN["mech_flak"]
+        frei = self.welt.sicht_frei(mitte, z.pos, self.ebene)
+        ein["feuert"] = frei and fehl <= K.BOTS["fahren"]["mg_winkel"] and dist <= d["reichweite"]
+        ein["zielt"] = frei and 220.0 <= dist <= d["reichweite"]
+
+    def netz_extra(self):
+        """Flak-Rest und Schildstand (in Zehnteln) in einer Zahl."""
+        return max(0, min(99, self.flak_mag.rest)) * 100 + int(round(self.schild_stand * 10))
+
+    def netz_extra_setzen(self, wert) -> None:
+        try:
+            wert = int(wert)
+        except (TypeError, ValueError):
+            return
+        self.flak_mag.rest = (wert // 100) % 100
+        self.schild_stand = max(0.0, min(1.0, (wert % 100) / 10.0))
+        self._gast_stand = True
+
+    def zuruecksetzen(self) -> None:
+        super().zuruecksetzen()
+        self.schild_stand = 0.0
+
+
 # Welche Art zu welcher Klasse und zu welchem Buchstaben in der Karte.
 ARTEN = {"buggy": Buggy, "panzer": Panzer, "panzerwagen": Panzerwagen,
          "krad": Krad, "jagdpanzer": Jagdpanzer, "trosswagen": Trosswagen,
          "spulenwagen": Spulenwagen, "funkwagen": Funkwagen,
          "werfer": Werfer, "tragschrauber": Tragschrauber, "flakwagen": Flakwagen,
-         "schreiter": Schreiter}
+         "schreiter": Schreiter, "brecher": Brecher, "glutstampfer": Glutstampfer,
+         "bollwerk": Bollwerk}
 
 
 def marken() -> list:

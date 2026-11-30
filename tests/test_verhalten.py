@@ -1030,6 +1030,43 @@ def schreiter_bot():
                   zahl["mg"], zahl["rakete"], zahl["drehen"], m.schritte, leben, m.leben))
 
 
+def mechs_bot():
+    """Seit 0.34.169 (testweise): die weiteren Mechs mit Bot am Steuer gegen
+    einen Trupp - jeder bedient seine Waffen (Schreiter.bot_waffen): der
+    BRECHER beide Kanonen, der GLUTSTAMPFER Flamme oder Kanone, das BOLLWERK
+    die Flak und hebt den Schild."""
+    print("\n-- Bots steuern BRECHER, GLUTSTAMPFER und BOLLWERK")
+    from dustfront.entities import Geschoss
+    for art, seed in (("brecher", 54), ("glutstampfer", 55), ("bollwerk", 56)):
+        tm = neu(seed)
+        tx, ty, v = W.flaeche(tm, random.Random(seed), 30, 16)
+        fahrer = tm.fahrer_setzen(v(26, 8), 0, {"team": 0, "fahrzeug": art, "winkel": 180.0})
+        m = fahrer.fahrzeug
+        tm.trupp_setzen(v(6, 6), 0, {"groesse": 5, "team": 1, "fuehrer": "funk",
+                                     "mischung": "gemischt"})
+        zahl = {"schuss": 0, "zweit": 0, "schild": 0.0, "brand": 0}
+
+        def messen(tm=tm, m=m, zahl=zahl):
+            for g in tm.welt.neue:
+                if isinstance(g, Geschoss) and getattr(g, "traeger", None) is m:
+                    zahl["schuss"] += 1
+            if m.zweit:
+                zahl["zweit"] += 1
+            zahl["schild"] = max(zahl["schild"], getattr(m, "schild_stand", 0.0))
+            zahl["brand"] = max(zahl["brand"], len(tm.welt.feuer))
+        laufen(tm, 20.0, messen)
+        tm.verlassen()
+        if art == "glutstampfer":
+            ok = zahl["brand"] >= 1 or zahl["schuss"] >= 1
+        elif art == "bollwerk":
+            ok = zahl["schuss"] >= 5 and zahl["schild"] >= 0.95
+        else:
+            ok = zahl["schuss"] >= 6
+        pruef("%s: der Bot bedient die Waffen" % art.upper(), ok,
+              "%d Granaten, RMB %d Bilder, Schild %.2f, Brand %d, %d Schritte" % (
+                  zahl["schuss"], zahl["zweit"], zahl["schild"], zahl["brand"], m.schritte))
+
+
 def sniper_finden():
     """Gemeldet (0.34.163): "Bots koennen nicht gut rausfinden, wo ein Sniper
     ist. Ich konnte sie die ganze Zeit snipen ... sie sollen die ungefaehre
@@ -1070,6 +1107,97 @@ def sniper_finden():
               % (seed, start), st["gesehen"] is not None and st["nah"] < K.BOTS["sicht"],
               "gesehen nach %s s, naechster %.0f px" % (
                   "nie" if st["gesehen"] is None else "%.1f" % st["gesehen"], st["nah"]))
+
+
+def sniper_anlegen():
+    """Gemeldet (0.34.168): "die Sniper von den Bots ... viel zu ungenau ...
+    keiner der Shots hat auch nur ansatzweise getroffen." Seit 0.34.169
+    legen sie an (Fokus, stehen, wer sich traut) und halten vor. Je Seed ein
+    Bot mit dem Scharfschuetzengewehr gegen ein Ziel, das 870 px weit quer
+    hin und her laeuft. Vorher (gemessen auf 12 Seeds): aus 550 px und mehr
+    1 Treffer bei 47 Schuss, im Laufen ohne Fokus; jetzt 9 bei 32."""
+    print("\n-- Scharfschuetze legt an und haelt vor")
+    from dustfront.entities import Geschoss
+    lang_s = lang_t = 0
+    im_lauf = 0
+    for seed in (71, 72, 73, 74, 75, 76, 77, 78):
+        tm = neu(seed)
+        tx, ty, v = W.flaeche(tm, random.Random(seed), 32, 12)
+        bot = tm.bot_setzen(v(2, 6), 0, {"team": 0, "hirn": "goap", "waffe": "scharf"})
+        feind = tm.puppe_setzen(v(29, 6), 0, {"team": 1, "leben": 10.0})
+        feind.max_leben = feind.leben = 1e7
+        W.kennen([bot], [feind], tm)
+        st = {"n": 0, "alt": set(id(w) for w in tm.welt.wesen), "kugeln": []}
+
+        def messen(tm=tm, bot=bot, feind=feind, st=st):
+            nonlocal lang_s, lang_t, im_lauf
+            st["n"] += 1
+            r = 1 if (st["n"] * DT) % 6 < 3 else -1
+            tm._anwenden(feind, {"will": [0, r], "ziel": [bot.pos.x, bot.pos.y], "knoepfe": [],
+                                 "feuert": False})
+            for w in tm.welt.neue + tm.welt.wesen:
+                if isinstance(w, Geschoss) and w.von is bot and id(w) not in st["alt"]:
+                    st["alt"].add(id(w))
+                    weit = bot.pos.distance_to(feind.pos)
+                    st["kugeln"].append([w, weit, None])
+                    if weit >= 550:
+                        lang_s += 1
+                        if bot.will.length_squared() > 0.01:
+                            im_lauf += 1
+            for e in st["kugeln"]:
+                if e[2] is None and not e[0].lebt:
+                    e[2] = e[0].pos.distance_to(feind.pos) <= feind.radius + 6
+                    if e[2] and e[1] >= 550:
+                        lang_t += 1
+            bot.magazin["scharf"] = 5
+        laufen(tm, 25.0, messen)
+        tm.verlassen()
+    pruef("Aus 550 px und mehr: mindestens jeder sechste Schuss trifft ein laufendes Ziel",
+          lang_s >= 8 and lang_t * 6 >= lang_s, "%d von %d" % (lang_t, lang_s))
+    pruef("... und keiner davon im Laufen", im_lauf == 0, "%d im Laufen" % im_lauf)
+
+
+def mg_niederhalten_weit():
+    """Gemeldet (0.34.168): MG-Schuetzen gehen in Stellung, um auf einen
+    Scharfschuetzen Feuerschutz zu geben, "machen es dann aber doch nicht -
+    sie stehen einfach da". Gemessen: "niederhalten" fragte die Reichweite
+    fuer gezielte Schuesse (330 px), der Schuetze stand 400 bis 1000 px weit -
+    2 690 Bilder Stehen, kein Schuss. Je Seed der Trupp gegen einen
+    Scharfschuetzen gut 1 100 px weit, der alle 1,6 s schiesst."""
+    print("\n-- MG haelt auch auf Weite nieder")
+    from collections import Counter
+    zahl = Counter()
+    for seed in (61, 62, 63, 64):
+        tm = neu(seed)
+        tx, ty, v = W.flaeche(tm, random.Random(seed), 40, 12)
+        sn = tm.puppe_setzen(v(2, 6), 0, {"team": 0, "waffe_figur": "scharf"}, name="SNIPER")
+        sn.leben = sn.max_leben = 1e6
+        sn.waffe = sn.waffen.index("scharf")
+        tm.trupp_setzen(v(36, 6), 0, {"groesse": 5, "team": 1, "fuehrer": "funk",
+                                      "mischung": "gemischt"})
+        st = {"n": 0}
+
+        def messen(tm=tm, sn=sn, st=st):
+            st["n"] += 1
+            lebend = [k for k in tm._bots() if k.team == 1 and k.lebt and not k.am_boden]
+            if not lebend:
+                return
+            feuer = st["n"] % int(1.6 / DT) == 0
+            z = min(lebend, key=lambda k: k.pos.distance_to(sn.pos))
+            if feuer:
+                sn.magazin["scharf"] = 5
+            tm._anwenden(sn, {"will": [0, 0], "ziel": [z.pos.x, z.pos.y], "knoepfe": [],
+                              "feuert": feuer})
+            for k in lebend:
+                if k.waffe_name != "lmg" or k.hirn is None or k.hirn.gehirn is None:
+                    continue
+                a = k.hirn.gehirn.aktion
+                if a is not None and a.name == "niederhalten":
+                    zahl["feuert" if k.feuert else "still"] += 1
+        laufen(tm, 40.0, messen)
+        tm.verlassen()
+    pruef("Der MG-Schuetze schiesst beim Niederhalten (mindestens ein Drittel der Zeit)",
+          zahl["feuert"] >= 100 and zahl["feuert"] * 3 >= zahl["feuert"] + zahl["still"], str(dict(zahl)))
 
 
 def spuren():
@@ -1868,7 +1996,7 @@ def armee_menschen():
 
 TEILE = [nach_der_schlacht, kein_fehlfeuer, deckung_dicht, abschnitte, bergen, feuerschutz, mauern,
          planer, bergen_fluessig, drehen, keine_flucht, marsch, grosse_trupps, gefahren,
-         panzer_bot, schreiter_bot, sniper_finden, spuren, feuer_umweg, fahrzeug_bots, vorstoss, fallschirmjaeger, napalm, front, verteilung, ausweichen, kolonne,
+         panzer_bot, schreiter_bot, mechs_bot, sniper_finden, sniper_anlegen, mg_niederhalten_weit, spuren, feuer_umweg, fahrzeug_bots, vorstoss, fallschirmjaeger, napalm, front, verteilung, ausweichen, kolonne,
          krad_zu_zweit, panzerbuechse_schuetze,
          armee_raeumen, armee_kolonne, armee_vip, armee_verteidigen, armee_menschen]
 #

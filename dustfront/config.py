@@ -1337,7 +1337,7 @@ SCHLACHT = dict(
                   rauch=22, rauch_tempo=0.26, steigen=64.0, rauch_gross=30, wind=0.65, rauch_deck=245.0,
                   rauch_freund=(120, 170, 255), rauch_feind=(240, 88, 72), rauch_alt=(150, 150, 160),
                   licht_freund=(110, 180, 255), licht_feind=(255, 96, 70),
-                  zeichen=dict(buggy="B", flakwagen="A", tragschrauber="H", werfer="W", funkwagen="F", spulenwagen="S", krad="K", jagdpanzer="J", schreiter="X", panzer="P", panzerwagen="L", munition="M",
+                  zeichen=dict(buggy="B", flakwagen="A", tragschrauber="H", werfer="W", funkwagen="F", spulenwagen="S", krad="K", jagdpanzer="J", schreiter="X", brecher="X", glutstampfer="X", bollwerk="X", panzer="P", panzerwagen="L", munition="M",
                                medkit="+")),
     # Punkte (nur Menschen). Ein zerstoertes Fahrzeug bringt seit 0.34.129 die
     # Haelfte seines Kaufpreises (`fahrzeug_anteil`, mindestens `fahrzeug_min`),
@@ -2083,6 +2083,110 @@ SCHREITER = dict(
     raketen_schwenk=8.0,
 )
 
+# Weitere Mechs (seit 0.34.169, testweise - nur im Testmodus, noch nicht im
+# Nachschub). Gewuenscht: "die anderen Mechs aus Helldivers 2 ... die
+# Waffensysteme und Konfigurationen ... in exakt demselben Stil, aber mit
+# eigenen Akzenten, damit nicht nur die Waffen den Unterschied zeigen".
+# Vorbild sind nur die Waffensysteme; Namen, Formen und Farben sind eigene
+# (art_mechs.py). Alle laufen wie der SCHREITER (Beine = Wanne, Rumpf =
+# Turm), jeder mit eigenem Gang, eigenem Fuss und eigenem Rumpf:
+#   BRECHER      zwei Maschinenkanonen (links LMB, rechts RMB), schwer,
+#                breitbeinig, Saeulenbeine mit runden Tellerfuessen
+#   GLUTSTAMPFER Flammenwerfer (LMB) und Panzerkanone (RMB), schlank,
+#                Rueckwaertsknie, zwei Brennstofftanks im Ruecken
+#   BOLLWERK     Flak-Zwilling (LMB) und Schild (RMB halten: vor den Rumpf),
+#                gedrungen, Kastenfuesse mit Schuerzen, Sensormast
+MECH_ARTEN = ("schreiter", "brecher", "glutstampfer", "bollwerk")
+
+BRECHER = dict(
+    SCHREITER,
+    marke="X",
+    name="BRECHER",
+    hoechst=52.0,
+    rueckwaerts=34.0,
+    beschleunigung=110.0,
+    drehen=80.0,
+    turm_dreh=115.0,
+    leben=900.0,
+    vorn=24.0, hinten=-24.0, halb=31.0,
+    ketten_abstand=26.6,      # bein_y * Massstab
+    bild_faktor=1.22,
+    schritt=10.0,             # kurze, schwere Schritte
+    bein_y=15.6,
+    wiegen=0.8,
+    stampf_laut=0.95,
+    stampf_ruckeln=3.0,
+    stampf_staub=11,
+    ruecklauf=3.0,            # die Kanonenrohre laufen so weit zurueck
+    ruecklauf_tempo=7.0,
+    # Rohre (Spielpixel vor/neben der Rumpfmitte): links, rechts.
+    kanonen_muendung=((33.0, -27.5), (33.0, 27.5)),
+    kanonen_schwenk=7.0,
+    farbe=(96, 98, 80), farbe_hell=(128, 130, 108), farbe_dk=(52, 54, 42),
+)
+
+GLUTSTAMPFER = dict(
+    SCHREITER,
+    marke="X",
+    name="GLUTSTAMPFER",
+    hoechst=70.0,
+    rueckwaerts=44.0,
+    beschleunigung=150.0,
+    drehen=105.0,
+    turm_dreh=150.0,
+    leben=700.0,
+    vorn=22.0, hinten=-24.0, halb=26.0,
+    ketten_abstand=19.6,
+    bild_faktor=1.12,
+    schritt=13.5,             # lange, federnde Schritte
+    bein_y=12.5,
+    wiegen=1.6,
+    stampf_laut=0.6,
+    stampf_ruckeln=1.6,
+    stampf_staub=6,
+    ruecklauf=4.0,
+    ruecklauf_tempo=6.0,
+    flamme_muendung=(27.0, -21.0),
+    kanone_muendung=(38.0, 20.0),
+    flamme_schwenk=12.0,
+    kanone_schwenk=5.0,
+    farbe=(122, 84, 58), farbe_hell=(156, 112, 80), farbe_dk=(64, 42, 30),
+)
+
+BOLLWERK = dict(
+    SCHREITER,
+    marke="X",
+    name="BOLLWERK",
+    hoechst=46.0,
+    rueckwaerts=34.0,
+    beschleunigung=100.0,
+    drehen=78.0,
+    turm_dreh=105.0,
+    leben=820.0,
+    vorn=24.0, hinten=-22.0, halb=30.0,
+    ketten_abstand=21.5,
+    bild_faktor=1.18,
+    schritt=9.0,
+    bein_y=13.0,
+    wiegen=0.6,
+    stampf_laut=0.85,
+    stampf_ruckeln=2.6,
+    stampf_staub=10,
+    ruecklauf=2.0,
+    ruecklauf_tempo=9.0,
+    flak_muendung=((34.0, 22.5), (34.0, 26.5)),
+    flak_schwenk=9.0,
+    # Der Schild (RMB halten): faehrt in `schild_zeit` s vor den Rumpf. Oben
+    # haelt er von vorn (Rumpfrichtung) +-`schild_bogen` Grad den Anteil
+    # `schild_halt` jedes Treffers ab; dafuer laeuft der Mech nur mit
+    # `schild_tempo` und der Flak-Zwilling schwenkt weniger.
+    schild_zeit=0.35, schild_bogen=55.0, schild_halt=0.85, schild_tempo=0.55,
+    schild_seite=40.0,        # unten deckt er die linke Flanke so weit (Grad um -90)
+    farbe=(78, 86, 92), farbe_hell=(112, 122, 128), farbe_dk=(40, 44, 48),
+)
+MECHS = dict(schreiter=SCHREITER, brecher=BRECHER, glutstampfer=GLUTSTAMPFER,
+             bollwerk=BOLLWERK)
+
 # Der Trosswagen (seit 0.34.108): Munition, Medkits und Reparatur fahren mit
 # zur Front. Niemand sitzt auf; man stellt sich HINTEN dran und drueckt E
 # (einmal Munition und ein Medkit, bis der Vorrat des Wagens leer ist). Auch
@@ -2414,7 +2518,8 @@ FAHRZEUG_BEFREIEN = dict(ringe=(1.0, 2.0, 3.0, 4.0, 6.0, 8.0, 11.0, 15.0, 20.0))
 SCHIEBEN = dict(gas=0.3, tempo=70.0, vorn_anteil=0.5,
                 gewicht=dict(buggy=1, krad=1, tragschrauber=1, trosswagen=2, funkwagen=2,
                              spulenwagen=2, werfer=2, flakwagen=2, panzerwagen=2,
-                             panzer=3, jagdpanzer=3, schreiter=3))
+                             panzer=3, jagdpanzer=3, schreiter=3, brecher=3, glutstampfer=3,
+                             bollwerk=3))
 
 # Flak gegen Luftziele: wie viel mehr eine Flak-Kugel dort wiegt, und wie weit
 # ein Bot einen Flieger sucht (ein Bot am Steuer; Tragschrauber, Drohnen,
@@ -2556,6 +2661,15 @@ PANZERUNG = {
     # gegen Hohlladung und Panzerbrecher ist er duenner.
     "schreiter": dict(kugel=0.2, panzerbrechend=1.0, spreng=0.6, hohlladung=1.1,   # 1,35 bis 0.34.165
                       feuer=0.2, nahkampf=0.1, ramm=0.5),
+    # Die weiteren Mechs (seit 0.34.169): der BRECHER dicker, der GLUTSTAMPFER
+    # duenner und gegen Feuer fast dicht, das BOLLWERK wie der SCHREITER (sein
+    # Schild rechnet Fahrzeug.schaden_nehmen dazu).
+    "brecher": dict(kugel=0.15, panzerbrechend=0.85, spreng=0.5, hohlladung=0.95,
+                    feuer=0.2, nahkampf=0.1, ramm=0.45),
+    "glutstampfer": dict(kugel=0.25, panzerbrechend=1.1, spreng=0.7, hohlladung=1.2,
+                         feuer=0.05, nahkampf=0.12, ramm=0.55),
+    "bollwerk": dict(kugel=0.2, panzerbrechend=1.0, spreng=0.6, hohlladung=1.1,
+                     feuer=0.2, nahkampf=0.1, ramm=0.5),
 }
 # Woher ein Treffer kommt: vorn ist das Blech am dicksten, hinten am
 # duennsten. Gilt fuer Treffer, die eine Richtung haben (alles ausser
@@ -2612,6 +2726,10 @@ FAHRZEUG_WAFFEN = {
         explosion=False,
         schadensart="panzerbrechend",
         durchschlag=3, durch_faktor=0.75, durch_leicht_ab=0.7,
+        # Durch sehr leichtes Gelaende (seit 0.34.169, K.WIDERSTAND Stufe 1:
+        # Baum, Kaktus) - gewuenscht "wirklich sehr leichtes". Ohne Bremse;
+        # der Schaden sinkt je Stamm um `gelaende_faktor`.
+        durch_gelaende=1, gelaende_faktor=0.9,
         abprall=1, abprall_faktor=0.25, abprall_winkel=40.0, abprall_farbe=(255, 214, 140),
         tempo=1800.0,          # 900 -> 1800 seit 0.34.155 (gewuenscht: "deutlich schneller")
         reichweite=1400.0,
@@ -2671,6 +2789,44 @@ FAHRZEUG_WAFFEN = {
         takt=1.8,             # von Salve zu Salve
         magazin=12,
         nachladen=6.0,
+    ),
+    # Die Waffen der weiteren Mechs (seit 0.34.169, testweise):
+    # BRECHER: Maschinenkanone je Arm - kleine Sprenggranaten, die Panzerung
+    # anknacken; je Arm ein Magazin, leer laedt er von selbst nach.
+    "mech_maschinenkanone": dict(
+        name="MASCHINENKANONE",
+        schaden=42.0, flaeche=26.0, radius=24.0, schub=110.0,
+        tempo=1000.0, reichweite=900.0, geschosse=1, takt=0.32, streuung=1.0,
+        magazin=16, nachladen=4.5,
+        kamera=2.2, muendung=1.7,
+        explosion_art="einschlag", explosion_groesse=0.7,
+    ),
+    # GLUTSTAMPFER: die Panzerkanone (Vollgeschoss wie die Jagdkanone, aber
+    # kuerzer) und der Flammenwerfer am Arm (wie der der Figur, weiter).
+    "mech_panzerkanone": dict(
+        name="PANZERKANONE",
+        schaden=165.0, flaeche=0.0, radius=0.0, explosion=False,
+        schadensart="panzerbrechend",
+        durchschlag=2, durch_faktor=0.7, durch_leicht_ab=0.7,
+        durch_gelaende=1, gelaende_faktor=0.9,
+        tempo=1500.0, reichweite=1100.0, geschosse=1, takt=3.0, streuung=0.4,
+        kamera=4.0, muendung=2.3, schub=200.0,
+    ),
+    "mech_flamme": dict(
+        name="MECH-FLAMMENWERFER",
+        flamme=True, schaden=5.0, reichweite=300.0, winkel=26.0,
+        takt=0.06, magazin=200, nachladen=6.0,
+        streuung=0.0, geschosse=1, tempo=1.0, kamera=0.5, muendung=0.0,
+        streifen_takt=0.13, streifen_radius=25.0, streifen_dauer=4.5, streifen_ab=0.45,
+        rauch_fressen=1.0,
+    ),
+    # BOLLWERK: der Flak-Zwilling - Granaten mit Zeitzuender wie die Flak,
+    # gegen Flieger und Gruppen am Boden.
+    "mech_flak": dict(
+        name="FLAK-ZWILLING",
+        schaden=22.0, tempo=800.0, reichweite=850.0, geschosse=1, takt=0.3,
+        streuung=1.0, kamera=1.4, muendung=1.6, flak=True,
+        magazin=24, nachladen=5.0,
     ),
     "bug_mg": dict(
         name="BUG-MG",
@@ -2832,6 +2988,29 @@ BOTS = dict(
     # `reichweite`. Was er dort sieht, meldet er dem Trupp wie jeder andere.
     zielfernrohr=dict(waffen=("scharf",), sicht=1000.0, reichweite=950.0, kegel=24.0,
                       tempo_bis=45.0),
+    # Anlegen (seit 0.34.169, gemeldet: "die Sniper von den Bots ... viel zu
+    # ungenau, probieren gar nicht wirklich zu zielen ... keiner der Shots hat
+    # auch nur ansatzweise getroffen"). Gemessen: aus "aus Deckung feuern",
+    # "niederhalten" und "angreifen" schossen sie im Laufen ohne Fokus (20 Grad
+    # Streuung) und hielten nie vor. Jetzt gilt fuer jede Waffe mit Fokus
+    # (fokus_dauer): kein Schuss unter `schwelle` Fokus; der Schusswunsch
+    # bleibt `halten` s stehen, bis der Fokus da ist. Wer sich traut (nicht
+    # unterdrueckt, ohne Panik, Stress hoechstens `stress_bis`, und
+    # zuversichtlich ab Stufe `stufe_ab` oder ganz ruhig bis `ruhig_bis`),
+    # bleibt im Freien stehen, wartet auf `schwelle_mutig` und zielt um
+    # `fehler_mutig` genauer (gewuenscht: "20-30% genauer"). Vorhalt: auf
+    # laufende Ziele `vorhalt` der Strecke, die sie in der Flugzeit laufen.
+    # Niederhalten auf Weite (seit 0.34.169, gemeldet: "die MG-Leute gehen in
+    # die Position, wo sie Feuerschutz auf die Position eines Snipers machen
+    # koennten, machen es dann aber doch nicht - sie stehen einfach da").
+    # Gemessen: jedes Mal "zu weit" - niederhalten fragte die Reichweite fuer
+    # gezielte Schuesse (330), der Schuetze stand 400 bis 1000 px weit. Wer
+    # niederhaelt, will nicht treffen, sondern Kugeln in die Naehe bringen:
+    # so weit darf er dabei schiessen (hoechstens so weit die Kugel fliegt).
+    druck_weite=dict(lmg=900.0, minigun=780.0, sturm=440.0, praezision=600.0,
+                     repetierer=480.0),
+    anlegen=dict(schwelle=0.8, schwelle_mutig=0.97, halten=2.2, fehler_mutig=0.75,
+                 stress_bis=0.45, stufe_ab=3, ruhig_bis=0.15, vorhalt=0.85),
     # Seit 0.34.135 um das neue Lauftempo kuerzer (vorher 0.45-0.85): alle
     # laufen 1,3 mal so schnell, ein Gegner steht also kuerzer offen - mit der
     # alten Zeit kam der Feuerschutz kaum noch zum Schuss (test_verhalten).
@@ -3064,7 +3243,8 @@ BOTS = dict(
         kolonne_gleich=0.5,       # cos des Winkels zwischen beiden Nasen: darueber gleiche Richtung, unter minus entgegen
         wand_rueck_winkel=45.0, wand_tempo=20.0, wand_zeit=0.6, wand_drehung=4.0, wand_rueck_max=1.0,
         abstand=dict(panzer=300.0, panzerwagen=200.0, buggy=0.0, krad=0.0, flakwagen=260.0,
-                     jagdpanzer=520.0, spulenwagen=230.0, schreiter=260.0),  # so weit bleibt er stehen
+                     jagdpanzer=520.0, spulenwagen=230.0, schreiter=260.0,  # so weit bleibt er stehen
+                     brecher=380.0, glutstampfer=150.0, bollwerk=300.0),
         suchen=700.0,         # so weit sucht ein Fahrer ohne Fahrzeug nach einem
         # Seit 0.34.95 faehrt er nach einem eigenen Wegenetz: nur Kacheln,
         # um die so viele Kacheln frei sind (wege.Fahrwegenetz), und er
@@ -3089,6 +3269,7 @@ BOTS = dict(
         # ein Hindernis (gemessen: Gegner auf 730 px blieben ungesehen).
         sicht=dict(panzer=720.0, panzerwagen=560.0, buggy=380.0, krad=380.0, flakwagen=560.0,
                    jagdpanzer=900.0, spulenwagen=440.0, trosswagen=380.0, funkwagen=380.0, schreiter=720.0,
+                   brecher=720.0, glutstampfer=640.0, bollwerk=720.0,
                    werfer=380.0, tragschrauber=520.0),   # seit 0.34.131 fahren Bots alle
         # Seit 0.34.84 (gemeldet nach einer grossen Fahrzeugschlacht):
         # Liegt das Ziel hinter ihm und weiter weg als das, wendet er
@@ -4453,6 +4634,53 @@ KACHELN = {
     BRUECKE:       dict(name="bruecke",  fest=False, sicht=False, bild="steg",
                         bilder=("steg", "steg_2")),
 }
+
+# Patronenhuelsen (seit 0.34.169, gemeldet: "die Munition, die an der Seite
+# ausgeworfen wird ... beim Mech landet sie komisch auf dem Mech selber
+# drauf. Ueberpruef alles, wo sie auf Sachen landen koennte"). Bis dahin
+# flog eine Huelse ohne jede Pruefung und blieb liegen, wo sie ausrollte:
+# auf dem eigenen Wagen oder Mech, in einer Mauer, auf tiefem Wasser.
+# Jetzt (entities.huelse_werfen): liegt der Punkt, an dem sie ausrollt, auf
+# einem Fahrzeug, rollt sie in Wurfrichtung herunter, bis `rand` px neben
+# dem Blech (hoechstens `abrollen` px weiter); steht eine feste Kachel im
+# Weg, prallt sie dort ab und bleibt davor liegen (mit `abprall` des
+# Tempos zurueck); faellt sie ins Wasser oder in ein Loch, versinkt sie
+# nach `sinken` s. Faehrt ein Wagen ueber eine liegende, zeichnet der
+# Renderer sie nicht auf seinem Dach.
+HUELSE = dict(rand=3.0, abrollen=90.0, abprall=0.3, sinken=0.3, schritt=3.0)
+
+# Widerstand des Gelaendes (seit 0.34.169). Gewuenscht: "ordne dem Ganzen
+# eine Stufe an Widerstand zu, damit wir spaeter direkt wissen, ob Sachen da
+# durchschlagen sollten oder nicht". Je feste Kachelart eine Stufe; eine
+# Waffe mit `durch_gelaende=n` geht durch alles bis Stufe n (world.Welt.
+# schuss_halt, durch_bis). Die Stufe gilt fuer die Kachelart, in jedem
+# Kartensatz gleich (der Kaktus der Wueste ist im Gruenen ein Baum).
+#   0 frei        kein Hindernis (Boden, Wasser, Gestruepp ...)
+#   1 sehr leicht Kaktus / Baum - ein Stamm, den eine Granate durchschlaegt
+#   2 leicht      Holzkiste, Kiste / Fass
+#   3 mittel      Sandsack, Schrott / Autowrack, Brocken / Truemmer
+#   4 schwer      Mauer (Lehm, Ziegel, Feldstein)
+#   5 massiv      gewachsener Fels, Beton
+# Alles bis 3 ist niedriger als ein Mensch (sicht=False), ab 4 sichtdicht -
+# so faellt `nur_hoch` der Panzerbuechse mit "durch bis Stufe 3" zusammen.
+# Spaeter (Zerstoerung) haengt daran, was ein Wagen umfaehrt.
+WIDERSTAND_NAMEN = ("FREI", "SEHR LEICHT", "LEICHT", "MITTEL", "SCHWER", "MASSIV")
+WIDERSTAND = {
+    KAKTUS: 1,
+    HOLZKISTE: 2, KISTE: 2,
+    SANDSACK: 3, SCHROTT: 3, BROCKEN: 3,
+    WAND: 4,
+    FELS: 5,
+}
+
+
+def widerstand(kachel: int) -> int:
+    """Die Widerstandsstufe einer Kachelart (0 frei bis 5 massiv)."""
+    if kachel in WIDERSTAND:
+        return WIDERSTAND[kachel]
+    d = KACHELN.get(kachel, {})
+    return 4 if d.get("sicht") else (3 if d.get("fest") else 0)
+
 
 # Wasser (seit 0.34.131): wie sehr seichtes Wasser bremst. Tiefes sperrt
 # ganz (KACHELN sperrt) - darum gibt es dort Furten und Bruecken.
@@ -5943,12 +6171,15 @@ for _name in ("jagdpanzer_rohr", "jagdpanzer_rohr_fahrer"):
 
 # Der SCHREITER (seit 0.34.163, art_mech.py): Beine ("schreiter") und Rumpf
 # samt Pilot, je neutral und je Mannschaft.
-for _name in ("schreiter", "schreiter_wrack", "schreiter_schatten", "schreiter_rumpf",
-              "schreiter_rumpf_fahrer"):
-    BILD_MASS[_name] = (FAHRZEUG_BILD["flaeche"], FAHRZEUG_BILD["flaeche"])
-for _team in TEAMS["kombi"]:
-    BILD_MASS["schreiter_rumpf_%s_fahrer" % _team["name"].lower()] = (
-        FAHRZEUG_BILD["flaeche"], FAHRZEUG_BILD["flaeche"])
+# Seit 0.34.169 ebenso die weiteren Mechs (art_mechs.py), dazu der Schild
+# des BOLLWERKS als eigenes Bild (er faehrt vor und zurueck).
+for _mech in MECH_ARTEN:
+    for _name in ("%s", "%s_wrack", "%s_schatten", "%s_rumpf", "%s_rumpf_fahrer"):
+        BILD_MASS[_name % _mech] = (FAHRZEUG_BILD["flaeche"], FAHRZEUG_BILD["flaeche"])
+    for _team in TEAMS["kombi"]:
+        BILD_MASS["%s_rumpf_%s_fahrer" % (_mech, _team["name"].lower())] = (
+            FAHRZEUG_BILD["flaeche"], FAHRZEUG_BILD["flaeche"])
+BILD_MASS["bollwerk_schild"] = (FAHRZEUG_BILD["flaeche"], FAHRZEUG_BILD["flaeche"])
 
 # Was der Spieler zu Beginn auf den Plaetzen 1 bis 6 traegt.
 #

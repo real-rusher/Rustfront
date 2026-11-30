@@ -923,6 +923,71 @@ def szene_jagdkanone(tm, rnd):
             [blick], lambda: uhr["t"] > 8.5, 11, 1.0, jedes_bild)
 
 
+def szene_mechs(tm, rnd):
+    """Seit 0.34.169 (testweise): die weiteren Mechs nebeneinander. Alle drei
+    schreiten los, bleiben stehen und zeigen ihre Waffen: der BRECHER beide
+    Maschinenkanonen, der GLUTSTAMPFER die Flamme und dann die Panzerkanone
+    auf einen Buggy, das BOLLWERK hebt den Schild gegen zwei Schuetzen und
+    antwortet mit dem Flak-Zwilling."""
+    tx, ty, zelle = _feld_offen(tm, rnd, 26, 15)
+    br, fb = _fahrer_in(tm, "brecher", zelle(2, 2), 0.0)
+    gl, fg = _fahrer_in(tm, "glutstampfer", zelle(2, 7), 0.0)
+    bw, fw = _fahrer_in(tm, "bollwerk", zelle(2, 12), 0.0)
+    for i in range(3):
+        z = tm.puppe_setzen(zelle(19 + i, 1 + i), 0, {"team": 1, "waffe_figur": "sturm"},
+                            name="ZIEL %d" % (i + 1))
+        z.max_leben = z.leben = 420.0
+    for i in range(3):
+        z = tm.puppe_setzen(zelle(11 + (i % 2), 6 + i), 0, {"team": 1, "waffe_figur": "sturm"},
+                            name="NAH %d" % (i + 1))
+        z.max_leben = z.leben = 160.0
+    tm.fahrzeug_setzen("buggy", zelle(22, 7), 0, {"winkel": 90})
+    schuetzen = [tm.bot_setzen(zelle(21, 11 + i * 2), 0, {"team": 1, "hirn": "goap", "waffe": "lmg"})
+                 for i in range(2)]
+    for s_ in schuetzen:
+        s_.unverwundbar = 1e9
+        s_.hirn.gesehen[fw] = (pygame.Vector2(fw.pos), 0, tm.welt.zeit)
+    blick = _Blick(zelle(12, 7))
+    uhr = {"t": 0.0}
+
+    def jedes_bild():
+        uhr["t"] += 1.0 / BILDER_JE_SEKUNDE
+        t = uhr["t"]
+        geh = (0, -1) if t < 3.0 else (0, 0)      # wie die Taste W: vorwaerts
+        ziel_br = zelle(20, 2)
+        _steuern(tm, fb, geh, ziel_br, feuert=4.0 < t < 6.0, zielt=5.5 < t < 7.5)
+        ziel_gl = zelle(12, 7) if t < 7.0 else zelle(22, 7)
+        _steuern(tm, fg, geh, ziel_gl, feuert=3.8 < t < 6.6, zielt=7.6 < t < 7.8 or 10.8 < t < 11.0)
+        _steuern(tm, fw, geh, zelle(21, 12), feuert=6.5 < t < 10.5, zielt=3.4 < t < 11.5)
+
+    return ("Weitere Mechs (testweise): BRECHER, GLUTSTAMPFER, BOLLWERK",
+            [blick], lambda: uhr["t"] > 12.5, 14, 1.45, jedes_bild)
+
+
+def szene_mechs_bots(tm, rnd):
+    """Seit 0.34.169 (testweise): Bots steuern die drei weiteren Mechs gegen
+    zwei Trupps - jeder bedient seine Waffen selbst (Schreiter.bot_waffen)."""
+    tx, ty, zelle = _feld_offen(tm, rnd, 30, 16)
+    mechs = []
+    for i, art in enumerate(("brecher", "glutstampfer", "bollwerk")):
+        f = tm.fahrer_setzen(zelle(25, 3 + i * 5), 0, {"team": 0, "fahrzeug": art, "winkel": 180.0})
+        mechs.append(f)
+    tm.trupp_setzen(zelle(4, 4), 0, {"groesse": 5, "team": 1, "fuehrer": "funk", "mischung": "gemischt"})
+    tm.trupp_setzen(zelle(4, 12), 0, {"groesse": 5, "team": 1, "fuehrer": "funk", "mischung": "gemischt"})
+    blick = _Blick(zelle(15, 8))
+    uhr = {"t": 0.0}
+
+    def jedes_bild():
+        uhr["t"] += 1.0 / BILDER_JE_SEKUNDE
+        lebend = [f.fahrzeug.pos for f in mechs if f.fahrzeug is not None and not f.fahrzeug.kaputt]
+        if lebend:
+            ziel = sum(lebend, pygame.Vector2(0, 0)) / len(lebend)
+            blick.pos += (ziel - pygame.Vector2(150, 0) - blick.pos) * 0.02
+
+    return ("Bots steuern BRECHER, GLUTSTAMPFER und BOLLWERK gegen zwei Trupps",
+            [blick], lambda: uhr["t"] > 20.0, 22, 1.7, jedes_bild)
+
+
 SZENEN = {
     "duell": ("1_goap_gegen_klassisch", szene_duell),
     "flanke": ("2_flanke_und_niederhalten", szene_flanke),
@@ -955,6 +1020,8 @@ SZENEN = {
     "heli_absturz": ("29_tragschrauber_absturz", szene_heli_absturz),
     "kapsel": ("30_abwurfkapsel", szene_kapsel),
     "jagdkanone": ("31_jagdkanone_durchschlag", szene_jagdkanone),
+    "mechs": ("32_weitere_mechs", szene_mechs),
+    "mechs_bots": ("33_mechs_mit_bots", szene_mechs_bots),
 }
 
 
