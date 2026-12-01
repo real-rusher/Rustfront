@@ -534,6 +534,12 @@ class GastTeil:
         if st is None:
             return
         self._vw_stand = st
+        try:
+            # Zu welcher Eingabe dieser Stand gehoert - fuer den Anfang des
+            # Geists (_wagen_vorhersage_schritt), seit 0.34.181.
+            self._vw_stand_ein = (int(eintrag["en"]), float(eintrag.get("ea", 0.0)))
+        except (KeyError, TypeError, ValueError):
+            self._vw_stand_ein = None
         g = self._vw
         if g is None or st[9] or st[7] != self._vw_kennung:
             return
@@ -598,9 +604,18 @@ class GastTeil:
         die zuletzt hinausging. Nach _vorhersage_schritt (zaehlt _ein_seit)."""
         from . import fahrzeug as fahrzeug_modul
         wagen = self._gast_wagen() if not self.ist_gastgeber else None
+        # Was in diesem Schritt hinausging - auch zu Fuss gemerkt (seit 0.34.181):
+        # haelt man beim Einsteigen schon W, faehrt der Wagen beim Gastgeber gleich
+        # los, und der Geist muss diese Schritte nachfahren, wenn er entsteht.
+        jetzt = (self._ein_nr, round(self._ein_seit, 6), pygame.Vector2(self._ein_will),
+                 self._ein_rl, self._ein_hb)
+        verlauf = self.__dict__.get("_ein_verlauf")
+        if verlauf is None:
+            verlauf = self._ein_verlauf = deque(maxlen=K.NETZ["vorhersage_spur"])
         if not self._wagen_vorhersage_moeglich(wagen):
             if self._vw is not None:
                 self._wagen_aus()
+            verlauf.append(jetzt)
             return
         st = self._vw_stand
         if self._vw is None or self._vw_kennung != st[7] or self._vw.art != wagen.art:
@@ -619,6 +634,20 @@ class GastTeil:
             if self._vw_anzeige.length() > K.NETZ["wagen_sprung"]:
                 self._vw_anzeige.update(0, 0)
                 self._vw_anzeige_winkel = 0.0
+            # Was der Gastgeber nach diesem Stand schon gefahren hat (seit
+            # 0.34.181): sonst startete der Geist dort und kam erst beim
+            # naechsten Abgleich mit einem Ruck nach (gemessen 10 px).
+            ein = self.__dict__.get("_vw_stand_ein")
+            if ein is not None:
+                en, ea = ein
+                danach = [e for e in verlauf
+                          if e[0] > en or (e[0] == en and e[1] > ea + K.FIXED_DT * 0.5)]
+                if len(danach) <= K.NETZ["wagen_nachrechnen"]:
+                    g.geist_hindernisse = [b for b in self.fahrzeuge if b is not wagen]
+                    g.emp_rest = 0.0
+                    for e in danach:
+                        self._geist_fahren(g, e[2], e[3], e[4], K.FIXED_DT)
+                    self._vw_spur.extend(danach)
         g = self._vw
         g.geist_hindernisse = [b for b in self.fahrzeuge if b is not wagen]
         g.emp_rest = 0.0
@@ -627,6 +656,7 @@ class GastTeil:
             self._geist_fahren(g, will, self._ein_rl, self._ein_hb, dt)
         self._vw_spur.append((self._ein_nr, round(self._ein_seit, 6), will,
                               self._ein_rl, self._ein_hb))
+        verlauf.append(jetzt)
         while len(self._vw_spur) > K.NETZ["vorhersage_spur"]:
             self._vw_spur.popleft()
         abbau = math.exp(-K.NETZ["wagen_glaetten"] * dt)

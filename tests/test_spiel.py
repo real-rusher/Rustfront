@@ -22629,10 +22629,21 @@ _halb158 = g158.uebernehmen_anteil(g158.ich)
 _e_taste158(pygame.KEYUP); g158._gast_halten_fuehren(_wg158)
 pruef("Gast: E an einem Bot-Wagen gedrueckt und gehalten - sein Balken fuellt sich, losgelassen ist er weg",
       abs(_halb158 - 0.5) < 0.05 and g158.uebernehmen_anteil(g158.ich) == 0.0, "%.2f" % _halb158)
-_e_taste158(pygame.KEYDOWN); g158._gast_halten_fuehren(None); g158._gast_halten_fuehren(_wg158)
+# Seit 0.34.181 gilt ein Druck kurz davor noch (druck_puffer, gemeldet: an einem
+# fahrenden Wagen kam das Halten oft gar nicht zustande) - wer E aber schon
+# laenger hielt, wirft weiter niemanden hinaus.
+_e_taste158(pygame.KEYDOWN); g158._gast_halten_fuehren(None)
+g158._zeit += K.FAHRZEUG_UEBERNEHMEN["druck_puffer"] + 0.1
+g158._gast_halten_fuehren(None); g158._gast_halten_fuehren(_wg158)
 g158._zeit += 0.3
-pruef("... wer E schon vorher hielt, wirft niemanden hinaus (wie beim Gastgeber: nur ein Druck in Reichweite)",
+pruef("... wer E schon laenger hielt, wirft niemanden hinaus (wie beim Gastgeber: ein Druck in Reichweite oder kurz davor)",
       g158.uebernehmen_anteil(g158.ich) == 0.0)
+_e_taste158(pygame.KEYUP); g158._gast_halten_fuehren(None)
+_e_taste158(pygame.KEYDOWN); g158._gast_halten_fuehren(None)
+g158._zeit += K.FAHRZEUG_UEBERNEHMEN["druck_puffer"] * 0.5
+g158._gast_halten_fuehren(_wg158)
+pruef("... ein Druck kurz bevor der Wagen in Reichweite ist, zaehlt (seit 0.34.181)",
+      g158.__dict__.get("_gast_halten") is not None and g158._gast_halten[0] is _wg158)
 _e_taste158(pygame.KEYUP); g158._gast_halten_fuehren(None)
 # Die Vorhersage endet, sobald der Gastgeber ihn in einen Wagen setzt - nicht
 # erst, wenn der Puffer es zeigt (vorher rutschte die Figur zwei Bilder lang
@@ -24290,7 +24301,8 @@ print("\n-- 0.34.175: MECHKOENIG")
 pruef("MECHKOENIG ist eine Team-Spielart ohne Wellen",
       K.MODI["mechkoenig"].get("mechkoenig") and K.MODI["mechkoenig"]["teams"]
       and not K.MODI["mechkoenig"]["gegner"])
-w175, g175 = _paar59("mechkoenig", karte="staubtal")
+# Ohne Bots, wie damals die Vorgabe (seit 0.34.181 fuellen Team-Spielarten auf).
+w175, g175 = _paar59("mechkoenig", karte="staubtal", regeln={"bots": 0})
 w175._regeln_setzen(dict(_R199.vorgabe(), modus="mechkoenig", karte="staubtal"))
 _ich175 = w175.ich
 _ich175.unverwundbar = 1e9
@@ -24343,7 +24355,8 @@ _tm175.verlassen()
 # ── 0.34.176: KONVOI (zwei Teams, Begleitschutz) ───────────────────────────
 print("\n-- 0.34.176: KONVOI")
 pruef("KONVOI ist eine Team-Spielart", K.MODI["konvoi"].get("konvoi") and K.MODI["konvoi"]["teams"])
-w176, g176 = _paar59("konvoi", karte="staubtal")
+# Ohne Bots, wie damals die Vorgabe (seit 0.34.181 fuellen Team-Spielarten auf).
+w176, g176 = _paar59("konvoi", karte="staubtal", regeln={"bots": 0})
 w176._regeln_setzen(dict(_R199.vorgabe(), modus="konvoi", karte="staubtal"))
 w176.schritt(K.FIXED_DT)
 _wagen176 = w176.kv_wagen
@@ -24404,7 +24417,8 @@ _tm176.verlassen()
 print("\n-- 0.34.177: BEUTEZUG")
 pruef("BEUTEZUG: Teams und Zombiewellen zugleich",
       K.MODI["beutezug"].get("beutezug") and K.MODI["beutezug"]["teams"] and K.MODI["beutezug"]["gegner"])
-w177, g177 = _paar59("beutezug", karte="staubtal")
+# Ohne Bots, wie damals die Vorgabe (seit 0.34.181 fuellen Team-Spielarten auf).
+w177, g177 = _paar59("beutezug", karte="staubtal", regeln={"bots": 0})
 w177._regeln_setzen(dict(_R199.vorgabe(), modus="beutezug", karte="staubtal"))
 for _ in range(10):
     w177.schritt(K.NETZ["takt"]); g177.schritt(K.NETZ["takt"])
@@ -24437,7 +24451,8 @@ _tm177.verlassen()
 print("\n-- 0.34.178: STURMLANDUNG")
 pruef("STURMLANDUNG ist eine Team-Spielart", K.MODI["sturmlandung"].get("sturmlandung")
       and K.MODI["sturmlandung"]["teams"])
-w178, g178 = _paar59("sturmlandung", karte="staubtal")
+# Ohne Bots, wie damals die Vorgabe (seit 0.34.181 fuellen Team-Spielarten auf).
+w178, g178 = _paar59("sturmlandung", karte="staubtal", regeln={"bots": 0})
 w178._regeln_setzen(dict(_R199.vorgabe(), modus="sturmlandung", karte="staubtal"))
 for _ in range(10):
     w178.schritt(K.NETZ["takt"]); g178.schritt(K.NETZ["takt"])
