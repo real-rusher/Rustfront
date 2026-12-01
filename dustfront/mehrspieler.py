@@ -67,6 +67,7 @@ from .lobby import LobbyTeil, lobby_regeln
 from .schlacht import SchlachtTeil
 from .front import FrontTeil
 from .stellung import StellungTeil
+from .evakuierung import EvakuierungTeil
 from .front_karte import FrontKarteTeil, WerferKarteTeil
 from .luft import LuftTeil
 from .gastseite import GastTeil, WirtTeil
@@ -886,7 +887,8 @@ def _version_kleiner(a: str, b: str) -> bool:
     return teile(a) < teile(b)
 
 
-class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTeil, FrontTeil, FrontKarteTeil,
+class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTeil, EvakuierungTeil,
+              FrontTeil, FrontKarteTeil,
               WerferKarteTeil, LuftTeil, GastTeil, WirtTeil):
     # Die Faehigkeiten der Klassen (Taste C, seit 0.34.73) legen Dinge aus
     # ausruestung.py hin. Bis 0.34.79 gingen die nicht ueber das Netz, und
@@ -4825,6 +4827,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         elif not self.vorbei:
             self._beute_nachlegen(dt)
             self._wellen(dt)
+            self.evak_schritt(dt)         # EVAKUIERUNG (seit 0.34.174): Relais, Ruf, Landung
             self._zone(dt)
             self._runden(dt)
         self._gegnerlast_zaehlen()
@@ -5591,6 +5594,9 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         self._einstiegszonen_waehlen()
         if self.schlachtplan is not None:
             self.front_anlegen()
+        # EVAKUIERUNG (seit 0.34.174): neue Relais beim ersten Schritt der Runde.
+        for name in ("ev_phase", "ev_relais", "ev_zone"):
+            self.__dict__.pop(name, None)
         # Die Buggys zurueck an ihre Plaetze, leer und heil. Sonst stuende
         # nach ein paar Runden jeder irgendwo, und wer weiss, wo sie
         # stehen, waere im Vorteil.
@@ -6505,7 +6511,10 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                 "feuer": brand, "fahrzeuge": wagen, "naegel": naegel, "gas": gas,
                 "geraete": geraete,
                 # SCHLACHT (seit 0.34.96): Dropzonen, Abwuerfe, Ueberfluege.
-                "sl": self.schlacht_meldung() if self.schlacht else None,
+                "sl": (self.schlacht_meldung() if self.schlacht or self.__dict__.get("nachschub_an")
+                       else None),
+                # EVAKUIERUNG (seit 0.34.174): Phase, Restzeit, Relais, Landezone.
+                "ev": self.evak_meldung(),
                 "wirkung": wirkung,
                 # Zerstoerte Kacheln (seit 0.34.170): Runde, Zahl und was seit
                 # der letzten Meldung dazukam. Wer zurueckliegt (spaet gekommen,
@@ -7055,8 +7064,11 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         self._naegel_uebernehmen(meldung.get("naegel", []))
         self._gas_uebernehmen(meldung.get("gas", []))
         self._geraete_uebernehmen(meldung.get("geraete", []))
-        if self.schlacht:
+        if self.schlacht or meldung.get("sl"):
             self.schlacht_uebernehmen(meldung.get("sl"))
+        if meldung.get("ev"):
+            self.evak_uebernehmen(meldung["ev"])
+            self.nachschub_an = True       # Kapseln und Dropzonen zeichnen
         self._wirkung_nachspielen(meldung.get("wirkung", []))
         self._kacheln_lesen(meldung.get("kz"))
         self._fremde_beute = [tuple(b) for b in meldung.get("beute", [])
@@ -8303,6 +8315,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             self._anzeige(ziel)
             self.front_leiste(ziel)
             self.stellung_zeichnen(ziel)      # STELLUNG: Welle und Bauzeit oben
+            self.evak_zeichnen(ziel)          # EVAKUIERUNG: Auftrag oben
             self.werfer_karte_zeichnen(ziel)
             self.einstieg_zeichnen(ziel)
             if self.schlacht:
@@ -8791,6 +8804,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         if self.schlacht or self.__dict__.get("nachschub_an"):
             self.dropzonen_zeichnen(flaeche, ebene, ecke)
         self.front_boden_zeichnen(flaeche, ebene, ecke)
+        self.evak_boden_zeichnen(flaeche, ebene, ecke)     # EVAKUIERUNG: Relais und Landezone
         self._zonenkreis_zeichnen(flaeche, ebene, ecke)
 
     def _zonenkreis_zeichnen(self, flaeche, ebene: int, ecke) -> None:

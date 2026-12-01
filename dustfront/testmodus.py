@@ -2148,7 +2148,7 @@ class Testmodus(Gefecht):
         ("GOTT", ("gott:",)),
         ("KI DER BOTS", ("ki", "ki_daten", "erzwingen", "innen", "verwundete", "sprint", "fliehen",
                          "uebermut", "vielfalt", "panzerjaeger", "vorstoss", "armee_modus")),
-        ("WELT", ("wellen", "beute", "munition", "nachschub", "entf", "kante", "anzuenden")),
+        ("WELT", ("wellen", "beute", "munition", "nachschub", "entf", "kante", "anzuenden", "evak")),
         ("FRONT", ("front", "front_punkte")),
     )
     MENUE_ZEILE = 16              # Hoehe einer Zeile (vorher 8 bis 11 - alles in einer Spalte)
@@ -2373,6 +2373,9 @@ class Testmodus(Gefecht):
             # Seit 0.34.170: was zerstoert (oder gesetzt) wurde, wieder wie auf der Karte.
             ("heilen", "KARTE HEILEN (ZERSTÖRTES ZURÜCK)", "%d KACHELN" % len(self.welt.kachel_log)),
             # Seit 0.34.172: Holzkisten im Bild brennen sofort (das neue Brandbild).
+            # Seit 0.34.174: der Auftrag aus EVAKUIERUNG um die Kamera.
+            ("evak", "EVAKUIERUNG HIER (RELAIS, RUF, LANDUNG)",
+             self.evak_text()[:22] if self.__dict__.get("ev_test") else "AUS"),
             ("anzuenden", "HOLZKISTEN IM BILD ANZÜNDEN", "%d BRENNEN" % sum(
                 len(getattr(e_, "glut", {}) or {}) for e_ in self.welt.ebenen)),
             ("wellen", "ZOMBIEWELLEN", "AN" if self.wellen_an else "AUS"),
@@ -2550,6 +2553,17 @@ class Testmodus(Gefecht):
         elif schluessel == "heilen":
             self.welt.kacheln_zuruecksetzen()
             self.melde("KARTE HEIL")
+        elif schluessel == "evak":
+            if self.__dict__.get("ev_test"):
+                self.ev_test = False
+                for name in ("ev_phase", "ev_relais", "ev_zone"):
+                    self.__dict__.pop(name, None)
+                self.melde("EVAKUIERUNG AUS")
+            else:
+                self.ev_test = True
+                for name in ("ev_phase", "ev_relais", "ev_zone"):
+                    self.__dict__.pop(name, None)
+                self.melde("EVAKUIERUNG: DREI RELAIS AUF DER KARTE")
         elif schluessel == "anzuenden":
             self.melde("%d HOLZKISTEN BRENNEN" % self.kisten_anzuenden(pygame.Vector2(self.kamera.pos)))
         elif schluessel == "wellen":

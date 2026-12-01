@@ -1247,6 +1247,12 @@ MODI = {
                      koop=True,
                      hinweis="Koop: haltet den Kommandostand gegen Wellen aus Soldaten, "
                              "Fahrzeugen und Mechs. Zwischen den Wellen wird gebaut."),
+    # EVAKUIERUNG (seit 0.34.174, evakuierung.py): Koop gegen die Zombiewellen
+    # mit Auftrag - drei Relais hochfahren, Tragschrauber rufen, einsteigen.
+    "evakuierung": dict(name="EVAKUIERUNG", gegner=True, beute=False, revive=True,
+                        teams=False, runden=False, zone=False, evakuierung=True, koop=True,
+                        hinweis="Koop gegen die Horde: drei Funkrelais hochfahren, dann den "
+                                "Tragschrauber rufen und einsteigen."),
     # Keine Spielart, die man waehlt, sondern der Ort dazwischen: hier
     # landet man beim Aufmachen und nach jeder Runde (siehe LOBBY).
     # "gegner" steht an, weil es im Gehege Zombies gibt - Wellen gibt es
@@ -1298,6 +1304,27 @@ STELLUNG = dict(
     # Nach so vielen Sekunden einer Welle zaehlen bis zu `frist_rest` Nachzuegler,
     # die sich irgendwo festgelaufen haben, nicht mehr (die Welle gilt als gehalten).
     frist=300.0, frist_rest=2,
+)
+
+# EVAKUIERUNG (seit 0.34.174, evakuierung.py). Die Zombies sind die Wellen
+# aus PVE; dazu Horden an den Relais und an der Landezone (`horde_*` je Minute).
+EVAKUIERUNG = dict(
+    relais=3,                  # so viele Funkrelais
+    relais_abstand=1100.0,     # so weit liegen sie voneinander und vom Einstieg (px, kleiner auf kleinen Karten)
+    radius=70.0,               # wer so nah steht, faehrt es hoch
+    halten=30.0,               # so lange braucht einer allein (s)
+    mehr=0.5,                  # jeder weitere im Kreis: so viel schneller
+    ruf=75.0,                  # so lange braucht der Tragschrauber (s)
+    warten=40.0,               # so lange wartet er an der Landezone (s)
+    einsteigen=3.0,            # so lange muessen alle, die noch stehen, in der Zone sein
+    zone_radius=110.0,
+    zone_abstand=1300.0,       # so weit liegt die Landezone vom letzten Relais
+    horde_takt=6.0,            # so oft kommt ein Schub der Horde (s)
+    horde_relais=24.0,         # Zombies je Minute, solange jemand ein Relais hochfaehrt
+    horde_ruf=42.0,            # ... waehrend man auf den Tragschrauber wartet
+    horde_hoechstens=55,       # mehr Zombies auf einmal nicht
+    # Welche Arten die Horde schickt, ab welcher Welle.
+    horde_arten=(("laeufer", 1), ("renner", 2), ("brecher", 3), ("speier", 4), ("blaeher", 5)),
 )
 
 # Das Funkgeraet der Fahrzeuge (seit 0.34.95, gewuenscht): sitzt ein Bot

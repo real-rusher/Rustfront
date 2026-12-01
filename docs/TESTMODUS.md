@@ -129,6 +129,7 @@ Testmodus). Diese Seite bekommt dazu eine Zeile:
 
 | Seit | Was im Testmodus dazukam |
 | --- | --- |
+| 0.34.174 | Testmenue (WELT): EVAKUIERUNG HIER - legt die drei Funkrelais aus wie in der Spielart; Puppen oder Mitspieler im Kreis fahren sie hoch, danach Ruf und Landung des Tragschraubers. Noch einmal waehlen schaltet es ab. |
 | 0.34.173 | Neuer Spawner-Eintrag (NACHSCHUB): STELLUNG: ANGRIFFSTRUPP - fuenf GOAP-Soldaten der gewaehlten Seite (Vorgabe BLAU) um die Stelle, die nicht wiederkommen, wie ein Trupp der Wellen in STELLUNG. |
 | 0.34.172 | Testmenue: HOLZKISTEN IM BILD ANZUENDEN - jede Holzkiste um die Kamera faengt sofort Feuer (dieselbe Regel wie im Spiel, `kisten_anzuenden`); man sieht das neue Brandbild (Verkohlen in Stufen, Flammen aus dem Deckel). Die Zeile zeigt, wie viele gerade brennen. Die Truemmer bleiben liegen; KARTE HEILEN stellt die Kacheln wieder hin. |
 | 0.34.171 | Das Testmenue in Bereichen: links SPIEL, ZEIT / ANSICHT, GOTT, KI DER BOTS, WELT, FRONT, rechts die Zeilen des gewaehlten. TAB / Bild runter: naechster Bereich, Umschalt+TAB / Bild hoch: voriger, Klick auf den Bereich. |

@@ -24210,6 +24210,81 @@ pruef("Testmodus: STELLUNG: ANGRIFFSTRUPP setzt fuenf GOAP-Soldaten",
       and all(k_.team == 1 and type(k_.hirn).__name__ == "GoapHirn" for k_ in _trupp173))
 _tm173b.verlassen()
 
+# ── 0.34.174: EVAKUIERUNG (Koop: Zombies, Relais, Tragschrauber) ──────────
+print("\n-- 0.34.174: EVAKUIERUNG")
+pruef("EVAKUIERUNG ist eine Koop-Spielart mit Zombiewellen und Aufhelfen",
+      K.MODI["evakuierung"].get("evakuierung") and K.MODI["evakuierung"]["gegner"]
+      and K.MODI["evakuierung"]["revive"] and not K.MODI["evakuierung"]["beute"])
+w174, g174 = _paar59("evakuierung", karte="staubtal")
+w174._regeln_setzen(dict(_R199.vorgabe(), modus="evakuierung", karte="staubtal"))
+for _ in range(10):
+    w174.schritt(K.NETZ["takt"]); g174.schritt(K.NETZ["takt"])
+_rel174 = w174.ev_relais
+_start174 = w174._evak_start()
+pruef("Drei Funkrelais, weit auseinander und erreichbar",
+      len(_rel174) == K.EVAKUIERUNG["relais"]
+      and all(w174.welt.wege.gebiet_bei(0, r_.pos) == w174.welt.wege.gebiet_bei(0, w174.ich.pos) for r_ in _rel174)
+      and min(a_.pos.distance_to(b_.pos) for i_, a_ in enumerate(_rel174) for b_ in _rel174[i_ + 1:]) > 400,
+      str([(round(r_.pos.x), round(r_.pos.y)) for r_ in _rel174]))
+pruef("... der Gast kennt sie und zeigt den Auftrag",
+      len(getattr(g174, "ev_relais", [])) == 3 and "RELAIS" in g174.evak_text(), g174.evak_text())
+_ich174 = w174.ich
+_ich174.unverwundbar = 1e9
+w174.kaempfer[g174.meine_nummer].unverwundbar = 1e9
+_r174 = _rel174[0]
+_zonen174 = len(w174.dropzonen)
+for _ in range(int(8.0 / K.FIXED_DT)):
+    _ich174.pos.update(_r174.pos)
+    w174.schritt(K.FIXED_DT)
+_halb174 = _r174.stand
+pruef("Wer im Kreis steht, faehrt das Relais hoch (allein in `halten` Sekunden)",
+      abs(_halb174 - 8.0 / K.EVAKUIERUNG["halten"]) < 0.05, "%.2f" % _halb174)
+_gegner174 = sum(1 for g_ in w174.gegner_offen if g_.lebt)
+for _ in range(int((K.EVAKUIERUNG["halten"] - 7.0) / K.FIXED_DT)):
+    _ich174.pos.update(_r174.pos)
+    w174.schritt(K.FIXED_DT)
+pruef("... ist es oben, kommen zwei Hoellenkapseln mit Munition und Sanitaetszeug",
+      _r174.oben and len(w174.dropzonen) >= _zonen174 + 2
+      and {z_.art for z_ in w174.dropzonen[-2:]} == {"munition", "medkit"})
+pruef("... und waehrenddessen kam die Horde (mehr Zombies als vorher)",
+      sum(1 for g_ in w174.gegner_offen if g_.lebt) > 0)
+for r_ in _rel174[1:]:
+    r_.stand, r_.oben = 1.0, True
+w174.schritt(K.FIXED_DT)
+pruef("Alle Relais oben: der Tragschrauber ist gerufen, die Landezone liegt weit weg",
+      w174.ev_phase == "ruf" and w174.ev_zone is not None
+      and min(w174.ev_zone.distance_to(r_.pos) for r_ in _rel174) > 300,
+      "%s %s" % (w174.ev_phase, w174.ev_zone))
+w174.ev_rest = 0.0
+w174.schritt(K.FIXED_DT)
+_retter174 = [b_ for b_ in w174.fahrzeuge if getattr(b_, "ev_retter", False)]
+pruef("Nach dem Countdown steht ein Tragschrauber in der Zone",
+      w174.ev_phase == "landung" and len(_retter174) == 1
+      and _retter174[0].pos.distance_to(w174.ev_zone) < 1.0)
+for _ in range(10):
+    w174.schritt(K.NETZ["takt"]); g174.schritt(K.NETZ["takt"])
+pruef("... der Gast sieht die Landung oben", "EINSTEIGEN" in g174.evak_text(), g174.evak_text())
+_gast174 = w174.kaempfer[g174.meine_nummer]
+for _ in range(int((K.EVAKUIERUNG["einsteigen"] + 1.0) / K.FIXED_DT)):
+    _ich174.pos.update(w174.ev_zone)
+    _gast174.pos.update(w174.ev_zone + pygame.Vector2(20, 0))
+    w174.schritt(K.FIXED_DT)
+    if w174.vorbei:
+        break
+pruef("Stehen alle in der Zone, hebt er ab: gewonnen, beide gerettet",
+      w174.vorbei and w174.gewonnen and sorted(w174.ev_gerettet) == sorted([_ich174.nummer, _gast174.nummer]),
+      str(w174.ev_gerettet))
+w174.verlassen(); g174.verlassen()
+_tm174 = _TM87.Testmodus(app, karte="staubtal")
+pruef("Testmodus: Zeile EVAKUIERUNG HIER im Bereich WELT",
+      any(z_[0] == "evak" for z_ in _tm174._menue_zeilen())
+      and _tm174._menue_bereich_von("evak") == [n_ for n_, _s in _tm174.MENUE_BEREICHE].index("WELT"))
+_tm174.menue_wirken("evak")
+_tm174.schritt(K.FIXED_DT)
+pruef("... sie legt drei Relais aus, wie in der Spielart",
+      _tm174.evakuierung and len(getattr(_tm174, "ev_relais", [])) == 3)
+_tm174.verlassen()
+
 print()
 print("FEHLER:", fails or "keine")
 pygame.quit()
