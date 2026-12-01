@@ -93,6 +93,8 @@ trägt ein, was fertig ist (Version, Tests, Testmodus).
 
 ## Stand
 
+Seit 0.34.181 fuellen MECHKOENIG, KONVOI, BEUTEZUG und STURMLANDUNG nach Vorgabe mit 8 Bots auf (`bots_vorgabe`); STELLUNG hat kuerzere Bauzeiten, und die Wellen tauchen vor der Festung auf (`anmarsch`) und ziehen zum Kommandostand (`stellung_ziel`).
+
 Seit 0.34.179 haben alle sechs die Regel SCHWIERIGKEIT (`stufen=True` in `K.MODI`, Werte in `K.SCHWIERIGKEIT`); die Lobby zeigt hinter jeder Stufe die Empfehlung fuer die Zahl der Menschen (`K.empfohlene_stufe`, Tabelle `K.STUFE_EMPFEHLUNG`).
 
 | Modus | Stand |
@@ -101,5 +103,5 @@ Seit 0.34.179 haben alle sechs die Regel SCHWIERIGKEIT (`stufen=True` in `K.MODI
 | EVAKUIERUNG | spielbar seit 0.34.174 (evakuierung.py, jede Karte, Tests, Testmodus). Offen: Video, Feinschliff nach echten Runden |
 | KONVOI | spielbar seit 0.34.176 (konvoi.py, jede Karte - die Route kommt aus dem Fahrwegenetz, Tests, Testmodus). Offen: eigene Passkarte |
 | STURMLANDUNG | spielbar seit 0.34.178 (sturmlandung.py, jede Karte, Tests, Testmodus). Bots schiessen (ungenau) auf Masten seit 0.34.179 |
-| MECHKÖNIG | spielbar seit 0.34.175 (mechkoenig.py, jede Karte, Tests, Testmodus). Offen: Bots steigen gezielt ein |
+| MECHKÖNIG | spielbar seit 0.34.175 (mechkoenig.py, jede Karte, Tests, Testmodus). Bots holen sich den Mech seit 0.34.181 |
 | BEUTEZUG | spielbar seit 0.34.177 (beutezug.py, jede Karte, Tests, Testmodus) |

@@ -291,7 +291,10 @@ FELDER = (
     Feld("kameraden", "BOT-KAMERADEN", "RUNDE", True, None, schalter=True,
          gilt=lambda d: bool(_regeln(d).get("stellung")),
          hilfe="AN: EIN PAAR BOTS VERTEIDIGEN MIT (WENIGER, JE MEHR SPIELER DA SIND). AUS: NUR DIE SPIELER."),
-    Feld("bots", "BOTS AUFFÜLLEN BIS", "RUNDE", 0,
+    # Seit 0.34.181 je Spielart eine Vorgabe (MODI bots_vorgabe): in den
+    # Team-Spielarten ohne Horde (MECHKOENIG, KONVOI, STURMLANDUNG ...) kam mit
+    # zwei Menschen sonst nie ein Gegner (gemeldet).
+    Feld("bots", "BOTS AUFFÜLLEN BIS", "RUNDE", lambda d: int(_regeln(d).get("bots_vorgabe", 0)),
          lambda d, u: K.BOTS["auffuellen"],
          text=lambda v, d, u: "AUS" if not v else "%d SPIELER" % v,
          gilt=lambda d: _regeln(d)["beute"] and not _regeln(d).get("schlacht"),

@@ -590,6 +590,13 @@ class FrontTeil:
                 ziele.append((("punkt", p.nr), F["gewicht_bedroht"]))
             elif any(nah.get(q.knoten, 1e9) <= nah.get(p.knoten, 0) + 2600.0 for q in offen):
                 ziele.append((("punkt", p.nr), F["gewicht_halten"]))
+        if getattr(self, "stellung", False) and team == 1:
+            # STELLUNG (seit 0.34.181): die Welle will vor allem die Festung -
+            # sonst fiel der Kommandostand aus den Zielen, solange die Vorposten
+            # naeher waren, und ihre Gruppen wurden dorthin umgeplant.
+            ks = self.kommandostand()
+            if ks is not None and ks.besitzer != 1:
+                ziele.append((("punkt", ks.nr), F["gewicht_angriff"] * 2.0))
         if getattr(self, "stellung", False) and team == 0:
             # STELLUNG (seit 0.34.173): die Kameraden halten vor allem den
             # Kommandostand - die Vorposten sind nur Vorfeld.

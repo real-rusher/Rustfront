@@ -361,6 +361,10 @@ class LobbyTeil:
         if schluessel in ("modus", "ende_art"):
             # Wie im Menue: die neue Endart bringt ihre eigene Vorgabe.
             d.pop("ende_wert", None)
+        if schluessel == "modus" and (K.MODI.get(wert, {}).get("bots_vorgabe")
+                                      or K.MODI.get(self.plan[nr].get("modus"), {}).get("bots_vorgabe")):
+            # Spielarten mit eigener Bot-Vorgabe (seit 0.34.181) bringen sie mit.
+            d.pop("bots", None)
         self.plan[nr] = R.saeubern(d, self._umfeld())
         self._plan_geaendert()
 

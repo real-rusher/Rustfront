@@ -2198,6 +2198,14 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             return self.konvoi_ziel(k)     # KONVOI (seit 0.34.176): zum Wagen
         if self.sturmlandung and 0 <= getattr(k, "team", -1) < 2:
             return self.sturm_ziel(k)      # STURMLANDUNG (seit 0.34.178): zu den Masten
+        if self.mechkoenig and 0 <= getattr(k, "team", -1) < 2:
+            ziel = self.mk_bot_ziel(k)     # MECHKOENIG (seit 0.34.181): zum Mech
+            if ziel is not None:
+                return ziel
+        if self.stellung and getattr(k, "st_welle", False) and k.fahrzeug is None:
+            ziel = self.stellung_ziel(k)   # STELLUNG (seit 0.34.181): zur Festung
+            if ziel is not None:
+                return ziel
         an = self.schlacht or bool(self.__dict__.get("vorstoss_an"))   # Testmodus
         if not an or not 0 <= getattr(k, "team", -1) < 2:
             return None
@@ -3167,6 +3175,8 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             k.feuert = False
             k.zielt = False
             return
+        if not gedrueckt and self._uebernehmen_nachgereicht(k):
+            return
         # Treppe nehmen: nur auf einen **Druck**, nicht solange E gehalten
         # ist.
         #
@@ -3201,7 +3211,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                 # 0.34.138 E **halten** (K.FAHRZEUG_UEBERNEHMEN halten) - ein
                 # kurzer Druck soll nicht aus Versehen den Fahrer hinauswerfen
                 # (gewuenscht). Das Halten fuehrt _uebernehmen_halten.
-                k._uebernehmen = (wagen, self.welt.zeit, self._uebernahme_weite(wagen))
+                k._uebernehmen = (wagen, self.welt.zeit, self._uebernahme_weite(wagen, self._wagen_damals(k, wagen)[1]))
                 wagen._wartet_bis = self.welt.zeit + K.FAHRZEUG_UEBERNEHMEN["warten"]
                 return
             self._einsteigen(k, wagen)
@@ -3222,6 +3232,33 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             wolke(self.welt, k.pos, 10, 90, 0.4, K.C_MUTED_DK, k.ebene, 1,
                   "staub")
             self.welt.klang("aufheben", 0.4)
+            return
+        # E ging ins Leere: kommt gleich ein Bot-Wagen der eigenen Seite in
+        # Reichweite und ist E noch gehalten, zaehlt der Druck dort
+        # (_uebernehmen_nachgereicht, seit 0.34.181).
+        if not k.ist_bot:
+            k._e_leer = self.welt.zeit
+
+    def _uebernehmen_nachgereicht(self, k) -> bool:
+        """E gehalten, aber kein frischer Druck: war der letzte Druck vor
+        hoechstens K.FAHRZEUG_UEBERNEHMEN druck_puffer Sekunden und ging ins
+        Leere, beginnt das Halten an einem Bot-Wagen, der jetzt in Reichweite
+        ist (seit 0.34.181). Gemeldet: "entweder diese Leiste beim Fahrzeug
+        uebernehmen wird nicht angezeigt oder es geht gar nicht" - an einem
+        fahrenden Wagen musste der Druck genau in das kurze Fenster fallen, in
+        dem er nah genug war, und beim Gast kommt alles etwas spaeter an."""
+        if k.ist_bot or k.fahrzeug is not None:
+            return False
+        leer = k.__dict__.get("_e_leer")
+        if leer is None or self.welt.zeit - leer > K.FAHRZEUG_UEBERNEHMEN["druck_puffer"]:
+            return False
+        wagen = self._bot_wagen_bei(k)
+        if wagen is None:
+            return False
+        k._e_leer = None
+        k._uebernehmen = (wagen, self.welt.zeit, self._uebernahme_weite(wagen, self._wagen_damals(k, wagen)[1]))
+        wagen._wartet_bis = self.welt.zeit + K.FAHRZEUG_UEBERNEHMEN["warten"]
+        return True
 
     def _uebernehmen_halten(self, k, ein: dict) -> bool:
         """E gehalten an einem Wagen mit einem Bot der eigenen Seite (seit
@@ -3232,9 +3269,12 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         if lauf is None:
             return False
         wagen, seit, weite = lauf
+        # Waehrend des Haltens gilt die Seite nicht mehr (seit 0.34.181): der
+        # Wagen rollt beim Bremsen noch ein Stueck, und wer eben vorn an der
+        # Tuer stand, stand danach an der Mitte - das Halten brach ab.
         if (not ein.get("nutzen") or wagen.kaputt or wagen.fahrer is None
-                or not self._bot_raus_erlaubt(k, wagen) or k.fahrzeug is not None
-                or wagen.pos.distance_to(k.pos) > weite + 30.0):
+                or not self._bot_raus_erlaubt(k, wagen, seite=False) or k.fahrzeug is not None
+                or wagen.pos.distance_to(k.pos) > weite + K.FAHRZEUG_UEBERNEHMEN["halten_rand"]):
             k._uebernehmen = None
             return False
         # Solange gehalten wird, wartet der Bot am Steuer (seit 0.34.157,
@@ -3258,10 +3298,27 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             # Beim Gast (seit 0.34.158, gemeldet: der Balken fehlte): das
             # Halten laeuft beim Gastgeber, der Gast zaehlt fuer den Balken
             # selbst mit (_gast_halten_fuehren).
+            # Seit 0.34.181 wartet er auf den Gastgeber ("ue" im Spielereintrag):
+            # bis der das Halten bestaetigt, laeuft der Balken nur bis
+            # gast_vorlauf; kommt nach `bestaetigen` Sekunden nichts, hat der
+            # Gastgeber den Druck nicht genommen, und der Balken verschwindet -
+            # statt voll zu laufen, ohne dass etwas passiert (gemeldet).
+            f = K.FAHRZEUG_UEBERNEHMEN
             lauf = self.__dict__.get("_gast_halten")
             if lauf is None or k is not self.ich:
                 return 0.0
-            return max(0.0, min(1.0, (self._zeit - lauf[1]) / K.FAHRZEUG_UEBERNEHMEN["halten"]))
+            lokal = max(0.0, min(1.0, (self._zeit - lauf[1]) / f["halten"]))
+            wirt = float(k.__dict__.get("_ue_wirt", 0.0))
+            if wirt > 0.0:
+                if not lauf[2]:
+                    self._gast_halten = (lauf[0], lauf[1], True)
+                return max(lokal, min(1.0, wirt))
+            if lauf[2]:
+                return lokal
+            if self._zeit - lauf[1] > f["bestaetigen"]:
+                self._gast_halten = None
+                return 0.0
+            return min(lokal, f["gast_vorlauf"])
         lauf = k.__dict__.get("_uebernehmen") if k is not None else None
         if lauf is None:
             return 0.0
@@ -3277,13 +3334,19 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         haelt = not offen and e.gehalten("nutzen")
         vorher = self.__dict__.get("_gast_e_vorher", False)
         self._gast_e_vorher = haelt
+        if haelt and not vorher:
+            self._gast_e_druck = self._zeit
         lauf = self.__dict__.get("_gast_halten")
+        frisch = self._zeit - self.__dict__.get("_gast_e_druck", -99.0) <= K.FAHRZEUG_UEBERNEHMEN["druck_puffer"]
         if b is None or not haelt:
             self._gast_halten = None
         elif lauf is not None and lauf[0] is b:
             pass
-        elif not vorher:
-            self._gast_halten = (b, self._zeit)
+        elif not vorher or frisch:
+            # Wie beim Gastgeber (seit 0.34.181): auch ein Druck kurz davor,
+            # solange E gehalten ist (_uebernehmen_nachgereicht).
+            self._gast_halten = (b, self._zeit, False)
+            self._gast_e_druck = -99.0
         else:
             self._gast_halten = None
 
@@ -3689,7 +3752,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         return bester
 
     @staticmethod
-    def _uebernahme_weite(b) -> float:
+    def _uebernahme_weite(b, v=None) -> float:
         """Bis zu diesem Abstand (zur Mitte) nimmt E einem Bot der eigenen
         Seite den Wagen ab (seit 0.34.158, gemeldet: "E hat tatsaechlich gar
         nichts gemacht"). Ein fahrender Wagen war weiter, bis das E beim
@@ -3697,8 +3760,9 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         seine eigene Figur kommt auch erst an. Darum waechst sie mit dem
         Tempo; gleich nach dem Druck bremst der Bot (_wartet_bis)."""
         f = K.FAHRZEUG_UEBERNEHMEN
-        geschw = getattr(b, "geschw", None)
-        v = geschw.length() if geschw is not None else 0.0
+        if v is None:
+            geschw = getattr(b, "geschw", None)
+            v = geschw.length() if geschw is not None else 0.0
         return b.werte["einsteigen"] + f["rand"] + v * f["nachlauf"]
 
     def _bot_wagen_bei(self, k: Kaempfer):
@@ -3709,20 +3773,56 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             return None
         bester, abstand = None, 1e18
         for b in self.fahrzeuge:
-            if (b.fahrer is None or b.ebene != k.ebene or b.nur_bild or not b.lebt
-                    or b.kaputt or not self._bot_raus_erlaubt(k, b)):
+            if b.fahrer is None or b.ebene != k.ebene or b.nur_bild or not b.lebt or b.kaputt:
                 continue
-            d = b.pos.distance_squared_to(k.pos)
-            if d <= self._uebernahme_weite(b) ** 2 and d < abstand:
+            wo, v = self._wagen_damals(k, b)
+            if not self._bot_raus_erlaubt(k, b, wo=wo):
+                continue
+            d = wo.distance_squared_to(k.pos)
+            if d <= self._uebernahme_weite(b, v) ** 2 and d < abstand:
                 bester, abstand = b, d
         return bester
 
-    def _bot_raus_erlaubt(self, k: Kaempfer, b) -> bool:
+    def _wagen_gesehen(self, k, b) -> pygame.Vector2:
+        """Wo ein Gast den Wagen `b` sah, als er E drueckte (seit 0.34.181):
+        um seine Rueckrechnung (k.rueck, wie bei Treffern) zurueck. Gemeldet
+        wurde, dass Uebernehmen beim Gast oft nicht ging - bei 250 ms Ping und
+        einem schnellen Panzerwagen stand der Gast beim Gastgeber schon an
+        dessen Mitte, als sein Druck ankam, und dort heisst E Aufsitzen."""
+        return self._wagen_damals(k, b)[0]
+
+    def _wagen_damals(self, k, b):
+        """(Ort, Tempo) des Wagens, wie der Gast `k` ihn sah: aus den Lagen,
+        die der Gastgeber fuer die Treffer-Rueckrechnung merkt (world.
+        lagen_merken), sonst zurueckgerechnet. Das Tempo zaehlt mit: prallte
+        der Wagen eben irgendwo an, sah der Gast ihn noch schnell (und mit der
+        groesseren Reichweite, _uebernahme_weite), der Gastgeber schon stehen."""
+        rueck = float(k.__dict__.get("rueck", 0.0) or 0.0)
+        geschw = getattr(b, "geschw", None)
+        v = geschw.length() if geschw is not None else 0.0
+        if rueck <= 0.0 or geschw is None or k.ist_bot:
+            return pygame.Vector2(b.pos), v
+        jetzt = float(getattr(self, "_zeit", 0.0))
+        welt = self.welt
+        lage = welt._lagen_um(jetzt - rueck) if hasattr(welt, "_lagen_um") else None
+        if lage and id(b) in lage:
+            ort = pygame.Vector2(lage[id(b)][1])
+            frueher = welt._lagen_um(jetzt - rueck - 0.1)
+            if frueher and id(b) in frueher and frueher is not lage:
+                v = max(v, ort.distance_to(pygame.Vector2(frueher[id(b)][1])) / 0.1)
+            return ort, v
+        return b.pos - geschw * rueck, v
+
+    def _bot_raus_erlaubt(self, k: Kaempfer, b, seite: bool = True, wo=None) -> bool:
         """Darf `k` den Bot am Steuer von `b` hinauswerfen? Ein Mensch, der
         Bot ist von seiner Seite, nicht beim Flakwagen (nur Bots, seit
-        0.34.114) - seit 0.34.134."""
+        0.34.114) - seit 0.34.134. `seite` False: ohne die Regel, an welcher
+        Seite man stehen muss (waehrend des Haltens, seit 0.34.181)."""
         f = b.fahrer or self.kaempfer.get(getattr(b, "fahrer_nummer", -1))
-        if b.art == "krad":
+        mitte = b.pos if wo is None else wo
+        if not seite:
+            pass
+        elif b.art == "krad":
             # Krad (seit 0.34.157): am Beiwagen sitzt man auf, naeher am
             # Fahrer uebernimmt man. Vorher galt die Regel des Panzerwagens
             # (nur von vorn), und vor der Nase eines Krads steht niemand.
@@ -3734,9 +3834,9 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             seite = (b.beifahrer_sitz() - b.pos).dot(quer)
             if seite < 0.0:
                 quer, seite = -quer, -seite
-            if (k.pos - b.pos).dot(quer) > seite * 0.5:
+            if (k.pos - mitte).dot(quer) > seite * 0.5:
                 return False
-        elif "plaetze" in b.werte and (k.pos - b.pos).dot(b.vorn) < b.werte.get("vorn", 40.0) * 0.25:
+        elif "plaetze" in b.werte and (k.pos - mitte).dot(b.vorn) < b.werte.get("vorn", 40.0) * 0.25:
             # Ein Panzerwagen nimmt Leute mit: an der Mitte und hinten sitzt
             # man auf wie bisher - das Steuer uebernimmt, wer vorn an der
             # Seite steht (an der Fahrertuer).
@@ -4512,6 +4612,34 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         if not self.ist_gastgeber and not self._gast_halten_gesehen:
             self._gast_halten_fuehren(None)       # kein Bot-Wagen in Reichweite
 
+    def _uebernehmen_zeigen(self, ziel, b, ich, taste_e: str) -> None:
+        """Unter einem Bot-Wagen der eigenen Seite: der Hinweis zum Halten
+        und, solange gehalten wird, der Balken."""
+        p = self.kamera.zu_bild(b.pos)
+        unten = int(getattr(b, "huelle_radius", 22)) + 8
+        anteil = self.uebernehmen_anteil(ich)
+        SCHRIFT.zeichnen(ziel, "[%s] HALTEN: STEUER ÜBERNEHMEN" % taste_e, int(p.x),
+                         int(p.y) + unten, K.C_CREAM, 1, ausrichtung="mitte")
+        if anteil > 0.0:
+            balken = pygame.Rect(int(p.x) - 30, int(p.y) + unten + 10, 60, 3)
+            pygame.draw.rect(ziel, (20, 14, 10), balken.inflate(2, 2))
+            pygame.draw.rect(ziel, K.C_TEAL, (balken.x, balken.y, int(60 * anteil), 3))
+
+    def _laufendes_uebernehmen(self, ich):
+        """Der Wagen, an dem `ich` gerade E zum Uebernehmen haelt, oder None."""
+        if self.ist_gastgeber:
+            lauf = ich.__dict__.get("_uebernehmen")
+        else:
+            lauf = self.__dict__.get("_gast_halten")
+        if lauf is None:
+            return None
+        b = lauf[0]
+        if b not in self.fahrzeuge or b.kaputt or b.ebene != ich.ebene:
+            return None
+        if b.pos.distance_to(ich.pos) > self._uebernahme_weite(b) + K.FAHRZEUG_UEBERNEHMEN["halten_rand"]:
+            return None
+        return b
+
     def _fahrzeug_hinweis_zeichnen(self, ziel) -> None:
         ich = self.ich
         if ich is None or not ich.lebt or ich.am_boden or self.vorbei:
@@ -4690,6 +4818,15 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                 SCHRIFT.zeichnen(ziel, "[%s] NACHSCHUB (%d)" % (taste_e, b.nachschub),
                                  int(p.x), int(p.y) + 18, K.C_CREAM, 1, ausrichtung="mitte")
                 return
+        laeuft = self._laufendes_uebernehmen(ich)
+        if laeuft is not None:
+            # Wer schon haelt, sieht Text und Balken weiter, auch wenn der
+            # Wagen beim Bremsen noch ein Stueck rollt (seit 0.34.181).
+            if not self.ist_gastgeber:
+                self._gast_halten_fuehren(laeuft)
+                self._gast_halten_gesehen = True
+            self._uebernehmen_zeigen(ziel, laeuft, ich, taste_e)
+            return
         for b in self.fahrzeuge:
             besetzt = b.fahrer is not None or b.besetzt
             if b.kaputt or b.ebene != ich.ebene:
@@ -4712,15 +4849,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                 if not self.ist_gastgeber:
                     self._gast_halten_fuehren(b)
                     self._gast_halten_gesehen = True
-                p = self.kamera.zu_bild(b.pos)
-                unten = int(getattr(b, "huelle_radius", 22)) + 8
-                anteil = self.uebernehmen_anteil(ich)
-                SCHRIFT.zeichnen(ziel, "[%s] HALTEN: STEUER ÜBERNEHMEN" % taste_e, int(p.x),
-                                 int(p.y) + unten, K.C_CREAM, 1, ausrichtung="mitte")
-                if anteil > 0.0:
-                    balken = pygame.Rect(int(p.x) - 30, int(p.y) + unten + 10, 60, 3)
-                    pygame.draw.rect(ziel, (20, 14, 10), balken.inflate(2, 2))
-                    pygame.draw.rect(ziel, K.C_TEAL, (balken.x, balken.y, int(60 * anteil), 3))
+                self._uebernehmen_zeigen(ziel, b, ich, taste_e)
                 return
             if besetzt and not self._darf_aufsitzen(b):
                 continue
@@ -6400,6 +6529,11 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                 "fh": {a: round(r, 1) for a, r in
                        getattr(k, "faehigkeit_rest", {}).items() if r > 0.0},
             })
+            lauf = k.__dict__.get("_uebernehmen")
+            if lauf is not None:
+                # Wie weit das Halten zum Uebernehmen beim Gastgeber ist (seit
+                # 0.34.181): der Balken des Gasts wartet darauf.
+                spieler[-1]["ue"] = round(self.uebernehmen_anteil(k), 2)
             if k.__dict__.get("ein_nr", -1) >= 0:
                 # Fuer die Vorhersage des Gasts (seit 0.34.103): die zuletzt
                 # angewendete Eingabe, wie lange sie schon wirkt, das Tempo
@@ -6984,6 +7118,11 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                         k.vorrat[str(n)] = int(v)
                     except (TypeError, ValueError):
                         continue
+            # Seit 0.34.181: wie weit das Halten zum Uebernehmen beim Gastgeber ist.
+            try:
+                k._ue_wirt = float(eintrag.get("ue", 0.0) or 0.0)
+            except (TypeError, ValueError):
+                k._ue_wirt = 0.0
             heiss = eintrag.get("ul", 0)
             k.ueberhitzt = {}
             if isinstance(heiss, list) and isinstance(namen, list) and len(heiss) == len(namen):

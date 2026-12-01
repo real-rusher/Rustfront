@@ -177,10 +177,70 @@ class StellungTeil:
                 k.verstaerkung = True
                 k.st_welle = True
                 k.unverwundbar = 0.0
+                stelle = self._stellung_anmarsch()
+                if stelle is not None:
+                    k.pos.update(stelle)
+                    k.vorher.update(stelle)
+                    k.ebene = 0
+                    # Neu in eine Gruppe der Front, von hier aus geplant (sonst
+                    # gilt der Weg ab dem Lager, und er laeuft erst dorthin zurueck)
+                    # - die meisten mit dem Kommandostand als Ziel.
+                    ziel = self.stellung_ziel(k)
+                    ks = self.kommandostand()
+                    if ziel is not None and ks is not None and ziel[0].distance_to(ks.pos) < 1.0:
+                        k._front_ziel = ("punkt", ks.nr)
+                    self.front_eingestiegen(k)
                 # Zu Fuss: Fahrzeuge bringt die Welle selbst mit (sonst kaperten
                 # sie den Trosswagen der Festung).
                 k.darf_fahren = False
         self.st_schub_rest = T["schub_pause"]
+
+    def stellung_ziel(self, k):
+        """Wohin ein Soldat der Welle zu Fuss zieht, wenn er niemanden sieht
+        (seit 0.34.181): die meisten zum Kommandostand, jeder `vorposten_jeder`.
+        zu einem Vorposten, den ROT noch haelt. Vorher zogen alle zum naechsten
+        Punkt der Front - den Vorposten seitlich -, und an der Festung kam lange
+        keiner an (gemeldet: "es kommen lange keine Gegner")."""
+        ks = self.kommandostand()
+        if ks is None:
+            return None
+        posten = [p for p in self.front_punkte() if p is not ks and p.besitzer != 1]
+        if posten and k.nummer % T["vorposten_jeder"] == 0:
+            p = min(posten, key=lambda p: p.pos.distance_squared_to(k.pos))
+            return pygame.Vector2(p.pos), 0
+        return pygame.Vector2(ks.pos), 0
+
+    def _stellung_anmarsch(self):
+        """Wo ein Soldat der Welle auftaucht (seit 0.34.181): auf dem Weg vom
+        Lager zur Festung, `anmarsch` vom Kommandostand, ausser Sicht der
+        Menschen. Gemeldet: "es kommen lange keine Gegner, das bockt nicht" -
+        vom Lager am Kartenrand liefen sie ueber eine halbe Minute, nach
+        35 s Bauzeit sah man in der ersten Minute keinen. None: wie bisher am
+        Lager."""
+        ks = self.kommandostand()
+        if ks is None:
+            return None
+        lager = self._stellung_lager()
+        hin = lager - ks.pos
+        if hin.length() < T["anmarsch"] + 100.0:
+            return None
+        hin.scale_to_length(1.0)
+        quer = pygame.Vector2(-hin.y, hin.x)
+        wege = self.welt.wege
+        menschen = [k for k in self.stellung_menschen() if k.lebt]
+        rnd = self._bot_rnd
+        for _ in range(40):
+            p = ks.pos + hin * (T["anmarsch"] + rnd.uniform(0.0, 250.0)) + quer * rnd.uniform(-350.0, 350.0)
+            if not self.welt.frei(p, 14.0, 0):
+                continue
+            if wege is not None and wege.gebiet_bei(0, p) != wege.gebiet_bei(0, lager):
+                continue
+            if any(m.pos.distance_to(p) < 420.0 or (m.pos.distance_to(p) < 900.0
+                                                     and self.welt.sicht_frei(m.pos, p, 0))
+                   for m in menschen):
+                continue
+            return p
+        return None
 
     # ---- Fahrzeuge und Abwuerfe der Welle -----------------------------------------
     def _stellung_lager(self):

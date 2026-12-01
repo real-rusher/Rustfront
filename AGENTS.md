@@ -84,7 +84,9 @@ python -m dustfront --kontoseite && python tests/test_konto.py
 python tests/test_pruefung.py   # Syntax aller Dateien, Karten, Aufzuege
 ```
 
-Alle fuenf muessen mit `FEHLER: keine` enden. Fuer neues Verhalten einen
+Alle fuenf muessen mit `FEHLER: keine` enden. Fehler, die nur beim Gast
+auftreten, stellt `tests/gastprobe.py` nach (seit 0.34.181): Gastgeber und
+Gast mit eigener Tastatur, eigenem Bildtakt und Ping - so wie im Spiel. Fuer neues Verhalten einen
 Test in `tests/test_spiel.py` ergaenzen, im Stil der vorhandenen
 (`pruef("was gelten soll", bedingung, zusatz)`). Was eine KI in einer
 ganzen Szene tun soll, gehoert in `tests/test_verhalten.py` (mehrere

@@ -3385,6 +3385,10 @@ class BotTeil:
                 if wagen > 0:
                     hoechstens = min(hoechstens, wagen)
             k.darf_fahren = fahrer < hoechstens
+        if getattr(self, "mechkoenig", False):
+            # MECHKOENIG (seit 0.34.181): jeder Bot darf in den Mech - sonst
+            # sass nie einer drin, und mit Bots stand es nach Minuten 0:0.
+            k.darf_fahren = True
         k.konto = ""
         k.skin = bot_aussehen(name)
         self._regeln_anlegen(k)

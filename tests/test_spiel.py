@@ -24568,6 +24568,199 @@ pruef("AN: Bots verteidigen mit; AUS: sie gehen, nur die Spieler bleiben in ROT"
       and sum(1 for k_ in w180.kaempfer.values() if not k_.ist_bot) == 2, "%d -> %d" % (_an180, _aus180))
 w180.verlassen(); g180.verlassen()
 
+# ── 0.34.181: Gastprobe - ein Gast wie im echten Spiel ─────────────────────
+# Eigene Tastatur, eigener Bildtakt, Ping (tests/gastprobe.py). Gemeldet:
+# "manchmal kann man nicht mit Fahrzeugen, besonders mit dem Trosswagen,
+# vorwaerts fahren, nur rueckwaerts" und "die Leiste beim Fahrzeug uebernehmen
+# wird nicht angezeigt oder es geht gar nicht".
+print("\n-- 0.34.181: Gastprobe (eigene Tastatur, Bildtakt, Ping): Fahren und Uebernehmen")
+import gastprobe as _GP181
+from dustfront import fahrzeug as _FZ181
+from dustfront.world import freier_punkt as _fp181
+
+
+def _wagen181(p_, art_, winkel_, rnd_, laenge_=700):
+    """Ein Wagen beim Gastgeber, mit freier Bahn nach vorn (und etwas nach hinten)."""
+    w_ = p_.w
+    b_ = _FZ181.ARTEN[art_](pygame.Vector2(0, 0), 0, winkel=float(winkel_))
+    b_.welt = w_.welt
+    vorn_ = pygame.Vector2(1, 0).rotate(winkel_)
+    for _ in range(8000):
+        q_ = _fp181(w_.welt, 0, rnd_)
+        if all(b_._mauer_frei(q_ + vorn_ * d_, float(winkel_)) for d_ in range(-150, laenge_ + 1, 15)):
+            break
+    b_.welt = None
+    b_.pos.update(q_); b_.vorher.update(q_)
+    w_.fahrzeuge.append(b_); w_.welt.dazu(b_)
+    w_.ich.pos.update(q_ + pygame.Vector2(0, 900)); w_.ich.vorher.update(w_.ich.pos)
+    return b_, vorn_
+
+
+def _druck181(p_, taste_="nutzen", dauer_=0.08):
+    p_.gast.taste(taste_, True); p_.laufen(dauer_); p_.gast.taste(taste_, False)
+
+
+_p181 = _GP181.Probe(app, "team", karte="staubtal", ping=0.12, schwank=0.04, seed=181,
+                     regeln={"bots_t0": 1, "bots_t1": 1})
+_p181.wirt.zeichnen_an = False
+_gk181 = _p181.wirt_von()
+_rnd181 = random.Random(181)
+pruef("Die Gastprobe hat zwei Tastaturen: was der Gast drueckt, sieht der Gastgeber nicht",
+      _p181.gast.app.eingabe is not _p181.wirt.app.eingabe and _p181.g.ich is not None
+      and _gk181 is not None and _gk181.name == "BESUCH")
+_fahrt181 = {}
+for _art in ("trosswagen", "panzerwagen", "panzer", "buggy"):
+    _b181, _vorn181 = _wagen181(_p181, _art, 90, _rnd181)
+    _gk181.pos.update(_b181.ausstiegsorte(_gk181.radius)[0]); _gk181.vorher.update(_gk181.pos)
+    _p181.laufen(0.5)
+    _druck181(_p181)
+    _p181.laufen(0.5)
+    _drin181 = _gk181.fahrzeug is _b181
+    _start181 = pygame.Vector2(_b181.pos)
+    _gas181 = []
+    _p181.gast.taste("vor", True)
+    _p181.laufen(2.5, je=lambda pr_: _gas181.append(_b181.gas))
+    _p181.gast.taste("vor", False)
+    _vor181 = (_b181.pos - _start181).dot(_vorn181)
+    _p181.laufen(1.0)
+    _p181.gast.taste("zurueck", True); _p181.laufen(2.5)
+    _rueck181 = _b181.geschw.dot(_b181.vorn)           # faehrt am Ende rueckwaerts
+    _p181.gast.taste("zurueck", False)
+    _fahrt181[_art] = (_drin181, round(_vor181), round(_rueck181),
+                       sum(1 for x_ in _gas181[len(_gas181) // 3:] if x_ <= 0.0))
+    _druck181(_p181); _p181.laufen(0.6)
+    if _gk181.fahrzeug is not None:
+        _p181.w._aussteigen(_gk181)
+    _b181.lebt = False; _p181.w.fahrzeuge.remove(_b181)
+pruef("Als Gast mit W: Trosswagen, Panzerwagen und Panzer fahren vorwaerts (vorher kaum einen Meter)",
+      all(v_[0] and v_[1] > 60 for v_ in _fahrt181.values()), str(_fahrt181))
+pruef("... beim Gastgeber faellt das Gas waehrend W gehalten ist nie auf null (vorher jeden 2./3. Schritt)",
+      all(v_[3] == 0 for v_ in _fahrt181.values()), str(_fahrt181))
+pruef("... und rueckwaerts geht es weiter wie bisher", all(v_[2] < -10 for v_ in _fahrt181.values()), str(_fahrt181))
+
+
+def _uebernahme181(p_, art_, gas_, seite_, frueh_=False, winkel_=0.0):
+    """Ein Bot faehrt den Wagen am Gast vorbei; der Gast drueckt E, wenn er den
+    Hinweis sieht (frueh_: schon vorher, und haelt). Gibt (uebernommen,
+    hoechster Balken, Hinweis gesehen)."""
+    w_ = p_.w
+    gk_ = p_.wirt_von()
+    b_, vorn_ = _wagen181(p_, art_, winkel_, _rnd181, 1300)
+    bot_ = [k_ for k_ in w_.kaempfer.values() if k_.ist_bot and k_.team == gk_.team][0]
+    if bot_.fahrzeug is not None:
+        w_._aussteigen(bot_)
+    bot_.darf_fahren = True
+    bot_.pos.update(b_.pos); w_._einsteigen(bot_, b_)
+    alt_ = bot_.hirn.eingabe
+    bot_.hirn.eingabe = lambda dt_, _b=b_: {"will": [0, 0], "ziel": [_b.pos.x + 90, _b.pos.y],
+                                             "knoepfe": [], "gl": [gas_, 0.0]}
+    quer_ = pygame.Vector2(-vorn_.y, vorn_.x)
+    gk_.pos.update(b_.pos + vorn_ * 500 + quer_ * seite_); gk_.vorher.update(gk_.pos)
+    z_ = {"los": None, "balken": 0.0, "hinweis": False, "seit": None}
+    if frueh_:
+        p_.laufen(0.4)
+
+    def je_(pr_):
+        hat_ = any("STEUER" in t_ for t_ in pr_.gast.texte)
+        z_["hinweis"] = z_["hinweis"] or hat_
+        if frueh_ and z_["los"] is None and b_.pos.distance_to(gk_.pos) < 330:
+            pr_.gast.taste("nutzen", True); z_["los"] = pr_.uhr
+        if not frueh_ and hat_ and z_["seit"] is None:
+            z_["seit"] = pr_.uhr + 0.15                  # Reaktionszeit
+        if z_["seit"] is not None and z_["los"] is None and pr_.uhr >= z_["seit"]:
+            pr_.gast.taste("nutzen", True); z_["los"] = pr_.uhr
+        z_["balken"] = max(z_["balken"], pr_.g.uebernehmen_anteil(pr_.g.ich))
+    p_.laufen(6.0, je=je_)
+    p_.gast.taste("nutzen", False); p_.laufen(0.3)
+    ok_ = b_.fahrer is gk_
+    bot_.hirn.eingabe = alt_
+    if gk_.fahrzeug is not None:
+        w_._aussteigen(gk_)
+    if bot_.fahrzeug is not None:
+        w_._aussteigen(bot_)
+    b_.lebt = False; w_.fahrzeuge.remove(b_)
+    p_.laufen(0.4)
+    return ok_, round(z_["balken"], 2), z_["hinweis"]
+
+
+_ue181 = {a_: _uebernahme181(_p181, a_, 1.0, s_) for a_, s_ in (("trosswagen", 50), ("panzerwagen", 50), ("buggy", 45))}
+pruef("Ein Bot faehrt vorbei, der Gast haelt E: Hinweis, Balken bis voll, er sitzt am Steuer (Trosswagen, Panzerwagen, Buggy)",
+      all(v_ == (True, 1.0, True) for v_ in _ue181.values()), str(_ue181))
+_frueh181 = _uebernahme181(_p181, "panzerwagen", 0.8, 50, frueh_=True, winkel_=90.0)
+pruef("E schon gedrueckt und gehalten, bevor der Wagen in Reichweite ist: das Halten beginnt, wenn er ankommt",
+      _frueh181[0], str(_frueh181))
+_p181.verlassen()
+# 250 ms Ping: der Druck kommt an, wenn der Gast beim Gastgeber schon an der Mitte steht.
+_p181b = _GP181.Probe(app, "team", karte="staubtal", ping=0.25, schwank=0.04, seed=1812,
+                      regeln={"bots_t0": 1, "bots_t1": 1})
+_p181b.wirt.zeichnen_an = False
+_ue181b = _uebernahme181(_p181b, "panzerwagen", 1.0, 50)
+pruef("250 ms Ping, schneller Panzerwagen: der Gastgeber nimmt den Wagen, wie der Gast ihn sah (Rueckrechnung)",
+      _ue181b == (True, 1.0, True), str(_ue181b))
+# Der Gastgeber nimmt den Druck nicht: der Balken des Gasts bleibt unter voll und verschwindet.
+_alt_bwb181 = _p181b.w._bot_wagen_bei
+_p181b.w._bot_wagen_bei = lambda k_: None
+_nein181 = _uebernahme181(_p181b, "panzerwagen", 0.0, 50)
+_p181b.w._bot_wagen_bei = _alt_bwb181
+pruef("... nimmt der Gastgeber das Halten nicht an, laeuft der Balken des Gasts nicht voll (vorher: voll, und nichts geschah)",
+      not _nein181[0] and _nein181[1] <= K.FAHRZEUG_UEBERNEHMEN["gast_vorlauf"] + 1e-6, str(_nein181))
+pruef("... und verschwindet nach `bestaetigen` Sekunden", _p181b.g.uebernehmen_anteil(_p181b.g.ich) == 0.0)
+_p181b.verlassen()
+
+print("\n-- 0.34.181: Spielarten - Gegner kommen")
+for _m in ("mechkoenig", "konvoi", "beutezug", "sturmlandung"):
+    pruef("%s: Bots fuellen schon nach Vorgabe auf (vorher 0 - mit zwei Menschen kam nie ein Gegner)" % _m.upper(),
+          _R199.vorgabe(modus=_m)["bots"] == K.MODI[_m]["bots_vorgabe"] > 0)
+pruef("... andere Spielarten behalten 0", _R199.vorgabe(modus="team")["bots"] == 0
+      and _R199.vorgabe(modus="pvp")["bots"] == 0)
+pruef("STELLUNG: kuerzere Bauzeit am Anfang (20 statt 35 s) und zwischen den Wellen (30 statt 40 s)",
+      K.STELLUNG["erste_bau"] <= 20.0 and K.STELLUNG["bau"] <= 30.0)
+_w181, _g181 = _paar59("stellung", karte="stellung")
+_w181._regeln_setzen(dict(_R199.vorgabe(), modus="stellung", karte="stellung", kameraden=False))
+for _ in range(10):
+    _w181.schritt(K.NETZ["takt"]); _g181.schritt(K.NETZ["takt"])
+for _k in _w181.kaempfer.values():
+    _k.unverwundbar = 1e9
+_ks181 = _w181.kommandostand()
+_w181.st_rest = 0.01
+_nah181 = None
+for _i in range(int(40.0 / K.FIXED_DT)):
+    _w181.schritt(K.FIXED_DT)
+    if _i % 30 == 0:
+        _f181 = _w181.stellung_feinde()
+        if _f181 and min(k_.pos.distance_to(_ks181.pos) for k_ in _f181) < 650.0:
+            _nah181 = _i * K.FIXED_DT
+            break
+pruef("STELLUNG: die Welle taucht ausser Sicht vor der Festung auf und ist nach unter 30 s dort (vorher fast 40, nach 35 s Bauzeit)",
+      _nah181 is not None and _nah181 < 30.0, str(_nah181))
+pruef("... die meisten ziehen zum Kommandostand, nicht zu den Vorposten",
+      sum(1 for k_ in _w181.stellung_feinde() if (_w181.stellung_ziel(k_) or (None,))[0] is not None
+          and _w181.stellung_ziel(k_)[0].distance_to(_ks181.pos) < 1.0) >= len(_w181.stellung_feinde()) // 2)
+_w181.verlassen(); _g181.verlassen()
+_w181, _g181 = _paar59("mechkoenig", karte="staubtal")
+_w181._regeln_setzen(dict(_R199.vorgabe(modus="mechkoenig"), karte="staubtal"))
+for _ in range(int(90.0 / K.FIXED_DT)):
+    _w181.schritt(K.FIXED_DT)
+    if max(_w181.teampunkte) >= 5:
+        break
+pruef("MECHKOENIG: Bots holen sich den Mech und punkten (vorher sass nie einer drin, 0:0)",
+      max(_w181.teampunkte) >= 5 and all(getattr(k_, "darf_fahren", False) for k_ in _w181.kaempfer.values() if k_.ist_bot),
+      str(_w181.teampunkte))
+_w181.verlassen(); _g181.verlassen()
+_w181, _g181 = _paar59("pvp", karte="staubtal")
+_w181.plan = [dict(_R199.vorgabe(modus="pvp"), karte="staubtal")]
+_w181.plan_verstellen(0, "modus", "konvoi")
+_b181a = _w181.plan[0]["bots"]
+_w181.plan_verstellen(0, "bots", 4)
+_w181.plan_verstellen(0, "modus", "sturmlandung")
+_b181b = _w181.plan[0]["bots"]
+_w181.plan_verstellen(0, "modus", "pvp")
+_b181c = _w181.plan[0]["bots"]
+pruef("Lobby: wer auf KONVOI stellt, bekommt dessen Bot-Vorgabe; zurueck auf PVP wieder keine",
+      _b181a == K.MODI["konvoi"]["bots_vorgabe"] and _b181b == K.MODI["sturmlandung"]["bots_vorgabe"] and _b181c == 0,
+      "%s %s %s" % (_b181a, _b181b, _b181c))
+_w181.verlassen(); _g181.verlassen()
+
 print()
 print("FEHLER:", fails or "keine")
 pygame.quit()

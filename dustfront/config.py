@@ -1258,25 +1258,25 @@ MODI = {
     # MECHKOENIG (seit 0.34.175, mechkoenig.py): ein Mech, zwei Teams - wer
     # drinsitzt, punktet je Sekunde. Klein und schnell, auch fuer wenige.
     "mechkoenig": dict(name="MECHKÖNIG", gegner=False, beute=True, revive=False,
-                       teams=True, runden=False, zone=False, mechkoenig=True, stufen=True,
+                       teams=True, runden=False, zone=False, mechkoenig=True, stufen=True, bots_vorgabe=8,
                        hinweis="Ein Mech landet in der Mitte. Wer drinsitzt, punktet für sein Team; "
                                "fällt er, kommt der nächste."),
     # KONVOI (seit 0.34.176, konvoi.py): ROT begleitet einen Trosswagen ueber
     # die Karte, BLAU haelt ihn auf.
     "konvoi": dict(name="KONVOI", gegner=False, beute=True, revive=False,
-                   teams=True, runden=False, zone=False, konvoi=True, stufen=True,
+                   teams=True, runden=False, zone=False, konvoi=True, stufen=True, bots_vorgabe=8,
                    hinweis="ROT begleitet den Trosswagen bis ans Ziel, BLAU hält ihn auf. "
                            "Er fährt nur, wenn ROT nah dran ist und BLAU nicht."),
     # BEUTEZUG (seit 0.34.177, beutezug.py): zwei Teams und die Zombiewellen -
     # Zombies und Bosse bringen Punkte, ein Boss dazu einen Mech per Kapsel.
     "beutezug": dict(name="BEUTEZUG", gegner=True, beute=True, revive=False,
-                     teams=True, runden=False, zone=False, beutezug=True, stufen=True,
+                     teams=True, runden=False, zone=False, beutezug=True, stufen=True, bots_vorgabe=8,
                      hinweis="Zwei Teams, dazwischen die Horde. Zombies bringen Punkte, "
                              "wer den Boss erlegt, bekommt einen Mech."),
     # STURMLANDUNG (seit 0.34.178, sturmlandung.py): keine Basis - jeder kommt
     # per Hoellenkapsel; wer alle drei Funkmasten der anderen zerstoert, gewinnt.
     "sturmlandung": dict(name="STURMLANDUNG", gegner=False, beute=True, revive=False,
-                         teams=True, runden=False, zone=False, sturmlandung=True, stufen=True,
+                         teams=True, runden=False, zone=False, sturmlandung=True, stufen=True, bots_vorgabe=8,
                          hinweis="Jeder landet per Höllenkapsel. Zerstört die drei Funkmasten "
                                  "der anderen, bevor sie eure zerstören."),
     # Keine Spielart, die man waehlt, sondern der Ort dazwischen: hier
@@ -1299,8 +1299,12 @@ MODUS_VORGABE = "pvp"
 STELLUNG = dict(
     karte="stellung",
     wellen=10,                 # so viele Wellen, dann ist sie gehalten
-    erste_bau=35.0,            # Bauzeit vor der ersten Welle (s)
-    bau=40.0,                  # Bauzeit zwischen den Wellen (s)
+    # Seit 0.34.181 kuerzer (gemeldet: "es kommen lange keine Gegner"): vorher
+    # 35 und 40 s, und dazu eine halbe Minute Fussmarsch vom Lager.
+    erste_bau=20.0,            # Bauzeit vor der ersten Welle (s)
+    bau=30.0,                  # Bauzeit zwischen den Wellen (s)
+    anmarsch=1100.0,           # so weit vom Kommandostand tauchen die Soldaten einer Welle auf (px, ausser Sicht)
+    vorposten_jeder=3,         # jeder dritte Soldat der Welle zieht zuerst zu einem Vorposten, die anderen zur Festung
     grund=5,                   # Soldaten in Welle 1 ...
     je_welle=2.2,              # ... so viele mehr je Welle
     je_spieler=0.35,           # ... und so viel mehr Anteil je weiterem Menschen
@@ -1714,7 +1718,20 @@ FAHRZEUG_UEBERNEHMEN = dict(zurueck_weite=900.0, halten=0.6, aufsitzen_rand=18.0
                             # einsteigen + rand + Tempo * nachlauf. Ein fahrender Wagen
                             # war, bis das E beim Gastgeber ankam, schon weiter
                             # (Netz, verzoegertes Bild beim Gast) - E tat nichts.
-                            rand=16.0, nachlauf=0.3)
+                            rand=16.0, nachlauf=0.3,
+                            # Seit 0.34.181 (gemeldet: "Leiste beim Fahrzeug
+                            # uebernehmen wird nicht angezeigt oder es geht gar
+                            # nicht"): ein Druck auf E, der ins Leere ging, gilt
+                            # so lange (s) weiter, solange E gehalten ist - kommt
+                            # der Wagen in Reichweite, beginnt das Halten dort.
+                            druck_puffer=1.5,
+                            # So weit darf man waehrend des Haltens von der
+                            # Reichweite abkommen (der Wagen rollt beim Bremsen).
+                            halten_rand=60.0,
+                            # Der Balken des Gasts laeuft bis hierhin, bis der
+                            # Gastgeber das Halten bestaetigt ("ue"); kommt
+                            # nach `bestaetigen` Sekunden nichts, verschwindet er.
+                            gast_vorlauf=0.85, bestaetigen=0.9)
 
 # Die Front in SCHLACHT (seit 0.34.131, dustfront/front.py). Gilt auf Karten,
 # die ihre Basen, Eroberungspunkte und Wege im Kopf nennen (FLUSSTAL,

@@ -761,7 +761,10 @@ class WirtTeil:
         # Alles ausser der Bewegung: sofort. Am Steuer gehoeren Handbremse
         # und Stick zur Bewegung.
         sofort = dict(nachricht)
-        sofort["will"] = [k.will.x, k.will.y]
+        laeuft = k.__dict__.get("_bew_aktuell")
+        # Was gerade gilt (am Steuer steht k.will nach _fahren auf null).
+        sofort["will"] = ([laeuft.will.x, laeuft.will.y] if laeuft is not None and k.fahrzeug is not None
+                          else [k.will.x, k.will.y])
         sofort["hb"] = k.__dict__.get("_bew_hb", False)
         sofort["rl"] = k.__dict__.get("_bew_rl", False)
         if dash:
@@ -838,10 +841,18 @@ class WirtTeil:
                 k.ein_nr = b.nr
                 k.ein_seit = 0.0
             wagen = k.fahrzeug
-            if wagen is not None and k.__dict__.get("_bew_aktuell") is not None:
+            aktuell = k.__dict__.get("_bew_aktuell")
+            if wagen is not None and aktuell is not None:
                 # Am Steuer: jeden Schritt, wie beim Gast (Buggy.fahr_eingabe -
                 # mit Stick haengt es am Winkel des Wagens).
-                wagen.gas, wagen.lenk = wagen.fahr_eingabe(k.will, k._bew_rl)
+                # Aus der gepufferten Bewegung, nicht aus k.will (seit 0.34.181,
+                # gemeldet: "mit dem Trosswagen vorwaerts nicht fahren, nur
+                # rueckwaerts"): _fahren setzt k.will nach jeder Meldung auf
+                # null, und bis zur naechsten Bewegung im Puffer gab der Wagen
+                # dann kein Gas - jeden zweiten, dritten Schritt. Leichte Wagen
+                # kamen trotzdem in Fahrt, Trosswagen, Panzerwagen und Panzer
+                # ziehen aus dem Stand zu schwach an und blieben fast stehen.
+                wagen.gas, wagen.lenk = wagen.fahr_eingabe(aktuell.will, k._bew_rl)
                 wagen.handbremse = bool(k._bew_hb)
 
     def _bewegung_gezaehlt(self) -> None:

@@ -95,6 +95,27 @@ class MechkoenigTeil:
                 self.sieger_team = team
                 self._runde_beenden(gewonnen=True)
 
+    def mk_bot_ziel(self, k):
+        """Wohin ein Bot ohne Gegner im Blick zieht (seit 0.34.181, gemeldet:
+        manche Spielarten "funktionieren ueberhaupt nicht" - in MECHKOENIG
+        stieg kein Bot ein, und mit Bots stand es nach Minuten 0:0): zum Mech,
+        ist er frei oder faehrt ihn das andere Team; faehrt ihn das eigene, in
+        seine Naehe (Geleit); ist keiner da, zur Stelle, an der er landet."""
+        b = self.__dict__.get("mk_mech")
+        if k.fahrzeug is not None:
+            return None
+        if b is not None and not getattr(b, "kaputt", False):
+            fahrer = getattr(b, "fahrer", None)
+            if fahrer is not None and getattr(fahrer, "team", -1) == k.team:
+                rnd = random.Random(k.nummer * 13 + int(self.welt.zeit // 8))
+                return b.pos + pygame.Vector2(rnd.uniform(120, 260), 0).rotate(rnd.uniform(0, 360)), 0
+            return pygame.Vector2(b.pos), 0
+        zone = self.__dict__.get("mk_zone")
+        if zone is not None:
+            return pygame.Vector2(zone.pos), 0
+        e = self.welt.ebene(0)
+        return pygame.Vector2(e.pixel_breite / 2, e.pixel_hoehe / 2), 0
+
     def mk_ziel(self) -> int:
         return int(self.ende_wert) if self.ende_art == "abschuesse" and self.ende_wert else int(MK["ziel"])
 
