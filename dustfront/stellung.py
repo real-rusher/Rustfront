@@ -377,7 +377,8 @@ class StellungTeil:
             return
         from .font import SCHRIFT
         breite = SCHRIFT.breite(text, 1) + 16
-        r = pygame.Rect(K.GAME_W // 2 - breite // 2, 26, breite, 13)
+        # Unter der Leiste der Front (Teampunkte und Buchstaben der Punkte).
+        r = pygame.Rect(K.GAME_W // 2 - breite // 2, 48, breite, 13)
         pygame.draw.rect(ziel, (18, 14, 10), r)
         pygame.draw.rect(ziel, K.C_AMBER if self.st_phase == "bau" else (180, 64, 48), r, 1)
         SCHRIFT.zeichnen(ziel, text, K.GAME_W // 2, r.y + 4, K.C_CREAM, 1, ausrichtung="mitte")
