@@ -6,7 +6,7 @@ Ausrüstung, Steuerung und Darstellung an.
 
 Geschrieben in Python mit pygame-ce. Schulprojekt, in Arbeit.
 
-**Aktuell: Version 0.34.179, PRE-ALPHA.** Was das heisst, steht weiter unten
+**Aktuell: Version 0.34.180, PRE-ALPHA.** Was das heisst, steht weiter unten
 unter [Versionsnummern](#versionsnummern).
 
 ## Mitwirkende
@@ -858,6 +858,7 @@ Die Phase hängt nur davon ab, wie weit das Spiel ist, nicht von der Nummer.
 
 | Version | Was dazukam |
 | --- | --- |
+| 0.34.180 | **Bot-Kameraden in STELLUNG abschaltbar**: neue Regel BOT-KAMERADEN (Rundeneinstellungen, schon in der einfachen Ansicht, Vorgabe AN). AUS: nur die Spieler verteidigen, Bots auf der eigenen Seite gehen sofort. In den anderen neuen Spielarten steuern die gewohnten Bot-Regeln (AUFFÜLLEN BIS, BOTS IN ROT/BLAU), ob Bots mitspielen - Vorgabe keine. **Netz/Gefecht: ja** - neue Regel `kameraden`. Gastgeber und Gast brauchen 0.34.180. |
 | 0.34.179 | **Schwierigkeit fuer alle neuen Spielarten, mit Empfehlung; Bots schiessen auf Funkmasten.** STELLUNG, EVAKUIERUNG, MECHKOENIG, KONVOI, BEUTEZUG und STURMLANDUNG haben jetzt die Regel SCHWIERIGKEIT (LEICHT/NORMAL/SCHWER/ALBTRAUM). Sie macht Bots treffsicherer und schneller (Zielfehler und Reaktion je Stufe), in STELLUNG kommen mehr Angreifer, die Bauzeit wird kuerzer und es gibt weniger Bot-Kameraden; in EVAKUIERUNG wird die Horde groesser, das Relais braucht laenger und der Tragschrauber wartet kuerzer; in KONVOI haben die Angreifer weniger Zeit. Hinter jeder Stufe steht in der Lobby, welche fuer die Zahl der Menschen empfohlen ist (z. B. NORMAL (EMPF. LEICHT) allein, NORMAL (EMPF.) zu zweit oder dritt). In STURMLANDUNG schiessen Bots jetzt auf die Funkmasten der anderen, wenn sie freie Sicht haben - absichtlich ungenau (dreifacher Zielfehler) und nur, wenn kein Gegner aus Fleisch und Blut lohnender ist. **Netz/Gefecht: ja** - die Stufe wirkt auf das Gefecht des Gastgebers. Gastgeber und Gast brauchen 0.34.179. |
 | 0.34.178 | **Neue Spielart STURMLANDUNG (zwei Teams, alles per Hoellenkapsel)** (sturmlandung.py): keine Basis - wer (wieder) einsteigt, schlaegt in einer Kapsel nahe einem Kameraden oder eigenen Funkmasten ein (kurz geschuetzt) und zerquetscht, wer vom anderen Team darunter steht. Jedes Team hat drei **Funkmasten** (neues Objekt mit eigenem Bild, 1400 Leben) weit verteilt in seiner Haelfte; wer alle des anderen zerstoert, gewinnt. Bots ziehen ohne Gegner im Blick zu den Masten der anderen (70 %) oder bewachen die eigenen. Testmodus: NACHSCHUB > STURMLANDUNG: FUNKMAST. **Netz/Gefecht: ja** - neue Spielart, die Weltmeldung traegt `sm` (stehende Masten je Team), die Masten gehen als Geraete. Gastgeber und Gast brauchen 0.34.178. |
 | 0.34.177 | **Neue Spielart BEUTEZUG (zwei Teams und die Horde)** (beutezug.py): zwei Teams kaempfen gegeneinander, die Zombiewellen aus PVE gegen beide. Jeder Zombie bringt dem Team des Schuetzen einen Punkt (wie ein Gegner), ein Boss zehn - und eine Hoellenkapsel-Landung mit einem Mech fuer dieses Team neben ihm (BRECHER, GLUTSTAMPFER, SCHREITER, BOLLWERK der Reihe nach). Wer zuerst die Punkte der Runde hat, gewinnt. Testmodus: WELT > BEUTEZUG: BOSS BRINGT MECH. **Netz/Gefecht: ja** - neue Spielart; Abwuerfe ohne SCHLACHT gehen jetzt immer mit der Weltmeldung an den Gast. Gastgeber und Gast brauchen 0.34.177. |

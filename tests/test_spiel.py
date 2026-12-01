@@ -24547,6 +24547,27 @@ pruef("... aber schlecht: viel groesserer Zielfehler als auf einen Menschen",
       K.STURMLANDUNG["bot_mast_fehler"] >= 2.0 and K.STURMLANDUNG["bot_mast_abschlag"] > 0)
 w179b.verlassen(); g179b.verlassen()
 
+# ── 0.34.180: Bot-Kameraden in STELLUNG abschaltbar ───────────────────────
+print("\n-- 0.34.180: Regel BOT-KAMERADEN")
+_d180 = dict(_R199.vorgabe(), modus="stellung", karte="stellung")
+pruef("STELLUNG hat die Regel BOT-KAMERADEN, Vorgabe AN, schon in der einfachen Ansicht",
+      _d180.get("kameraden") is True
+      and "kameraden" in [f_.schluessel for f_ in _R199.sichtbar(_d180, False)]
+      and "kameraden" not in [f_.schluessel for f_ in _R199.sichtbar(dict(_R199.vorgabe(), modus="pvp"), True)])
+w180, g180 = _paar59("stellung", karte="stellung")
+w180._regeln_setzen(dict(_d180, kameraden=True))
+for _ in range(10):
+    w180.schritt(K.NETZ["takt"]); g180.schritt(K.NETZ["takt"])
+_an180 = sum(1 for k_ in w180.kaempfer.values() if k_.ist_bot and k_.team == 0)
+w180.regelwerk["kameraden"] = False
+for _ in range(int(2.5 / K.NETZ["takt"])):     # nachgezaehlt wird jede Sekunde (verwalten_takt)
+    w180.schritt(K.NETZ["takt"]); g180.schritt(K.NETZ["takt"])
+_aus180 = sum(1 for k_ in w180.kaempfer.values() if k_.ist_bot and k_.team == 0)
+pruef("AN: Bots verteidigen mit; AUS: sie gehen, nur die Spieler bleiben in ROT",
+      _an180 > 0 and _aus180 == 0
+      and sum(1 for k_ in w180.kaempfer.values() if not k_.ist_bot) == 2, "%d -> %d" % (_an180, _aus180))
+w180.verlassen(); g180.verlassen()
+
 print()
 print("FEHLER:", fails or "keine")
 pygame.quit()

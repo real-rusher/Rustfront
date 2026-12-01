@@ -285,6 +285,12 @@ FELDER = (
     Feld("fahrzeug_grenze", "HÖCHSTENS JE SEITE", "RUNDE", False, None, schalter=True,
          gilt=lambda d: bool(_regeln(d).get("schlacht")),
          hilfe="AN: VON TRAGSCHRAUBER, WERFER, PANZER ... KANN JEDE SEITE NUR WENIGE ZUGLEICH KAUFEN."),
+    # Seit 0.34.180 (gewuenscht): die Bot-Kameraden in STELLUNG abschaltbar.
+    # Sonst kaemen sie immer (K.STELLUNG kameraden), auch wer zu zweit allein
+    # verteidigen will.
+    Feld("kameraden", "BOT-KAMERADEN", "RUNDE", True, None, schalter=True,
+         gilt=lambda d: bool(_regeln(d).get("stellung")),
+         hilfe="AN: EIN PAAR BOTS VERTEIDIGEN MIT (WENIGER, JE MEHR SPIELER DA SIND). AUS: NUR DIE SPIELER."),
     Feld("bots", "BOTS AUFFÜLLEN BIS", "RUNDE", 0,
          lambda d, u: K.BOTS["auffuellen"],
          text=lambda v, d, u: "AUS" if not v else "%d SPIELER" % v,
@@ -404,7 +410,7 @@ NACH_NAME = {f.schluessel: f for f in FELDER}
 # Karte, Dauer und Ausruestung sehen und nicht sechzehn Zeilen. Alles
 # andere steht unter ERWEITERT und behaelt dort seinen Wert, auch wenn
 # es gerade nicht zu sehen ist.
-EINFACH = ("modus", "karte", "runden", "ende_art", "ende_wert", "bots", "schlacht_seite", "freischalten",
+EINFACH = ("modus", "karte", "runden", "ende_art", "ende_wert", "bots", "kameraden", "schlacht_seite", "freischalten",
            "huegel_zeit", "schwierigkeit", "loadouts", "loadout_nr",
            "faehigkeiten")
 for _f in FELDER:
