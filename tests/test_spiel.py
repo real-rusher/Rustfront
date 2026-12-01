@@ -19523,9 +19523,11 @@ _vorschlag129 = dict(munition=3, medkit=3, buggy=4, krad=3, aufklaerung=5, napal
 _preis129 = {n_: c_ for n_, c_, _t in K.SCHLACHT["belohnungen"]}
 pruef("Preise: alles billiger als im Vorschlag, der Konter Flak billiger als der Tragschrauber",
       # Seit 0.34.154 kommen die gerufenen Waffen dazu (waffe_*), seit 0.34.163 der
-      # SCHREITER, seit 0.34.170 die weiteren Mechs - die gab es im Vorschlag nicht.
+      # SCHREITER, seit 0.34.170 die weiteren Mechs, seit 0.34.173 BAUEN (bau_*, nur
+      # STELLUNG) - die gab es im Vorschlag nicht.
       set(_vorschlag129) <= set(_preis129)
-      and all(n_ in _vorschlag129 or n_.startswith("waffe_") or n_ in K.MECH_ARTEN for n_ in _preis129)
+      and all(n_ in _vorschlag129 or n_.startswith("waffe_") or n_.startswith("bau_")
+              or n_ in K.MECH_ARTEN for n_ in _preis129)
       and all(_preis129[n_] < _vorschlag129[n_] for n_ in _vorschlag129)
       and _preis129["flakwagen"] < _preis129["tragschrauber"], str(_preis129))
 pruef("... Panzer, Napalm und Tragschrauber frueher als im Vorschlag (dort erst ganz am Ende)",
@@ -24020,7 +24022,10 @@ from dustfront import schlacht as _SL173
 _koepfe173, _zeilen173, _reihe173 = _SL173.SchlachtTeil._tafel()
 _karte173 = pygame.Rect(270, 46, 354, 262)
 pruef("Nachschubtafel: jeder Eintrag steht genau einmal in einer Gruppe, die Mechs unter MECHS",
-      sorted(_reihe173) == list(range(len(K.SCHLACHT["belohnungen"])))
+      # BAUEN (bau_*, seit 0.34.173) steht nur in der Tafel von STELLUNG.
+      sorted(_reihe173) == [i_ for i_, (n_, _k, _t) in enumerate(K.SCHLACHT["belohnungen"])
+                            if not n_.startswith("bau_")]
+      and sorted(_SL173.SchlachtTeil._tafel(True)[2]) == list(range(len(K.SCHLACHT["belohnungen"])))
       and [k_ for k_, _r in _koepfe173] == ["UNTERSTÜTZUNG", "WAFFEN", "SCHWER", "FAHRZEUGE", "MECHS"]
       and all(a_ in dict(((g_[0], g_[2]) for g_ in K.SCHLACHT["nachschub_gruppen"]))["MECHS"]
               for a_ in ("schreiter", "brecher", "glutstampfer", "bollwerk")),

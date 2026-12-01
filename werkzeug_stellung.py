@@ -176,6 +176,23 @@ for y in range(H):
     setze(0, y, "r")
     setze(B - 1, y, "r")
 
+# Was von der Festung aus nicht zu erreichen ist (ein Feld zwischen Baeumen),
+# wird Wald - sonst laege dort ein Bodenfeld, zu dem kein Weg fuehrt.
+FREI = set('."_:+')
+erreicht = {(42, 48)}
+offen = [(42, 48)]
+while offen:
+    x, y = offen.pop()
+    for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+        q = (x + dx, y + dy)
+        if 0 <= q[0] < B and 0 <= q[1] < H and q not in erreicht and g[q[1]][q[0]] in FREI:
+            erreicht.add(q)
+            offen.append(q)
+for y in range(H):
+    for x in range(B):
+        if g[y][x] in FREI and (x, y) not in erreicht:
+            g[y][x] = "k"
+
 KOPF = """# STELLUNG - eine Festung gegen Wellen (seit 0.34.173).
 # Erzeugt mit werkzeug_stellung.py (nicht von Hand aendern - neu erzeugen).
 # 150 x 96 Kacheln, eine Ebene. Satz gruen:
