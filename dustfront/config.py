@@ -1265,6 +1265,12 @@ MODI = {
                    teams=True, runden=False, zone=False, konvoi=True,
                    hinweis="ROT begleitet den Trosswagen bis ans Ziel, BLAU hält ihn auf. "
                            "Er fährt nur, wenn ROT nah dran ist und BLAU nicht."),
+    # BEUTEZUG (seit 0.34.177, beutezug.py): zwei Teams und die Zombiewellen -
+    # Zombies und Bosse bringen Punkte, ein Boss dazu einen Mech per Kapsel.
+    "beutezug": dict(name="BEUTEZUG", gegner=True, beute=True, revive=False,
+                     teams=True, runden=False, zone=False, beutezug=True,
+                     hinweis="Zwei Teams, dazwischen die Horde. Zombies bringen Punkte, "
+                             "wer den Boss erlegt, bekommt einen Mech."),
     # Keine Spielart, die man waehlt, sondern der Ort dazwischen: hier
     # landet man beim Aufmachen und nach jeder Runde (siehe LOBBY).
     # "gegner" steht an, weil es im Gehege Zombies gibt - Wellen gibt es
@@ -1366,6 +1372,13 @@ KONVOI = dict(
     einstieg_vorn=1100.0,      # BLAU so weit vor ihm
     abfangen=420.0,            # so weit vor dem Wagen ziehen Bots von BLAU hin
     laenge_hoechstens=7000.0,  # laengere Routen enden vorher (auf grossen Karten waeren es sonst 13 km)
+)
+
+# BEUTEZUG (seit 0.34.177, beutezug.py).
+BEUTEZUG = dict(
+    zombie=1,                  # so viele Teampunkte je Zombie
+    boss=10,                   # ... je Boss (dazu ein Mech per Kapsel)
+    mechs=("brecher", "glutstampfer", "schreiter", "bollwerk"),
 )
 
 # Das Funkgeraet der Fahrzeuge (seit 0.34.95, gewuenscht): sitzt ein Bot

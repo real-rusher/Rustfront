@@ -70,6 +70,7 @@ from .stellung import StellungTeil
 from .evakuierung import EvakuierungTeil
 from .mechkoenig import MechkoenigTeil
 from .konvoi import KonvoiTeil
+from .beutezug import BeutezugTeil
 from .front_karte import FrontKarteTeil, WerferKarteTeil
 from .luft import LuftTeil
 from .gastseite import GastTeil, WirtTeil
@@ -872,6 +873,9 @@ class KampfGegner(Gegner):
             # Eine Puppe faellt nicht um, sie fuellt sich wieder auf.
             self.leben = self.max_leben
             return
+        if self.lebt and hasattr(self._gefecht, "beutezug_gegner_tot"):
+            # BEUTEZUG (seit 0.34.177): Punkte fuer das Team, beim Boss ein Mech.
+            self._gefecht.beutezug_gegner_tot(self, von)
         super().sterben(von)
 
 
@@ -889,7 +893,7 @@ def _version_kleiner(a: str, b: str) -> bool:
     return teile(a) < teile(b)
 
 
-class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTeil, EvakuierungTeil, MechkoenigTeil, KonvoiTeil,
+class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTeil, EvakuierungTeil, MechkoenigTeil, KonvoiTeil, BeutezugTeil,
               FrontTeil, FrontKarteTeil,
               WerferKarteTeil, LuftTeil, GastTeil, WirtTeil):
     # Die Faehigkeiten der Klassen (Taste C, seit 0.34.73) legen Dinge aus
@@ -7087,6 +7091,8 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         self._geraete_uebernehmen(meldung.get("geraete", []))
         if self.schlacht or meldung.get("sl"):
             self.schlacht_uebernehmen(meldung.get("sl"))
+            if not self.schlacht:
+                self.nachschub_an = True   # Abwuerfe ohne SCHLACHT (Mechs, Kapseln) zeichnen
         if meldung.get("kv"):
             self.kv_uebernehmen(meldung["kv"])
         if meldung.get("ev"):

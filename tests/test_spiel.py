@@ -24400,6 +24400,39 @@ pruef("... der Wagen steht und hat eine Route", _tm176.konvoi and getattr(_tm176
       and len(_tm176.kv_route) >= 2)
 _tm176.verlassen()
 
+# ── 0.34.177: BEUTEZUG (zwei Teams und die Horde) ──────────────────────────
+print("\n-- 0.34.177: BEUTEZUG")
+pruef("BEUTEZUG: Teams und Zombiewellen zugleich",
+      K.MODI["beutezug"].get("beutezug") and K.MODI["beutezug"]["teams"] and K.MODI["beutezug"]["gegner"])
+w177, g177 = _paar59("beutezug", karte="staubtal")
+w177._regeln_setzen(dict(_R199.vorgabe(), modus="beutezug", karte="staubtal"))
+for _ in range(10):
+    w177.schritt(K.NETZ["takt"]); g177.schritt(K.NETZ["takt"])
+_ich177 = w177.ich
+pruef("... es kommen Wellen, und es gibt zwei Teams", w177.mit_gegnern and w177.mit_teams)
+from dustfront.mehrspieler import KampfGegner as _KG177
+_z177 = _KG177(_ich177.pos + pygame.Vector2(200, 0), "laeufer", 0, w177)
+w177.welt.dazu(_z177)
+_vor177 = list(w177.teampunkte)
+_z177.sterben(_ich177)
+pruef("Ein Zombie bringt dem Team des Schuetzen Punkte",
+      w177.teampunkte[_ich177.team] == _vor177[_ich177.team] + K.BEUTEZUG["zombie"], str(w177.teampunkte))
+_boss177 = _KG177(_ich177.pos + pygame.Vector2(300, 0), K.BOSS_FOLGE[0], 0, w177)
+w177.welt.dazu(_boss177)
+_zonen177 = len(w177.dropzonen)
+_vor177 = list(w177.teampunkte)
+_boss177.sterben(_ich177)
+pruef("Ein Boss bringt viele Punkte und einen Mech per Kapsel fuer das Team",
+      w177.teampunkte[_ich177.team] == _vor177[_ich177.team] + K.BEUTEZUG["boss"]
+      and len(w177.dropzonen) == _zonen177 + 1 and w177.dropzonen[-1].team == _ich177.team
+      and w177.dropzonen[-1].art in K.BEUTEZUG["mechs"], str(w177.teampunkte))
+w177.verlassen(); g177.verlassen()
+_tm177 = _TM87.Testmodus(app, karte="staubtal")
+pruef("Testmodus: Zeile BEUTEZUG (WELT)",
+      any(z_[0] == "bz" for z_ in _tm177._menue_zeilen())
+      and _tm177._menue_bereich_von("bz") == [n_ for n_, _s in _tm177.MENUE_BEREICHE].index("WELT"))
+_tm177.verlassen()
+
 print()
 print("FEHLER:", fails or "keine")
 pygame.quit()
