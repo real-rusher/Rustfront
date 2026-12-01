@@ -220,34 +220,5 @@ class SturmlandungTeil:
         SCHRIFT.zeichnen(ziel, text, K.GAME_W // 2, r.y + 4, K.C_CREAM, 1, ausrichtung="mitte")
 
 
-def _mast_bild(team: int) -> pygame.Surface:
-    """Ein Funkmast von oben: Fundament, Gittermast mit Streben, Schuessel,
-    Antenne und eine Lampe in der Farbe der Seite."""
-    b = 30
-    s = pygame.Surface((b, b), pygame.SRCALPHA)
-    farbe = K.TEAMS["kombi"][team]["rumpf"] if 0 <= team < len(K.TEAMS["kombi"]) else (200, 200, 200)
-    m = b // 2
-    pygame.draw.rect(s, (52, 50, 46), (m - 12, m - 12, 24, 24), border_radius=3)        # Fundament
-    pygame.draw.rect(s, (86, 84, 78), (m - 11, m - 11, 22, 22), border_radius=3)
-    pygame.draw.rect(s, (36, 34, 32), (m - 7, m - 7, 14, 14), 2)                       # Gittermast
-    pygame.draw.line(s, (36, 34, 32), (m - 7, m - 7), (m + 6, m + 6), 1)
-    pygame.draw.line(s, (36, 34, 32), (m + 6, m - 7), (m - 7, m + 6), 1)
-    for ex, ey in ((-11, -11), (10, -11), (-11, 10), (10, 10)):                        # Abspannseile
-        pygame.draw.line(s, (120, 118, 110), (m, m), (m + ex, m + ey), 1)
-    pygame.draw.circle(s, (40, 40, 40), (m + 5, m - 5), 6)                              # Schuessel
-    pygame.draw.circle(s, (176, 176, 168), (m + 5, m - 5), 5)
-    pygame.draw.circle(s, (120, 120, 114), (m + 6, m - 4), 3)
-    pygame.draw.circle(s, (60, 60, 58), (m, m), 3)                                     # Spitze
-    pygame.draw.circle(s, farbe, (m, m), 2)
-    pygame.draw.circle(s, (255, 255, 255), (m - 1, m - 1), 1)
-    pygame.draw.rect(s, farbe, (m - 12, m + 9, 24, 2))                                  # Farbe der Seite
-    return s
-
-
-def _registrieren() -> None:
-    from .core import platzhalter
-    platzhalter("funkmast_rot")(lambda: _mast_bild(0))
-    platzhalter("funkmast_blau")(lambda: _mast_bild(1))
-
-
-_registrieren()
+# Das Bild der Masten steht in art.py (funkmast_rot, funkmast_blau): dort
+# registriert, bevor irgendein Spiel laeuft (Test: jedes BILD_MASS hat einen Zeichner).
