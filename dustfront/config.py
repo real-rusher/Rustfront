@@ -1253,6 +1253,12 @@ MODI = {
                         teams=False, runden=False, zone=False, evakuierung=True, koop=True,
                         hinweis="Koop gegen die Horde: drei Funkrelais hochfahren, dann den "
                                 "Tragschrauber rufen und einsteigen."),
+    # MECHKOENIG (seit 0.34.175, mechkoenig.py): ein Mech, zwei Teams - wer
+    # drinsitzt, punktet je Sekunde. Klein und schnell, auch fuer wenige.
+    "mechkoenig": dict(name="MECHKÖNIG", gegner=False, beute=True, revive=False,
+                       teams=True, runden=False, zone=False, mechkoenig=True,
+                       hinweis="Ein Mech landet in der Mitte. Wer drinsitzt, punktet für sein Team; "
+                               "fällt er, kommt der nächste."),
     # Keine Spielart, die man waehlt, sondern der Ort dazwischen: hier
     # landet man beim Aufmachen und nach jeder Runde (siehe LOBBY).
     # "gegner" steht an, weil es im Gehege Zombies gibt - Wellen gibt es
@@ -1325,6 +1331,18 @@ EVAKUIERUNG = dict(
     horde_hoechstens=55,       # mehr Zombies auf einmal nicht
     # Welche Arten die Horde schickt, ab welcher Welle.
     horde_arten=(("laeufer", 1), ("renner", 2), ("brecher", 3), ("speier", 4), ("blaeher", 5)),
+)
+
+# MECHKOENIG (seit 0.34.175, mechkoenig.py).
+MECHKOENIG = dict(
+    ziel=100,                  # so viele Punkte gewinnen (Vorgabe; ENDE NACH ABSCHUESSEN stellt es um)
+    punkte_je_s=1.0,           # so viele Punkte je Sekunde im Mech
+    erster=6.0,                # so lange nach Rundenbeginn kommt der erste (s)
+    pause=8.0,                 # so lange nach dem Fall der naechste (s)
+    leben_faktor=1.6,          # so viel mehr Leben als ein gewoehnlicher Mech dieser Art
+    arten=("schreiter", "glutstampfer", "brecher", "bollwerk"),
+    mitte_anteil=0.32,         # er landet hoechstens so weit (Anteil der kuerzeren Kartenseite) von der Mitte
+    weg_vom_letzten=500.0,     # ... und nicht naeher an der Stelle des letzten (px)
 )
 
 # Das Funkgeraet der Fahrzeuge (seit 0.34.95, gewuenscht): sitzt ein Bot

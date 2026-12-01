@@ -99,5 +99,5 @@ trägt ein, was fertig ist (Version, Tests, Testmodus).
 | EVAKUIERUNG | spielbar seit 0.34.174 (evakuierung.py, jede Karte, Tests, Testmodus). Offen: Video, Feinschliff nach echten Runden |
 | KONVOI | geplant |
 | STURMLANDUNG | geplant |
-| MECHKÖNIG | geplant |
+| MECHKÖNIG | spielbar seit 0.34.175 (mechkoenig.py, jede Karte, Tests, Testmodus). Offen: Bots steigen gezielt ein |
 | BEUTEZUG | geplant |

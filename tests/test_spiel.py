@@ -24285,6 +24285,61 @@ pruef("... sie legt drei Relais aus, wie in der Spielart",
       _tm174.evakuierung and len(getattr(_tm174, "ev_relais", [])) == 3)
 _tm174.verlassen()
 
+# ── 0.34.175: MECHKOENIG (zwei Teams, ein Mech) ────────────────────────────
+print("\n-- 0.34.175: MECHKOENIG")
+pruef("MECHKOENIG ist eine Team-Spielart ohne Wellen",
+      K.MODI["mechkoenig"].get("mechkoenig") and K.MODI["mechkoenig"]["teams"]
+      and not K.MODI["mechkoenig"]["gegner"])
+w175, g175 = _paar59("mechkoenig", karte="staubtal")
+w175._regeln_setzen(dict(_R199.vorgabe(), modus="mechkoenig", karte="staubtal"))
+_ich175 = w175.ich
+_ich175.unverwundbar = 1e9
+for _ in range(int(30.0 / K.FIXED_DT)):
+    w175.schritt(K.FIXED_DT)
+    if w175.mk_mech is not None:
+        break
+_m175 = w175.mk_mech
+pruef("Ein Mech landet am Schirm, mit mehr Leben als sonst",
+      _m175 is not None and _m175.art in K.MECHKOENIG["arten"]
+      and _m175.max_leben >= K.MECHS[_m175.art]["leben"] * K.MECHKOENIG["leben_faktor"] - 1,
+      str(_m175 and (_m175.art, _m175.max_leben)))
+w175._einsteigen(_ich175, _m175)
+_vor175 = list(w175.teampunkte)
+for _ in range(int(5.0 / K.FIXED_DT)):
+    w175.schritt(K.FIXED_DT)
+pruef("Wer drinsitzt, punktet fuer sein Team (eine je Sekunde)",
+      w175.teampunkte[_ich175.team] - _vor175[_ich175.team] in (4, 5, 6), str(w175.teampunkte))
+for _ in range(10):
+    w175.schritt(K.NETZ["takt"]); g175.schritt(K.NETZ["takt"])
+pruef("... der Gast sieht den Stand oben", "MECHKÖNIG" in g175.mk_text()
+      and str(w175.teampunkte[_ich175.team]) in g175.mk_text(), g175.mk_text())
+_m175.leben = 0.0
+_m175.kaputt = True
+for _ in range(int(40.0 / K.FIXED_DT)):
+    w175.schritt(K.FIXED_DT)
+    if w175.mk_mech is not None:
+        break
+pruef("Faellt er, landet ein anderer (die naechste Art)",
+      w175.mk_mech is not None and w175.mk_mech is not _m175 and w175.mk_mech.art != _m175.art)
+w175.teampunkte[_ich175.team] = w175.mk_ziel() - 1
+w175._einsteigen(_ich175, w175.mk_mech)
+for _ in range(int(3.0 / K.FIXED_DT)):
+    w175.schritt(K.FIXED_DT)
+    if w175.vorbei:
+        break
+pruef("Wer das Ziel erreicht, gewinnt", w175.vorbei and w175.sieger_team == _ich175.team)
+w175.verlassen(); g175.verlassen()
+_tm175 = _TM87.Testmodus(app, karte="staubtal")
+pruef("Testmodus: Zeile MECHKOENIG HIER (WELT) laesst einen Mech kommen",
+      any(z_[0] == "mk" for z_ in _tm175._menue_zeilen())
+      and _tm175._menue_bereich_von("mk") == [n_ for n_, _s in _tm175.MENUE_BEREICHE].index("WELT"))
+_tm175.menue_wirken("mk")
+for _ in range(int((K.MECHKOENIG["erster"] + 1.0) / K.FIXED_DT)):
+    _tm175.schritt(K.FIXED_DT)
+pruef("... eine Abwurfzone mit dem Mech steht da",
+      _tm175.mk_zone is not None or _tm175.mk_mech is not None)
+_tm175.verlassen()
+
 print()
 print("FEHLER:", fails or "keine")
 pygame.quit()

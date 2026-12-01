@@ -68,6 +68,7 @@ from .schlacht import SchlachtTeil
 from .front import FrontTeil
 from .stellung import StellungTeil
 from .evakuierung import EvakuierungTeil
+from .mechkoenig import MechkoenigTeil
 from .front_karte import FrontKarteTeil, WerferKarteTeil
 from .luft import LuftTeil
 from .gastseite import GastTeil, WirtTeil
@@ -887,7 +888,7 @@ def _version_kleiner(a: str, b: str) -> bool:
     return teile(a) < teile(b)
 
 
-class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTeil, EvakuierungTeil,
+class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTeil, EvakuierungTeil, MechkoenigTeil,
               FrontTeil, FrontKarteTeil,
               WerferKarteTeil, LuftTeil, GastTeil, WirtTeil):
     # Die Faehigkeiten der Klassen (Taste C, seit 0.34.73) legen Dinge aus
@@ -4828,6 +4829,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             self._beute_nachlegen(dt)
             self._wellen(dt)
             self.evak_schritt(dt)         # EVAKUIERUNG (seit 0.34.174): Relais, Ruf, Landung
+            self.mk_schritt(dt)           # MECHKOENIG (seit 0.34.175): Abwurf, Punkte je Sekunde
             self._zone(dt)
             self._runden(dt)
         self._gegnerlast_zaehlen()
@@ -5595,7 +5597,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         if self.schlachtplan is not None:
             self.front_anlegen()
         # EVAKUIERUNG (seit 0.34.174): neue Relais beim ersten Schritt der Runde.
-        for name in ("ev_phase", "ev_relais", "ev_zone"):
+        for name in ("ev_phase", "ev_relais", "ev_zone", "mk_rest", "mk_mech", "mk_zone"):
             self.__dict__.pop(name, None)
         # Die Buggys zurueck an ihre Plaetze, leer und heil. Sonst stuende
         # nach ein paar Runden jeder irgendwo, und wer weiss, wo sie
@@ -5796,7 +5798,8 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                     if self.mit_teams and 0 <= toeter.team < len(self.teampunkte):
                         # In "team" zaehlt der Abschuss fuer die Mannschaft.
                         # In "versus" nicht: dort zaehlen nur Rundensiege.
-                        if not self.regeln["runden"]:
+                        # In MECHKOENIG (seit 0.34.175) auch nicht: dort zaehlt die Zeit im Mech.
+                        if not self.regeln["runden"] and not self.mechkoenig:
                             self.teampunkte[toeter.team] += 1
                 elif toeter is k or toeter is None:
                     # Selbst erledigt oder gestuerzt: beides kostet Punkte.
@@ -5934,6 +5937,8 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         self.runden_alter = getattr(self, "runden_alter", 0.0) + dt
         if self.stellung:
             return                # STELLUNG endet selbst (stellung_schritt): gehalten oder gefallen
+        if self.mechkoenig and self.ende_art != "zeit":
+            return                # MECHKOENIG endet selbst (mk_schritt), wenn ein Team das Ziel hat
         # Zone und Runden beenden sich selbst, sobald ein Team am Ziel ist.
         if self.regeln["zone"] or self.regeln["runden"]:
             if self.ende_art == "zeit" and self.ende_wert > 0:
@@ -8316,6 +8321,8 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             self.front_leiste(ziel)
             self.stellung_zeichnen(ziel)      # STELLUNG: Welle und Bauzeit oben
             self.evak_zeichnen(ziel)          # EVAKUIERUNG: Auftrag oben
+            self.mk_merken()
+            self.mk_zeichnen(ziel)            # MECHKOENIG: Stand oben, Pfeil zum Mech
             self.werfer_karte_zeichnen(ziel)
             self.einstieg_zeichnen(ziel)
             if self.schlacht:
