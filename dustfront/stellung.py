@@ -49,13 +49,18 @@ class StellungTeil:
         """Zu Rundenbeginn: Bauzeit, Welle 0, alle Punkte gehoeren ROT."""
         self.st_welle = 0
         self.st_phase = "bau"
-        self.st_rest = float(T["erste_bau"])
+        self.st_rest = float(T["erste_bau"]) * self._st_stufe("zeit")
         self.st_plan = []
         self.st_schub_rest = 0.0
         self.st_zeit = 0.0
         self.welle = 0
         for p in self.front_punkte():
             p.stand, p.besitzer = -1.0, 0
+
+    def _st_stufe(self, wert: str) -> float:
+        """Ein Faktor der Schwierigkeit (K.SCHWIERIGKEIT, seit 0.34.179)."""
+        s = getattr(self, "stufe", None) or K.SCHWIERIGKEIT[K.SCHWIERIGKEIT_VORGABE]
+        return float(s.get(wert, 1.0))
 
     def kommandostand(self):
         """Der Punkt, der nicht fallen darf (oder der erste, wenn die Karte
@@ -117,7 +122,8 @@ class StellungTeil:
         self.st_zeit = 0.0
         w = self.st_welle
         menschen = max(1, len(self.stellung_menschen()))
-        n = int((T["grund"] + T["je_welle"] * (w - 1)) * (1.0 + T["je_spieler"] * (menschen - 1)))
+        n = int((T["grund"] + T["je_welle"] * (w - 1)) * (1.0 + T["je_spieler"] * (menschen - 1))
+                * self._st_stufe("anzahl"))           # Schwierigkeit (seit 0.34.179)
         self.st_plan = ["soldat"] * max(1, min(T["hoechstens"], n))
         # Fahrzeuge zuerst: sie brauchen am laengsten bis zur Festung.
         self.st_plan = ["fz:" + a for a in T["fahrzeuge"].get(w, ())] + self.st_plan
@@ -136,7 +142,7 @@ class StellungTeil:
 
     def _welle_gehalten(self) -> None:
         self.st_phase = "bau"
-        self.st_rest = float(T["bau"])
+        self.st_rest = float(T["bau"]) * self._st_stufe("zeit")
         bonus = T["bonus"] + T["bonus_je_welle"] * (self.st_welle - 1)
         for k in self.kaempfer.values():
             if k.am_boden:

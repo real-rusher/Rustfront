@@ -24481,6 +24481,72 @@ pruef("Testmodus: STURMLANDUNG: FUNKMAST setzt einen Masten der Seite",
       and _m178.bild == "funkmast_rot" and _m178.max_leben == K.STURMLANDUNG["mast_leben"])
 _tm178.verlassen()
 
+# ── 0.34.179: Schwierigkeit fuer die neuen Spielarten, Bots auf Masten ─────
+print("\n-- 0.34.179: Schwierigkeit und Empfehlung, Bots auf Funkmasten")
+_neu179 = ("stellung", "evakuierung", "mechkoenig", "konvoi", "beutezug", "sturmlandung")
+pruef("Jede neue Spielart hat die Regel SCHWIERIGKEIT",
+      all(any(f_.schluessel == "schwierigkeit" for f_ in _R199.sichtbar(dict(_R199.vorgabe(), modus=m_), True))
+          for m_ in _neu179))
+pruef("Empfehlung je Menschenzahl: Koop leichter fuer wenige, schwerer fuer viele; Teams ab NORMAL",
+      [K.empfohlene_stufe("stellung", n_) for n_ in (1, 2, 4, 6)] == ["leicht", "normal", "schwer", "albtraum"]
+      and K.empfohlene_stufe("evakuierung", 3) == "normal"
+      and [K.empfohlene_stufe("konvoi", n_) for n_ in (1, 4, 8)] == ["normal", "schwer", "albtraum"])
+_d179 = dict(_R199.vorgabe(), modus="stellung", schwierigkeit="normal")
+pruef("Im Menue steht hinter der Stufe, was fuer die Spieler in der Lobby passt",
+      _R199.anzeige(_d179, "schwierigkeit", {"menschen": 2}) == "NORMAL (EMPF.)"
+      and _R199.anzeige(_d179, "schwierigkeit", {"menschen": 1}) == "NORMAL (EMPF. LEICHT)"
+      and _R199.anzeige(_d179, "schwierigkeit", None) == "NORMAL"
+      and "NORMAL (EMPF." in _R199.kurz(_d179, {"menschen": 2}),
+      _R199.anzeige(_d179, "schwierigkeit", {"menschen": 1}))
+w179, g179 = _paar59("stellung", karte="stellung")
+w179._regeln_setzen(dict(_R199.vorgabe(), modus="stellung", karte="stellung", schwierigkeit="schwer"))
+for _ in range(10):
+    w179.schritt(K.NETZ["takt"]); g179.schritt(K.NETZ["takt"])
+pruef("Das Gefecht kennt die Menschen fuer die Empfehlung", w179._umfeld()["menschen"] == 2)
+_kam179 = [k_ for k_ in w179.kaempfer.values() if k_.ist_bot and k_.team == 0]
+pruef("STELLUNG SCHWER: ein Kamerad weniger, die Angreifer zielen besser und reagieren schneller",
+      len(_kam179) == K.STELLUNG["kameraden"] + K.SCHWIERIGKEIT["schwer"]["kameraden"] - 1
+      and w179.bot_staerke(_kam179[0]) == (1.0, 1.0) if _kam179 else
+      K.STELLUNG["kameraden"] + K.SCHWIERIGKEIT["schwer"]["kameraden"] - 1 <= 0, str(len(_kam179)))
+w179.st_rest = 0.01
+for _ in range(int(4.0 / K.FIXED_DT)):
+    w179.schritt(K.FIXED_DT)
+_f179 = w179.stellung_feinde()
+pruef("... und es kommen mehr (Faktor der Stufe)",
+      len(_f179) == int(K.STELLUNG["grund"] * (1.0 + K.STELLUNG["je_spieler"]) * K.SCHWIERIGKEIT["schwer"]["anzahl"])
+      and w179.bot_staerke(_f179[0]) == (K.SCHWIERIGKEIT["schwer"]["bot_fehler"], K.SCHWIERIGKEIT["schwer"]["bot_reaktion"]),
+      str(len(_f179)))
+w179.verlassen(); g179.verlassen()
+# Bots schiessen auf Funkmasten - schlecht, aber sie tun es
+w179b, g179b = _paar59("sturmlandung", karte="staubtal")
+w179b._regeln_setzen(dict(_R199.vorgabe(), modus="sturmlandung", karte="staubtal", bots=4))
+for _ in range(int(2.0 / K.FIXED_DT)):
+    w179b.schritt(K.FIXED_DT)
+_bot179 = [k_ for k_ in w179b.kaempfer.values() if k_.ist_bot][0]
+_m179 = [m_ for m_ in w179b.sl_masten if m_.team != _bot179.team][0]
+_st179 = None
+for _r in range(120, 400, 20):
+    for _a in range(0, 360, 20):
+        _q = _m179.pos + pygame.Vector2(_r, 0).rotate(_a)
+        if w179b.welt.frei(_q, 10, 0) and w179b.welt.sicht_frei(_q, _m179.pos, 0):
+            _st179 = _q
+            break
+    if _st179 is not None:
+        break
+for k_ in w179b.kaempfer.values():
+    if k_ is not _bot179:
+        k_.pos.update(_m179.pos + pygame.Vector2(7000, 7000))
+        k_.unverwundbar = 1e9
+for _ in range(int(8.0 / K.FIXED_DT)):
+    _bot179.pos.update(_st179)
+    w179b.schritt(K.FIXED_DT)
+pruef("Ein Bot mit freier Sicht schiesst auf den Mast der anderen und trifft ihn",
+      _bot179.hirn.ziel is _m179 and _m179.leben < _m179.max_leben,
+      "%s, %.0f" % (type(_bot179.hirn.ziel).__name__, _m179.leben))
+pruef("... aber schlecht: viel groesserer Zielfehler als auf einen Menschen",
+      K.STURMLANDUNG["bot_mast_fehler"] >= 2.0 and K.STURMLANDUNG["bot_mast_abschlag"] > 0)
+w179b.verlassen(); g179b.verlassen()
+
 print()
 print("FEHLER:", fails or "keine")
 pygame.quit()

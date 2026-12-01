@@ -38,6 +38,7 @@ class Funkmast(Ausruestung):
 
     technik = True
     treffer_art = "metall"
+    bot_ziel = True              # Bots schiessen darauf (schlecht, bots.py) - seit 0.34.179
 
     def __init__(self, pos, team: int, fraktion: str) -> None:
         super().__init__(pos, 0, fraktion, "funkmast")
@@ -47,6 +48,16 @@ class Funkmast(Ausruestung):
         self.radius = float(SL["mast_radius"])
         self.bild = "funkmast_%s" % ("rot" if self.team == 0 else "blau")
         self.winkel = 0.0
+        self._gemeldet = False
+
+    def schritt(self, dt: float) -> None:
+        super().schritt(dt)
+        if not self._gemeldet and self.welt is not None:
+            # In die Liste der Ziele, die Bots sehen (bots._roh_kandidaten).
+            ziele = self.welt.__dict__.setdefault("bot_ziele", [])
+            ziele[:] = [w for w in ziele if w.lebt]
+            ziele.append(self)
+            self._gemeldet = True
 
     def sterben(self, von=None) -> None:
         if self.welt is not None:

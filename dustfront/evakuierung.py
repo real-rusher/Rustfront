@@ -54,6 +54,13 @@ class EvakuierungTeil:
         an = bool(getattr(self, "regeln", {}).get("evakuierung")) or bool(self.__dict__.get("ev_test"))
         return an and not self.in_lobby
 
+    def _ev_stufe(self, wert: str) -> float:
+        """Ein Faktor der Schwierigkeit (K.SCHWIERIGKEIT, seit 0.34.179):
+        `zeit` macht Relais schneller, den Ruf kuerzer und das Warten laenger
+        (LEICHT) oder umgekehrt, `anzahl` die Horde dichter."""
+        s = getattr(self, "stufe", None) or K.SCHWIERIGKEIT[K.SCHWIERIGKEIT_VORGABE]
+        return float(s.get(wert, 1.0))
+
     # ---- Aufbau ---------------------------------------------------------------
     def evak_anlegen(self) -> None:
         """Zu Rundenbeginn (Gastgeber): drei Relais weit auseinander, weit
@@ -121,7 +128,7 @@ class EvakuierungTeil:
                 r.da = sum(1 for k in stehen if k.pos.distance_to(r.pos) <= E["radius"])
                 if r.da:
                     aktiv = r
-                    tempo = (1.0 + E["mehr"] * (r.da - 1)) / E["halten"]
+                    tempo = (1.0 + E["mehr"] * (r.da - 1)) / (E["halten"] / self._ev_stufe("zeit"))
                     r.stand = min(1.0, r.stand + tempo * dt)
                     if r.stand >= 1.0:
                         self._relais_oben(r)
@@ -175,7 +182,7 @@ class EvakuierungTeil:
         self.ev_zone = self._evak_punkt(rnd, weg, min(E["zone_abstand"],
                                                       min(e.pixel_breite, e.pixel_hoehe) * 0.3))
         self.ev_phase = "ruf"
-        self.ev_rest = float(E["ruf"])
+        self.ev_rest = float(E["ruf"]) / self._ev_stufe("zeit")
         self.welt.klang("anflug", 0.9)
         self._meldung = "TRAGSCHRAUBER GERUFEN - ZUR LANDEZONE!"
         self._meldung_rest = 4.0
@@ -183,7 +190,7 @@ class EvakuierungTeil:
     def _evak_landung(self) -> None:
         from . import fahrzeug as fahrzeug_modul
         self.ev_phase = "landung"
-        self.ev_rest = float(E["warten"])
+        self.ev_rest = float(E["warten"]) * self._ev_stufe("zeit")
         self.ev_drinnen = 0.0
         b = fahrzeug_modul.neu("tragschrauber", pygame.Vector2(self.ev_zone), 0, -90.0)
         b.unverwundbar = 1e9          # der Retter faellt nicht (er wartet nur kurz)
@@ -215,7 +222,7 @@ class EvakuierungTeil:
         lebende = sum(1 for g in self.gegner_offen if g.lebt)
         if lebende >= E["horde_hoechstens"]:
             return
-        n = max(1, int(round(je_minute * E["horde_takt"] / 60.0)))
+        n = max(1, int(round(je_minute * self._ev_stufe("anzahl") * E["horde_takt"] / 60.0)))
         from .mehrspieler import KampfGegner
         arten = [a for a, ab in E["horde_arten"] if self.welle >= ab] or ["laeufer"]
         rnd = random.Random(int(self.welt.zeit * 31))

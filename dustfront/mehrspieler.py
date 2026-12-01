@@ -2351,6 +2351,17 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         """Ob Loadouts gelten - das eigene oder eines fuer alle."""
         return self.loadout_regel in ("eigenes", "gleich")
 
+    def bot_staerke(self, k) -> tuple:
+        """(Zielfehler, Reaktionszeit) als Faktor fuer diesen Bot (seit
+        0.34.179): in den Spielarten mit Stufen aus der Schwierigkeit, in
+        STELLUNG nur fuer die Angreifer (die Kameraden bleiben, wie sie sind)."""
+        if not getattr(self, "regeln", {}).get("stufen") or not getattr(k, "ist_bot", False):
+            return 1.0, 1.0
+        if self.stellung and getattr(k, "team", -1) == 0:
+            return 1.0, 1.0
+        s = getattr(self, "stufe", None) or K.SCHWIERIGKEIT[K.SCHWIERIGKEIT_VORGABE]
+        return float(s.get("bot_fehler", 1.0)), float(s.get("bot_reaktion", 1.0))
+
     def _umfeld(self) -> dict:
         """Was es fuer die Regeln nur hier gibt: Loadouts und Karten.
 
@@ -2358,8 +2369,11 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         das bei "eines fuer alle" jeder traegt.
         """
         konto = getattr(self.app, "konto", None)
+        # Wie viele Menschen da sind (seit 0.34.179): fuer die empfohlene
+        # Schwierigkeit im Menue und in der Lobby.
+        menschen = sum(1 for k in getattr(self, "kaempfer", {}).values() if not getattr(k, "ist_bot", False))
         return {"loadouts": list(konto.loadouts) if konto is not None else [],
-                "karten": welt_modul.karten_liste()}
+                "karten": welt_modul.karten_liste(), "menschen": max(1, menschen)}
 
     def _regeln_setzen(self, d: dict) -> None:
         """Eine Regelsammlung in die Felder des Gefechts uebernehmen.

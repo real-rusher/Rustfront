@@ -327,9 +327,10 @@ FELDER = (
     # ── Die Gegner
     Feld("schwierigkeit", "SCHWIERIGKEIT", "GEGNER", K.SCHWIERIGKEIT_VORGABE,
          lambda d, u: K.SCHWIERIGKEIT,
-         text=lambda v, d, u: K.SCHWIERIGKEIT[v]["name"],
-         gilt=lambda d: _regeln(d)["gegner"],
-         hilfe="WIE VIELE, WIE ZÄH UND WIE HART DIE WELLEN SIND."),
+         text=lambda v, d, u: K.SCHWIERIGKEIT[v]["name"] + _empfehlung(v, d, u),
+         # Seit 0.34.179 auch in den neuen Spielarten (MODI stufen=True).
+         gilt=lambda d: _regeln(d)["gegner"] or bool(_regeln(d).get("stufen")),
+         hilfe="WIE VIELE, WIE ZÄH UND WIE HART DIE GEGNER SIND - DAHINTER, WAS FÜR SO VIELE SPIELER PASST."),
     Feld("bosse", "BOSSE", "GEGNER", True, None, schalter=True,
          gilt=lambda d: _regeln(d)["gegner"],
          hilfe="JEDE FÜNFTE WELLE EIN BOSS - ODER KEINER."),
@@ -565,6 +566,21 @@ def verstellen(d: dict, schluessel: str, schritt: int = 1,
     d.update(neu)
 
 
+def _empfehlung(v, d, u) -> str:
+    """Hinter der Schwierigkeit: was fuer die Menschen in der Lobby passt
+    (seit 0.34.179). Ohne Zahl (kein Umfeld) nichts."""
+    try:
+        menschen = int((u or {}).get("menschen", 0))
+    except (TypeError, ValueError, AttributeError):
+        return ""
+    if menschen <= 0:
+        return ""
+    soll = K.empfohlene_stufe(d.get("modus", K.MODUS_VORGABE), menschen)
+    if soll == v:
+        return " (EMPF.)"
+    return " (EMPF. %s)" % K.SCHWIERIGKEIT[soll]["name"]
+
+
 def anzeige(d: dict, schluessel: str, umfeld=None) -> str:
     f = NACH_NAME[schluessel]
     return f.text(d.get(schluessel, f.vorgabe(d)), d, umfeld)
@@ -581,6 +597,6 @@ def kurz(d: dict, umfeld=None) -> str:
     elif not _endet_selbst(d):
         teile.append(anzeige(d, "ende_wert", umfeld)
                      + ("" if d["ende_art"] == "zeit" else " ABSCH."))
-    if r["gegner"]:
+    if r["gegner"] or r.get("stufen"):
         teile.append(anzeige(d, "schwierigkeit", umfeld))
     return "  ".join(teile)

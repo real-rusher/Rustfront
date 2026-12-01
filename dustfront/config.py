@@ -1245,38 +1245,38 @@ MODI = {
     # Festung, BLAU kommt nur in Wellen (K.STELLUNG, stellung.py). Darunter
     # laeuft SCHLACHT (Nachschub, Dropzonen, Front), deshalb schlacht=True.
     "stellung": dict(name="STELLUNG", gegner=False, beute=True, revive=False,
-                     teams=True, runden=False, zone=False, schlacht=True, stellung=True,
+                     teams=True, runden=False, zone=False, schlacht=True, stellung=True, stufen=True,
                      koop=True,
                      hinweis="Koop: haltet den Kommandostand gegen Wellen aus Soldaten, "
                              "Fahrzeugen und Mechs. Zwischen den Wellen wird gebaut."),
     # EVAKUIERUNG (seit 0.34.174, evakuierung.py): Koop gegen die Zombiewellen
     # mit Auftrag - drei Relais hochfahren, Tragschrauber rufen, einsteigen.
     "evakuierung": dict(name="EVAKUIERUNG", gegner=True, beute=False, revive=True,
-                        teams=False, runden=False, zone=False, evakuierung=True, koop=True,
+                        teams=False, runden=False, zone=False, evakuierung=True, stufen=True, koop=True,
                         hinweis="Koop gegen die Horde: drei Funkrelais hochfahren, dann den "
                                 "Tragschrauber rufen und einsteigen."),
     # MECHKOENIG (seit 0.34.175, mechkoenig.py): ein Mech, zwei Teams - wer
     # drinsitzt, punktet je Sekunde. Klein und schnell, auch fuer wenige.
     "mechkoenig": dict(name="MECHKÖNIG", gegner=False, beute=True, revive=False,
-                       teams=True, runden=False, zone=False, mechkoenig=True,
+                       teams=True, runden=False, zone=False, mechkoenig=True, stufen=True,
                        hinweis="Ein Mech landet in der Mitte. Wer drinsitzt, punktet für sein Team; "
                                "fällt er, kommt der nächste."),
     # KONVOI (seit 0.34.176, konvoi.py): ROT begleitet einen Trosswagen ueber
     # die Karte, BLAU haelt ihn auf.
     "konvoi": dict(name="KONVOI", gegner=False, beute=True, revive=False,
-                   teams=True, runden=False, zone=False, konvoi=True,
+                   teams=True, runden=False, zone=False, konvoi=True, stufen=True,
                    hinweis="ROT begleitet den Trosswagen bis ans Ziel, BLAU hält ihn auf. "
                            "Er fährt nur, wenn ROT nah dran ist und BLAU nicht."),
     # BEUTEZUG (seit 0.34.177, beutezug.py): zwei Teams und die Zombiewellen -
     # Zombies und Bosse bringen Punkte, ein Boss dazu einen Mech per Kapsel.
     "beutezug": dict(name="BEUTEZUG", gegner=True, beute=True, revive=False,
-                     teams=True, runden=False, zone=False, beutezug=True,
+                     teams=True, runden=False, zone=False, beutezug=True, stufen=True,
                      hinweis="Zwei Teams, dazwischen die Horde. Zombies bringen Punkte, "
                              "wer den Boss erlegt, bekommt einen Mech."),
     # STURMLANDUNG (seit 0.34.178, sturmlandung.py): keine Basis - jeder kommt
     # per Hoellenkapsel; wer alle drei Funkmasten der anderen zerstoert, gewinnt.
     "sturmlandung": dict(name="STURMLANDUNG", gegner=False, beute=True, revive=False,
-                         teams=True, runden=False, zone=False, sturmlandung=True,
+                         teams=True, runden=False, zone=False, sturmlandung=True, stufen=True,
                          hinweis="Jeder landet per Höllenkapsel. Zerstört die drei Funkmasten "
                                  "der anderen, bevor sie eure zerstören."),
     # Keine Spielart, die man waehlt, sondern der Ort dazwischen: hier
@@ -1402,6 +1402,11 @@ STURMLANDUNG = dict(
     quetschen_weite=26.0,
     schutz=1.5,                # so lange ist man nach der Landung geschuetzt (s)
     bots_angriff=0.7,          # so viele Bots greifen Masten an, die anderen bewachen
+    # Seit 0.34.179 schiessen Bots auf Masten (gewuenscht: "schlecht, aber sie
+    # machen es"): so viel groesser ihr Zielfehler darauf, und so viel weiter
+    # weg (px) zaehlt ein Mast bei der Wahl - ein Mensch in Sicht geht vor.
+    bot_mast_fehler=3.0,
+    bot_mast_abschlag=700.0,
 )
 
 # Das Funkgeraet der Fahrzeuge (seit 0.34.95, gewuenscht): sitzt ein Bot
@@ -4334,14 +4339,42 @@ WELLEN_MP = dict(
 # NORMAL ist genau das Spiel bis 0.26 - an ihm ist alles gemessen.
 SCHWIERIGKEIT = {
     "leicht":   dict(name="LEICHT",   anzahl=0.70, leben=0.75, schaden=0.60,
-                     tempo=1.00, boss=0.70, pause=9.0, frueher=0),
+                     tempo=1.00, boss=0.70, pause=9.0, frueher=0,
+                     bot_fehler=1.35, bot_reaktion=1.30, zeit=1.25, kameraden=1),
     "normal":   dict(name="NORMAL",   anzahl=1.00, leben=1.00, schaden=1.00,
-                     tempo=1.00, boss=1.00, pause=6.0, frueher=0),
+                     tempo=1.00, boss=1.00, pause=6.0, frueher=0,
+                     bot_fehler=1.00, bot_reaktion=1.00, zeit=1.00, kameraden=0),
     "schwer":   dict(name="SCHWER",   anzahl=1.30, leben=1.20, schaden=1.30,
-                     tempo=1.05, boss=1.35, pause=5.0, frueher=0),
+                     tempo=1.05, boss=1.35, pause=5.0, frueher=0,
+                     bot_fehler=0.80, bot_reaktion=0.80, zeit=0.85, kameraden=-1),
     "albtraum": dict(name="ALBTRAUM", anzahl=1.60, leben=1.45, schaden=1.60,
-                     tempo=1.10, boss=1.70, pause=4.0, frueher=1),
+                     tempo=1.10, boss=1.70, pause=4.0, frueher=1,
+                     bot_fehler=0.65, bot_reaktion=0.65, zeit=0.70, kameraden=-2),
 }
+# Seit 0.34.179 gilt die Schwierigkeit auch fuer die neuen Spielarten (MODI
+# stufen=True): wie gut die Bots zielen und wie schnell sie reagieren
+# (`bot_fehler`, `bot_reaktion` - in STELLUNG nur die Angreifer), wie viel Zeit
+# man hat (`zeit`: Bauzeit, Relais, Tragschrauber, Konvoi) und wie viele
+# Kameraden in STELLUNG mitkaempfen (`kameraden`, dazu gezaehlt).
+#
+# Die Empfehlung, die das Menue neben der Schwierigkeit zeigt: je Spielart
+# (sonst "koop", "pve" oder "team"), bis zu wie vielen Menschen welche Stufe passt.
+STUFE_EMPFEHLUNG = dict(
+    koop=((1, "leicht"), (3, "normal"), (5, "schwer"), (99, "albtraum")),
+    pve=((1, "leicht"), (3, "normal"), (5, "schwer"), (99, "albtraum")),
+    team=((2, "normal"), (6, "schwer"), (99, "albtraum")),
+)
+
+
+def empfohlene_stufe(modus: str, menschen: int) -> str:
+    """Welche Schwierigkeit fuer so viele Menschen in dieser Spielart passt."""
+    m = MODI.get(modus, {})
+    tabelle = STUFE_EMPFEHLUNG.get(modus) or STUFE_EMPFEHLUNG[
+        "koop" if m.get("koop") else "pve" if m.get("gegner") and not m.get("teams") else "team"]
+    for bis, stufe in tabelle:
+        if max(1, int(menschen)) <= bis:
+            return stufe
+    return tabelle[-1][1]
 SCHWIERIGKEIT_VORGABE = "normal"
 
 

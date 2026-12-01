@@ -93,11 +93,13 @@ trägt ein, was fertig ist (Version, Tests, Testmodus).
 
 ## Stand
 
+Seit 0.34.179 haben alle sechs die Regel SCHWIERIGKEIT (`stufen=True` in `K.MODI`, Werte in `K.SCHWIERIGKEIT`); die Lobby zeigt hinter jeder Stufe die Empfehlung fuer die Zahl der Menschen (`K.empfohlene_stufe`, Tabelle `K.STUFE_EMPFEHLUNG`).
+
 | Modus | Stand |
 | --- | --- |
 | STELLUNG | spielbar seit 0.34.173 (stellung.py, karten/stellung.txt, Tests, Testmodus). Offen: Video, Feinschliff der Balance nach echten Runden, eigene Verhaltensszene |
 | EVAKUIERUNG | spielbar seit 0.34.174 (evakuierung.py, jede Karte, Tests, Testmodus). Offen: Video, Feinschliff nach echten Runden |
 | KONVOI | spielbar seit 0.34.176 (konvoi.py, jede Karte - die Route kommt aus dem Fahrwegenetz, Tests, Testmodus). Offen: eigene Passkarte |
-| STURMLANDUNG | spielbar seit 0.34.178 (sturmlandung.py, jede Karte, Tests, Testmodus). Offen: Bots schiessen gezielt auf Masten |
+| STURMLANDUNG | spielbar seit 0.34.178 (sturmlandung.py, jede Karte, Tests, Testmodus). Bots schiessen (ungenau) auf Masten seit 0.34.179 |
 | MECHKÖNIG | spielbar seit 0.34.175 (mechkoenig.py, jede Karte, Tests, Testmodus). Offen: Bots steigen gezielt ein |
 | BEUTEZUG | spielbar seit 0.34.177 (beutezug.py, jede Karte, Tests, Testmodus) |

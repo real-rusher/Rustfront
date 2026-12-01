@@ -631,7 +631,8 @@ class BotHirn(Taktik):
             return False
         if getattr(w, "ki_unsichtbar", False):
             return False                  # Gottmodus UNSICHTBAR (testmodus.py)
-        return hasattr(w, "nummer") or getattr(w, "fraktion", "") == "feind"
+        # Funkmasten (STURMLANDUNG, seit 0.34.179) sind auch ein Ziel.
+        return hasattr(w, "nummer") or getattr(w, "fraktion", "") == "feind" or getattr(w, "bot_ziel", False)
 
     def ziel_ok(self, w) -> bool:
         # Wer liegt, ist kein Ziel (seit 0.34.52): sonst hielten Aktionen und
@@ -671,6 +672,8 @@ class BotHirn(Taktik):
     def _roh_kandidaten(self) -> list:
         g = self.g
         roh = [w for w in g.kaempfer.values() if self._feind_fest(w)]
+        # Was sonst beschossen werden soll (Funkmasten, seit 0.34.179).
+        roh += [w for w in getattr(g.welt, "bot_ziele", ()) if w.lebt and self._feind_fest(w)]
         if g.mit_gegnern:
             from .mehrspieler import KampfGegner
             roh += [w for w in g.welt.wesen
@@ -687,7 +690,7 @@ class BotHirn(Taktik):
             return False
         if getattr(w, "ki_unsichtbar", False):
             return False
-        return hasattr(w, "nummer") or getattr(w, "fraktion", "") == "feind"
+        return hasattr(w, "nummer") or getattr(w, "fraktion", "") == "feind" or getattr(w, "bot_ziel", False)
 
     def sieht(self, w) -> bool:
         """Sieht er `w`? Ebene, Weite, Wand, Rauch - wie ein Mensch."""
@@ -821,6 +824,8 @@ class BotHirn(Taktik):
                         * K.BOTS["fahren"]["dreh_kosten"]
                 d -= self.schutz_bonus(w, schuetzlinge)[0]
                 d -= self._ziel_bonus(w)
+                if getattr(w, "bot_ziel", False):
+                    d += K.STURMLANDUNG["bot_mast_abschlag"]     # ein Mensch in Sicht geht vor
                 if panzer and getattr(w, "im_fahrzeug", False):
                     d -= K.BOTS["fahren"]["panzer_blech_vorzug"]
                 # HUEGEL: wer im Kreis steht, nimmt ihn uns weg.
@@ -892,6 +897,9 @@ class BotHirn(Taktik):
             return                            # kurz verdeckt, wieder da
         self.funken("feuerschutz" if self.feuerschutz_fuer is not None else "kontakt")
         self.reaktion_rest = self.rnd.uniform(*b["reaktion"])
+        staerke = getattr(self.g, "bot_staerke", None)
+        if staerke is not None:
+            self.reaktion_rest *= staerke(self.k)[1]
         if abs(_winkel_diff(self.blick, _winkel_zu(self.k.pos, w.pos))) > 100:
             self.reaktion_rest += b["reaktion_hinten"]
         if self.wach_faktor != 1.0:
@@ -1032,6 +1040,13 @@ class BotHirn(Taktik):
         if self.unterdrueckt > 0.0:
             fehler *= b["unterdrueckt_fehler"]   # Kugeln um die Ohren
         fehler *= self.fehler_faktor()
+        # Schwierigkeit (seit 0.34.179, Gefecht.bot_staerke) und Funkmasten:
+        # auf die zielen sie schlecht (gewuenscht: "schlecht, aber sie machen es").
+        staerke = getattr(self.g, "bot_staerke", None)
+        if staerke is not None:
+            fehler *= staerke(k)[0]
+        if getattr(z, "bot_ziel", False):
+            fehler *= K.STURMLANDUNG["bot_mast_fehler"]
         if k.ladung > 0.0 and k._waffe_lesen().get("art") == "strahl":
             # Wer die Spule laedt, zielt in Ruhe (seit 0.34.91): ein einzelner
             # Schuss, der alles entscheidet. Mit dem gewoehnlichen Wackeln
@@ -3271,7 +3286,8 @@ class BotTeil:
             # STELLUNG (seit 0.34.173): ROT bekommt ein paar Kameraden (weniger,
             # je mehr Menschen da sind), BLAU kommt nur in Wellen (verstaerkung).
             menschen = sum(1 for k in self.kaempfer.values() if not getattr(k, "ist_bot", False))
-            soll0 = max(0, K.STELLUNG["kameraden"] - max(0, menschen - 1))
+            stufe = getattr(self, "stufe", None) or K.SCHWIERIGKEIT[K.SCHWIERIGKEIT_VORGABE]
+            soll0 = max(0, K.STELLUNG["kameraden"] + int(stufe.get("kameraden", 0)) - max(0, menschen - 1))
             bots = [k for k in self._bots() if not getattr(k, "verstaerkung", False)]
             return [(0, soll0 - sum(1 for k in bots if k.team == 0)),
                     (1, -sum(1 for k in bots if k.team == 1))]

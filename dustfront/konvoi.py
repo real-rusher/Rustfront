@@ -67,7 +67,8 @@ class KonvoiTeil:
         self.kv_s = 0.0
         self.kv_boden = 0.0           # hinter diesen Stand rollt er nicht zurueck
         self.kv_allein = 0.0
-        self.kv_rest = float(KV["zeit"])
+        stufe = getattr(self, "stufe", None) or K.SCHWIERIGKEIT[K.SCHWIERIGKEIT_VORGABE]
+        self.kv_rest = float(KV["zeit"]) * float(stufe.get("zeit", 1.0))     # Schwierigkeit (0.34.179)
         self.kv_punkte = [self.kv_laenge * f for f in KV["kontrollpunkte"]]
         self.kv_erreicht = 0
         self.kv_da = [0, 0]
