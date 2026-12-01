@@ -24340,6 +24340,66 @@ pruef("... eine Abwurfzone mit dem Mech steht da",
       _tm175.mk_zone is not None or _tm175.mk_mech is not None)
 _tm175.verlassen()
 
+# ── 0.34.176: KONVOI (zwei Teams, Begleitschutz) ───────────────────────────
+print("\n-- 0.34.176: KONVOI")
+pruef("KONVOI ist eine Team-Spielart", K.MODI["konvoi"].get("konvoi") and K.MODI["konvoi"]["teams"])
+w176, g176 = _paar59("konvoi", karte="staubtal")
+w176._regeln_setzen(dict(_R199.vorgabe(), modus="konvoi", karte="staubtal"))
+w176.schritt(K.FIXED_DT)
+_wagen176 = w176.kv_wagen
+pruef("Ein Trosswagen steht am Anfang einer Route ueber das Fahrwegenetz (hoechstens so lang wie erlaubt)",
+      _wagen176 in w176.fahrzeuge and _wagen176.pos.distance_to(w176.kv_route[0]) < 1.0
+      and 1000 < w176.kv_laenge <= K.KONVOI["laenge_hoechstens"] + 1
+      and all(w176.welt.fahrwege is not None for _ in (0,)), "%.0f px" % w176.kv_laenge)
+_rot176 = [k_ for k_ in w176.kaempfer.values() if k_.team == 0]
+_blau176 = [k_ for k_ in w176.kaempfer.values() if k_.team == 1]
+_a176 = _rot176[0]
+_a176.unverwundbar = 1e9
+for k_ in _blau176:
+    k_.pos.update(_wagen176.pos + pygame.Vector2(3000, 3000))
+for _ in range(int(10.0 / K.FIXED_DT)):
+    _a176.pos.update(_wagen176.pos + pygame.Vector2(30, 0))
+    for k_ in _blau176:
+        k_.pos.update(_wagen176.pos + pygame.Vector2(3000, 3000))
+    w176.schritt(K.FIXED_DT)
+_s176 = w176.kv_s
+pruef("Ist ROT nah dran und BLAU nicht, faehrt er (Tempo wie eingestellt)",
+      abs(_s176 - 10.0 * K.KONVOI["tempo"]) < K.KONVOI["tempo"] * 1.5, "%.0f px" % _s176)
+_b176 = _blau176[0]
+for _ in range(int(3.0 / K.FIXED_DT)):
+    _a176.pos.update(_wagen176.pos + pygame.Vector2(30, 0))
+    _b176.pos.update(_wagen176.pos + pygame.Vector2(-30, 0))
+    w176.schritt(K.FIXED_DT)
+pruef("... steht ein Verteidiger daneben, steht er", abs(w176.kv_s - _s176) < 1.0)
+for _ in range(10):
+    w176.schritt(K.NETZ["takt"]); g176.schritt(K.NETZ["takt"])
+pruef("... der Gast sieht Fortschritt und Zeit", abs(g176.kv_anteil() - w176.kv_s / w176.kv_laenge) < 0.02
+      and abs(g176.kv_rest - w176.kv_rest) < 2.0)
+_rest176 = w176.kv_rest
+w176.kv_s = w176.kv_punkte[0] + 1.0
+w176.kaempfer.pop(_b176.nummer, None)
+_b176.lebt = False
+w176.schritt(K.FIXED_DT)
+pruef("Kontrollpunkt: mehr Zeit, und hinter ihn rollt er nicht mehr zurueck",
+      w176.kv_erreicht == 1 and w176.kv_rest > _rest176 + K.KONVOI["zeit_bonus"] - 2
+      and w176.kv_boden == w176.kv_punkte[0])
+pruef("Die Einstiege wandern mit: ROT hinter dem Wagen, BLAU davor",
+      w176.einstiegszonen[0].distance_to(w176.kv_ort(w176.kv_s - K.KONVOI["einstieg_hinten"])[0]) < 2.0
+      and w176.einstiegszonen[1].distance_to(w176.kv_ort(w176.kv_s + K.KONVOI["einstieg_vorn"])[0]) < 2.0)
+w176.kv_s = w176.kv_laenge
+w176.schritt(K.FIXED_DT)
+pruef("Am Ziel gewinnt ROT", w176.vorbei and w176.sieger_team == 0)
+w176.verlassen(); g176.verlassen()
+_tm176 = _TM87.Testmodus(app, karte="staubtal")
+pruef("Testmodus: Zeile KONVOI HIER (WELT)",
+      any(z_[0] == "kv" for z_ in _tm176._menue_zeilen())
+      and _tm176._menue_bereich_von("kv") == [n_ for n_, _s in _tm176.MENUE_BEREICHE].index("WELT"))
+_tm176.menue_wirken("kv")
+_tm176.schritt(K.FIXED_DT)
+pruef("... der Wagen steht und hat eine Route", _tm176.konvoi and getattr(_tm176, "kv_wagen", None) is not None
+      and len(_tm176.kv_route) >= 2)
+_tm176.verlassen()
+
 print()
 print("FEHLER:", fails or "keine")
 pygame.quit()

@@ -1259,6 +1259,12 @@ MODI = {
                        teams=True, runden=False, zone=False, mechkoenig=True,
                        hinweis="Ein Mech landet in der Mitte. Wer drinsitzt, punktet für sein Team; "
                                "fällt er, kommt der nächste."),
+    # KONVOI (seit 0.34.176, konvoi.py): ROT begleitet einen Trosswagen ueber
+    # die Karte, BLAU haelt ihn auf.
+    "konvoi": dict(name="KONVOI", gegner=False, beute=True, revive=False,
+                   teams=True, runden=False, zone=False, konvoi=True,
+                   hinweis="ROT begleitet den Trosswagen bis ans Ziel, BLAU hält ihn auf. "
+                           "Er fährt nur, wenn ROT nah dran ist und BLAU nicht."),
     # Keine Spielart, die man waehlt, sondern der Ort dazwischen: hier
     # landet man beim Aufmachen und nach jeder Runde (siehe LOBBY).
     # "gegner" steht an, weil es im Gehege Zombies gibt - Wellen gibt es
@@ -1343,6 +1349,23 @@ MECHKOENIG = dict(
     arten=("schreiter", "glutstampfer", "brecher", "bollwerk"),
     mitte_anteil=0.32,         # er landet hoechstens so weit (Anteil der kuerzeren Kartenseite) von der Mitte
     weg_vom_letzten=500.0,     # ... und nicht naeher an der Stelle des letzten (px)
+)
+
+# KONVOI (seit 0.34.176, konvoi.py).
+KONVOI = dict(
+    zeit=240.0,                # so viel Zeit hat ROT am Anfang (s)
+    zeit_bonus=90.0,           # so viel mehr an jedem Kontrollpunkt
+    kontrollpunkte=(1.0 / 3.0, 2.0 / 3.0),   # Anteile der Route
+    nah=150.0,                 # so nah muss man am Wagen sein, damit man zaehlt
+    tempo=36.0,                # px/s mit einem Angreifer
+    mehr=0.25,                 # jeder weitere: so viel schneller ...
+    hoechstens=1.75,           # ... bis hoechstens so viel
+    rueck_nach=10.0,           # so lange allein, dann rollt er zurueck
+    rueck_tempo=12.0,          # px/s
+    einstieg_hinten=600.0,     # ROT steigt so weit hinter dem Wagen ein
+    einstieg_vorn=1100.0,      # BLAU so weit vor ihm
+    abfangen=420.0,            # so weit vor dem Wagen ziehen Bots von BLAU hin
+    laenge_hoechstens=7000.0,  # laengere Routen enden vorher (auf grossen Karten waeren es sonst 13 km)
 )
 
 # Das Funkgeraet der Fahrzeuge (seit 0.34.95, gewuenscht): sitzt ein Bot

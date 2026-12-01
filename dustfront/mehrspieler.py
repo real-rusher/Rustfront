@@ -69,6 +69,7 @@ from .front import FrontTeil
 from .stellung import StellungTeil
 from .evakuierung import EvakuierungTeil
 from .mechkoenig import MechkoenigTeil
+from .konvoi import KonvoiTeil
 from .front_karte import FrontKarteTeil, WerferKarteTeil
 from .luft import LuftTeil
 from .gastseite import GastTeil, WirtTeil
@@ -888,7 +889,7 @@ def _version_kleiner(a: str, b: str) -> bool:
     return teile(a) < teile(b)
 
 
-class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTeil, EvakuierungTeil, MechkoenigTeil,
+class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTeil, EvakuierungTeil, MechkoenigTeil, KonvoiTeil,
               FrontTeil, FrontKarteTeil,
               WerferKarteTeil, LuftTeil, GastTeil, WirtTeil):
     # Die Faehigkeiten der Klassen (Taste C, seit 0.34.73) legen Dinge aus
@@ -2187,6 +2188,8 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         Mitte, von dort - oder wenn er schon weiter ist - zur Basis der
         anderen Seite (gewuenscht: "nicht die ganze Map absuchen"). (Ort,
         Ebene) oder None ausserhalb der Schlacht."""
+        if self.konvoi and 0 <= getattr(k, "team", -1) < 2:
+            return self.konvoi_ziel(k)     # KONVOI (seit 0.34.176): zum Wagen
         an = self.schlacht or bool(self.__dict__.get("vorstoss_an"))   # Testmodus
         if not an or not 0 <= getattr(k, "team", -1) < 2:
             return None
@@ -4830,6 +4833,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             self._wellen(dt)
             self.evak_schritt(dt)         # EVAKUIERUNG (seit 0.34.174): Relais, Ruf, Landung
             self.mk_schritt(dt)           # MECHKOENIG (seit 0.34.175): Abwurf, Punkte je Sekunde
+            self.kv_schritt(dt)           # KONVOI (seit 0.34.176): der Wagen faehrt, Kontrollpunkte
             self._zone(dt)
             self._runden(dt)
         self._gegnerlast_zaehlen()
@@ -5599,6 +5603,14 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         # EVAKUIERUNG (seit 0.34.174): neue Relais beim ersten Schritt der Runde.
         for name in ("ev_phase", "ev_relais", "ev_zone", "mk_rest", "mk_mech", "mk_zone"):
             self.__dict__.pop(name, None)
+        alt = self.__dict__.pop("kv_wagen", None)
+        if alt is not None:
+            # KONVOI: der Wagen der letzten Runde geht, ein neuer kommt an den Start.
+            alt.lebt = False
+            if alt in self.fahrzeuge:
+                self.fahrzeuge.remove(alt)
+        for name in ("kv_route", "kv_rest", "kv_anteil_gast"):
+            self.__dict__.pop(name, None)
         # Die Buggys zurueck an ihre Plaetze, leer und heil. Sonst stuende
         # nach ein paar Runden jeder irgendwo, und wer weiss, wo sie
         # stehen, waere im Vorteil.
@@ -5937,6 +5949,8 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         self.runden_alter = getattr(self, "runden_alter", 0.0) + dt
         if self.stellung:
             return                # STELLUNG endet selbst (stellung_schritt): gehalten oder gefallen
+        if self.konvoi:
+            return                # KONVOI endet selbst (kv_schritt): am Ziel oder Zeit um
         if self.mechkoenig and self.ende_art != "zeit":
             return                # MECHKOENIG endet selbst (mk_schritt), wenn ein Team das Ziel hat
         # Zone und Runden beenden sich selbst, sobald ein Team am Ziel ist.
@@ -6520,6 +6534,8 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                        else None),
                 # EVAKUIERUNG (seit 0.34.174): Phase, Restzeit, Relais, Landezone.
                 "ev": self.evak_meldung(),
+                # KONVOI (seit 0.34.176): Anteil der Route, Zeit, wer am Wagen ist.
+                "kv": self.kv_meldung(),
                 "wirkung": wirkung,
                 # Zerstoerte Kacheln (seit 0.34.170): Runde, Zahl und was seit
                 # der letzten Meldung dazukam. Wer zurueckliegt (spaet gekommen,
@@ -7071,6 +7087,8 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         self._geraete_uebernehmen(meldung.get("geraete", []))
         if self.schlacht or meldung.get("sl"):
             self.schlacht_uebernehmen(meldung.get("sl"))
+        if meldung.get("kv"):
+            self.kv_uebernehmen(meldung["kv"])
         if meldung.get("ev"):
             self.evak_uebernehmen(meldung["ev"])
             self.nachschub_an = True       # Kapseln und Dropzonen zeichnen
@@ -8323,6 +8341,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             self.evak_zeichnen(ziel)          # EVAKUIERUNG: Auftrag oben
             self.mk_merken()
             self.mk_zeichnen(ziel)            # MECHKOENIG: Stand oben, Pfeil zum Mech
+            self.kv_zeichnen(ziel)            # KONVOI: Fortschritt und Zeit oben
             self.werfer_karte_zeichnen(ziel)
             self.einstieg_zeichnen(ziel)
             if self.schlacht:

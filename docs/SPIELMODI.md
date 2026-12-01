@@ -97,7 +97,7 @@ trägt ein, was fertig ist (Version, Tests, Testmodus).
 | --- | --- |
 | STELLUNG | spielbar seit 0.34.173 (stellung.py, karten/stellung.txt, Tests, Testmodus). Offen: Video, Feinschliff der Balance nach echten Runden, eigene Verhaltensszene |
 | EVAKUIERUNG | spielbar seit 0.34.174 (evakuierung.py, jede Karte, Tests, Testmodus). Offen: Video, Feinschliff nach echten Runden |
-| KONVOI | geplant |
+| KONVOI | spielbar seit 0.34.176 (konvoi.py, jede Karte - die Route kommt aus dem Fahrwegenetz, Tests, Testmodus). Offen: eigene Passkarte |
 | STURMLANDUNG | geplant |
 | MECHKÖNIG | spielbar seit 0.34.175 (mechkoenig.py, jede Karte, Tests, Testmodus). Offen: Bots steigen gezielt ein |
 | BEUTEZUG | geplant |

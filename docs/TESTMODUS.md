@@ -129,6 +129,7 @@ Testmodus). Diese Seite bekommt dazu eine Zeile:
 
 | Seit | Was im Testmodus dazukam |
 | --- | --- |
+| 0.34.176 | Testmenue (WELT): KONVOI HIER - ein Trosswagen mit Route von der Kamera nach Osten; ROT nah dran schiebt ihn, BLAU blockt (Fortschritt rechts in der Zeile). Noch einmal waehlen nimmt ihn weg. |
 | 0.34.175 | Testmenue (WELT): MECHKOENIG HIER - ein Mech landet wie in der Spielart, wer drinsitzt, punktet fuer sein Team (Stand rechts in der Zeile). Noch einmal waehlen schaltet es ab. |
 | 0.34.174 | Testmenue (WELT): EVAKUIERUNG HIER - legt die drei Funkrelais aus wie in der Spielart; Puppen oder Mitspieler im Kreis fahren sie hoch, danach Ruf und Landung des Tragschraubers. Noch einmal waehlen schaltet es ab. |
 | 0.34.173 | Neuer Spawner-Eintrag (NACHSCHUB): STELLUNG: ANGRIFFSTRUPP - fuenf GOAP-Soldaten der gewaehlten Seite (Vorgabe BLAU) um die Stelle, die nicht wiederkommen, wie ein Trupp der Wellen in STELLUNG. |

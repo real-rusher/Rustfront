@@ -2148,7 +2148,7 @@ class Testmodus(Gefecht):
         ("GOTT", ("gott:",)),
         ("KI DER BOTS", ("ki", "ki_daten", "erzwingen", "innen", "verwundete", "sprint", "fliehen",
                          "uebermut", "vielfalt", "panzerjaeger", "vorstoss", "armee_modus")),
-        ("WELT", ("wellen", "beute", "munition", "nachschub", "entf", "kante", "anzuenden", "evak", "mk")),
+        ("WELT", ("wellen", "beute", "munition", "nachschub", "entf", "kante", "anzuenden", "evak", "mk", "kv")),
         ("FRONT", ("front", "front_punkte")),
     )
     MENUE_ZEILE = 16              # Hoehe einer Zeile (vorher 8 bis 11 - alles in einer Spalte)
@@ -2378,6 +2378,8 @@ class Testmodus(Gefecht):
              self.evak_text()[:22] if self.__dict__.get("ev_test") else "AUS"),
             # Seit 0.34.175: der Mech aus MECHKOENIG (Abwurf, Punkte je Sekunde).
             ("mk", "MECHKÖNIG HIER", self.mk_text()[11:30] if self.__dict__.get("mk_test") else "AUS"),
+            # Seit 0.34.176: der Trosswagen aus KONVOI (ROT schiebt, BLAU blockt).
+            ("kv", "KONVOI HIER", ("%d %%" % int(100 * self.kv_anteil())) if self.__dict__.get("kv_test") else "AUS"),
             ("anzuenden", "HOLZKISTEN IM BILD ANZÜNDEN", "%d BRENNEN" % sum(
                 len(getattr(e_, "glut", {}) or {}) for e_ in self.welt.ebenen)),
             ("wellen", "ZOMBIEWELLEN", "AN" if self.wellen_an else "AUS"),
@@ -2571,6 +2573,19 @@ class Testmodus(Gefecht):
                 self.__dict__.pop(name, None)
             self.mk_test = not self.__dict__.get("mk_test")
             self.melde("MECHKÖNIG %s" % ("AN - DER MECH KOMMT" if self.mk_test else "AUS"))
+        elif schluessel == "kv":
+            alt = self.__dict__.pop("kv_wagen", None)
+            if alt is not None:
+                alt.lebt = False
+                if alt in self.fahrzeuge:
+                    self.fahrzeuge.remove(alt)
+            self.__dict__.pop("kv_route", None)
+            self.kv_test = not self.__dict__.get("kv_test")
+            if self.kv_test:
+                # Die Route von hier ein Stueck weit ueber die Karte.
+                mitte = pygame.Vector2(self.kamera.pos)
+                self.einstiegszonen = [mitte, mitte + pygame.Vector2(1400, 0)]
+            self.melde("KONVOI %s" % ("AN - DER WAGEN STEHT" if self.kv_test else "AUS"))
         elif schluessel == "anzuenden":
             self.melde("%d HOLZKISTEN BRENNEN" % self.kisten_anzuenden(pygame.Vector2(self.kamera.pos)))
         elif schluessel == "wellen":
