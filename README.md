@@ -6,7 +6,7 @@ Ausrüstung, Steuerung und Darstellung an.
 
 Geschrieben in Python mit pygame-ce. Schulprojekt, in Arbeit.
 
-**Aktuell: Version 0.34.177, PRE-ALPHA.** Was das heisst, steht weiter unten
+**Aktuell: Version 0.34.178, PRE-ALPHA.** Was das heisst, steht weiter unten
 unter [Versionsnummern](#versionsnummern).
 
 ## Mitwirkende
@@ -858,6 +858,7 @@ Die Phase hängt nur davon ab, wie weit das Spiel ist, nicht von der Nummer.
 
 | Version | Was dazukam |
 | --- | --- |
+| 0.34.178 | **Neue Spielart STURMLANDUNG (zwei Teams, alles per Hoellenkapsel)** (sturmlandung.py): keine Basis - wer (wieder) einsteigt, schlaegt in einer Kapsel nahe einem Kameraden oder eigenen Funkmasten ein (kurz geschuetzt) und zerquetscht, wer vom anderen Team darunter steht. Jedes Team hat drei **Funkmasten** (neues Objekt mit eigenem Bild, 1400 Leben) weit verteilt in seiner Haelfte; wer alle des anderen zerstoert, gewinnt. Bots ziehen ohne Gegner im Blick zu den Masten der anderen (70 %) oder bewachen die eigenen. Testmodus: NACHSCHUB > STURMLANDUNG: FUNKMAST. **Netz/Gefecht: ja** - neue Spielart, die Weltmeldung traegt `sm` (stehende Masten je Team), die Masten gehen als Geraete. Gastgeber und Gast brauchen 0.34.178. |
 | 0.34.177 | **Neue Spielart BEUTEZUG (zwei Teams und die Horde)** (beutezug.py): zwei Teams kaempfen gegeneinander, die Zombiewellen aus PVE gegen beide. Jeder Zombie bringt dem Team des Schuetzen einen Punkt (wie ein Gegner), ein Boss zehn - und eine Hoellenkapsel-Landung mit einem Mech fuer dieses Team neben ihm (BRECHER, GLUTSTAMPFER, SCHREITER, BOLLWERK der Reihe nach). Wer zuerst die Punkte der Runde hat, gewinnt. Testmodus: WELT > BEUTEZUG: BOSS BRINGT MECH. **Netz/Gefecht: ja** - neue Spielart; Abwuerfe ohne SCHLACHT gehen jetzt immer mit der Weltmeldung an den Gast. Gastgeber und Gast brauchen 0.34.177. |
 | 0.34.176 | **Neue Spielart KONVOI (zwei Teams, Begleitschutz)** (konvoi.py): ROT begleitet einen Trosswagen ueber die Karte, BLAU haelt ihn auf. Die Route fuehrt ueber das Fahrwegenetz (hoechstens 7 km); der Wagen faehrt nur, wenn ROT nah dran ist und BLAU nicht (mit mehr Leuten schneller), allein rollt er zurueck, aber nie hinter den letzten Kontrollpunkt. Zwei Kontrollpunkte geben je 90 s, am Anfang 4 Minuten. Was zerstoerbar vor ihm steht (Baum, Holzkiste, Sandsack), bricht. ROT steigt hinter dem Wagen ein, BLAU davor; Bots ziehen zum Wagen. Oben ein Balken mit Kontrollpunkten, Lage (SCHIEBT/UMKAEMPFT/BLOCKIERT) und Zeit. Testmodus: WELT > KONVOI HIER. **Netz/Gefecht: ja** - neue Spielart, die Weltmeldung traegt `kv`. Gastgeber und Gast brauchen 0.34.176. |
 | 0.34.175 | **Neue Spielart MECHKOENIG (zwei Teams, klein und schnell)** (mechkoenig.py): ein Mech landet am Schirm in der Mitte der Karte (mit 1,6-fachem Leben); wer drinsitzt, bringt seinem Team einen Punkt je Sekunde, Abschuesse zaehlen nicht. Faellt er, landet nach 8 s der naechste (SCHREITER, GLUTSTAMPFER, BRECHER, BOLLWERK der Reihe nach) an anderer Stelle. Wer zuerst 100 hat, gewinnt (ENDE NACH ABSCHUESSEN stellt das Ziel um, nach Zeit gewinnt, wer vorne liegt). Ein Pfeil am Bildrand zeigt, wo der Mech ist. Testmodus: WELT > MECHKOENIG HIER. **Netz/Gefecht: ja** - neue Spielart; Stand ueber die Teampunkte, Mech und Abwurfzone wie gewohnt. Gastgeber und Gast brauchen 0.34.175. |

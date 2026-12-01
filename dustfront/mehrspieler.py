@@ -71,6 +71,7 @@ from .evakuierung import EvakuierungTeil
 from .mechkoenig import MechkoenigTeil
 from .konvoi import KonvoiTeil
 from .beutezug import BeutezugTeil
+from .sturmlandung import SturmlandungTeil
 from .front_karte import FrontKarteTeil, WerferKarteTeil
 from .luft import LuftTeil
 from .gastseite import GastTeil, WirtTeil
@@ -894,6 +895,7 @@ def _version_kleiner(a: str, b: str) -> bool:
 
 
 class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTeil, EvakuierungTeil, MechkoenigTeil, KonvoiTeil, BeutezugTeil,
+              SturmlandungTeil,
               FrontTeil, FrontKarteTeil,
               WerferKarteTeil, LuftTeil, GastTeil, WirtTeil):
     # Die Faehigkeiten der Klassen (Taste C, seit 0.34.73) legen Dinge aus
@@ -2194,6 +2196,8 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         Ebene) oder None ausserhalb der Schlacht."""
         if self.konvoi and 0 <= getattr(k, "team", -1) < 2:
             return self.konvoi_ziel(k)     # KONVOI (seit 0.34.176): zum Wagen
+        if self.sturmlandung and 0 <= getattr(k, "team", -1) < 2:
+            return self.sturm_ziel(k)      # STURMLANDUNG (seit 0.34.178): zu den Masten
         an = self.schlacht or bool(self.__dict__.get("vorstoss_an"))   # Testmodus
         if not an or not 0 <= getattr(k, "team", -1) < 2:
             return None
@@ -4838,6 +4842,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             self.evak_schritt(dt)         # EVAKUIERUNG (seit 0.34.174): Relais, Ruf, Landung
             self.mk_schritt(dt)           # MECHKOENIG (seit 0.34.175): Abwurf, Punkte je Sekunde
             self.kv_schritt(dt)           # KONVOI (seit 0.34.176): der Wagen faehrt, Kontrollpunkte
+            self.sl_schritt(dt)           # STURMLANDUNG (seit 0.34.178): Masten, Sieg
             self._zone(dt)
             self._runden(dt)
         self._gegnerlast_zaehlen()
@@ -5615,6 +5620,10 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                 self.fahrzeuge.remove(alt)
         for name in ("kv_route", "kv_rest", "kv_anteil_gast"):
             self.__dict__.pop(name, None)
+        for m in self.__dict__.pop("sl_masten", ()):
+            m.lebt = False                    # STURMLANDUNG: neue Masten in der neuen Runde
+        if self.sturmlandung and self.ist_gastgeber:
+            self.sl_anlegen()
         # Die Buggys zurueck an ihre Plaetze, leer und heil. Sonst stuende
         # nach ein paar Runden jeder irgendwo, und wer weiss, wo sie
         # stehen, waere im Vorteil.
@@ -5945,6 +5954,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             self.welt.dazu(k)
         if k.hirn is not None:
             k.hirn.neues_leben()
+        self.sl_landen(k)                     # STURMLANDUNG (seit 0.34.178): per Kapsel
 
     # ---- Ende ----------------------------------------------------------
     def _ende_pruefen(self, dt: float) -> None:
@@ -5953,8 +5963,8 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         self.runden_alter = getattr(self, "runden_alter", 0.0) + dt
         if self.stellung:
             return                # STELLUNG endet selbst (stellung_schritt): gehalten oder gefallen
-        if self.konvoi:
-            return                # KONVOI endet selbst (kv_schritt): am Ziel oder Zeit um
+        if self.konvoi or self.sturmlandung:
+            return                # KONVOI / STURMLANDUNG enden selbst (Ziel, Zeit, Masten)
         if self.mechkoenig and self.ende_art != "zeit":
             return                # MECHKOENIG endet selbst (mk_schritt), wenn ein Team das Ziel hat
         # Zone und Runden beenden sich selbst, sobald ein Team am Ziel ist.
@@ -6540,6 +6550,8 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                 "ev": self.evak_meldung(),
                 # KONVOI (seit 0.34.176): Anteil der Route, Zeit, wer am Wagen ist.
                 "kv": self.kv_meldung(),
+                # STURMLANDUNG (seit 0.34.178): stehende Masten je Team.
+                "sm": self.sl_meldung(),
                 "wirkung": wirkung,
                 # Zerstoerte Kacheln (seit 0.34.170): Runde, Zahl und was seit
                 # der letzten Meldung dazukam. Wer zurueckliegt (spaet gekommen,
@@ -7093,6 +7105,8 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             self.schlacht_uebernehmen(meldung.get("sl"))
             if not self.schlacht:
                 self.nachschub_an = True   # Abwuerfe ohne SCHLACHT (Mechs, Kapseln) zeichnen
+        if meldung.get("sm"):
+            self.sl_uebernehmen(meldung["sm"])
         if meldung.get("kv"):
             self.kv_uebernehmen(meldung["kv"])
         if meldung.get("ev"):
@@ -8348,6 +8362,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             self.mk_merken()
             self.mk_zeichnen(ziel)            # MECHKOENIG: Stand oben, Pfeil zum Mech
             self.kv_zeichnen(ziel)            # KONVOI: Fortschritt und Zeit oben
+            self.sl_zeichnen(ziel)            # STURMLANDUNG: Masten oben
             self.werfer_karte_zeichnen(ziel)
             self.einstieg_zeichnen(ziel)
             if self.schlacht:

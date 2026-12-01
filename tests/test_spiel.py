@@ -24433,6 +24433,54 @@ pruef("Testmodus: Zeile BEUTEZUG (WELT)",
       and _tm177._menue_bereich_von("bz") == [n_ for n_, _s in _tm177.MENUE_BEREICHE].index("WELT"))
 _tm177.verlassen()
 
+# ── 0.34.178: STURMLANDUNG (alles per Kapsel, Funkmasten) ─────────────────
+print("\n-- 0.34.178: STURMLANDUNG")
+pruef("STURMLANDUNG ist eine Team-Spielart", K.MODI["sturmlandung"].get("sturmlandung")
+      and K.MODI["sturmlandung"]["teams"])
+w178, g178 = _paar59("sturmlandung", karte="staubtal")
+w178._regeln_setzen(dict(_R199.vorgabe(), modus="sturmlandung", karte="staubtal"))
+for _ in range(10):
+    w178.schritt(K.NETZ["takt"]); g178.schritt(K.NETZ["takt"])
+pruef("Drei Funkmasten je Team, in der eigenen Haelfte, mit Abstand",
+      len(w178.sl_stehend(0)) == K.STURMLANDUNG["masten"] and len(w178.sl_stehend(1)) == K.STURMLANDUNG["masten"]
+      and all(a_.pos.distance_to(b_.pos) >= K.STURMLANDUNG["mast_abstand"] * 0.25 - 1
+              for t_ in (0, 1) for i_, a_ in enumerate(w178.sl_stehend(t_)) for b_ in w178.sl_stehend(t_)[i_ + 1:]),
+      str([(m_.team, round(m_.pos.x), round(m_.pos.y)) for m_ in w178.sl_masten]))
+pruef("... der Gast sieht Masten und Stand", "3 : 3" in g178.sl_text()
+      and sum(1 for e_ in getattr(g178, "_fremde_geraete", ()) if e_[4].startswith("funkmast_")) == 6,
+      g178.sl_text())
+_ich178 = w178.ich
+_feind178 = [k_ for k_ in w178.kaempfer.values() if k_.team != _ich178.team][0]
+_fx178 = len(w178.welt.effekte)
+w178._wieder_einsteigen(_ich178)
+_nah178 = min([m_.pos.distance_to(_ich178.pos) for m_ in w178.sl_stehend(_ich178.team)]
+              + [x_.pos.distance_to(_ich178.pos) for x_ in w178.kaempfer.values()
+                 if x_ is not _ich178 and x_.team == _ich178.team and x_.lebt])
+pruef("Wer einsteigt, landet per Kapsel nahe einem Masten oder Kameraden, kurz geschuetzt",
+      _nah178 <= K.STURMLANDUNG["landen_weite"][1] + 1 and _ich178.unverwundbar >= K.STURMLANDUNG["schutz"] - 0.01,
+      "%.0f px" % _nah178)
+_feind178.pos.update(_ich178.pos + pygame.Vector2(200, 0))
+_leben178 = _feind178.leben
+_feind178.unverwundbar = 0.0
+_alt178 = w178._sl_landeplatz
+w178._sl_landeplatz = lambda k_: pygame.Vector2(_feind178.pos)
+w178.sl_landen(_ich178)
+w178._sl_landeplatz = _alt178
+pruef("... und wer vom anderen Team darunter steht, wird zerquetscht",
+      _feind178.leben < _leben178 or not _feind178.lebt or _feind178.am_boden, "%.0f -> %.0f" % (_leben178, _feind178.leben))
+for m_ in w178.sl_stehend(1 - _ich178.team):
+    m_.schaden(1e6, None, _ich178)
+w178.schritt(K.FIXED_DT)
+pruef("Sind alle Masten einer Seite zerstoert, gewinnt die andere",
+      w178.vorbei and w178.sieger_team == _ich178.team)
+w178.verlassen(); g178.verlassen()
+_tm178 = _TM87.Testmodus(app, karte="staubtal")
+_m178 = _tm178.funkmast_setzen(pygame.Vector2(_tm178.ich.pos) + pygame.Vector2(120, 0), {"team": 0})
+pruef("Testmodus: STURMLANDUNG: FUNKMAST setzt einen Masten der Seite",
+      "STURMLANDUNG: FUNKMAST" in [e_.name for e_ in _tm178.eintraege] and _m178.team == 0
+      and _m178.bild == "funkmast_rot" and _m178.max_leben == K.STURMLANDUNG["mast_leben"])
+_tm178.verlassen()
+
 print()
 print("FEHLER:", fails or "keine")
 pygame.quit()

@@ -734,6 +734,8 @@ BILD_MASS = {
     "gas_flug":         (9, 9),     # Gasgranate
     "laser_flug":       (14, 3),    # Spiegellaser (seit 0.34.68)
     "geschuetz_oben":   (20, 20),   # Selbstschussanlage (seit 0.34.69)
+    "funkmast_rot":     (30, 30),   # STURMLANDUNG (seit 0.34.178)
+    "funkmast_blau":    (30, 30),
     "kanister":         (12, 16),
     "stacheldraht":     (64, 10),
     "sprengfalle_platte": (12, 12),
@@ -1271,6 +1273,12 @@ MODI = {
                      teams=True, runden=False, zone=False, beutezug=True,
                      hinweis="Zwei Teams, dazwischen die Horde. Zombies bringen Punkte, "
                              "wer den Boss erlegt, bekommt einen Mech."),
+    # STURMLANDUNG (seit 0.34.178, sturmlandung.py): keine Basis - jeder kommt
+    # per Hoellenkapsel; wer alle drei Funkmasten der anderen zerstoert, gewinnt.
+    "sturmlandung": dict(name="STURMLANDUNG", gegner=False, beute=True, revive=False,
+                         teams=True, runden=False, zone=False, sturmlandung=True,
+                         hinweis="Jeder landet per Höllenkapsel. Zerstört die drei Funkmasten "
+                                 "der anderen, bevor sie eure zerstören."),
     # Keine Spielart, die man waehlt, sondern der Ort dazwischen: hier
     # landet man beim Aufmachen und nach jeder Runde (siehe LOBBY).
     # "gegner" steht an, weil es im Gehege Zombies gibt - Wellen gibt es
@@ -1379,6 +1387,21 @@ BEUTEZUG = dict(
     zombie=1,                  # so viele Teampunkte je Zombie
     boss=10,                   # ... je Boss (dazu ein Mech per Kapsel)
     mechs=("brecher", "glutstampfer", "schreiter", "bollwerk"),
+)
+
+# STURMLANDUNG (seit 0.34.178, sturmlandung.py).
+STURMLANDUNG = dict(
+    masten=3,                  # Funkmasten je Team
+    mast_leben=1400.0,         # so viel haelt einer aus (Kugeln ritzen, Sprengstoff zaehlt)
+    mast_radius=13.0,
+    mast_weite=(260.0, 900.0), # so weit vom Anker der eigenen Seite stehen sie
+    mast_abstand=380.0,        # so weit mindestens voneinander
+    landen_weite=(90.0, 260.0),   # so weit von einem Kameraden oder Masten schlaegt man ein
+    kapsel_laenge=34,          # so gross ist die Kapsel eines Menschen (kapsel.kodieren)
+    quetschen=160.0,           # so viel Schaden fuer den, auf den sie faellt
+    quetschen_weite=26.0,
+    schutz=1.5,                # so lange ist man nach der Landung geschuetzt (s)
+    bots_angriff=0.7,          # so viele Bots greifen Masten an, die anderen bewachen
 )
 
 # Das Funkgeraet der Fahrzeuge (seit 0.34.95, gewuenscht): sitzt ein Bot

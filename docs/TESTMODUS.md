@@ -129,6 +129,7 @@ Testmodus). Diese Seite bekommt dazu eine Zeile:
 
 | Seit | Was im Testmodus dazukam |
 | --- | --- |
+| 0.34.178 | Neuer Spawner-Eintrag (NACHSCHUB): STURMLANDUNG: FUNKMAST - ein Funkmast der gewaehlten Seite (1400 Leben), zum Beschiessen und Sprengen. |
 | 0.34.177 | Testmenue (WELT): BEUTEZUG: BOSS BRINGT MECH - ein Boss, den eine Figur mit Team erlegt, ruft fuer dieses Team einen Mech per Kapsel (wie in der Spielart). |
 | 0.34.176 | Testmenue (WELT): KONVOI HIER - ein Trosswagen mit Route von der Kamera nach Osten; ROT nah dran schiebt ihn, BLAU blockt (Fortschritt rechts in der Zeile). Noch einmal waehlen nimmt ihn weg. |
 | 0.34.175 | Testmenue (WELT): MECHKOENIG HIER - ein Mech landet wie in der Spielart, wer drinsitzt, punktet fuer sein Team (Stand rechts in der Zeile). Noch einmal waehlen schaltet es ab. |

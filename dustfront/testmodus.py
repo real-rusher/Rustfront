@@ -401,6 +401,9 @@ def eintraege() -> list:
         # die Aufklaerungsdrohne und die Fallschirmjaeger.
         # STELLUNG (seit 0.34.173): ein Trupp der Wellen - fuenf GOAP-Soldaten
         # einer Seite um die Stelle, wie sie auf die Festung zulaufen.
+        # STURMLANDUNG (seit 0.34.178): ein Funkmast der gewaehlten Seite.
+        Eintrag("STURMLANDUNG: FUNKMAST", "NACHSCHUB", ("team",),
+                lambda t, p, e, w: t.funkmast_setzen(p, w), mehrfach=False),
         Eintrag("STELLUNG: ANGRIFFSTRUPP", "NACHSCHUB", ("team",),
                 lambda t, p, e, w: t.angriffstrupp_setzen(p, w), mehrfach=False),
         Eintrag("ABWURF: MUNITION", "NACHSCHUB", ("team",),
@@ -2247,6 +2250,15 @@ class Testmodus(Gefecht):
                     e.setzen(tx, ty, kachel)
         self._wege_neu(ebene)
         self.melde("WASSER %s" % ("TIEF" if kachel == K.WASSER_TIEF else "SEICHT"))
+
+    def funkmast_setzen(self, pos, w: dict):
+        """Ein Funkmast wie in STURMLANDUNG (Seite aus den Einstellungen)."""
+        from .sturmlandung import Funkmast
+        team = int(w.get("team", 1)) if str(w.get("team", 1)).lstrip("-").isdigit() else 1
+        team = team if team in (0, 1) else 1
+        m = Funkmast(pygame.Vector2(pos), team, "team%d" % team)
+        self.welt.dazu(m)
+        return m
 
     def angriffstrupp_setzen(self, pos, w: dict) -> list:
         """Ein Angriffstrupp wie in STELLUNG: fuenf GOAP-Soldaten der Seite um
