@@ -12098,7 +12098,9 @@ _fehler87 = []
 for _stehend87 in (False, True):
     _tm.zeit_stopp = _stehend87
     for e_ in _tm.eintraege:
-        if e_.name == "SPIELER, ICH":
+        # Die eigene Figur uebernimmt die Steuerung (der Beobachter waere weg) -
+        # HÖLLENKAPSEL: ICH ebenso; beide prueft ihr eigener Abschnitt.
+        if e_.name in ("SPIELER, ICH", "HÖLLENKAPSEL: ICH"):
             continue
         try:
             _tm.spawnen(e_, pos=_ort87, ebene=0)
