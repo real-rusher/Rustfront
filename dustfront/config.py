@@ -1413,6 +1413,36 @@ STURMLANDUNG = dict(
     bot_mast_abschlag=700.0,
 )
 
+# Absprung in der Hoellenkapsel (seit 0.34.182, absprung.py): wie in Helldivers 2
+# faellt man aus der Hoehe, lenkt die Kapsel und trifft, was darunter steht.
+ABSPRUNG = dict(
+    dauer=3.2,                 # so lange faellt die Kapsel (s)
+    hub=330.0,                 # so hoch (Bildpixel) beginnt sie ueber ihrer Stelle am Boden
+    anlauf=0.35,               # Anteil des Tempos am Anfang (danach immer schneller)
+    lenk_tempo=230.0,          # so schnell wandert die Stelle beim Lenken (px/s)
+    lenk_weite=440.0,          # so weit hoechstens von der Abwurfstelle (px)
+    lenk_aus=0.35,             # die letzten Sekunden geht kein Lenken mehr
+    rand=40.0,                 # so weit bleibt sie vom Kartenrand
+    platz_radius=14.0,         # so viel Platz braucht sie zum Einschlagen (px)
+    suche_weit=260.0,          # so weit wird um eine besetzte Stelle eine freie gesucht
+    laenge=34,                 # so gross ist die Kapsel eines Menschen (kapsel.kodieren)
+    treffer_weite=26.0,        # wer so nah an der Einschlagstelle steht, wird getroffen
+    quetschen=400.0,           # Schaden fuer Figuren und Zombies darunter (sicher toedlich)
+    fahrzeug=160.0,            # ... fuer einen Wagen darunter
+    mast=220.0,                # ... fuer einen Funkmast darunter
+    steckt=0.6,                # so lange steckt man nach dem Einschlag noch in der Kapsel (s)
+    schutz=1.5,                # so lange ist man danach geschuetzt (s)
+    kamera_sprung=300.0,       # weiter weg: die Kamera springt zur Kapsel, statt nachzuziehen
+    # Aussehen (art_kapsel.py, von oben): so viel groesser erscheint sie ganz oben
+    # (nah an der Kamera), so hoch (Bildpixel) steht sie dann ueber ihrer Stelle,
+    # so schnell dreht sie sich (Grad/s) - langsamer, je tiefer.
+    perspektive=2.4, bild_hoch=70.0, drall=40.0,
+    # Waehrend des eigenen Falls zoomt das Bild so weit hinaus (man sieht, wohin
+    # man lenken kann) und zum Einschlag wieder zurueck.
+    zoom=1.5,
+    spur_takt=0.035, spur_laenge=40,   # Rauchspur: so oft ein Ort, so viele hoechstens
+)
+
 # Das Funkgeraet der Fahrzeuge (seit 0.34.95, gewuenscht): sitzt ein Bot
 # am Steuer, funkt der Wagen sichtbar - Wellen ueber der Antenne, bis er
 # aussteigt. `antenne` ist (vorn, quer) als Anteil von Laenge und Breite.

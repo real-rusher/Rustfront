@@ -92,7 +92,8 @@ def kampffaehig(w) -> bool:
     manchmal auf gar nichts")."""
     # Wer noch am Fallschirm haengt (seit 0.34.100), ist auch noch keine.
     return (getattr(w, "lebt", False) and not getattr(w, "am_boden", False)
-            and not getattr(w, "schirm_hoehe", 0.0) > 0.0)
+            and not getattr(w, "schirm_hoehe", 0.0) > 0.0
+            and not getattr(w, "kapsel_rest", 0.0) > 0.0 and not getattr(w, "kapsel_steckt", 0.0) > 0.0)
 
 
 def braucht_schutz(x) -> bool:

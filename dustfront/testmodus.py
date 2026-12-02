@@ -261,6 +261,12 @@ def eintraege() -> list:
         Eintrag("SPIELER, ICH", "FIGUREN", ("team", "leben", "waffe_figur", "aussehen_ich",
                                             "klasse"),
                 lambda t, p, e, w: t.ich_setzen(p, e, w), mehrfach=False),
+        # Seit 0.34.182 (absprung.py): aus der Hoellenkapsel - man faellt aus der
+        # Hoehe auf die Stelle, lenkt mit W/A/S/D und trifft, was darunter steht.
+        Eintrag("HÖLLENKAPSEL: ICH", "FIGUREN", ("team", "leben", "waffe_figur", "aussehen_ich", "klasse"),
+                lambda t, p, e, w: t.kapsel_ich(p, e, w), mehrfach=False),
+        Eintrag("HÖLLENKAPSEL: BOT", "FIGUREN", ("team", "hirn", "leben"),
+                lambda t, p, e, w: t.kapsel_bot(p, e, w), mehrfach=False),
         # Seit 0.34.39: ein ganzer Trupp mit Anfuehrer (trupp.py), und was
         # der naechste Trupp einer Mannschaft tun soll.
         Eintrag("TRUPP", "TRUPPS", ("groesse", "team", "fuehrer", "mischung", "leben"),
@@ -1519,6 +1525,24 @@ class Testmodus(Gefecht):
             self.klasse_geben(k, klasse)
         self._ich_figur = k
         self.uebernehmen(k)
+        return k
+
+    def kapsel_ich(self, pos, ebene: int, w: dict):
+        """Die eigene Figur kommt per Hoellenkapsel (seit 0.34.182): sie faellt
+        auf die Stelle, man lenkt sie und steigt unten aus."""
+        k = self.ich_setzen(pos, ebene, w)
+        if not self.absprung_starten(k, pygame.Vector2(pos)):
+            self.melde("KEIN PLATZ FÜR DIE KAPSEL")
+        return k
+
+    def kapsel_bot(self, pos, ebene: int, w: dict):
+        """Ein Bot per Hoellenkapsel (seit 0.34.182): er lenkt auf den naechsten
+        Gegner im Bereich und zerquetscht ihn, wenn er ihn trifft."""
+        k = self.bot_setzen(pos, ebene, dict(w, anzahl=1))
+        if isinstance(k, list):
+            k = k[0] if k else None
+        if k is None or not self.absprung_starten(k, pygame.Vector2(pos)):
+            self.melde("KEIN PLATZ FÜR DIE KAPSEL")
         return k
 
     def klasse_geben(self, k, klasse: str) -> None:
@@ -3030,6 +3054,14 @@ class Testmodus(Gefecht):
                 # Anzeige je Liegendem kostete nach einer Schlacht spuerbar.
                 SCHRIFT.zeichnen(ziel, "VERWUNDET", int(p.x), int(p.y) + 14, K.C_AMBER, 1,
                                  ausrichtung="mitte")
+                continue
+            if getattr(k, "kapsel_rest", 0.0) > 0.0:
+                # In der Hoellenkapsel (seit 0.34.182): wohin er lenkt.
+                lenk = k.__dict__.get("kapsel_bot_ziel")
+                if lenk is not None:
+                    pygame.draw.line(ziel, K.C_RED, p, kam.zu_bild(lenk), 1)
+                SCHRIFT.zeichnen(ziel, "KAPSEL %.1f S%s" % (k.kapsel_rest, "  LENKT" if lenk is not None else ""),
+                                 int(p.x), int(p.y) + 14, K.C_AMBER, 1, ausrichtung="mitte")
                 continue
             zustand = self._klassisch_zustand(h)
             if h.ziel is not None:

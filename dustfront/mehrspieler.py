@@ -72,6 +72,7 @@ from .mechkoenig import MechkoenigTeil
 from .konvoi import KonvoiTeil
 from .beutezug import BeutezugTeil
 from .sturmlandung import SturmlandungTeil
+from .absprung import AbsprungTeil, im_absprung
 from .front_karte import FrontKarteTeil, WerferKarteTeil
 from .luft import LuftTeil
 from .gastseite import GastTeil, WirtTeil
@@ -108,6 +109,8 @@ class Kaempfer(Spieler):
     team_fest = False         # vom Gastgeber eingeteilt (Team-Manager, seit 0.34.26)
     hirn = None
     schwer = ""               # die gerufene Waffe, die er traegt (seit 0.34.154)
+    kapsel_rest = 0.0         # faellt noch so lange in der Hoellenkapsel (seit 0.34.182, absprung.py)
+    kapsel_steckt = 0.0       # ... steckt noch so lange in ihr am Boden
 
     def __init__(self, pos, ebene: int, nummer: int, name: str,
                  fraktion: str, knapp: bool = False, team: int = -1,
@@ -895,7 +898,7 @@ def _version_kleiner(a: str, b: str) -> bool:
 
 
 class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTeil, EvakuierungTeil, MechkoenigTeil, KonvoiTeil, BeutezugTeil,
-              SturmlandungTeil,
+              SturmlandungTeil, AbsprungTeil,
               FrontTeil, FrontKarteTeil,
               WerferKarteTeil, LuftTeil, GastTeil, WirtTeil):
     # Die Faehigkeiten der Klassen (Taste C, seit 0.34.73) legen Dinge aus
@@ -3020,6 +3023,8 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         """
         if not k.lebt:
             return
+        if self.absprung_eingabe(k, ein):
+            return                          # in der Kapsel: nur lenken (seit 0.34.182)
         knoepfe = ein.get("knoepfe") or []
         if isinstance(knoepfe, list) and "aufgeben" in knoepfe:
             self.aufgeben(k)                # RESPAWN im Escape-Menue (seit 0.34.129)
@@ -4972,6 +4977,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             self._anwenden(self.ich, self._meine_eingabe())
         # Bots: nachzaehlen, dann jeder seine Eingabe wie ein Gast.
         self._bots_fuehren(dt)
+        self.absprung_schritt(dt)           # Kapseln im Fall (seit 0.34.182)
         self._bots_steuern(dt)
         self._markierungen_ablaufen(dt)
         self._kosmetik_schritt()
@@ -6049,6 +6055,10 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         # gerade vor sich hat, und die Entscheidung waere keine mehr.
         self._loadout_anlegen(k)
         self._fahrzeug_loesen(k)
+        # Eine Kapsel aus dem alten Leben (oder der alten Runde) faellt nicht weiter.
+        k.kapsel_rest = k.kapsel_steckt = 0.0
+        k.trefferbar = True
+        k.schiebbar = True
         k.pos.update(self._einstiegsort(k.team, ausser=k))
         k.vorher.update(k.pos)
         k.tempo.update(0, 0)
@@ -6514,6 +6524,8 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                 "pk": getattr(k, "schlacht_punkte", 0),
                 # Noch am Fallschirm (seit 0.34.100): so hoch, 0 = am Boden.
                 "sh": round(getattr(k, "schirm_hoehe", 0.0), 1),
+                # In der Hoellenkapsel (seit 0.34.182): [Fall, Boden, Abwurf x, y].
+                "kp": self.absprung_meldung(k),
                 # Sein Aussehen (seit 0.34.60), leer fuer die alte Figur.
                 "sk": k.skin,
                 # Seine Klasse und wie lange jede Faehigkeit noch braucht
@@ -6892,6 +6904,8 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         # Der eigene Wagen ebenso (seit 0.34.154).
         self._wagen_vorhersage_schritt(dt)
         self._wagen_vorhersage_zeigen()
+        # Das Lenken der eigenen Kapsel ebenso (seit 0.34.182).
+        self.absprung_gast_schritt(dt)
 
         # Der Gast simuliert nichts, seine Rueckmeldungen muessen aber
         # trotzdem laufen: Staubringe und Aufschriften altern hier.
@@ -7168,6 +7182,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                 k.schirm_hoehe = max(0.0, min(2000.0, float(eintrag.get("sh", 0.0))))
             except (TypeError, ValueError):
                 k.schirm_hoehe = 0.0
+            self.absprung_uebernehmen(k, eintrag)
             try:
                 k.ladung = max(0.0, min(1.0, float(eintrag.get("ld", 0.0))))
             except (TypeError, ValueError):
@@ -7667,8 +7682,12 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         # in einem Bild verliert einen voellig.
         self._zoom_begrenzen()
         z = self._zoom_weich
-        z += (self.zoom_ziel - z) * min(1.0, K.ZOOM["weich"] * dt)
-        self._zoom_weich = self.zoom_ziel if abs(self.zoom_ziel - z) < 0.004 else z
+        soll = self.zoom_ziel
+        kapsel_zoom = self.absprung_zoom()
+        if kapsel_zoom is not None:
+            soll = max(soll, kapsel_zoom)     # in der Hoellenkapsel weiter hinaus (seit 0.34.182)
+        z += (soll - z) * min(1.0, K.ZOOM["weich"] * dt)
+        self._zoom_weich = soll if abs(soll - z) < 0.004 else z
         # Gezeichnet wird in Stufen von 1/40. GRUND: Die Leinwand ist
         # 640 x 360 mal Zoom, gerundet - und bei jedem anderen Zoom ergab
         # das Rundungen in Breite und Hoehe, die nicht zueinander passten.
@@ -8516,6 +8535,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             self.mk_zeichnen(ziel)            # MECHKOENIG: Stand oben, Pfeil zum Mech
             self.kv_zeichnen(ziel)            # KONVOI: Fortschritt und Zeit oben
             self.sl_zeichnen(ziel)            # STURMLANDUNG: Masten oben
+            self.absprung_hinweis(ziel)       # in der Kapsel: Lenken und Zeit
             self.werfer_karte_zeichnen(ziel)
             self.einstieg_zeichnen(ziel)
             if self.schlacht:
@@ -8609,6 +8629,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         self._drohnen_zeichnen(ziel, misch)
         self._luftfahrzeuge_zeichnen(ziel, misch)
         self._raketen_zeichnen(ziel)
+        self.absprung_zeichnen(ziel, misch)         # Kapseln im Fall (seit 0.34.182)
         if self.schlacht or self.__dict__.get("nachschub_an"):
             self.ueberfluege_zeichnen(ziel)
             self.abwuerfe_zeichnen(ziel, misch)
@@ -9564,6 +9585,8 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                 continue                # im Nebel steht auch kein Name
             if k is not self.ich and self._ist_mitfahrer(k):
                 continue                # hinten auf dem Wagen: der Fahrer steht dort
+            if im_absprung(k):
+                continue                # in der Kapsel (seit 0.34.182)
             # Am Fallschirm (seit 0.34.100) steht der Name bei der Figur oben,
             # nicht bei ihrem Schatten.
             p = self.kamera.zu_bild(k.pos - pygame.Vector2(

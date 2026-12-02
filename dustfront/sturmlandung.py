@@ -139,6 +139,10 @@ class SturmlandungTeil:
         ziel = self._sl_landeplatz(k)
         if ziel is None:
             return
+        # Seit 0.34.182 faellt man aus der Hoehe und lenkt (absprung.py) -
+        # vorher stand man sofort unten (gemeldet).
+        if self.absprung_starten(k, ziel):
+            return
         k.pos.update(ziel)
         if hasattr(k, "vorher"):
             k.vorher.update(ziel)

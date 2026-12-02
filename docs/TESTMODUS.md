@@ -129,6 +129,7 @@ Testmodus). Diese Seite bekommt dazu eine Zeile:
 
 | Seit | Was im Testmodus dazukam |
 | --- | --- |
+| 0.34.182 | Neue Spawner-Eintraege (FIGUREN): HÖLLENKAPSEL: ICH - die eigene Figur faellt in der Kapsel auf die Stelle, lenkbar mit W/A/S/D; HÖLLENKAPSEL: BOT - ein Bot der gewaehlten Seite faellt und lenkt auf den naechsten Gegner. INFO-Ansicht (Taste 8): "KAPSEL x S", bei Bots die Linie zu ihrem Lenkziel. |
 | 0.34.181 | WELT > MECHKÖNIG: Bots, die danach dazukommen, holen sich den Mech (Bots duerfen in MECHKOENIG fahren). Die Gastfehler (Fahren, Uebernehmen) sind Netzfehler und lassen sich nur mit einem Gast nachstellen: `tests/gastprobe.py`. |
 | 0.34.180 | Nichts Neues im Testmodus: BOT-KAMERADEN ist eine Regel der Lobby (STELLUNG) und wirkt nur in einer echten Runde. |
 | 0.34.179 | Bots schiessen jetzt auf Funkmasten: NACHSCHUB > STURMLANDUNG: FUNKMAST setzen und einen Bot der anderen Seite davor stellen (absichtlich ungenau). Die Regel SCHWIERIGKEIT wirkt in den neuen Spielarten (Lobby). |

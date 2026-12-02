@@ -475,7 +475,8 @@ class SchlachtTeil:
         for k in kandidaten:
             if k is ausser or not getattr(k, "lebt", False) or int(getattr(k, "ebene", 0)) != ebene:
                 continue
-            if getattr(k, "im_fahrzeug", False) or getattr(k, "schirm_hoehe", 0.0) > 0.0:
+            if getattr(k, "im_fahrzeug", False) or getattr(k, "schirm_hoehe", 0.0) > 0.0 \
+                    or getattr(k, "kapsel_rest", 0.0) > 0.0 or getattr(k, "kapsel_steckt", 0.0) > 0.0:
                 continue
             if getattr(k, "fraktion", "") == "geschoss":
                 continue

@@ -370,8 +370,8 @@ class FrontTeil:
                 continue
             if not 0 <= k.team < 2 or getattr(k, "raus", False):
                 continue
-            if getattr(k, "schirm_hoehe", 0.0) > 0.0:
-                continue                       # am Fallschirm zaehlt er noch nicht
+            if getattr(k, "schirm_hoehe", 0.0) > 0.0 or getattr(k, "kapsel_rest", 0.0) > 0.0:
+                continue                       # am Fallschirm (in der Kapsel) zaehlt er noch nicht
             raus.append(k)
         return raus
 

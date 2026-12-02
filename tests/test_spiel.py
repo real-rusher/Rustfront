@@ -24471,9 +24471,11 @@ w178._wieder_einsteigen(_ich178)
 _nah178 = min([m_.pos.distance_to(_ich178.pos) for m_ in w178.sl_stehend(_ich178.team)]
               + [x_.pos.distance_to(_ich178.pos) for x_ in w178.kaempfer.values()
                  if x_ is not _ich178 and x_.team == _ich178.team and x_.lebt])
+# Seit 0.34.182 faellt man erst (absprung.py) - die Abwurfstelle ist nah,
+# geschuetzt ist man vom Fall bis nach dem Aussteigen.
 pruef("Wer einsteigt, landet per Kapsel nahe einem Masten oder Kameraden, kurz geschuetzt",
-      _nah178 <= K.STURMLANDUNG["landen_weite"][1] + 1 and _ich178.unverwundbar >= K.STURMLANDUNG["schutz"] - 0.01,
-      "%.0f px" % _nah178)
+      _nah178 <= K.STURMLANDUNG["landen_weite"][1] + 1 and _ich178.unverwundbar >= K.ABSPRUNG["schutz"] - 0.01
+      and _ich178.kapsel_rest > 0.0, "%.0f px" % _nah178)
 _feind178.pos.update(_ich178.pos + pygame.Vector2(200, 0))
 _leben178 = _feind178.leben
 _feind178.unverwundbar = 0.0
@@ -24481,7 +24483,11 @@ _alt178 = w178._sl_landeplatz
 w178._sl_landeplatz = lambda k_: pygame.Vector2(_feind178.pos)
 w178.sl_landen(_ich178)
 w178._sl_landeplatz = _alt178
-pruef("... und wer vom anderen Team darunter steht, wird zerquetscht",
+# Gequetscht wird beim Einschlag, nicht beim Abwurf (seit 0.34.182).
+for _ in range(int((K.ABSPRUNG["dauer"] + 0.2) / K.FIXED_DT)):
+    _feind178.pos.update(_ich178.pos)
+    w178.schritt(K.FIXED_DT)
+pruef("... und wer vom anderen Team darunter steht, wird beim Einschlag zerquetscht",
       _feind178.leben < _leben178 or not _feind178.lebt or _feind178.am_boden, "%.0f -> %.0f" % (_leben178, _feind178.leben))
 for m_ in w178.sl_stehend(1 - _ich178.team):
     m_.schaden(1e6, None, _ich178)
@@ -24775,6 +24781,275 @@ pruef("Lobby: wer auf KONVOI stellt, bekommt dessen Bot-Vorgabe; zurueck auf PVP
       _b181a == K.MODI["konvoi"]["bots_vorgabe"] and _b181b == K.MODI["sturmlandung"]["bots_vorgabe"] and _b181c == 0,
       "%s %s %s" % (_b181a, _b181b, _b181c))
 _w181.verlassen(); _g181.verlassen()
+
+# ── 0.34.182: Absprung in der Hoellenkapsel (absprung.py, art_kapsel.py) ───
+# Gemeldet: "das Hellpod spawnt sofort am Boden, und wenn man sich sofort
+# bewegt, spawnt es sogar neben einem ... aus etwas Hoehe auf die Welt fallen,
+# wie in HD2 steuern koennen und Entities treffen ... Steering auf Orte, wo das
+# Hellpod nicht richtig treffen kann, deaktiviert."
+print("\n-- 0.34.182: Absprung in der Hoellenkapsel")
+from dustfront import absprung as _AB182
+from dustfront import art_kapsel as _AK182
+from dustfront import bots as _BOTS182
+_A182 = K.ABSPRUNG
+_tm182 = _TM87.Testmodus(app, karte="staubtal")
+_tm182.wiedereinstieg = False
+_rnd182 = random.Random(182)
+_e182 = _tm182.welt.ebene(0)
+
+
+def _frei182(weit_=300, rand_=None):
+    """Eine Stelle auf Ebene 0, um die herum `weit_` px alles landbar ist."""
+    for _ in range(40000):
+        tx_ = _rnd182.randrange(4, _e182.breite - 4)
+        ty_ = _rnd182.randrange(4, _e182.hoehe - 4)
+        p_ = pygame.Vector2((tx_ + 0.5) * K.TILE, (ty_ + 0.5) * K.TILE)
+        if rand_ is not None:
+            p_ = pygame.Vector2(rand_, p_.y)
+        if _tm182.welt.oberste_ebene(p_) != 0:
+            continue
+        if all(_tm182.kapsel_platz_ok(p_ + pygame.Vector2(dx_, dy_))
+               for dx_ in range(-weit_, weit_ + 1, 40) for dy_ in range(-weit_ // 2, weit_ // 2 + 1, 40)
+               if (rand_ is None or p_.x + dx_ >= _A182["rand"])):
+            return p_
+    return None
+
+
+def _fallen182(k_, will_=None, bis_=None, je_=None):
+    """Schritte, bis die Kapsel offen ist (oder `bis_` Sekunden); `will_`: lenken."""
+    t_ = 0.0
+    while _AB182.im_absprung(k_) and t_ < (bis_ if bis_ is not None else 9.0):
+        if will_ is not None:
+            k_.kapsel_will = pygame.Vector2(will_)
+        _tm182.schritt(K.FIXED_DT)
+        t_ += K.FIXED_DT
+        if je_ is not None:
+            je_(t_)
+    return t_
+
+
+_arten182 = []
+_alt_ex182 = _tm182.welt.explosion
+def _ex182(p_, e_, r_, art_="spreng", von_=None):
+    _arten182.append(art_)
+    return _alt_ex182(p_, e_, r_, art_, von_)
+_tm182.welt.explosion = _ex182
+_p182 = _frei182()
+pruef("(eine freie Flaeche fuer die Kapsel gefunden)", _p182 is not None)
+_k182 = _tm182.puppe_setzen(_p182, 0, {"team": 0}, name="KAPSEL")
+_ok182 = _tm182.absprung_starten(_k182, _p182)
+pruef("Absprung: man faellt erst (3,2 s), ist kein Ziel, nicht zu sehen und schiebbar nichts",
+      _ok182 and abs(_k182.kapsel_rest - _A182["dauer"]) < 1e-6 and not _k182.trefferbar
+      and not _k182.schiebbar and _BOTS182.schwebt(_k182) and _k182.unverwundbar >= _A182["dauer"])
+_hoch182 = [_AB182.hub(_A182["dauer"]), _AB182.hub(_A182["dauer"] * 0.5), _AB182.hub(0.0)]
+pruef("... aus der Hoehe, immer schneller (in der zweiten Haelfte mehr als in der ersten)",
+      _hoch182[0] == _A182["hub"] and _hoch182[2] == 0.0
+      and (_hoch182[0] - _hoch182[1]) < (_hoch182[1] - _hoch182[2]), str(_hoch182))
+_t182 = _fallen182(_k182)
+pruef("... schlaegt nach der Fallzeit ein, steckt kurz, dann fliegen die Klappen ab - und man steht da",
+      abs(_t182 - (_A182["dauer"] + _A182["steckt"])) < 0.05 and _k182.trefferbar and _k182.schiebbar
+      and "kapsel_einschlag" in _arten182 and "kapsel_auf" in _arten182
+      and _arten182.index("kapsel_einschlag") < _arten182.index("kapsel_auf")
+      and _k182.pos.distance_to(_p182) < 1.0 and _k182.unverwundbar > 0.0, "%.2f s %s" % (_t182, _arten182[-3:]))
+# Lenken
+_tm182.absprung_starten(_k182, _p182)
+_bahn182 = []
+_fallen182(_k182, (1, 0), je_=lambda t_: _bahn182.append((_k182.kapsel_rest, pygame.Vector2(_k182.pos))))
+_spaet182 = [p_ for r_, p_ in _bahn182 if 0.0 < r_ <= _A182["lenk_aus"]]
+pruef("Lenken mit D: die Kapsel wandert, hoechstens lenk_weite weit von der Abwurfstelle",
+      _k182.pos.x - _p182.x > 200 and _k182.pos.distance_to(_p182) <= _A182["lenk_weite"] + 0.5,
+      "%.0f px" % (_k182.pos.x - _p182.x))
+pruef("... in der letzten Drittelsekunde nicht mehr", len(_spaet182) > 2 and _spaet182[0].distance_to(_spaet182[-1]) < 0.01)
+# Mauer
+_p182b = _frei182(200)
+_tx182 = int(_p182b.x // K.TILE) + 3
+_alt_kacheln182 = []
+for _ty in range(max(1, int(_p182b.y // K.TILE) - 20), min(_e182.hoehe - 1, int(_p182b.y // K.TILE) + 21)):
+    _alt_kacheln182.append((_tx182, _ty, _e182.kachel(_tx182, _ty)))
+    _e182.setzen(_tx182, _ty, K.WAND)
+_tm182._wege_neu(0)
+_tm182.absprung_starten(_k182, _p182b)
+_immer182 = []
+_fallen182(_k182, (1, 0.35), je_=lambda t_: _immer182.append(
+    _tm182.kapsel_platz_ok(_k182.pos) if _k182.kapsel_rest > 0 else True))
+pruef("In eine Mauer laesst sie sich nicht lenken: sie bleibt davor und gleitet an ihr entlang",
+      all(_immer182) and _k182.pos.x < _tx182 * K.TILE and _k182.pos.y - _p182b.y > 40,
+      "x %.0f (Mauer ab %d), y +%.0f" % (_k182.pos.x, _tx182 * K.TILE, _k182.pos.y - _p182b.y))
+for _tx, _ty, _alt in _alt_kacheln182:
+    _e182.setzen(_tx, _ty, _alt)
+_tm182._wege_neu(0)
+# Tiefes Wasser
+_p182c = _frei182(260)
+_tm182.wasser_setzen(_p182c + pygame.Vector2(150, 0), 0, {"radius": 3}, K.WASSER_TIEF)
+_tm182.absprung_starten(_k182, _p182c)
+_nass182 = []
+_fallen182(_k182, (1, 0), je_=lambda t_: _nass182.append(_tm182.welt.tief(_k182.pos, 0)))
+pruef("... ebenso nicht ins tiefe Wasser: sie bleibt am Ufer stehen", not any(_nass182) and _k182.pos.x > _p182c.x + 15,
+      "%.0f px" % (_k182.pos.x - _p182c.x))
+# Kartenrand
+_p182d = pygame.Vector2(_A182["rand"] + 60, _p182.y)
+_p182d = _tm182._kapsel_freie_stelle(_p182d)
+_tm182.absprung_starten(_k182, _p182d)
+_xs182 = []
+_fallen182(_k182, (-1, 0), je_=lambda t_: _xs182.append(_k182.pos.x))
+pruef("... und nicht ueber den Kartenrand", min(_xs182) >= _A182["rand"] - 0.01, "%.1f" % min(_xs182))
+# Treffer
+_p182e = _frei182(120)
+_feind182 = _tm182.puppe_setzen(_p182e + pygame.Vector2(6, 0), 0, {"team": 1}, name="FEIND")
+_freund182 = _tm182.puppe_setzen(_p182e + pygame.Vector2(-8, 4), 0, {"team": 0}, name="FREUND")
+_zombie182 = _tm182.gegner_setzen("laeufer", _p182e + pygame.Vector2(0, 10), 0, {"ki": False})
+_tm182.absprung_starten(_k182, _p182e)
+_fallen182(_k182, bis_=_A182["dauer"] - 0.3)
+_feind182.pos.update(_p182e + pygame.Vector2(6, 0)); _freund182.pos.update(_p182e + pygame.Vector2(-8, 4))
+_zombie182.pos.update(_p182e + pygame.Vector2(0, 10))
+_fallen182(_k182)
+pruef("Einschlag: wer vom anderen Team darunter steht, stirbt; Zombies auch",
+      (not _feind182.lebt or _feind182.am_boden) and not _zombie182.lebt,
+      "%s %s" % (_feind182.leben, _zombie182.leben))
+pruef("... Leute der eigenen Seite werden nur zur Seite gestossen",
+      _freund182.lebt and not _freund182.am_boden and _freund182.pos.distance_to(_p182e) >= _A182["treffer_weite"],
+      "%.0f px" % _freund182.pos.distance_to(_p182e))
+for _w in (_feind182, _freund182):
+    _tm182.loeschen(_w)
+# Wagen und Mast darunter
+_p182f = _frei182(160)
+_wagen182 = _tm182.fahrzeug_setzen("buggy", _p182f, 0, {"winkel": 0})
+_wagen182.basis_team = 1
+_mast182 = _tm182.funkmast_setzen(_p182f + pygame.Vector2(18, 0), {"team": 1})
+_leben182 = (_wagen182.leben, _mast182.leben)
+_tm182.absprung_starten(_k182, _p182f)
+_fallen182(_k182, bis_=_A182["dauer"] - 0.2)
+_wagen182.pos.update(_p182f); _wagen182.vorher.update(_p182f)
+_fallen182(_k182)
+pruef("... ein Wagen und ein Funkmast der anderen darunter nehmen Schaden",
+      _wagen182.leben < _leben182[0] and _mast182.leben < _leben182[1],
+      "%.0f->%.0f %.0f->%.0f" % (_leben182[0], _wagen182.leben, _leben182[1], _mast182.leben))
+pruef("... und man steigt neben dem Wagen aus, nicht in ihm",
+      _tm182.landeplatz_frei("mensch", _k182.pos) or _k182.pos.distance_to(_wagen182.pos) > 14.0,
+      "%.0f px" % _k182.pos.distance_to(_wagen182.pos))
+_tm182.loeschen(_wagen182); _mast182.lebt = False
+# In der Kapsel: nichts trifft, nichts geht
+_tm182.absprung_starten(_k182, _p182)
+_leben182b = _k182.leben
+_tm182.welt.explosion(pygame.Vector2(_k182.pos), 0, 3.0, "spreng", None)
+_bug182 = _tm182.fahrzeug_setzen("buggy", _k182.pos + pygame.Vector2(30, 0), 0, {"winkel": 0})
+_tm182._anwenden(_k182, {"will": [0, 0], "ziel": [0, 0], "knoepfe": ["nutzen", "aufgeben"], "nutzen": True, "feuert": True})
+_tm182.schritt(K.FIXED_DT)
+pruef("In der Kapsel: keine Explosion trifft, E steigt nirgends ein, RESPAWN und Feuer tun nichts",
+      _k182.leben == _leben182b and _k182.fahrzeug is None and _k182.lebt and not _k182.feuert
+      and _k182.kapsel_rest > 0.0)
+_tm182.loeschen(_bug182)
+# Die Stelle wird mitten im Fall zur Mauer
+_ziel182 = pygame.Vector2(_k182.pos)
+_tx182, _ty182 = int(_ziel182.x // K.TILE), int(_ziel182.y // K.TILE)
+_alt182 = _e182.kachel(_tx182, _ty182)
+_e182.setzen(_tx182, _ty182, K.WAND)
+_fallen182(_k182)
+pruef("Wird die Stelle mitten im Fall zur Mauer, schlaegt sie gleich daneben ein",
+      _tm182.kapsel_platz_ok(_k182.pos) and _k182.pos.distance_to(_ziel182) < 60.0,
+      "%.0f px" % _k182.pos.distance_to(_ziel182))
+_e182.setzen(_tx182, _ty182, _alt182)
+_tm182._wege_neu(0)
+# Neues Leben mitten im Fall
+_tm182.absprung_starten(_k182, _p182)
+_tm182.schritt(K.FIXED_DT)
+_tm182._wieder_einsteigen(_k182)
+pruef("Ein neues Leben (oder eine neue Runde) mitten im Fall: die alte Kapsel ist weg",
+      not _AB182.im_absprung(_k182) and _k182.trefferbar and _k182.schiebbar)
+# Bots lenken auf einen Gegner
+_p182g = _frei182(260)
+_ziel182b = _tm182.puppe_setzen(_p182g + pygame.Vector2(190, 40), 0, {"team": 0}, name="OPFER")
+_bot182 = _tm182.kapsel_bot(_p182g, 0, {"team": 1})
+_ziel182b.pos.update(_p182g + pygame.Vector2(190, 40))
+_fallen182(_bot182)
+pruef("Ein Bot in der Kapsel lenkt auf den naechsten Gegner im Bereich und trifft ihn",
+      _bot182.__dict__.get("kapsel_bot_ziel") is not None and (not _ziel182b.lebt or _ziel182b.am_boden),
+      "%.0f px" % _bot182.pos.distance_to(_ziel182b.pos))
+# Netz: die Meldung und ihr Lesen
+_tm182.absprung_starten(_k182, _p182)
+_m182 = _tm182.absprung_meldung(_k182)
+_g182 = types_ns182 = type("G", (), {})()
+class _K182:
+    nummer = 5
+_kk182 = _K182()
+_tm182.absprung_uebernehmen(_kk182, {"kp": _m182, "p": [_k182.pos.x, _k182.pos.y], "en": 7, "ea": 0.1})
+pruef("Netz: der Gast liest Fallzeit, Abwurfstelle und den Stand fuer seine Vorausrechnung (kp)",
+      abs(_kk182.kapsel_rest - _k182.kapsel_rest) < 0.01 and _kk182.kapsel_start.distance_to(_k182.kapsel_start) < 0.2
+      and _kk182._kp_wirt[1] == 7)
+_tm182.absprung_uebernehmen(_kk182, {"p": [0, 0]})
+pruef("... und ohne kp ist er unten", _kk182.kapsel_rest == 0.0 and _kk182.kapsel_steckt == 0.0)
+# Zoom, Zeichnen, Testmodus
+_tm182.ich = _k182
+pruef("Beim eigenen Fall zoomt das Bild hinaus und zum Einschlag zurueck",
+      abs(_tm182.absprung_zoom() - _A182["zoom"]) < 0.01)
+_bild182 = pygame.Surface((K.GAME_W, K.GAME_H))
+_tm182.zeichnen(_bild182, 0.5)
+_fallen182(_k182, bis_=_A182["dauer"] - 0.1)
+pruef("... (am Ende kaum noch)", _tm182.absprung_zoom() < 1.05)
+_tm182.zeichnen(_bild182, 0.5)
+_fallen182(_k182)
+pruef("Testmodus: HÖLLENKAPSEL: ICH und HÖLLENKAPSEL: BOT im Spawner",
+      {"HÖLLENKAPSEL: ICH", "HÖLLENKAPSEL: BOT"} <= {e_.name for e_ in _tm182.eintraege})
+_ich182 = _tm182.kapsel_ich(_p182, 0, {"team": 0})
+pruef("... ICH faellt in der Kapsel und wird gesteuert", _ich182 is _tm182.ich and _ich182.kapsel_rest > 0.0)
+_tm182.welt.explosion = _alt_ex182
+_tm182.verlassen()
+# Das Aussehen: von oben, in der Groesse, in der sie erscheint.
+_s182 = [_AK182.rumpf(34, 0, True), _AK182.rumpf(34, 1, False, 30), _AK182.ring(34, 1),
+         _AK182.klappe(34, 1, 2, 15, 0.5)]
+pruef("Aussehen (art_kapsel): Rumpf, offener Ring, Klappen - nicht leer, ungerade Masse (feste Mitte)",
+      all(s_.get_bounding_rect().width > 6 for s_ in _s182) and _s182[0].get_width() % 2 == 1)
+pruef("... oben gross (nah an der Kamera), am Boden so gross wie gelandet",
+      _AK182.groesse_im_fall(34, 1.0) > 34 * 2.5 and _AK182.groesse_im_fall(34, 0.0) == 34)
+_flaeche182 = pygame.Surface((300, 300))
+for _a in (1.0, 0.5, 0.0):
+    _AK182.fall(_flaeche182, (150, 200), _a, 34, 0, 10, 1.0, [((150, 200), min(1.0, _a + 0.1), 0.1)], eigen=True)
+pruef("... der Fall zeichnet sich (Glut, Spur, Schatten, Zielmarke)",
+      _flaeche182.get_bounding_rect().width > 60)
+# Auf einer hoeheren Ebene (Plateau): dort schlaegt sie oben ein.
+_tm182b = _TM87.Testmodus(app, karte="staubtal")
+_oben182 = None
+for _ in range(60000):
+    _q = pygame.Vector2(_rnd182.uniform(64, _e182.pixel_breite - 64), _rnd182.uniform(64, _e182.pixel_hoehe - 64))
+    if _tm182b.welt.oberste_ebene(_q) > 0 and _tm182b.kapsel_platz_ok(_q):
+        _oben182 = _q
+        break
+if _oben182 is not None:
+    _k182b = _tm182b.puppe_setzen(_oben182, _tm182b.welt.oberste_ebene(_oben182), {"team": 0}, name="OBEN")
+    _tm182b.absprung_starten(_k182b, _oben182)
+    _fallen182_t = 0.0
+    while _AB182.im_absprung(_k182b) and _fallen182_t < 6.0:
+        _tm182b.schritt(K.FIXED_DT); _fallen182_t += K.FIXED_DT
+    pruef("Auf einem Plateau schlaegt sie oben ein (die Ebene, die man von oben sieht)",
+          _k182b.ebene == _tm182b.welt.oberste_ebene(_oben182) > 0, "Ebene %s" % _k182b.ebene)
+_tm182b.verlassen()
+# Der Gast (Gastprobe: eigene Tastatur, Bildtakt, 150 ms Ping).
+import gastprobe as _GP182
+_p182p = _GP182.Probe(app, "sturmlandung", karte="staubtal", ping=0.15, schwank=0.03, seed=182, regeln={"bots": 0})
+_p182p.wirt.zeichnen_an = False
+_p182p.laufen(4.5)                       # die Kapseln zu Rundenbeginn sind unten
+_gk182 = _p182p.wirt_von()
+_p182p.w._wieder_einsteigen(_gk182)
+_start182 = pygame.Vector2(_gk182.pos)
+_p182p.gast.taste("vor", True)           # sofort W, wie gemeldet
+_spur182 = []
+def _je182(pr_):
+    _spur182.append((pygame.Vector2(pr_.g.ich.pos), pygame.Vector2(_gk182.pos), pr_.g.ich.kapsel_rest,
+                     _gk182.kapsel_rest, any("HÖLLENKAPSEL" in t_ for t_ in pr_.gast.texte)))
+_p182p.laufen(_A182["dauer"] - 0.2, je=_je182)
+_p182p.gast.taste("vor", False)          # vor dem Aufschlag los - sonst laeuft er unten weiter
+_p182p.laufen(_A182["steckt"] + 1.0, je=_je182)
+_flug182 = [s_ for s_ in _spur182 if s_[2] > 0.3 and s_[3] > 0.3]
+pruef("Gast: die Kapsel faellt, er sieht den Hinweis und lenkt mit W (sie wandert nach oben)",
+      _flug182 and any(s_[4] for s_ in _spur182) and _gk182.pos.y < _start182.y - 100
+      and _gk182.pos.distance_to(_start182) <= _A182["lenk_weite"] + 1.0,
+      "%.0f px" % (_start182.y - _gk182.pos.y))
+pruef("... seine Vorausrechnung bleibt nah am Gastgeber (kein Springen neben die Kapsel)",
+      _flug182 and max(a_.distance_to(b_) for a_, b_, _r1, _r2, _t in _flug182) < 70.0,
+      "%.0f px" % max(a_.distance_to(b_) for a_, b_, _r1, _r2, _t in _flug182) if _flug182 else "")
+pruef("... und unten steht er genau dort, wo der Gastgeber ihn hat", _spur182[-1][0].distance_to(_spur182[-1][1]) < 2.0
+      and not _AB182.im_absprung(_gk182), "%.1f px" % _spur182[-1][0].distance_to(_spur182[-1][1]))
+_p182p.verlassen()
 
 print()
 print("FEHLER:", fails or "keine")

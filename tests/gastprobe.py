@@ -215,7 +215,7 @@ class Probe:
         self.wirt = Rechner("WIRT", AppHuelle(app), wirt_fps, bild_schwank, random.Random(seed + 1))
         self.gast = Rechner("GAST", AppHuelle(app), gast_fps, bild_schwank, random.Random(seed + 2))
         self.wirt.szene = Gefecht(self.wirt.app, "WIRT", gastgeber=netz.Gastgeber(port), modus=modus,
-                                  seed=seed, karte=karte)
+                                  seed=seed, karte=karte, regeln=dict(regeln or {}))
         self.gast.szene = Gefecht(self.gast.app, "BESUCH", gast=netz.Gast("127.0.0.1:%d" % port))
         # Verbinden ohne Verzoegerung (Lobby), dann die Runde mit den Regeln.
         for _ in range(40):

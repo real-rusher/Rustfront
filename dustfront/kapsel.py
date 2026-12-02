@@ -184,80 +184,16 @@ def _deckel(flaeche, mx: float, my: float, r: float, team: int, licht: bool, zu:
         pygame.draw.circle(flaeche, _dunkler(farbe, 0.55), (int(mx), int(my)), max(1, rl - 2))
 
 
-def bild_zu(laenge: int, team: int, licht: bool) -> pygame.Surface:
-    """Die Kapsel steckt im Boden: ein achteckiger Koerper, von schraeg oben
-    gesehen - unten die Seitenflaechen (dunkler), darueber der Deckel."""
-
-    def bauen():
-        r = laenge * 0.5
-        hoch = max(4, int(laenge * 0.36))           # so weit ragt sie aus dem Boden
-        n = int(laenge + 10)
-        f = pygame.Surface((n, n + hoch), pygame.SRCALPHA)
-        mx, my = n / 2.0, n / 2.0
-        # Seitenflaechen: das untere Achteck, nach unten versetzt, dann die
-        # Waende zwischen beiden. Nur die nach vorn (unten im Bild) sieht man.
-        unten = _achteck(mx, my + hoch, r)
-        oben = _achteck(mx, my, r)
-        for i in range(8):
-            a, b = oben[i], oben[(i + 1) % 8]
-            c, d = unten[(i + 1) % 8], unten[i]
-            if (a[1] + b[1]) / 2.0 < my - r * 0.2:
-                continue
-            mitte_w = 45 * i + 45
-            hell = 0.62 + 0.18 * math.cos(math.radians(mitte_w - 135.0))
-            pygame.draw.polygon(f, _dunkler(_RUMPF, hell), [a, b, c, d])
-            pygame.draw.line(f, _KANTE, a, d, 1)
-        # Rost- und Brandspuren am Fuss.
-        for i in range(3, 7):
-            a, b = unten[i], unten[(i + 1) % 8]
-            pygame.draw.line(f, (52, 38, 28), a, b, 2)
-        _deckel(f, mx, my, r, team, licht, True)
-        return f
-
-    return _merk(("zu", laenge, team, licht), bauen)
+def bild_zu(laenge: int, team: int, licht: bool, winkel: float = 0.0) -> pygame.Surface:
+    """Die geschlossene Kapsel von oben (seit 0.34.182 art_kapsel.rumpf)."""
+    from . import art_kapsel
+    return art_kapsel.rumpf(laenge, team, licht, winkel)
 
 
-def bild_offen(laenge: int, team: int) -> pygame.Surface:
-    """Was nach dem Aufsprengen am Boden bleibt: der Ring der Kapsel mit
-    seinen Scharnieren, innen der verbrannte Boden."""
-
-    def bauen():
-        r = laenge * 0.5
-        hoch = 3
-        n = int(laenge + 10)
-        f = pygame.Surface((n, n + hoch), pygame.SRCALPHA)
-        mx, my = n / 2.0, n / 2.0
-        unten = _achteck(mx, my + hoch, r)
-        oben = _achteck(mx, my, r)
-        for i in range(8):
-            a, b = oben[i], oben[(i + 1) % 8]
-            c, d = unten[(i + 1) % 8], unten[i]
-            if (a[1] + b[1]) / 2.0 < my - r * 0.2:
-                continue
-            pygame.draw.polygon(f, _dunkler(_RUMPF, 0.6), [a, b, c, d])
-        pygame.draw.polygon(f, _dunkler(_RUMPF, 0.92), oben)
-        innen = _achteck(mx, my, r * 0.74)
-        pygame.draw.polygon(f, _BODEN_INNEN, innen)
-        # Riffelblech: feine Rillen, aussen Russ vom Aufsprengen.
-        ri = r * 0.74
-        apo, kante = ri * math.cos(math.radians(22.5)), ri * math.sin(math.radians(22.5))
-        for j in range(-int(apo) + 1, int(apo), 3):
-            halb = min(apo, apo + kante - abs(j)) - 1       # Breite des Achtecks in dieser Zeile
-            if halb > 1:
-                pygame.draw.line(f, _dunkler(_BODEN_INNEN, 0.86), (mx - halb, my + j), (mx + halb, my + j), 1)
-        pygame.draw.polygon(f, (58, 52, 46), _achteck(mx, my, r * 0.74), 2)
-        pygame.draw.polygon(f, _KANTE, innen, 1)
-        pygame.draw.polygon(f, _KANTE, oben, 1)
-        # Die Scharniere, an denen die Klappen sassen (Seitenfarbe).
-        farbe = teamfarbe(team)
-        for k in range(4):
-            w = math.radians(45 + 90 * k)
-            p = (mx + r * 0.86 * math.cos(w), my + r * 0.86 * math.sin(w))
-            pygame.draw.rect(f, _RUMPF_DUNKEL, (int(p[0]) - 2, int(p[1]) - 2, 4, 4))
-            pygame.draw.rect(f, farbe, (int(p[0]) - 1, int(p[1]) - 1, 2, 2))
-        return f
-
-    return _merk(("offen", laenge, team), bauen)
+def bild_offen(laenge: int, team: int, winkel: float = 0.0) -> pygame.Surface:
+    """Der offene Ring nach dem Aufsprengen (seit 0.34.182 art_kapsel.ring)."""
+    from . import art_kapsel
+    return art_kapsel.ring(laenge, team, winkel)
 
 
 def klappe_punkte(laenge: int) -> list:
@@ -279,82 +215,22 @@ def klappe_punkte(laenge: int) -> list:
 # Zeichnen
 # ══════════════════════════════════════════════════════════════════
 
-def flug_zeichnen(ziel, boden, hub: float, laenge: int, team: int, alter: float, zeit: float) -> None:
-    """Die fallende Kapsel: Schatten am Boden, die Kapsel `hub` Pixel darueber
-    (aufrecht, Nase unten), darueber Feuerschweif und Rauch."""
+def flug_zeichnen(ziel, boden, hub: float, laenge: int, team: int, alter: float, zeit: float,
+                  winkel: float = 0.0) -> None:
+    """Die fallende Kapsel einer gerufenen Waffe, von oben (seit 0.34.182 wie
+    der Absprung, art_kapsel.fall): `hub` ist ihre Hoehe als Bildversatz wie
+    bisher. Die Rauchspur steht senkrecht ueber ihr - sie faellt gerade."""
+    from . import art_kapsel
     d = daten()
-    anteil = 1.0 - min(1.0, hub / max(1.0, d["hoehe"] * K.SCHLACHT["abwurf"]["bild_hub"]))
-    bx, by = float(boden[0]), float(boden[1])
-    # Schatten: waechst und wird dunkler, je naeher sie kommt.
-    sw = int(6 + laenge * 0.55 * (0.4 + 0.6 * anteil))
-    sch = pygame.Surface((sw * 2, sw), pygame.SRCALPHA)
-    pygame.draw.ellipse(sch, (10, 8, 6, int(40 + 150 * anteil)), sch.get_rect())
-    ziel.blit(sch, (int(bx - sw), int(by - sw // 2)))
-    # Ein Kreuz am Boden, das scharf wird (wohin sie faellt).
-    if anteil > 0.15:
-        farbe = teamfarbe(team)
-        k = int(4 + 6 * (1.0 - anteil))
-        a = int(120 + 135 * anteil)
-        kreuz = pygame.Surface((k * 2 + 3, k * 2 + 3), pygame.SRCALPHA)
-        pygame.draw.line(kreuz, farbe + (a,), (0, k + 1), (k * 2 + 2, k + 1), 1)
-        pygame.draw.line(kreuz, farbe + (a,), (k + 1, 0), (k + 1, k * 2 + 2), 1)
-        ziel.blit(kreuz, (int(bx - k - 1), int(by - k - 1)))
-    x = bx
-    unten = by - hub                     # die Nase
-    breit = max(4, int(laenge * 0.5))
-    lang = int(laenge * 1.15)
-    oben = unten - lang
-    # Der Schweif: weit oben Rauch, naeher Feuer, an der Kapsel weissgluehend.
-    schweif = min(170.0, 60.0 + tempo(alter) * 0.08)
-    flacker = 0.5 + 0.5 * math.sin(zeit * 47.0 + laenge)
-    for i in range(9, -1, -1):
-        t = i / 9.0
-        y = oben - schweif * t
-        r = breit * (0.5 + 1.1 * t) * (0.9 + 0.15 * flacker)
-        grau = int(150 - 60 * t)
-        deck = int(150 * (1.0 - t) ** 0.8)
-        if deck <= 8:
-            continue
-        s = pygame.Surface((int(r * 2) + 2, int(r * 2) + 2), pygame.SRCALPHA)
-        pygame.draw.circle(s, (grau, grau, grau - 6, deck), (int(r) + 1, int(r) + 1), int(r))
-        ziel.blit(s, (int(x - r - 1 + math.sin(zeit * 9 + i) * t * 3), int(y - r - 1)))
-    for i, (farbe, l, w) in enumerate(((_GLUT[3], 0.36, 0.75), (_GLUT[2], 0.26, 0.6),
-                                        (_GLUT[1], 0.16, 0.42), (_GLUT[0], 0.08, 0.25))):
-        ll = schweif * l * (0.85 + 0.3 * flacker)
-        ww = max(1.0, breit * w)
-        pkte = [(x - ww, oben + 2), (x + ww, oben + 2), (x + ww * 0.25, oben - ll), (x - ww * 0.25, oben - ll)]
-        pygame.draw.polygon(ziel, farbe, pkte)
-    # Der Koerper: aufrecht, Flaechen von links hell nach rechts dunkel.
-    halb = breit / 2.0
-    for j in range(int(breit)):
-        f = 0.7 + 0.45 * math.cos(math.radians(150.0 * (j / max(1.0, breit - 1)) - 40.0))
-        pygame.draw.line(ziel, _dunkler(_RUMPF, f), (x - halb + j, oben + 2), (x - halb + j, unten - breit * 0.6))
-    # Streifen der Seite und Warnband.
-    farbe = teamfarbe(team)
-    pygame.draw.rect(ziel, farbe, (int(x - halb), int(oben + lang * 0.28), int(breit), 2))
-    pygame.draw.rect(ziel, _WARN, (int(x - halb), int(oben + lang * 0.52), int(breit), 1))
-    # Flossen oben.
-    pygame.draw.polygon(ziel, _RUMPF_DUNKEL, [(x - halb, oben + 6), (x - halb - 3, oben + 1), (x - halb, oben + 1)])
-    pygame.draw.polygon(ziel, _RUMPF_DUNKEL, [(x + halb, oben + 6), (x + halb + 3, oben + 1), (x + halb, oben + 1)])
-    # Die Nase: glueht, je schneller, desto heller.
-    gl = min(3, int(tempo(alter) / 500.0))
-    nase = [(x - halb, unten - breit * 0.6), (x + halb, unten - breit * 0.6), (x, unten)]
-    pygame.draw.polygon(ziel, _GLUT[3 - gl], nase)
-    pygame.draw.polygon(ziel, _GLUT[max(0, 2 - gl)], [(x - halb * 0.5, unten - breit * 0.45),
-                                                      (x + halb * 0.5, unten - breit * 0.45), (x, unten - 1)])
-    pygame.draw.rect(ziel, _KANTE, (int(x - halb), int(oben + 1), int(breit), int(lang - breit * 0.6)), 1)
-    # Ein schwacher Hitzeschimmer um die Nase - nur ein Hauch, die Kapsel
-    # selbst soll man sehen.
-    rg = max(3, int(breit * 0.7))
-    s = pygame.Surface((rg * 2, rg * 2), pygame.SRCALPHA)
-    pygame.draw.circle(s, (120, 60, 20, 0), (rg, rg), rg)
-    pygame.draw.circle(s, (90, 46, 14, int(40 + 30 * flacker)), (rg, rg), rg)
-    pygame.draw.circle(s, (140, 80, 30, int(50 + 30 * flacker)), (rg, rg), max(1, rg // 2))
-    ziel.blit(s, (int(x - rg), int(unten - rg - breit * 0.2)), special_flags=pygame.BLEND_RGB_ADD)
+    anteil = max(0.0, min(1.0, hub / max(1.0, d["hoehe"] * K.SCHLACHT["abwurf"]["bild_hub"])))
+    spur = [((boden[0], boden[1]), min(1.0, anteil + 0.07 * j), 0.035 * j) for j in range(1, 10)]
+    art_kapsel.fall(ziel, boden, anteil, laenge, team, winkel, zeit, spur, eigen=False)
 
 
 def fx_zeichnen(ziel, f, x: float, y: float) -> None:
-    """Die Teile der Kapsel im Effektsystem (effekte._zeichne)."""
+    """Die Teile der Kapsel im Effektsystem (effekte._zeichne), seit 0.34.182
+    mit den Bildern aus art_kapsel (von oben)."""
+    from . import art_kapsel as ak
     a = f.anteil
     laenge = int(f.r0)
     team = int(f.variante)
@@ -362,60 +238,39 @@ def fx_zeichnen(ziel, f, x: float, y: float) -> None:
         # Das Licht blinkt, schneller, je naeher das Aufsprengen.
         takt = 5.0 + 12.0 * a
         licht = int(f.alter * takt) % 2 == 0
-        s = bild_zu(laenge, team, licht)
-        hoch = s.get_height() - s.get_width()
-        # Beim Einschlag ein kurzes Nachfedern (sie sackt 2 px ein).
-        sack = 2.0 * math.exp(-f.alter * 12.0) * math.cos(f.alter * 40.0)
-        ziel.blit(s, (int(x - s.get_width() / 2), int(y - s.get_width() / 2 - hoch + sack)))
-        # Am Fuss glueht sie nach (die ersten Zehntelsekunden).
-        if f.alter < 0.45:
-            # Ein schmaler gluehender Saum am Fuss, kein Fleck.
-            g = 1.0 - f.alter / 0.45
-            r = int(laenge * 0.5 + 2)
-            glut = pygame.Surface((r * 2, r), pygame.SRCALPHA)
-            pygame.draw.ellipse(glut, (int(150 * g), int(70 * g), int(20 * g)), glut.get_rect(), 2)
-            ziel.blit(glut, (int(x - r), int(y - r // 2)), special_flags=pygame.BLEND_RGB_ADD)
+        # Beim Einschlag ein kurzes Nachfedern: sie ist erst etwas groesser
+        # (noch ueber dem Boden) und sackt dann ein.
+        sack = math.exp(-f.alter * 10.0) * math.cos(f.alter * 34.0)
+        d = int(laenge + 2 * max(0.0, sack) * 2)
+        sch = ak._schatten(int(laenge * 0.62), 150)
+        ziel.blit(sch, (int(x - sch.get_width() / 2 + 2), int(y - sch.get_height() / 2 + 3)))
+        s = ak.rumpf(d, team, licht, f.winkel)
+        ziel.blit(s, (int(round(x - s.get_width() / 2)), int(round(y - s.get_height() / 2))))
+        # Der Rand glueht nach, die ersten Zehntelsekunden.
+        if f.alter < 0.6:
+            g = 1.0 - f.alter / 0.6
+            gl = ak._schein(int(laenge * 0.66), ak.GLUT[2], int(170 * g * g))
+            ziel.blit(gl, (int(x - gl.get_width() / 2), int(y - gl.get_height() / 2)), special_flags=pygame.BLEND_RGB_ADD)
+        if licht:
+            lp = ak._schein(max(3, int(laenge * 0.16)), ak.teamfarbe(team), 150)
+            ziel.blit(lp, (int(x - lp.get_width() / 2), int(y - lp.get_height() / 2)), special_flags=pygame.BLEND_RGB_ADD)
     elif f.art == "kapsel_offen":
-        s = bild_offen(laenge, team)
+        s = ak.ring(laenge, team, f.winkel)
         if a > 0.82:
             s = s.copy()
             s.set_alpha(int(255 * (1.0 - a) / 0.18))
-        ziel.blit(s, (int(x - s.get_width() / 2), int(y - s.get_width() / 2 - (s.get_height() - s.get_width()))))
+        ziel.blit(s, (int(round(x - s.get_width() / 2)), int(round(y - s.get_height() / 2))))
     elif f.art == "klappe":
-        pk = klappe_punkte(laenge)
-        w = math.radians(f.winkel)
-        cw, sw = math.cos(w), math.sin(w)
         # Ueberschlagen: eine Achse wird schmal und wieder breit.
         kipp = abs(math.cos(math.radians(f.winkel * 1.7))) if f.z > 0.5 else 1.0
-        welt = []
-        for px, py in pk:
-            py *= max(0.15, kipp)
-            welt.append((x + px * cw - py * sw, y + px * sw + py * cw))
+        s = ak.klappe(laenge, team, int(f.r1), f.winkel - (45.0 + 90.0 * int(f.r1)), kipp)
         if f.z > 1.0:
-            # Ein halb durchsichtiger Schatten (ein harter schwarzer sah aus wie ein Loch).
-            sch = [(px, py + f.z) for px, py in welt]
-            x0 = int(min(p[0] for p in sch)) - 1
-            y0 = int(min(p[1] for p in sch)) - 1
-            fl = pygame.Surface((int(max(p[0] for p in sch)) - x0 + 2, int(max(p[1] for p in sch)) - y0 + 2),
-                                pygame.SRCALPHA)
-            pygame.draw.polygon(fl, (10, 8, 6, 90), [(px - x0, py - y0) for px, py in sch])
-            ziel.blit(fl, (x0, y0))
-        hell = 0.95 + 0.4 * kipp
-        farbe = _dunkler(_RUMPF, hell)
+            sch = ak._schatten(max(3, int(laenge * 0.2)), 110)
+            ziel.blit(sch, (int(x - sch.get_width() / 2 + 1), int(y + f.z - sch.get_height() / 2 + 2)))
         if a > 0.82:
-            deck = (1.0 - a) / 0.18
-            farbe = _dunkler(farbe, 0.4 + 0.6 * deck)
-        pygame.draw.polygon(ziel, farbe, welt)
-        # Der Streifen der Seite auf der Klappe.
-        if kipp > 0.35:
-            mx = sum(p[0] for p in welt) / len(welt)
-            my = sum(p[1] for p in welt) / len(welt)
-            aussen = ((welt[2][0] + welt[3][0]) / 2, (welt[2][1] + welt[3][1]) / 2)
-            pygame.draw.line(ziel, teamfarbe(team), aussen, ((aussen[0] * 2 + mx) / 3, (aussen[1] * 2 + my) / 3), 2)
-        pygame.draw.polygon(ziel, _KANTE, welt, 1)
-        if kipp > 0.5:
-            # Eine helle Kante oben links (Licht).
-            pygame.draw.line(ziel, _dunkler(_RUMPF_HELL, 1.25), welt[1], welt[2], 1)
+            s = s.copy()
+            s.set_alpha(int(255 * (1.0 - a) / 0.18))
+        ziel.blit(s, (int(round(x - s.get_width() / 2)), int(round(y - s.get_height() / 2))))
 
 
 # ══════════════════════════════════════════════════════════════════
@@ -471,21 +326,23 @@ def auf(welt, pos, ebene: int, code: float) -> None:
     f = fx.Fx("kapsel_offen", x, y, 0.0, ebene, d["liegen"])
     f.r0 = laenge
     f.variante = team
+    f.winkel = winkel
     f.boden = True
     fx._neu(welt, f)
     # Die vier Klappen fliegen schraeg nach aussen.
     for k in range(4):
-        w = math.radians(45 + 90 * k + r.uniform(-12, 12))
+        w = math.radians(45 + 90 * k + winkel + r.uniform(-12, 12))
         v = r.uniform(70, 120) * (laenge / 30.0)
         kl = fx.Fx("klappe", x + math.cos(w) * laenge * 0.25, y + math.sin(w) * laenge * 0.25,
                    laenge * 0.3, ebene, d["liegen"])
         kl.r0 = laenge
+        kl.r1 = float(k)             # welche der vier Klappen (art_kapsel.klappe)
         kl.variante = team
         kl.vx, kl.vy = math.cos(w) * v, math.sin(w) * v
         kl.vz = r.uniform(110, 160)
         kl.g = 560.0
         kl.zaeh = 1.2
-        kl.winkel = 45 + 90 * k
+        kl.winkel = 45 + 90 * k + winkel
         kl.dreh = r.choice((-1, 1)) * r.uniform(420, 720)
         kl.prallt = True
         kl.liegt = d["liegen"] - 1.0

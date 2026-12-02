@@ -3221,7 +3221,9 @@ class BotHirn(Taktik):
 
 def schwebt(w) -> bool:
     """Haengt `w` noch am Fallschirm (seit 0.34.100)?"""
-    return getattr(w, "schirm_hoehe", 0.0) > 0.0
+    # In der Hoellenkapsel (seit 0.34.182) ebenso: wahrgenommen, aber kein Ziel.
+    return getattr(w, "schirm_hoehe", 0.0) > 0.0 or getattr(w, "kapsel_rest", 0.0) > 0.0 \
+        or getattr(w, "kapsel_steckt", 0.0) > 0.0
 
 
 class BotTeil:

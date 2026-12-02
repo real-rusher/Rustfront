@@ -212,6 +212,7 @@ class GastTeil:
                     or self.__dict__.get("_vh_im_wagen", False)
                     or k.flug > 0.0 or k.sturz_rest > 0.0
                     or getattr(k, "schirm_hoehe", 0.0) > 0.0
+                    or getattr(k, "kapsel_rest", 0.0) > 0.0 or getattr(k, "kapsel_steckt", 0.0) > 0.0
                     or k.zieht is not None or k.hilft is not None
                     or getattr(k, "raus", False) or self.vorbei)
 
@@ -747,6 +748,8 @@ class WirtTeil:
     def _bewegung_puffern_moeglich(cls, k) -> bool:
         if not k.lebt or k.am_boden or getattr(k, "mitfahrt", None) is not None:
             return False
+        if getattr(k, "kapsel_rest", 0.0) > 0.0 or getattr(k, "kapsel_steckt", 0.0) > 0.0:
+            return False                    # in der Kapsel lenkt die Eingabe sofort (0.34.182)
         if k.fahrzeug is not None:
             return cls._am_steuer_gepuffert(k)
         return bool(K.NETZ["eingabe_puffer"])

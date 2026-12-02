@@ -1267,6 +1267,8 @@ class Renderer:
             p = boden = w.zeichenpos(alpha) - ecke  # Stelle, auf der es steht
             if not (-rand < p.x < x_max and -rand < p.y < y_max):
                 continue
+            if getattr(w, "kapsel_rest", 0.0) > 0.0 or getattr(w, "kapsel_steckt", 0.0) > 0.0:
+                continue                  # in der Hoellenkapsel: absprung.py zeichnet sie (0.34.182)
             if w.flug > 0 and getattr(w, "ist_fahrzeug", False):
                 # Ein Wagen im Sturz (seit 0.34.146): hier liegt nur sein
                 # Schatten, er selbst wird nach allen Ebenen gezeichnet.
