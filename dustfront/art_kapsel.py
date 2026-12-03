@@ -93,6 +93,27 @@ def _achteck(mx: float, my: float, r: float, dreh: float = 22.5) -> list:
              my + r * math.sin(math.radians(dreh + 45 * i))) for i in range(8)]
 
 
+def _umriss(mx: float, my: float, r: float, rund: bool) -> list:
+    """Der Umriss: Achteck (Abwurfkapsel) oder Kreis (Kapsel eines Menschen,
+    als 32-Eck, damit die Kanten wie beim Achteck gezogen werden koennen)."""
+    if not rund:
+        return _achteck(mx, my, r)
+    return [(mx + r * math.cos(math.radians(11.25 * i)), my + r * math.sin(math.radians(11.25 * i)))
+            for i in range(32)]
+
+
+def _oben_links(punkte: list):
+    """Die Kanten des Umrisses, auf die das Licht faellt (oben links)."""
+    n = len(punkte)
+    mx = sum(p[0] for p in punkte) / n
+    my = sum(p[1] for p in punkte) / n
+    for i in range(n):
+        a, b = punkte[i], punkte[(i + 1) % n]
+        w = math.degrees(math.atan2((a[1] + b[1]) / 2 - my, (a[0] + b[0]) / 2 - mx)) % 360.0
+        if 220.0 <= w <= 320.0:            # wie vorher die Kanten 4, 5, 6 des Achtecks
+            yield a, b
+
+
 def _licht(winkel_grad: float) -> float:
     """Wie hell eine Flaeche ist, die in diese Richtung zeigt (Licht von oben links)."""
     return math.cos(math.radians(winkel_grad - 225.0))
@@ -135,39 +156,42 @@ def _flossen(f, mx: float, my: float, r: float) -> None:
         pygame.draw.circle(f, RUSS, d, max(1, int(r * 0.07)))
 
 
-def _polar(x: float, y: float, mx: float, my: float, r: float):
+def _polar(x: float, y: float, mx: float, my: float, r: float, rund: bool = False):
     """(Anteil am Achteck-Radius, Winkel in Grad) eines Punkts: 1 = am Rand."""
     dx, dy = x - mx, y - my
     w = math.degrees(math.atan2(dy, dx))
+    if rund:
+        return math.sqrt(dx * dx + dy * dy) / max(0.001, r), w % 360.0
     grenze = r * math.cos(math.radians(22.5)) / math.cos(math.radians(((w - 22.5) % 45) - 22.5))
     return math.sqrt(dx * dx + dy * dy) / max(0.001, grenze), w % 360.0
 
 
-def _rumpf_roh(d: int, team: int, licht: bool) -> pygame.Surface:
+def _rumpf_roh(d: int, team: int, licht: bool, rund: bool = False) -> pygame.Surface:
     """Die geschlossene Kapsel, ungedreht, Durchmesser `d` (ohne Flossen).
 
     Pixel fuer Pixel schattiert: der Panzerring aussen faellt nach aussen ab
     (Licht von oben links), die Klappen woelben sich zur Mitte hin leicht auf.
     Darauf: Warnring, Fugen, Streifen der Seite, Nieten, Luke, Russ."""
     r = d / 2.0
-    n = int(d * 1.34) + 4
+    n = d + 4 if rund else int(d * 1.34) + 4       # rund: ohne Flossen
     n += n % 2 + 1
     f = pygame.Surface((n, n), pygame.SRCALPHA)
     mx = my = n / 2.0
     rnd = random.Random(d * 7 + 3)
-    _flossen(f, mx, my, r)
+    if not rund:
+        _flossen(f, mx, my, r)
     seite = _seite(team)
     ring0, warn0, warn1 = 0.82, 0.74, 0.81
     for y in range(n):
         for x in range(n):
-            rho, w = _polar(x + 0.5, y + 0.5, mx, my, r)
+            rho, w = _polar(x + 0.5, y + 0.5, mx, my, r, rund)
             if rho > 1.0:
                 continue
             licht_w = _licht(w)
             if rho >= ring0:
                 # Der Panzerring: je Achteckflaeche eine Platte, nach aussen
-                # abfallend, angelaufen.
-                flaeche = 22.5 + 45 * int(((w - 22.5) % 360) // 45) + 22.5
+                # abfallend, angelaufen. Rund: gleichmaessig um den Zylinder.
+                flaeche = w if rund else 22.5 + 45 * int(((w - 22.5) % 360) // 45) + 22.5
                 hell = 0.74 + 0.3 * _licht(flaeche) * (0.6 + 0.4 * (rho - ring0) / (1 - ring0))
                 farbe = _hell(_misch(STAHL, ANLAUF, 0.35 + 0.4 * (rho - ring0) / (1 - ring0)), hell)
             elif rho >= warn0:
@@ -187,8 +211,8 @@ def _rumpf_roh(d: int, team: int, licht: bool) -> pygame.Surface:
             rausch = rnd.randint(-5, 5)
             f.set_at((x, y), tuple(max(0, min(255, c + rausch)) for c in farbe))
     # Kanten der Bereiche.
-    pygame.draw.polygon(f, KANTE, _achteck(mx, my, r * ring0), 1)
-    pygame.draw.polygon(f, _hell(STAHL_DUNKEL, 0.9), _achteck(mx, my, r * warn0), 1)
+    pygame.draw.polygon(f, KANTE, _umriss(mx, my, r * ring0, rund), 1)
+    pygame.draw.polygon(f, _hell(STAHL_DUNKEL, 0.9), _umriss(mx, my, r * warn0, rund), 1)
     # Die Fugen der Klappen: dunkel, daneben eine helle Fase.
     for k in range(4):
         w = math.radians(90 * k)
@@ -197,20 +221,20 @@ def _rumpf_roh(d: int, team: int, licht: bool) -> pygame.Surface:
         ver = (-math.sin(w), math.cos(w))
         pygame.draw.line(f, STAHL_LICHT, (a[0] + ver[0], a[1] + ver[1]), (b[0] + ver[0], b[1] + ver[1]), 1)
         pygame.draw.line(f, KANTE, a, b, 1)
-    # Plattenfugen im Ring an den Ecken des Achtecks.
-    for e in _achteck(mx, my, 1.0):
+    # Plattenfugen im Ring an den Ecken des Achtecks (rund: ein Stueck).
+    for e in ([] if rund else _achteck(mx, my, 1.0)):
         ex, ey = e[0] - mx, e[1] - my
         pygame.draw.line(f, STAHL_TIEF, (mx + ex * r * ring0, my + ey * r * ring0), (mx + ex * r, my + ey * r), 1)
-    # Nieten auf dem Ring (hell, mit Schatten unten rechts).
-    for i in range(8):
-        for t in (-0.28, 0.28):
+    # Nieten auf dem Ring (hell, mit Schatten unten rechts); rund nur eine je Klappe.
+    for i in range(0, 8, 2 if rund else 1):
+        for t in ((0.0,) if rund else (-0.28, 0.28)):
             w = math.radians(45 * i + 45 + t * 45)
             rr = r * (ring0 + 1.0) / 2.0
             p = (int(round(mx + rr * math.cos(w))), int(round(my + rr * math.sin(w))))
             f.set_at((p[0] + 1, p[1] + 1), STAHL_TIEF)
             f.set_at(p, STAHL_LICHT)
     # Luftschlitze und Griffe auf den Klappen.
-    if d >= 28:
+    if d >= 28 and not rund:
         for k in range(4):
             ww = math.radians(90 * k + 45)
             cw, sw = math.cos(ww), math.sin(ww)
@@ -249,52 +273,53 @@ def _rumpf_roh(d: int, team: int, licht: bool) -> pygame.Surface:
     else:
         pygame.draw.circle(f, _hell(teamfarbe(team), 0.45), c, rb)
     # Licht oben links auf der Aussenkante, dann der Umriss.
-    aussen = _achteck(mx, my, r)
-    for i in (4, 5, 6):
-        pygame.draw.line(f, STAHL_LICHT, aussen[i], aussen[(i + 1) % 8], 1)
+    aussen = _umriss(mx, my, r, rund)
+    for a, b in _oben_links(aussen):
+        pygame.draw.line(f, STAHL_LICHT, a, b, 1)
     pygame.draw.polygon(f, KANTE, aussen, 1)
     return f
 
 
-def rumpf(d: int, team: int, licht: bool, winkel: float = 0.0) -> pygame.Surface:
+def rumpf(d: int, team: int, licht: bool, winkel: float = 0.0, rund: bool = False) -> pygame.Surface:
     d = max(14, int(d))
     w = _stufe(winkel)
-    roh = _merk(("rumpf", d, team, licht, 0.0), lambda: _rumpf_roh(d, team, licht))
+    roh = _merk(("rumpf", d, team, licht, 0.0, rund), lambda: _rumpf_roh(d, team, licht, rund))
     if w == 0.0:
         return roh
-    return _merk(("rumpf", d, team, licht, w), lambda: _drehen(roh, w))
+    return _merk(("rumpf", d, team, licht, w, rund), lambda: _drehen(roh, w))
 
 
 # ══════════════════════════════════════════════════════════════════
 # Offen und Klappen
 # ══════════════════════════════════════════════════════════════════
 
-def _ring_roh(d: int, team: int) -> pygame.Surface:
+def _ring_roh(d: int, team: int, rund: bool = False) -> pygame.Surface:
     r = d / 2.0
-    n = int(d * 1.34) + 4
+    n = d + 4 if rund else int(d * 1.34) + 4
     n += n % 2 + 1
     f = pygame.Surface((n, n), pygame.SRCALPHA)
     mx = my = n / 2.0
     rnd = random.Random(d * 11 + 5)
-    _flossen(f, mx, my, r)
-    aussen = _achteck(mx, my, r)
-    for i in range(8):
-        a, b = aussen[i], aussen[(i + 1) % 8]
-        hell = 0.8 + 0.24 * _licht(45 * i + 45)
+    if not rund:
+        _flossen(f, mx, my, r)
+    aussen = _umriss(mx, my, r, rund)
+    zahl = len(aussen)
+    for i in range(zahl):
+        a, b = aussen[i], aussen[(i + 1) % zahl]
+        hell = 0.8 + 0.24 * _licht(360.0 * (i + 0.5) / zahl)
         pygame.draw.polygon(f, _hell(_misch(STAHL, ANLAUF, 0.5), hell), [(mx, my), a, b])
-    innen = _achteck(mx, my, r * 0.78)
+    innen = _umriss(mx, my, r * 0.78, rund)
     pygame.draw.polygon(f, INNEN, innen)
     # Gitterboden: Rillen, in der Mitte die Halterung (Sitz bzw. Waffenhalter).
     ri = r * 0.78
     for j in range(-int(ri), int(ri) + 1, 3):
         for x0 in range(-int(ri), int(ri) + 1):
             p = (mx + x0, my + j)
-            if _innen(p, mx, my, ri - 1.0):
+            if _innen(p, mx, my, ri - 1.0, rund):
                 f.set_at((int(p[0]), int(p[1])), INNEN_GITTER)
     pygame.draw.rect(f, STAHL_DUNKEL, (int(mx - r * 0.18), int(my - r * 0.3), max(2, int(r * 0.36)), max(3, int(r * 0.6))), 1)
     # Der Schatten des Rings innen (Licht von oben links: innen oben links dunkel).
-    for i in (4, 5, 6):
-        a, b = innen[i], innen[(i + 1) % 8]
+    for a, b in _oben_links(innen):
         pygame.draw.line(f, STAHL_TIEF, a, b, 2)
     # Rote Lampen innen.
     for k in range(4):
@@ -320,33 +345,35 @@ def _ring_roh(d: int, team: int) -> pygame.Surface:
         if f.get_at((x, y))[3]:
             f.set_at((x, y), _misch(f.get_at((x, y))[:3], RUSS, 0.6))
     pygame.draw.polygon(f, KANTE, innen, 1)
-    for i in (4, 5, 6):
-        pygame.draw.line(f, STAHL_LICHT, aussen[i], aussen[(i + 1) % 8], 1)
+    for a, b in _oben_links(aussen):
+        pygame.draw.line(f, STAHL_LICHT, a, b, 1)
     pygame.draw.polygon(f, KANTE, aussen, 1)
     return f
 
 
-def _innen(p, mx: float, my: float, r: float) -> bool:
-    """Liegt p im Achteck mit Eckradius r?"""
+def _innen(p, mx: float, my: float, r: float, rund: bool = False) -> bool:
+    """Liegt p im Achteck mit Eckradius r (oder im Kreis)?"""
     dx, dy = p[0] - mx, p[1] - my
+    if rund:
+        return dx * dx + dy * dy <= r * r
     w = math.degrees(math.atan2(dy, dx))
     grenze = r * math.cos(math.radians(22.5)) / math.cos(math.radians(((w - 22.5) % 45) - 22.5))
     return dx * dx + dy * dy <= grenze * grenze
 
 
-def ring(d: int, team: int, winkel: float = 0.0) -> pygame.Surface:
+def ring(d: int, team: int, winkel: float = 0.0, rund: bool = False) -> pygame.Surface:
     d = max(14, int(d))
     w = _stufe(winkel)
-    roh = _merk(("ring", d, team, 0.0), lambda: _ring_roh(d, team))
+    roh = _merk(("ring", d, team, 0.0, rund), lambda: _ring_roh(d, team, rund))
     if w == 0.0:
         return roh
-    return _merk(("ring", d, team, w), lambda: _drehen(roh, w))
+    return _merk(("ring", d, team, w, rund), lambda: _drehen(roh, w))
 
 
-def _klappe_roh(d: int, team: int, k: int) -> pygame.Surface:
+def _klappe_roh(d: int, team: int, k: int, rund: bool = False) -> pygame.Surface:
     """Klappe `k` (Viertel um 45 + 90 k Grad), aus dem Rumpf geschnitten,
     um ihre Mitte."""
-    voll = rumpf(d, team, False, 0.0)
+    voll = rumpf(d, team, False, 0.0, rund)
     n = voll.get_width()
     mx = my = n / 2.0
     r = d / 2.0
@@ -354,7 +381,8 @@ def _klappe_roh(d: int, team: int, k: int) -> pygame.Surface:
     pk = []
     for j in range(0, 91, 15):
         ww = math.radians(w0 + j)
-        rr = r * 0.80 * math.cos(math.radians(22.5)) / math.cos(math.radians(((w0 + j - 22.5) % 45) - 22.5))
+        rr = r * 0.80 if rund else \
+            r * 0.80 * math.cos(math.radians(22.5)) / math.cos(math.radians(((w0 + j - 22.5) % 45) - 22.5))
         pk.append((mx + rr * math.cos(ww), my + rr * math.sin(ww)))
     for j in range(90, -1, -15):
         ww = math.radians(w0 + j)
@@ -378,14 +406,15 @@ def _klappe_roh(d: int, team: int, k: int) -> pygame.Surface:
     return raus
 
 
-def klappe(d: int, team: int, k: int, winkel: float = 0.0, kipp: float = 1.0) -> pygame.Surface:
+def klappe(d: int, team: int, k: int, winkel: float = 0.0, kipp: float = 1.0,
+           rund: bool = False) -> pygame.Surface:
     """Klappe `k`, um `winkel` weitergedreht, beim Ueberschlagen um `kipp`
     gestaucht (0..1, in Stufen)."""
     d = max(14, int(d))
     k = int(k) % 4
     w = _stufe(winkel)
     kp = max(0.15, round(float(kipp) * 6.0) / 6.0)
-    roh = _merk(("klappe", d, team, k), lambda: _klappe_roh(d, team, k))
+    roh = _merk(("klappe", d, team, k, rund), lambda: _klappe_roh(d, team, k, rund))
 
     def bauen():
         s = roh
@@ -394,7 +423,7 @@ def klappe(d: int, team: int, k: int, winkel: float = 0.0, kipp: float = 1.0) ->
             dunkel = int(70 * (1.0 - kp))
             s.fill((dunkel, dunkel, dunkel), special_flags=pygame.BLEND_RGB_SUB)
         return _drehen(s, w)
-    return _merk(("klappe", d, team, k, w, kp), bauen)
+    return _merk(("klappe", d, team, k, w, kp, rund), bauen)
 
 
 # ══════════════════════════════════════════════════════════════════
@@ -402,12 +431,11 @@ def klappe(d: int, team: int, k: int, winkel: float = 0.0, kipp: float = 1.0) ->
 # ══════════════════════════════════════════════════════════════════
 
 def groesse_im_fall(laenge: int, anteil: float) -> int:
-    """So gross erscheint sie bei diesem Anteil der Hoehe (1 = ganz oben):
-    nah an der Kamera gross, am Boden wie gelandet. Gerade Zahlen, damit
-    sie von Bild zu Bild nicht um einen halben Pixel springt."""
-    a = max(0.0, min(1.0, float(anteil)))
-    d = laenge * (1.0 + K.ABSPRUNG["perspektive"] * a ** 1.15)
-    return int(d / 2) * 2
+    """So gross erscheint sie bei diesem Anteil der Hoehe: seit 0.34.183
+    immer gleich gross (gemeldet: sie "wird kleiner, wenn sie dem Boden naeher
+    kommt (wtf?)" - vorher war sie oben nah an der Kamera bis 3,4mal so gross).
+    Die Hoehe zeigen jetzt der Versatz nach oben, der Schatten und die Spur."""
+    return int(laenge)
 
 
 def _schein(radius: int, farbe, deck: int) -> pygame.Surface:
@@ -504,60 +532,230 @@ def _feuerrand(ziel, px: float, py: float, d: int, hitze: float, zeit: float) ->
 
 
 def fall(ziel, boden, anteil: float, laenge: int, team: int, winkel: float, zeit: float,
-         spur=(), eigen: bool = False, marke_an: bool = True) -> None:
+         spur=(), eigen: bool = False, marke_an: bool = True, hub_px: float = 0.0,
+         person: bool = False) -> None:
     """Die fallende Kapsel ueber `boden` (Bildpunkt ihrer Stelle am Boden).
-    `anteil`: 1 = ganz oben, 0 = am Boden. `spur`: [(Bildpunkt am Boden,
-    Anteil, Alter in s)] ihrer letzten Orte fuer die Rauchspur."""
+    `anteil`: 1 = ganz oben, 0 = am Boden; `hub_px` so viele Bildpixel steht
+    sie bei Anteil 1 ueber dem Boden. `spur`: [(Bildpunkt am Boden, Anteil,
+    Alter in s)] ihrer letzten Orte fuer die Rauchspur. `person`: die schlichte
+    Kapsel fuer einen Menschen (hoellenkapsel), sonst die der Abwuerfe (rumpf)."""
     from . import effekte as fx
     a = max(0.0, min(1.0, float(anteil)))
     bx, by = float(boden[0]), float(boden[1])
-    hub = K.ABSPRUNG["bild_hoch"]
+    hub = float(hub_px) if hub_px > 0.0 else K.ABSPRUNG["hub"]
+    d = groesse_im_fall(laenge, a)
     # Am Boden: Schatten (dunkler und schaerfer, je naeher), der Lichtschein
     # der Glut, die Zielmarke.
     nah = 1.0 - a
     sr = int(laenge * (0.45 + 0.5 * a))
     sch = _schatten(sr, 40 + 120 * nah ** 1.5)
     ziel.blit(sch, (int(bx - sch.get_width() / 2 + 2), int(by - sch.get_height() / 2 + 3)))
-    if nah > 0.25:
-        g = _schein(int(laenge * (0.7 + 0.9 * nah)), GLUT[2], int(150 * (nah - 0.25) / 0.75))
+    if nah > 0.6:
+        g = _schein(int(laenge * (0.7 + 0.9 * nah)), GLUT[2], int(150 * (nah - 0.6) / 0.4))
         ziel.blit(g, (int(bx - g.get_width() / 2), int(by - g.get_height() / 2)), special_flags=pygame.BLEND_RGB_ADD)
     if marke_an:
         marke(ziel, (bx, by), a, team, zeit, eigen, K.ABSPRUNG["treffer_weite"])
-    # Die Rauchspur in der Luft: aeltere Orte hoeher, groesser, blasser;
-    # die juengsten gluehen noch.
+    # Die Rauchspur in der Luft: aeltere Orte blasser und breiter, die
+    # juengsten gluehen noch.
     for (p, an, alter) in spur:
         if alter > 1.4:
             continue
         px, py = float(p[0]), float(p[1]) - hub * an
-        dgr = groesse_im_fall(laenge, an)
-        rad = int(dgr * (0.28 + 0.35 * min(1.0, alter / 0.7)))
-        deck = int(210 * (1.0 - alter / 1.4) ** 1.4)
+        rad = int(d * (0.3 + 0.4 * min(1.0, alter / 0.7)))
+        deck = int(190 * (1.0 - alter / 1.4) ** 1.4)
         if deck <= 10 or rad < 2:
             continue
         rauch = fx.ballen(rad, "grau", int(px * 3 + py) % 4)
         rauch.set_alpha(deck)
         ziel.blit(rauch, (int(px - rauch.get_width() / 2), int(py - rauch.get_height() / 2)))
         rauch.set_alpha(None)
-        if alter < 0.22:
+        if alter < 0.2:
             fl = fx.flamme(max(2, int(rad * 0.7)), int(px + py) % 4)
             ziel.blit(fl, (int(px - fl.get_width() / 2), int(py - fl.get_height() / 2)),
                       special_flags=pygame.BLEND_RGB_ADD)
-    # Die Kapsel: gross, solange sie hoch ist, mit der Glut des Hitzeschilds
-    # rundherum (sie faellt mit dem Schild voran, er strahlt unter ihr hervor).
-    d = groesse_im_fall(laenge, a)
     px, py = bx, by - hub * a
+    if py < -d * 3:
+        return                                   # noch ueber dem Bildrand
     flacker = 0.75 + 0.25 * math.sin(zeit * 53.0 + laenge) * math.sin(zeit * 31.0)
     hitze = (0.55 + 0.45 * nah) * flacker
-    for (rf, farbe, dk) in ((0.95, GLUT[3], 120), (0.78, GLUT[2], 170), (0.64, GLUT[1], 200)):
+    # Der Fahrtstreifen ueber ihr: so lang, wie sie schnell ist (aus dem
+    # juengsten Ort der Spur) - man soll sehen, dass sie herunterschiesst.
+    tempo = 0.0
+    if spur:
+        p0, an0, alter0 = spur[-1]
+        if alter0 > 0.001:
+            tempo = max(0.0, (an0 - a) * hub / alter0)
+    streif = int(min(d * 4.0, tempo * 0.12))
+    if streif > 3:
+        breit = max(2, int(d * 0.42))
+        st = pygame.Surface((breit * 2 + 1, streif + breit), pygame.SRCALPHA)
+        for i in range(streif):
+            t = i / float(streif)
+            b = max(1, int(breit * (1.0 - t)))
+            farbe = GLUT[1] if t < 0.3 else GLUT[2]
+            st.fill(farbe + (int(150 * (1.0 - t) ** 1.5),), (breit - b, streif - i, b * 2 + 1, 1))
+        ziel.blit(st, (int(px - breit), int(py - streif - breit // 2)), special_flags=pygame.BLEND_RGBA_ADD)
+    # Die Glut des Hitzeschilds rundherum (sie faellt mit dem Schild voran).
+    for (rf, farbe, dk) in ((0.95, GLUT[3], 110), (0.78, GLUT[2], 160), (0.64, GLUT[1], 190)):
         g = _schein(int(d * rf), farbe, int(dk * hitze))
         ziel.blit(g, (int(px - g.get_width() / 2), int(py - g.get_height() / 2)), special_flags=pygame.BLEND_RGB_ADD)
     _feuerrand(ziel, px, py, d, hitze, zeit)
     licht = int(zeit * (4.0 + 10.0 * nah)) % 2 == 0
-    s = rumpf(d, team, licht, winkel + zeit * K.ABSPRUNG["drall"] * (0.3 + 0.7 * a))
-    ziel.blit(s, (int(round(px - s.get_width() / 2)), int(round(py - s.get_height() / 2))))
+    dreh = winkel + zeit * K.ABSPRUNG["drall"] * (0.3 + 0.7 * a)
+    if person:
+        # Stehend, mit Hoehe (zylinder_zeichnen): der Fuss mit dem Hitzeschild
+        # unten in der Glut, der Deckel mit dem Licht oben.
+        hoch = int(K.ABSPRUNG["hoehe"])
+        zylinder_zeichnen(ziel, px, py, d, hoch, team, licht, dreh)
+        py -= hoch
+    else:
+        s = rumpf(d, team, licht, dreh)
+        ziel.blit(s, (int(round(px - s.get_width() / 2)), int(round(py - s.get_height() / 2))))
     # Der Rand gluehend (aufaddiert), am Ende fast weiss.
     rand = _schein(int(d * 0.56), GLUT[1], int(90 * hitze * nah))
     ziel.blit(rand, (int(px - rand.get_width() / 2), int(py - rand.get_height() / 2)), special_flags=pygame.BLEND_RGB_ADD)
     if licht:
         lp = _schein(max(3, int(d * 0.16)), teamfarbe(team), 160)
         ziel.blit(lp, (int(px - lp.get_width() / 2), int(py - lp.get_height() / 2)), special_flags=pygame.BLEND_RGB_ADD)
+
+
+# ══════════════════════════════════════════════════════════════════
+# Die Hoellenkapsel eines Menschen (seit 0.34.183)
+# ══════════════════════════════════════════════════════════════════
+#
+# Gewuenscht: "kleiner, zylindrischer und halt eigentlich wie ein Hellpod ...
+# ohne viele Details. Sodass eben genau eine Person reinpasst." Dieselbe
+# Machart wie die Abwurfkapseln (Panzerring, Warnring, Klappen mit dem
+# Streifen der Seite, Luke mit Leitlicht, Russ), aber rund statt achteckig -
+# von oben der Deckel eines Zylinders, der Ring rundum gleichmaessig
+# schattiert - und ohne Anbauteile: keine Flossen, keine Plattenfugen,
+# weniger Nieten. Die vier Klappen fliegen ab wie bei den Abwuerfen.
+
+def hoellenkapsel(d: int, team: int, licht: bool, winkel: float = 0.0) -> pygame.Surface:
+    """Die geschlossene Kapsel eines Menschen, `d` Pixel Durchmesser."""
+    return rumpf(d, team, licht, winkel, rund=True)
+
+
+def hoellenkapsel_boden(d: int, team: int, winkel: float = 0.0) -> pygame.Surface:
+    """Was nach dem Aufsprengen stehen bleibt (man steht darin)."""
+    return ring(d, team, winkel, rund=True)
+
+
+def hoellenkapsel_teil(d: int, team: int, k: int, winkel: float = 0.0, kipp: float = 1.0) -> pygame.Surface:
+    """Klappe `k` der runden Kapsel (wie klappe())."""
+    return klappe(d, team, k, winkel, kipp, rund=True)
+
+
+# ══════════════════════════════════════════════════════════════════
+# Die Hoellenkapsel als stehender Zylinder (seit 0.34.183)
+# ══════════════════════════════════════════════════════════════════
+#
+# Gewuenscht: "Die Hellpods brauchen 3D-Rendering, achte auf eine gute Hoehe."
+# Gezeichnet wie alles, was im Spiel in der Luft ist (drei_d.py, Abwuerfe):
+# was hoch ist, steht um seine Hoehe weiter oben im Bild (Bild-y = y - z) -
+# man schaut von Sueden schraeg herunter. Die Kapsel ist also ein Stapel aus
+# Scheiben (die Wand, von unten nach oben) und oben der Deckel (hoellenkapsel).
+# Die Wand ist rundum schattiert (links hell, rechts dunkel - Licht von oben
+# links) und traegt von unten nach oben: verrussten Fuss, Warnband, Stahl mit
+# dem Band der Seite, die Fugen der vier Teile. So bleibt sie auch in der
+# Bildmitte (die eigene Kapsel) ein Zylinder und keine Scheibe.
+
+def _wand_farbe(t: float, x: float, r: float, team: int, winkel: float) -> tuple:
+    """Die Farbe der Wand in der Hoehe `t` (0 unten, 1 oben) an der Stelle `x`
+    (vom Mittelpunkt, -r..r) der vorderen Haelfte."""
+    u = max(-1.0, min(1.0, x / max(0.5, r)))
+    # Rundung: links hell, rechts dunkel, zu den Raendern hin dunkler.
+    hell = 0.95 - 0.35 * u - 0.25 * u * u
+    if t < 0.14:
+        farbe = _misch(RUSS, STAHL_DUNKEL, t / 0.14)
+    elif t < 0.24:
+        streifen = int((x + t * 40.0) // 2) % 2 == 0
+        farbe = WARN if streifen else WARN_DUNKEL
+    elif 0.58 <= t < 0.7:
+        farbe = _seite(team)
+    elif t >= 0.93:
+        farbe = STAHL_LICHT                       # die Kante unter dem Deckel
+    else:
+        farbe = _misch(STAHL, ANLAUF, 0.25 * (1.0 - t))
+    # Die Fugen der vier Teile, wo sie vorn sichtbar sind (Winkel 0..180).
+    for k in range(4):
+        a = math.radians((winkel + 90.0 * k) % 360.0)
+        if math.sin(a) > 0.15 and abs(x - r * math.cos(a)) < 0.6:
+            return _hell(KANTE, 1.4)
+    return _hell(farbe, hell)
+
+
+def _zylinder_roh(d: int, hoch: int, team: int, licht: bool, winkel: float, teil=None) -> pygame.Surface:
+    """Der ganze Zylinder: Breite d+4, Hoehe d+4+hoch; der Fuss mittig unten.
+    `teil`: nur das Viertel `teil` (Wand und Deckel) - ein abgesprengtes Teil."""
+    n = d + 4
+    n += 1 - n % 2
+    f = pygame.Surface((n, n + hoch), pygame.SRCALPHA)
+    m = n // 2
+    r = d / 2.0
+
+    def im_teil(dx, dy):
+        if teil is None:
+            return True
+        w = (math.degrees(math.atan2(dy, dx)) - winkel) % 360.0
+        return 90.0 * teil <= w < 90.0 * teil + 90.0
+
+    # Die Wand: je Hoehe eine Scheibe, von unten nach oben; von jeder bleibt
+    # der vordere Rand sichtbar, die naechste deckt den Rest.
+    for i in range(hoch):
+        t = i / float(max(1, hoch - 1))
+        cy = m + hoch - i
+        for y in range(-int(r) - 1, int(r) + 2):
+            for x in range(-int(r) - 1, int(r) + 2):
+                if x * x + y * y > r * r or not im_teil(x, y):
+                    continue
+                f.set_at((m + x, cy + y), _wand_farbe(t, x, r, team, winkel))
+    # Umriss der Wand: die Seitenkanten dunkel.
+    for i in range(hoch):
+        cy = m + hoch - i
+        for sx in (-1, 1):
+            x = int(round(r * sx * 0.98))
+            if im_teil(x, 0) and 0 <= m + x < n:
+                f.set_at((m + x, cy), KANTE)
+    unten = m + hoch
+    for x in range(-int(r), int(r) + 1):
+        y = int(math.sqrt(max(0.0, r * r - x * x)))
+        if im_teil(x, y):
+            f.set_at((m + x, min(n + hoch - 1, unten + y)), KANTE)
+    # Der Deckel.
+    deckel = hoellenkapsel(d, team, licht, winkel)
+    if teil is not None:
+        deckel = deckel.copy()
+        dm = deckel.get_width() // 2
+        for y in range(deckel.get_height()):
+            for x in range(deckel.get_width()):
+                if not im_teil(x - dm, y - dm):
+                    deckel.set_at((x, y), (0, 0, 0, 0))
+    f.blit(deckel, (m - deckel.get_width() // 2, m - deckel.get_height() // 2))
+    return f
+
+
+def zylinder(d: int, hoch: int, team: int, licht: bool, winkel: float = 0.0, teil=None) -> pygame.Surface:
+    d = max(12, int(d))
+    hoch = max(0, int(hoch))
+    w = _stufe(winkel)
+    return _merk(("zyl", d, hoch, team, licht, w, teil), lambda: _zylinder_roh(d, hoch, team, licht, w, teil))
+
+
+def zylinder_zeichnen(ziel, x: float, y: float, d: int, hoch: int, team: int, licht: bool,
+                      winkel: float = 0.0, teil=None, dreh: float = 0.0, deck: int = 255) -> None:
+    """Den Zylinder mit dem Fuss auf (x, y) zeichnen. Ein abgesprengtes Teil
+    (`teil`) liegt mit seiner Mitte auf (x, y) und ueberschlaegt sich (`dreh`
+    dreht das ganze Bild). `deck`: zum Verblassen."""
+    s = zylinder(d, hoch, team, licht, winkel, teil)
+    if teil is not None:
+        roh = s
+        s = _merk(("zyld", d, hoch, team, teil, _stufe(dreh)), lambda: _drehen(roh, _stufe(dreh)))
+        lage = (int(round(x - s.get_width() / 2)), int(round(y - s.get_height() / 2)))
+    else:
+        n = s.get_width()
+        lage = (int(round(x - n / 2)), int(round(y - (n // 2) - hoch)))
+    if deck < 255:
+        s = s.copy()
+        s.set_alpha(max(0, int(deck)))
+    ziel.blit(s, lage)

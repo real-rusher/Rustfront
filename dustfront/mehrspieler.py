@@ -6057,6 +6057,8 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         self._fahrzeug_loesen(k)
         # Eine Kapsel aus dem alten Leben (oder der alten Runde) faellt nicht weiter.
         k.kapsel_rest = k.kapsel_steckt = 0.0
+        from .absprung import huelle_weg
+        huelle_weg(k)
         k.trefferbar = True
         k.schiebbar = True
         k.pos.update(self._einstiegsort(k.team, ausser=k))

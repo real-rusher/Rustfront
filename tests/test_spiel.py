@@ -24840,7 +24840,7 @@ _p182 = _frei182()
 pruef("(eine freie Flaeche fuer die Kapsel gefunden)", _p182 is not None)
 _k182 = _tm182.puppe_setzen(_p182, 0, {"team": 0}, name="KAPSEL")
 _ok182 = _tm182.absprung_starten(_k182, _p182)
-pruef("Absprung: man faellt erst (3,2 s), ist kein Ziel, nicht zu sehen und schiebbar nichts",
+pruef("Absprung: man faellt erst (K.ABSPRUNG dauer), ist kein Ziel, nicht zu sehen und schiebbar nichts",
       _ok182 and abs(_k182.kapsel_rest - _A182["dauer"]) < 1e-6 and not _k182.trefferbar
       and not _k182.schiebbar and _BOTS182.schwebt(_k182) and _k182.unverwundbar >= _A182["dauer"])
 _hoch182 = [_AB182.hub(_A182["dauer"]), _AB182.hub(_A182["dauer"] * 0.5), _AB182.hub(0.0)]
@@ -24850,8 +24850,8 @@ pruef("... aus der Hoehe, immer schneller (in der zweiten Haelfte mehr als in de
 _t182 = _fallen182(_k182)
 pruef("... schlaegt nach der Fallzeit ein, steckt kurz, dann fliegen die Klappen ab - und man steht da",
       abs(_t182 - (_A182["dauer"] + _A182["steckt"])) < 0.05 and _k182.trefferbar and _k182.schiebbar
-      and "kapsel_einschlag" in _arten182 and "kapsel_auf" in _arten182
-      and _arten182.index("kapsel_einschlag") < _arten182.index("kapsel_auf")
+      and "hoellenkapsel_einschlag" in _arten182 and "hoellenkapsel_auf" in _arten182
+      and _arten182.index("hoellenkapsel_einschlag") < _arten182.index("hoellenkapsel_auf")
       and _k182.pos.distance_to(_p182) < 1.0 and _k182.unverwundbar > 0.0, "%.2f s %s" % (_t182, _arten182[-3:]))
 # Lenken
 _tm182.absprung_starten(_k182, _p182)
@@ -25001,8 +25001,8 @@ _s182 = [_AK182.rumpf(34, 0, True), _AK182.rumpf(34, 1, False, 30), _AK182.ring(
          _AK182.klappe(34, 1, 2, 15, 0.5)]
 pruef("Aussehen (art_kapsel): Rumpf, offener Ring, Klappen - nicht leer, ungerade Masse (feste Mitte)",
       all(s_.get_bounding_rect().width > 6 for s_ in _s182) and _s182[0].get_width() % 2 == 1)
-pruef("... oben gross (nah an der Kamera), am Boden so gross wie gelandet",
-      _AK182.groesse_im_fall(34, 1.0) > 34 * 2.5 and _AK182.groesse_im_fall(34, 0.0) == 34)
+pruef("... im Fall so gross wie gelandet (seit 0.34.183 gewuenscht: nicht kleiner zum Boden hin)",
+      _AK182.groesse_im_fall(34, 1.0) == 34 and _AK182.groesse_im_fall(34, 0.0) == 34)
 _flaeche182 = pygame.Surface((300, 300))
 for _a in (1.0, 0.5, 0.0):
     _AK182.fall(_flaeche182, (150, 200), _a, 34, 0, 10, 1.0, [((150, 200), min(1.0, _a + 0.1), 0.1)], eigen=True)
@@ -25052,6 +25052,70 @@ pruef("... seine Vorausrechnung bleibt nah am Gastgeber (kein Springen neben die
 pruef("... und unten steht er genau dort, wo der Gastgeber ihn hat", _spur182[-1][0].distance_to(_spur182[-1][1]) < 2.0
       and not _AB182.im_absprung(_gk182), "%.1f px" % _spur182[-1][0].distance_to(_spur182[-1][1]))
 _p182p.verlassen()
+
+# 0.34.183 - gemeldet: "kapsel hat keine hitbox, schuesse gehen also durch wenn
+# sie gerade kurz am boden steht ... faellt gefuehlt mit 0.1x speed, wird
+# kleiner wenn sie dem boden naeher kommt ... sollte kleiner, zylindrischer ...
+# sodass eben genau eine Person reinpasst."
+print("\n-- 0.34.183: Hoellenkapsel - Hitbox am Boden, schneller Fall, rund und klein")
+_A183 = K.ABSPRUNG
+_tm183 = _TM87.Testmodus(app, karte="staubtal")
+_tm183.wiedereinstieg = False
+_tm182 = _tm183                      # _frei182/_fallen182 rechnen mit _tm182
+_p183 = _frei182()
+_k183 = _tm183.puppe_setzen(_p183, 0, {"team": 0}, name="KAPSEL")
+_r183 = _k183.radius
+_tm183.absprung_starten(_k183, _p183)
+_fallen183 = 0.0
+while _k183.kapsel_rest > 0.0 and _fallen183 < 9.0:
+    _tm183.schritt(K.FIXED_DT)
+    _fallen183 += K.FIXED_DT
+pruef("Am Boden steckend ist die Kapsel ein Ziel in ihrer Groesse, aus Metall",
+      _k183.kapsel_steckt > 0.0 and _k183.trefferbar and _k183.radius >= _A183["huelle"]
+      and getattr(_k183, "treffer_art", "") == "metall", "r %.1f" % _k183.radius)
+_sch183 = _tm183.puppe_setzen(_k183.pos + pygame.Vector2(90, 0), 0, {"team": 1}, name="SCHUETZE")
+_g183 = EN.Geschoss(_k183.pos + pygame.Vector2(60, 0), 180.0, K.WAFFEN["sturm"], int(_k183.ebene), _sch183, "sturm")
+_tm183.welt.dazu(_g183)
+_leben183 = _k183.leben
+for _ in range(12):
+    if not _AB182.im_absprung(_k183):
+        break
+    _tm183.schritt(K.FIXED_DT)
+pruef("... eine Kugel darauf bleibt an ihr haengen (fliegt nicht durch) und macht keinen Schaden",
+      not _g183.lebt and _g183.pos.x > _k183.pos.x - 4.0 and _k183.leben == _leben183,
+      "Kugel bei %.0f, Kapsel bei %.0f" % (_g183.pos.x, _k183.pos.x))
+_fallen182(_k183)
+pruef("... nach dem Aussteigen wieder so gross wie vorher, nicht mehr aus Metall",
+      not _AB182.im_absprung(_k183) and _k183.radius == _r183 and "treffer_art" not in _k183.__dict__)
+_tm183.verlassen()
+_v183 = (_AB182.hub(K.FIXED_DT) - _AB182.hub(0.0)) / K.FIXED_DT
+pruef("Der Fall: von oben ueber den Bildrand, am Ende schnell (mehr als 300 Bildpixel je s)",
+      _AB182.hub(_A183["dauer"]) >= 300.0 and _v183 > 300.0, "%.0f px/s" % _v183)
+pruef("... und die Kapsel ist im Fall so gross wie unten (schrumpft nicht)",
+      len({_AK182.groesse_im_fall(_A183["laenge"], a_ / 10.0) for a_ in range(11)}) == 1)
+_hk183 = [_AK182.hoellenkapsel(_A183["laenge"], 0, True), _AK182.hoellenkapsel_boden(_A183["laenge"], 1)]
+_tl183 = [_AK182.hoellenkapsel_teil(_A183["laenge"], 1, k_) for k_ in range(4)]
+pruef("Aussehen: klein (passt einer hinein) und ohne Flossen - kaum breiter als ihr Durchmesser",
+      _A183["laenge"] <= 28 and all(s_.get_bounding_rect().width <= _A183["laenge"] + 3 for s_ in _hk183)
+      and all(s_.get_bounding_rect().width > 4 for s_ in _tl183),
+      str([s_.get_bounding_rect().width for s_ in _hk183]))
+_m183 = _hk183[0].get_width() // 2
+_rund183 = [_hk183[0].get_at((_m183 + int(round(_A183["laenge"] * 0.47 * math.cos(math.radians(w_)))),
+                              _m183 + int(round(_A183["laenge"] * 0.47 * math.sin(math.radians(w_))))))[3] > 0
+            for w_ in range(0, 360, 15)]
+pruef("... rund wie ein Zylinder von oben (rundum gleich weit gefuellt)", all(_rund183))
+_zy183 = _AK182.zylinder(_A183["laenge"], _A183["hoehe"], 0, True, 30.0)
+_zr183 = _zy183.get_bounding_rect()
+pruef("3D (gewuenscht): sie steht als Zylinder im Bild - um ihre Hoehe hoeher als breit, hoeher als eine Mauer",
+      _A183["hoehe"] > K.STEHEN["wand"]["hoehe"] and _zr183.height >= _zr183.width + _A183["hoehe"] - 2,
+      "%dx%d" % (_zr183.width, _zr183.height))
+_fl183 = pygame.Surface((120, 160), pygame.SRCALPHA)
+_AK182.fall(_fl183, (60, 150), 0.05, _A183["laenge"], 0, 0.0, 1.0, [], hub_px=_A183["hub"], person=True, marke_an=False)
+_fb183 = _fl183.get_bounding_rect()
+pruef("... auch im Fall (Fuss unten am Boden, der Deckel um die Hoehe darueber)",
+      _fb183.height >= _A183["hoehe"] + _A183["laenge"] - 4, "%d px hoch" % _fb183.height)
+pruef("Effekte: eigene Arten fuer Einschlag und Aufsprengen der Kapsel eines Menschen",
+      "hoellenkapsel_einschlag" in _EF155.ARTEN and "hoellenkapsel_auf" in _EF155.ARTEN)
 
 print()
 print("FEHLER:", fails or "keine")
