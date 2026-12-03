@@ -660,27 +660,56 @@ def hoellenkapsel_teil(d: int, team: int, k: int, winkel: float = 0.0, kipp: flo
 # dem Band der Seite, die Fugen der vier Teile. So bleibt sie auch in der
 # Bildmitte (die eigene Kapsel) ein Zylinder und keine Scheibe.
 
-def _wand_farbe(t: float, x: float, r: float, team: int, winkel: float) -> tuple:
-    """Die Farbe der Wand in der Hoehe `t` (0 unten, 1 oben) an der Stelle `x`
-    (vom Mittelpunkt, -r..r) der vorderen Haelfte."""
+def _wand_farbe(i: int, hoch: int, x: float, r: float, team: int, winkel: float) -> tuple:
+    """Die Farbe der Wand in Zeile `i` (0 unten) an der Stelle `x` (vom
+    Mittelpunkt, -r..r) der vorderen Haelfte. Seit 0.34.183 mit Einzelheiten
+    (gewuenscht: "mehr Details an den Waenden"): von unten verrusster Fuss,
+    Warnband, Ringfuge mit Nieten, je Teil eine eingelassene Platte mit
+    Lueftungsgitter und Laempchen, das Band der Seite, oben wieder eine
+    Nietenfuge und die helle Kante unter dem Deckel. Gezaehlt wird in Zeilen
+    (von oben: so viele Zeilen bleiben fuer Platte und Band)."""
     u = max(-1.0, min(1.0, x / max(0.5, r)))
     # Rundung: links hell, rechts dunkel, zu den Raendern hin dunkler.
     hell = 0.95 - 0.35 * u - 0.25 * u * u
-    if t < 0.14:
-        farbe = _misch(RUSS, STAHL_DUNKEL, t / 0.14)
-    elif t < 0.24:
-        streifen = int((x + t * 40.0) // 2) % 2 == 0
-        farbe = WARN if streifen else WARN_DUNKEL
-    elif 0.58 <= t < 0.7:
+    a = math.degrees(math.acos(u))                  # 0 rechts .. 180 links, vorn
+    q = (a - winkel) % 90.0                         # Stelle im Teil (0..90)
+    oben = hoch - 1 - i                              # Zeilen von oben
+    stahl = _misch(STAHL, ANLAUF, 0.3 * (1.0 - i / float(max(1, hoch))))
+    rnd = random.Random(int(a * 7) * 131 + i * 17 + team)
+    if i <= 1:
+        farbe = _misch(RUSS, STAHL_DUNKEL, 0.3 * i)
+    elif i <= 3:
+        farbe = WARN if int((x + i) // 2) % 2 == 0 else WARN_DUNKEL
+    elif i == 4 or oben == 2:
+        # Ringfuge: dunkel, mit Nieten.
+        farbe = STAHL_LICHT if (q % 15.0) < 3.0 else STAHL_TIEF
+    elif oben <= 1:
+        farbe = STAHL_LICHT if oben == 0 else _hell(STAHL, 1.1)
+    elif oben in (3, 4):
         farbe = _seite(team)
-    elif t >= 0.93:
-        farbe = STAHL_LICHT                       # die Kante unter dem Deckel
+        if oben == 3 and 40.0 <= q <= 50.0:
+            farbe = _misch(teamfarbe(team), (255, 255, 230), 0.4)     # Laempchen
     else:
-        farbe = _misch(STAHL, ANLAUF, 0.25 * (1.0 - t))
-    # Die Fugen der vier Teile, wo sie vorn sichtbar sind (Winkel 0..180).
+        # Die Platte je Teil: Rahmen dunkel, innen etwas tiefer, mit Gitter.
+        farbe = stahl
+        unten_p, oben_p = 6, hoch - 6
+        if 14.0 <= q <= 76.0 and unten_p <= i <= oben_p:
+            rand = q < 17.0 or q > 73.0 or i in (unten_p, oben_p)
+            if rand:
+                farbe = STAHL_TIEF
+            elif 28.0 <= q <= 62.0 and (i - unten_p) % 2 == 1:
+                farbe = INNEN_GITTER                     # Lueftungsgitter
+            else:
+                farbe = _hell(stahl, 0.88)
+        if rnd.random() < 0.08:
+            farbe = _misch(farbe, STAHL_LICHT, 0.5)      # Kratzer
+    # Russ, der vom Fuss hochgezogen ist (Streifen je Spalte).
+    if i < hoch * 0.6 and random.Random(int(a * 3) + team).random() < 0.18:
+        farbe = _misch(farbe, RUSS, 0.45 * (1.0 - i / (hoch * 0.6)))
+    # Die Fugen zwischen den vier Teilen.
     for k in range(4):
-        a = math.radians((winkel + 90.0 * k) % 360.0)
-        if math.sin(a) > 0.15 and abs(x - r * math.cos(a)) < 0.6:
+        b = math.radians((winkel + 90.0 * k) % 360.0)
+        if math.sin(b) > 0.15 and abs(x - r * math.cos(b)) < 0.6:
             return _hell(KANTE, 1.4)
     return _hell(farbe, hell)
 
@@ -703,13 +732,12 @@ def _zylinder_roh(d: int, hoch: int, team: int, licht: bool, winkel: float, teil
     # Die Wand: je Hoehe eine Scheibe, von unten nach oben; von jeder bleibt
     # der vordere Rand sichtbar, die naechste deckt den Rest.
     for i in range(hoch):
-        t = i / float(max(1, hoch - 1))
         cy = m + hoch - i
         for y in range(-int(r) - 1, int(r) + 2):
             for x in range(-int(r) - 1, int(r) + 2):
                 if x * x + y * y > r * r or not im_teil(x, y):
                     continue
-                f.set_at((m + x, cy + y), _wand_farbe(t, x, r, team, winkel))
+                f.set_at((m + x, cy + y), _wand_farbe(i, hoch, x, r, team, winkel))
     # Umriss der Wand: die Seitenkanten dunkel.
     for i in range(hoch):
         cy = m + hoch - i

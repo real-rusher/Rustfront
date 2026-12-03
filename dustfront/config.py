@@ -1443,9 +1443,9 @@ ABSPRUNG = dict(
     # man darin steckt. So weit reicht sie (Halbmesser, px).
     huelle=13.0,
     # So hoch steht die Kapsel (Bildpixel Seitenwand, seit 0.34.183 - gewuenscht
-    # "3D-Rendering, achte auf eine gute Hoehe"): hoeher als eine Mauer (24),
-    # ein Mensch passt aufrecht hinein.
-    hoehe=30,
+    # "3D-Rendering, achte auf eine gute Hoehe"; 30 war "viel zu hoch"): etwas
+    # niedriger als eine Mauer (24), kaum hoeher als breit.
+    hoehe=18,
     # Aussehen (art_kapsel.hoellenkapsel): immer gleich gross (vorher schrumpfte
     # sie zum Boden hin - gemeldet "wtf?"), so schnell dreht sie sich im Fall.
     drall=40.0,

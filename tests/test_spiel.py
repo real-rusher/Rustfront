@@ -25106,8 +25106,8 @@ _rund183 = [_hk183[0].get_at((_m183 + int(round(_A183["laenge"] * 0.47 * math.co
 pruef("... rund wie ein Zylinder von oben (rundum gleich weit gefuellt)", all(_rund183))
 _zy183 = _AK182.zylinder(_A183["laenge"], _A183["hoehe"], 0, True, 30.0)
 _zr183 = _zy183.get_bounding_rect()
-pruef("3D (gewuenscht): sie steht als Zylinder im Bild - um ihre Hoehe hoeher als breit, hoeher als eine Mauer",
-      _A183["hoehe"] > K.STEHEN["wand"]["hoehe"] and _zr183.height >= _zr183.width + _A183["hoehe"] - 2,
+pruef("3D (gewuenscht): sie steht als Zylinder im Bild - um ihre Hoehe hoeher als breit, aber nicht hoeher als eine Mauer",
+      12 <= _A183["hoehe"] <= K.STEHEN["wand"]["hoehe"] and _zr183.height >= _zr183.width + _A183["hoehe"] - 2,
       "%dx%d" % (_zr183.width, _zr183.height))
 _fl183 = pygame.Surface((120, 160), pygame.SRCALPHA)
 _AK182.fall(_fl183, (60, 150), 0.05, _A183["laenge"], 0, 0.0, 1.0, [], hub_px=_A183["hub"], person=True, marke_an=False)
