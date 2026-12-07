@@ -24156,23 +24156,25 @@ pruef("BAUEN: ein MG-Nest steht dort und gehoert ROT",
                             and a_.fraktion == _ich173.fraktion
                             for a_ in w173.welt.wesen + w173.welt.neue), _grund173)
 from dustfront import zerstoerung as _ZS173
-_mauer173 = [(x_, y_) for (x_, y_) in [(62, 40), (62, 41), (62, 42)]]
+_mauer173 = [(x_, y_) for (x_, y_) in [(80, 40), (80, 41), (80, 42)]]   # Ostmauer des Lagers (seit 0.34.185)
 for x_, y_ in _mauer173:
     _ZS173.zerstoeren(w173.welt, 0, x_, y_, 0.0, 0.5)
 pruef("(Vorbereitung: drei Mauersteine der Ostmauer sind gesprengt)",
       all(w173.welt.ebene(0).kachel(x_, y_) == K.BODEN for x_, y_ in _mauer173))
-_aus173 = pygame.Vector2(62.5 * K.TILE, 41.5 * K.TILE)
+_aus173 = pygame.Vector2(80.5 * K.TILE, 41.5 * K.TILE)
 _grund173 = w173.belohnung_kaufen(_ich173, "bau_ausbessern", _aus173)
 pruef("BAUEN: MAUER AUSBESSERN setzt sie wieder",
       not _grund173 and all(w173.welt.ebene(0).kachel(x_, y_) == K.WAND for x_, y_ in _mauer173), _grund173)
 pruef("... wo nichts kaputt ist, gibt es nichts auszubessern; zu weit weg wird nicht gebaut",
       w173.belohnung_pruefen(_ich173, "bau_ausbessern", _aus173) == "HIER IST NICHTS KAPUTT"
-      and w173.belohnung_pruefen(_ich173, "bau_sandsack", _ks173.pos + pygame.Vector2(3000, 0))
-      == "ZU WEIT VON DER FESTUNG")
-# Die Welle
+      and w173.belohnung_pruefen(_ich173, "bau_sandsack", _ks173.pos + pygame.Vector2(1200, 0))
+      == "ZU WEIT VON DER FESTUNG")   # 1200 statt 3000: die Karte ist seit 0.34.185 schmaler, bau_weite 900
+# Die Welle (seit 0.34.185 in angekuendigten Landungen: erst markiert, dann in Kapseln)
 w173.st_rest = 0.01
-for _ in range(int(6.0 / K.FIXED_DT)):
+for _ in range(int(60.0 / K.FIXED_DT)):
     w173.schritt(K.FIXED_DT)
+    if w173.st_phase == "welle" and not w173.st_plan and not w173.st_landungen:
+        break
 _feinde173 = w173.stellung_feinde()
 pruef("Welle 1: GOAP-Soldaten von BLAU, die nicht wiederkommen und zu Fuss gehen",
       w173.st_phase == "welle" and w173.st_welle == 1
@@ -24198,11 +24200,14 @@ pruef("Spaetere Wellen bringen Fahrzeuge mit Fahrer von BLAU",
       _b173 is not None and _b173.fahrer is not None and _b173.fahrer.team == 1
       and getattr(_b173.fahrer, "st_welle", False))
 _zonen173 = len(w173.dropzonen)
-w173._stellung_abwurf("schreiter")
-pruef("... und Mechs am Schirm nahe der Festung",
+_lz173 = w173.stellung_landezonen()[2][0]
+w173.landung_ankuendigen(_lz173, _ST173.MECH, "schreiter", "OSTWIESE")
+for _ in range(int((K.STELLUNG["vorwarnung"] + 0.2) / K.FIXED_DT)):
+    w173.schritt(K.FIXED_DT)
+pruef("... und Mechs am Schirm an einer Landezone (angekuendigt, seit 0.34.185)",
       len(w173.dropzonen) == _zonen173 + 1 and w173.dropzonen[-1].team == 1
       and getattr(w173.dropzonen[-1], "st_welle", False)
-      and w173.dropzonen[-1].pos.distance_to(_ks173.pos) <= K.STELLUNG["abwurf_weite"][1] + 1)
+      and w173.dropzonen[-1].pos.distance_to(_lz173) < 1.0)
 _ks173.besitzer, _ks173.stand = 1, 1.0
 w173.st_phase = "welle"
 w173.schritt(K.FIXED_DT)
@@ -24532,13 +24537,16 @@ pruef("STELLUNG SCHWER: ein Kamerad weniger, die Angreifer zielen besser und rea
       and w179.bot_staerke(_kam179[0]) == (1.0, 1.0) if _kam179 else
       K.STELLUNG["kameraden"] + K.SCHWIERIGKEIT["schwer"]["kameraden"] - 1 <= 0, str(len(_kam179)))
 w179.st_rest = 0.01
-for _ in range(int(4.0 / K.FIXED_DT)):
+for _ in range(int(30.0 / K.FIXED_DT)):
     w179.schritt(K.FIXED_DT)
+    if w179.stellung_feinde():
+        break
 _f179 = w179.stellung_feinde()
 pruef("... und es kommen mehr (Faktor der Stufe)",
-      len(_f179) == int(K.STELLUNG["grund"] * (1.0 + K.STELLUNG["je_spieler"]) * K.SCHWIERIGKEIT["schwer"]["anzahl"])
-      and w179.bot_staerke(_f179[0]) == (K.SCHWIERIGKEIT["schwer"]["bot_fehler"], K.SCHWIERIGKEIT["schwer"]["bot_reaktion"]),
-      str(len(_f179)))
+      w179.st_gesamt == int(K.STELLUNG["grund"] * (1.0 + K.STELLUNG["je_spieler"]) * K.SCHWIERIGKEIT["schwer"]["anzahl"])
+      and _f179 and w179.bot_staerke(_f179[0]) == (K.SCHWIERIGKEIT["schwer"]["bot_fehler"],
+                                                    K.SCHWIERIGKEIT["schwer"]["bot_reaktion"]),
+      "%s %d" % (getattr(w179, "st_gesamt", None), len(_f179)))
 w179.verlassen(); g179.verlassen()
 # Bots schiessen auf Funkmasten - schlecht, aber sie tun es
 w179b, g179b = _paar59("sturmlandung", karte="staubtal")
@@ -24754,7 +24762,7 @@ for _i in range(int(40.0 / K.FIXED_DT)):
         if _f181 and min(k_.pos.distance_to(_ks181.pos) for k_ in _f181) < 650.0:
             _nah181 = _i * K.FIXED_DT
             break
-pruef("STELLUNG: die Welle taucht ausser Sicht vor der Festung auf und ist nach unter 30 s dort (vorher fast 40, nach 35 s Bauzeit)",
+pruef("STELLUNG: die Welle landet an den Landezonen und ist nach unter 30 s am Lager (vorher fast 40, nach 35 s Bauzeit)",
       _nah181 is not None and _nah181 < 30.0, str(_nah181))
 pruef("... die meisten ziehen zum Kommandostand, nicht zu den Vorposten",
       sum(1 for k_ in _w181.stellung_feinde() if (_w181.stellung_ziel(k_) or (None,))[0] is not None
@@ -25032,6 +25040,23 @@ _p182p.wirt.zeichnen_an = False
 _p182p.laufen(4.5)                       # die Kapseln zu Rundenbeginn sind unten
 _gk182 = _p182p.wirt_von()
 _p182p.w._wieder_einsteigen(_gk182)
+# Der Landeplatz ist zufaellig; liegt ueber ihm eine Mauer, bleibt die Kapsel
+# beim Lenken nach oben haengen, und die Probe schlug je nach Lauf fehl. Darum
+# eine Stelle, ueber der die ganze Lenkweite frei ist - geprueft wird das Lenken.
+def _oben_frei182(q_):
+    return all(_p182p.w.kapsel_platz_ok(q_ - pygame.Vector2(0, d_))
+               for d_ in range(0, int(_A182["lenk_weite"]) + 9, 8))
+_platz182 = None
+for _r182 in range(0, 2400, 32):
+    for _i182 in range(max(1, _r182 // 16)):
+        _q182 = _gk182.pos + pygame.Vector2(_r182, 0).rotate(360.0 * _i182 / max(1, _r182 // 16))
+        if _oben_frei182(_q182):
+            _platz182 = _q182
+            break
+    if _platz182 is not None:
+        break
+if _platz182 is not None and _platz182 != _gk182.pos:
+    _p182p.w.absprung_starten(_gk182, _platz182)
 _start182 = pygame.Vector2(_gk182.pos)
 _p182p.gast.taste("vor", True)           # sofort W, wie gemeldet
 _spur182 = []
@@ -25116,6 +25141,223 @@ pruef("... auch im Fall (Fuss unten am Boden, der Deckel um die Hoehe darueber)"
       _fb183.height >= _A183["hoehe"] + _A183["laenge"] - 4, "%d px hoch" % _fb183.height)
 pruef("Effekte: eigene Arten fuer Einschlag und Aufsprengen der Kapsel eines Menschen",
       "hoellenkapsel_einschlag" in _EF155.ARTEN and "hoellenkapsel_auf" in _EF155.ARTEN)
+
+# ── 0.34.185: STELLUNG neu - Lager, Landezonen, Punkte, KI-Unterstuetzung ──
+# Gewuenscht: "ein klarer Bereich zu verteidigen, der auch gut Cover bietet und
+# wo klar auf der Map markiert Gegner-Drops und Spawns passieren, wie im
+# Defense Mode in Helldivers ... extrem hochwertige Designs ... das
+# Punktesystem fuer diesen Modus umbauen ... einstellen koennen, ob man
+# Friendly-AI-Support hat."
+print("\n-- 0.34.185: STELLUNG neu (Lager, Landezonen, Punkte, KI-Unterstuetzung)")
+from dustfront import stellung as _ST185, world as _WE185, core as _CO185
+_w185, _kopf185 = _WE185.karte_lesen("stellung")
+pruef("Karte: Satz festung (HESCO, Betonbloecke, Panzerigel, Betonplatten)",
+      _kopf185.get("satz") == "festung" and K.KARTENSAETZE["festung"]["wand"] == "hesco"
+      and K.KARTENSAETZE["festung"]["schrott"] == "betonblock"
+      and K.KARTENSAETZE["festung"]["brocken"] == "panzerigel", _kopf185.get("satz"))
+_bilder185 = ["hesco", "hesco_oben", "hesco_2_oben", "hesco_3_oben", "betonblock", "betonblock_oben",
+              "betonblock_3_oben", "panzerigel", "panzerigel_oben", "panzerigel_3_oben"] + \
+             list(K.KARTENSAETZE["festung"]["bilder"]["pflaster"])
+pruef("... jedes Bild des Satzes wird gemalt (kein Platzhalter), Oberseiten in der Groesse aus K.STEHEN",
+      all(n_ in _CO185._PLATZHALTER for n_ in _bilder185)
+      and _CO185._PLATZHALTER["betonblock_oben"]().get_size() == tuple(K.STEHEN["betonblock"]["rahmen"][2:])
+      and _CO185._PLATZHALTER["panzerigel_oben"]().get_size() == tuple(K.STEHEN["panzerigel"]["rahmen"][2:])
+      and _CO185._PLATZHALTER["hesco_oben"]().get_size() == (K.TILE, K.TILE))
+_hb185 = _CO185._PLATZHALTER["hesco_oben"]()
+pruef("... die HESCO-Wall ist hoeher als eine Feldsteinmauer, der Panzerigel offen (zwischen den Traegern Boden)",
+      K.STEHEN["hesco"]["hoehe"] > K.STEHEN["feldstein"]["hoehe"] and K.STEHEN["panzerigel"]["form"] == "offen"
+      and _CO185._PLATZHALTER["panzerigel_oben"]().get_at((1, 1))[3] < 40
+      and len({tuple(_hb185.get_at((x_, y_)))[:3] for x_ in range(32) for y_ in range(32)}) > 60)
+_e185 = _w185.ebene(0)
+_zone185 = [int(v_) for v_ in _kopf185["zone"].split()]
+_lz185 = [tuple(int(v_) for v_ in _kopf185[k_].split()[:2]) for k_ in sorted(_kopf185) if k_.startswith("landezone")]
+_ks185 = [int(v_) for v_ in _kopf185["punkt1"].split()[:2]]
+pruef("Ein klarer Bereich: die Zone im Kopf, der Kommandostand darin, ihr Rand fast ganz Mauer (Tore und Scharten offen)",
+      _zone185[0] < _ks185[0] < _zone185[2] and _zone185[1] < _ks185[1] < _zone185[3]
+      and 0.7 < sum(1 for x_ in range(_zone185[0], _zone185[2] + 1) for y_ in (_zone185[1], _zone185[3])
+                    if _e185.kachel(x_, y_) == K.WAND) / (2 * (_zone185[2] - _zone185[0] + 1)) < 0.95,
+      str(_zone185))
+_deckung185 = sum(1 for x_ in range(_zone185[0] + 1, _zone185[2]) for y_ in range(_zone185[1] + 1, _zone185[3])
+                  if _e185.kachel(x_, y_) in (K.SANDSACK, K.SCHROTT, K.WAND, K.HOLZKISTE, K.KISTE))
+pruef("... mit viel Deckung darin (Sandsaecke, Betonbloecke, Bunker, Kisten)", _deckung185 >= 60, str(_deckung185))
+pruef("Fuenf Landezonen: alle draussen, an drei Seiten (Nord, Ost, Sued), keine im Westen hinter dem Lager",
+      len(_lz185) == 5 and all(not (_zone185[0] <= x_ <= _zone185[2] and _zone185[1] <= y_ <= _zone185[3])
+                               for x_, y_ in _lz185)
+      and any(y_ < _zone185[1] for _x, y_ in _lz185) and any(y_ > _zone185[3] for _x, y_ in _lz185)
+      and any(x_ > _zone185[2] for x_, _y in _lz185) and all(x_ >= _zone185[0] for x_, _y in _lz185),
+      str(_lz185))
+pruef("... jede Landezone ist frei zum Landen (Boden in der Mitte begehbar)",
+      all(_e185.begehbar(x_, y_) for x_, y_ in _lz185))
+
+_wst185, _gst185 = _paar59("stellung", karte="stellung")
+_wst185._regeln_setzen(dict(_R199.vorgabe(), modus="stellung", karte="stellung"))
+for _ in range(10):
+    _wst185.schritt(K.NETZ["takt"]); _gst185.schritt(K.NETZ["takt"])
+for _k in _wst185.kaempfer.values():
+    _k.unverwundbar = 1e9
+_ich185 = _wst185.ich
+_lzw185 = _wst185.stellung_landezonen()
+pruef("Gastgeber und Gast lesen Zone und Landezonen aus der Karte",
+      len(_lzw185) == 5 and _wst185.stellung_zone() is not None
+      and _gst185.stellung_zone() == _wst185.stellung_zone()
+      and [n_ for _p, n_ in _gst185.stellung_landezonen()] == [n_ for _p, n_ in _lzw185])
+_wst185.st_rest = 0.0        # Schritt 1: die Welle geht los, Schritt 2: die erste Landung
+_wst185.schritt(K.FIXED_DT)
+_wst185.schritt(K.FIXED_DT)
+_an185 = _wst185.stellung_angekuendigt()
+pruef("Welle: die erste Landung wird an einer Landezone angekuendigt, mit Vorwarnzeit, noch kein Soldat da",
+      _an185 and _an185[0]["art"] == _ST185.TRUPP and _an185[0]["lz"] >= 0
+      and _an185[0]["pos"].distance_to(_lzw185[_an185[0]["lz"]][0]) < 1.0
+      and _an185[0]["rest"] > K.STELLUNG["vorwarnung"] - 0.5 and not _wst185.stellung_feinde(),
+      str(_an185[:1]))
+for _ in range(10):
+    _wst185.schritt(K.NETZ["takt"]); _gst185.schritt(K.NETZ["takt"])
+_gan185 = _gst185.stellung_angekuendigt()
+pruef("... der Gast hat sie auch (Ort, Name, Sekunden) - fuer Boden, Karte und Pfeil am Rand",
+      _gan185 and _gan185[0]["pos"].distance_to(_an185[0]["pos"]) < 1.5 and _gan185[0]["name"] == _an185[0]["name"]
+      and 0 < _gan185[0]["rest"] <= K.STELLUNG["vorwarnung"]
+      and any(_gan185[0]["name"] in t_ for t_ in [_ST185.landung_was(_gan185[0]) + "  " + _gan185[0]["name"]]))
+_bild185 = pygame.Surface((K.GAME_W, K.GAME_H))
+_gst185.stellung_zeichnen(_bild185)
+_flaeche185 = pygame.Surface((800, 800))
+_wst185.stellung_boden_zeichnen(_flaeche185, 0, _an185[0]["pos"] - pygame.Vector2(400, 400))
+pruef("... auf dem Boden ist sie markiert (rote Flaeche um die Landezone)",
+      _flaeche185.get_at((400, 400 + 40))[0] > _flaeche185.get_at((400, 400 + 40))[1] + 10,
+      str(_flaeche185.get_at((400, 440))))
+_karte185 = pygame.Surface((300, 200))
+_gst185.stellung_auf_karte(_karte185, lambda p_: (int(p_.x / 16), int(p_.y / 16)), 1 / 16.0, 1.0, True)
+pruef("... und auf der Karte (das Lager umrandet in der eigenen Farbe)",
+      tuple(_karte185.get_at((_zone185[0] * 2, (_zone185[1] * 2 + _zone185[3] * 2) // 2)))[:3]
+      == K.TEAMS["kombi"][0]["hud"][:3])
+for _ in range(int((K.STELLUNG["vorwarnung"] + 0.4) / K.FIXED_DT)):
+    _wst185.schritt(K.FIXED_DT)
+_trupp185 = [k_ for k_ in _wst185.kaempfer.values() if getattr(k_, "st_trupp", None) == _an185[0]["nr"]]
+pruef("Nach dem Countdown schlaegt der Trupp in Kapseln ein - in der Landezone, ohne zu lenken",
+      _trupp185 and all(k_.pos.distance_to(_an185[0]["pos"]) < K.STELLUNG["lz_streuung"] + K.ABSPRUNG["suche_weit"] + 1
+                        for k_ in _trupp185)
+      and any(getattr(k_, "kapsel_rest", 0.0) > 0.0 for k_ in _trupp185)
+      and all(k_.__dict__.get("kapsel_bot_ziel") is None for k_ in _trupp185),
+      str(len(_trupp185)))
+# Durchbruch und Punkte
+_draussen185 = _trupp185[0]
+pruef("Punkte: wer vor der Mauer faellt, bringt mehr als einer im Lager",
+      _wst185.abschuss_punkte(_draussen185) == (K.STELLUNG["punkte"]["abschuss"] + K.STELLUNG["punkte"]["vor_der_mauer"],
+                                               "VOR DER MAUER"))
+_zr185 = _wst185.stellung_zone()
+_drin185 = _trupp185[-1]
+_drin185.kapsel_rest = _drin185.kapsel_steckt = 0.0
+_drin185.pos.update(_zr185.center[0] + 120, _zr185.center[1] + 120)
+for _ in range(int(0.6 / K.FIXED_DT)):
+    _wst185.schritt(K.FIXED_DT)
+pruef("DURCHBRUCH: wer ins Lager kommt, wird gemerkt (Welle, Trupp) und zaehlt nur noch einfach",
+      _wst185.st_durchbruch and getattr(_drin185, "st_drin", False)
+      and _wst185.st_trupps[_an185[0]["nr"]]["durch"]
+      and _wst185.abschuss_punkte(_drin185) == (K.STELLUNG["punkte"]["abschuss"], "ABSCHUSS"))
+for _ in range(10):
+    _wst185.schritt(K.NETZ["takt"]); _gst185.schritt(K.NETZ["takt"])
+pruef("... auch der Gast weiss es (Anzeige DURCHBRUCH)", _gst185.st_durchbruch)
+_ausser185 = _R199.vorgabe(modus="team")
+pruef("Ausserhalb von STELLUNG bleibt ein Abschuss, was er war",
+      _ST185.StellungTeil.stellung_abschuss is not None
+      and type(_wst185).abschuss_punkte(type("G", (), {"stellung": False})(), None)
+      == (K.SCHLACHT["punkte"]["abschuss"], "ABSCHUSS"))
+# LANDUNG ZERSCHLAGEN: ein ganzer Trupp faellt draussen
+_wst185.st_trupps = {}
+_wst185.st_landungen = []
+_l185 = _wst185.landung_ankuendigen(_lzw185[0][0], _ST185.TRUPP, 3, _lzw185[0][1])
+for _ in range(int((K.STELLUNG["vorwarnung"] + 2.0) / K.FIXED_DT)):
+    _wst185.schritt(K.FIXED_DT)
+_t185 = [k_ for k_ in _wst185.kaempfer.values() if getattr(k_, "st_trupp", None) == _l185["nr"]]
+_vor185 = getattr(_ich185, "schlacht_punkte", 0)   # gibt es erst nach dem ersten Punkt
+for k_ in _t185:
+    k_.lebt = False
+for _ in range(int(0.6 / K.FIXED_DT)):
+    _wst185.schritt(K.FIXED_DT)
+pruef("LANDUNG ZERSCHLAGEN: faellt ein ganzer Trupp, ohne ins Lager zu kommen, gibt es Punkte fuer jeden Verteidiger",
+      len(_t185) == 3 and _wst185.st_trupps[_l185["nr"]]["fertig"]
+      and getattr(_ich185, "schlacht_punkte", 0) >= _vor185 + K.STELLUNG["punkte"]["landung"],
+      "%d -> %d" % (_vor185, getattr(_ich185, "schlacht_punkte", 0)))
+# Welle gehalten: mit Durchbruch kein KEIN DURCHBRUCH
+_wst185.st_plan = []
+_wst185.st_landungen = []
+for k_ in _wst185.stellung_feinde():
+    _wst185._bot_weg(k_)
+_vor185 = getattr(_ich185, "schlacht_punkte", 0)   # gibt es erst nach dem ersten Punkt
+_wst185.schritt(K.FIXED_DT)
+_bonus185 = K.STELLUNG["bonus"] + K.STELLUNG["bonus_je_welle"] * (_wst185.st_welle - 1)
+pruef("Welle gehalten mit Durchbruch: Bonus und OHNE VERLUSTE, aber kein KEIN DURCHBRUCH",
+      _wst185.st_phase == "bau"
+      and getattr(_ich185, "schlacht_punkte", 0) == _vor185 + _bonus185 + K.STELLUNG["punkte"]["ohne_verluste"],
+      "%d -> %d" % (_vor185, getattr(_ich185, "schlacht_punkte", 0)))
+_wst185.st_rest = 0.0
+_wst185.schritt(K.FIXED_DT)
+_wst185.st_plan = []
+_wst185.st_landungen = []
+_vor185 = getattr(_ich185, "schlacht_punkte", 0)   # gibt es erst nach dem ersten Punkt
+_wst185.schritt(K.FIXED_DT)
+_bonus185 = K.STELLUNG["bonus"] + K.STELLUNG["bonus_je_welle"] * (_wst185.st_welle - 1)
+pruef("... ohne Durchbruch und Verluste: alles",
+      _wst185.st_phase == "bau" and getattr(_ich185, "schlacht_punkte", 0) == _vor185 + _bonus185
+      + K.STELLUNG["punkte"]["kein_durchbruch"] + K.STELLUNG["punkte"]["ohne_verluste"],
+      "%d -> %d" % (_vor185, getattr(_ich185, "schlacht_punkte", 0)))
+_wst185.verlassen(); _gst185.verlassen()
+# Fahrzeuge der Welle fahren vom Aufmarsch los - angekuendigt
+_wf185, _gf185 = _paar59("stellung", karte="stellung")
+_wf185._regeln_setzen(dict(_R199.vorgabe(), modus="stellung", karte="stellung"))
+for _ in range(10):
+    _wf185.schritt(K.NETZ["takt"]); _gf185.schritt(K.NETZ["takt"])
+_wf185.st_welle = 2
+_wf185.st_rest = 0.0
+_wf185.schritt(K.FIXED_DT)
+pruef("Welle 3 plant ihr Fahrzeug als Landung vom Aufmarsch ein, nach dem ersten Trupp",
+      _wf185.st_welle == 3 and any(w_.startswith(_ST185.FAHRZEUG + ":") for w_ in _wf185.st_plan)
+      and _wf185.st_plan[-1].startswith(_ST185.TRUPP), str(_wf185.st_plan))
+_basis185 = _wf185.front_basen(1)[0]
+_lf185 = _wf185.landung_ankuendigen(_basis185.pos, _ST185.FAHRZEUG, "panzerwagen", _basis185.name)
+_fz185 = len(_wf185.fahrzeuge)
+for _ in range(int((K.STELLUNG["vorwarnung"] + 0.3) / K.FIXED_DT)):
+    _wf185.schritt(K.FIXED_DT)
+pruef("... und es faehrt nach dem Countdown am Aufmarsch los, mit Fahrer von BLAU",
+      len(_wf185.fahrzeuge) == _fz185 + 1 and _wf185.fahrzeuge[-1].pos.distance_to(_basis185.pos) < 400
+      and _wf185.fahrzeuge[-1].fahrer is not None and _wf185.fahrzeuge[-1].fahrer.team == 1
+      and "PANZERWAGEN" in _ST185.landung_was(_lf185))
+_wf185.verlassen(); _gf185.verlassen()
+# KI-UNTERSTUETZUNG: an/aus und wie viele
+_d185 = dict(_R199.vorgabe(), modus="stellung", karte="stellung")
+_sicht185 = [f_.schluessel for f_ in _R199.sichtbar(_d185, False)]
+pruef("Regel KI-UNTERSTÜTZUNG (an/aus) und darunter VERBÜNDETE (AUTOMATISCH oder 1 bis 8), schon in der einfachen Ansicht",
+      _R199.NACH_NAME["kameraden"].name(_d185) == "KI-UNTERSTÜTZUNG"
+      and "kameraden" in _sicht185 and "kameraden_zahl" in _sicht185
+      and _R199.anzeige(_d185, "kameraden_zahl", None) == "AUTOMATISCH"
+      and _R199.NACH_NAME["kameraden_zahl"].werte(_d185)[-1] == K.STELLUNG["kameraden_hoechstens"]
+      and "kameraden_zahl" not in [f_.schluessel for f_ in _R199.sichtbar(dict(_d185, kameraden=False), False)])
+_wk185, _gk185 = _paar59("stellung", karte="stellung")
+_wk185._regeln_setzen(dict(_d185, kameraden_zahl=6))
+for _ in range(10):
+    _wk185.schritt(K.NETZ["takt"]); _gk185.schritt(K.NETZ["takt"])
+_n185 = sum(1 for k_ in _wk185.kaempfer.values() if k_.ist_bot and k_.team == 0)
+_wk185.regelwerk["kameraden"] = False
+for _ in range(int(2.5 / K.NETZ["takt"])):     # nachgezaehlt wird jede Sekunde (verwalten_takt)
+    _wk185.schritt(K.NETZ["takt"]); _gk185.schritt(K.NETZ["takt"])
+pruef("... VERBÜNDETE 6: genau sechs KI-Verbuendete (auch mit zwei Spielern); AUS: keine",
+      _n185 == 6 and not any(k_.ist_bot and k_.team == 0 for k_ in _wk185.kaempfer.values()), str(_n185))
+_wk185.verlassen(); _gk185.verlassen()
+# Testmodus: Feindlandung aus dem Spawner
+_tm185 = _TM87.Testmodus(app, karte="stellung")
+pruef("Testmodus: Spawner-Eintrag STELLUNG: FEINDLANDUNG (Team und Anzahl)",
+      any(e_.name == "STELLUNG: FEINDLANDUNG" and "anzahl" in e_.optionen for e_ in _tm185.eintraege),
+      str([e_.name for e_ in _tm185.eintraege if "STELLUNG" in e_.name]))
+_lt185 = _tm185.feindlandung_setzen(pygame.Vector2(_tm185.ich.pos) + pygame.Vector2(260, 0), {"team": 1, "anzahl": 4})
+_tm185.schritt(K.FIXED_DT)
+_vorher185 = sum(1 for k_ in _tm185.kaempfer.values() if getattr(k_, "st_trupp", None) == _lt185["nr"])
+for _ in range(int((K.STELLUNG["vorwarnung"] + 2.0) / K.FIXED_DT)):
+    _tm185.schritt(K.FIXED_DT)
+pruef("... markiert erst, dann landen vier Soldaten in Kapseln",
+      _vorher185 == 0 and sum(1 for k_ in _tm185.kaempfer.values()
+                              if getattr(k_, "st_trupp", None) == _lt185["nr"] and k_.team == 1) == 4)
+_bild185 = pygame.Surface((K.GAME_W, K.GAME_H))
+_tm185.zeichnen(_bild185, 1.0)
+_tm185.verlassen()
 
 print()
 print("FEHLER:", fails or "keine")

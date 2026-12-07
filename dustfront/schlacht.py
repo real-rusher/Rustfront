@@ -803,6 +803,13 @@ class SchlachtTeil:
             if grund and int(wie_viel) > 0:
                 self._punkte_melden(k, int(wie_viel), grund)
 
+    def abschuss_punkte(self, opfer) -> tuple:
+        """(Punkte, Grund) fuer einen Abschuss - in STELLUNG eigene (seit
+        0.34.185, stellung_abschuss)."""
+        if getattr(self, "stellung", False):
+            return self.stellung_abschuss(opfer)
+        return S["punkte"]["abschuss"], "ABSCHUSS"
+
     def _punkte_melden(self, k, n: int, grund: str) -> None:
         """Fuer den Spieler selbst: wofuer es gerade Punkte gab (seit 0.34.138).
         Beim Gast kommt es als Klang-freie Meldung ueber den Stand."""

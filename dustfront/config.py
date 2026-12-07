@@ -808,6 +808,32 @@ BILD_MASS = {
     "wrack_oben":       (24, 30),
     "wrack_2_oben":     (24, 30),
     "wrack_3_oben":     (24, 30),
+    # Satz festung fuer STELLUNG (seit 0.34.185)
+    "hesco":            (TILE, TILE),
+    "hesco_oben":       (TILE, TILE),
+    "hesco_2":          (TILE, TILE),
+    "hesco_2_oben":     (TILE, TILE),
+    "hesco_3":          (TILE, TILE),
+    "hesco_3_oben":     (TILE, TILE),
+    "betonblock":       (TILE, TILE),
+    "betonblock_oben":  (28, 28),
+    "betonblock_2":     (TILE, TILE),
+    "betonblock_2_oben":(28, 28),
+    "betonblock_3":     (TILE, TILE),
+    "betonblock_3_oben":(28, 28),
+    "panzerigel":       (TILE, TILE),
+    "panzerigel_oben":  (26, 26),
+    "panzerigel_2":     (TILE, TILE),
+    "panzerigel_2_oben":(26, 26),
+    "panzerigel_3":     (TILE, TILE),
+    "panzerigel_3_oben":(26, 26),
+    "betonboden":       (TILE, TILE),
+    "betonboden_2":     (TILE, TILE),
+    "betonboden_3":     (TILE, TILE),
+    "betonboden_4":     (TILE, TILE),
+    "betonboden_5":     (TILE, TILE),
+    "betonboden_6":     (TILE, TILE),
+    "betonboden_7":     (TILE, TILE),
     "vignette":         (GAME_W, GAME_H),
 }
 
@@ -1303,8 +1329,7 @@ STELLUNG = dict(
     # 35 und 40 s, und dazu eine halbe Minute Fussmarsch vom Lager.
     erste_bau=20.0,            # Bauzeit vor der ersten Welle (s)
     bau=30.0,                  # Bauzeit zwischen den Wellen (s)
-    anmarsch=1100.0,           # so weit vom Kommandostand tauchen die Soldaten einer Welle auf (px, ausser Sicht)
-    vorposten_jeder=3,         # jeder dritte Soldat der Welle zieht zuerst zu einem Vorposten, die anderen zur Festung
+    vorposten_jeder=3,         # hat die Karte Vorposten: jeder dritte Soldat zieht zuerst dorthin, die anderen zum Stand
     grund=5,                   # Soldaten in Welle 1 ...
     je_welle=2.2,              # ... so viele mehr je Welle
     je_spieler=0.35,           # ... und so viel mehr Anteil je weiterem Menschen
@@ -1312,7 +1337,8 @@ STELLUNG = dict(
     gleichzeitig=16,           # so viele Soldaten der Welle hoechstens zugleich auf der Karte
     schub=4,                   # so viele kommen auf einmal nach
     schub_pause=2.5,           # so lange zwischen zwei Schueben (s)
-    kameraden=3,               # so viele Bots kaempfen mit den Menschen (ROT)
+    kameraden=3,               # so viele Bots kaempfen mit den Menschen (ROT), Regel VERBUENDETE AUTOMATISCH
+    kameraden_hoechstens=8,    # so viele kann man hoechstens fest einstellen (Regel VERBUENDETE)
     bonus=4,                   # Punkte fuer jeden Menschen nach einer gehaltenen Welle
     bonus_je_welle=1,          # ... und so viel mehr je Welle
     kommandostand="KOMMANDOSTAND",   # der Punkt der Karte, der nicht fallen darf
@@ -1325,8 +1351,34 @@ STELLUNG = dict(
     # Mechs am Schirm, nahe der Festung (Welle: Arten).
     mechs={4: ("schreiter",), 6: ("glutstampfer",), 7: ("brecher",), 8: ("schreiter", "glutstampfer"),
            9: ("bollwerk", "brecher"), 10: ("bollwerk", "brecher", "glutstampfer")},
-    fallschirm={5: 1, 8: 1, 9: 2, 10: 2},   # so viele Fallschirmjaeger-Trupps hinter der Mauer
-    abwurf_weite=(420.0, 820.0),            # so weit vom Kommandostand landen Mechs und Springer
+    fallschirm={5: 1, 8: 1, 9: 2, 10: 2},   # so viele Fallschirmjaeger-Trupps je Welle
+    abwurf_weite=(420.0, 820.0),            # Karte ohne Landezonen: so weit vom Kommandostand landet alles
+    # Landungen (seit 0.34.185, gewuenscht: "klar auf der Map markiert, wo
+    # Gegner-Drops und Spawns passieren, wie im Defense Mode in Helldivers").
+    # Jede Welle kommt in Trupps; jeder Trupp wird an einer Landezone der
+    # Karte (`landezoneN:` im Kopf) angekuendigt - auf dem Boden, auf Karte
+    # und Minikarte und mit Pfeil am Bildrand - und landet nach `vorwarnung`
+    # in Kapseln. Fahrzeuge fahren vom Aufmarsch (Basen von BLAU) los, auch
+    # angekuendigt.
+    vorwarnung=8.0,            # so lange vorher wird eine Landung angekuendigt (s)
+    trupp=(3, 5),              # so viele Soldaten landen zusammen
+    landungen_zugleich=2,      # so viele Landungen hoechstens zugleich angekuendigt
+    landung_pause=3.0,         # so lange zwischen zwei Ankuendigungen (s)
+    kapsel_takt=0.3,           # so lange zwischen den Kapseln eines Trupps (s)
+    lz_streuung=110.0,         # so weit um die Mitte der Landezone schlagen sie ein (px)
+    lz_radius=165.0,           # so gross ist die Landezone auf Boden und Karte (px)
+    nachlauf=3.0,              # so lange bleibt die Marke nach der Landung stehen (s)
+    alarm_takt=8.0,            # so oft hoechstens die Meldung DURCHBRUCH (s)
+    # Punkte in STELLUNG (seit 0.34.185, gewuenscht: "das Punktesystem fuer
+    # diesen Modus umbauen"). Sie sind die Waehrung fuer Nachschub und BAUEN
+    # (schlacht_punkte) und zaehlen nicht ins Konto.
+    punkte=dict(
+        abschuss=1,            # je Angreifer
+        vor_der_mauer=1,       # ... mehr, wenn er draussen faellt (noch nicht im Lager)
+        landung=3,             # ein ganzer Trupp faellt, ohne ins Lager zu kommen: fuer jeden Verteidiger
+        kein_durchbruch=4,     # die Welle kam nirgends ins Lager: fuer jeden Verteidiger
+        ohne_verluste=3,       # in der Welle ist kein Verteidiger gefallen
+    ),
     # Bauen (BAUEN in der Nachschubtafel): nur so weit um den Kommandostand.
     bau_weite=900.0,
     sandsack_laenge=3,         # so viele Saecke legt ein Kauf quer
@@ -4692,6 +4744,19 @@ STEHEN = {
     "beton":      dict(hoehe=26.0, rahmen=(0, 0, 32, 32), form="block", fugen=2),
     "truemmer":   dict(hoehe=12.0, rahmen=(3, 3, 26, 26), form="block", fugen=0),
     "wrack":      dict(hoehe=15.0, rahmen=(4, 1, 24, 30), form="block", fugen=1),
+    # Seit 0.34.185 (Satz festung, STELLUNG): die HESCO-Wall ist hoeher als
+    # eine Feldsteinmauer, der Betonblock eine Deckung in Brusthoehe. Der
+    # Panzerigel ist offen ("offen": nur sein Bild, kein Block darunter -
+    # zwischen den Traegern sieht man den Boden).
+    "hesco":      dict(hoehe=26.0, rahmen=(0, 0, 32, 32), form="block", fugen=3),
+    "hesco_2":    dict(hoehe=26.0, rahmen=(0, 0, 32, 32), form="block", fugen=3),
+    "hesco_3":    dict(hoehe=26.0, rahmen=(0, 0, 32, 32), form="block", fugen=3),
+    "betonblock": dict(hoehe=17.0, rahmen=(2, 2, 28, 28), form="block", fugen=1),
+    "betonblock_2": dict(hoehe=17.0, rahmen=(2, 2, 28, 28), form="block", fugen=1),
+    "betonblock_3": dict(hoehe=17.0, rahmen=(2, 2, 28, 28), form="block", fugen=1),
+    "panzerigel": dict(hoehe=6.0, rahmen=(3, 3, 26, 26), form="offen", fugen=0),
+    "panzerigel_2": dict(hoehe=6.0, rahmen=(3, 3, 26, 26), form="offen", fugen=0),
+    "panzerigel_3": dict(hoehe=6.0, rahmen=(3, 3, 26, 26), form="offen", fugen=0),
 }
 
 # Deckung (seit 0.34.26, world.Welt.schuss_halt / deckung). Jede feste
@@ -4749,6 +4814,23 @@ KARTENSAETZE = {
                          "wasser": ("kanal", "kanal_2", "kanal_3"),
                          "seicht": ("kanal_seicht", "kanal_seicht_2", "kanal_seicht_3"),
                          "gitter": ("kasernenplatz", "kasernenplatz_2", "kasernenplatz_3")}},
+    # Seit 0.34.185: STELLUNG - FLUSSTAL, aber die Stellung selbst neu
+    # (art_festung.py): HESCO-Wall statt Feldsteinmauer, Betonbloecke statt
+    # Schrott, Panzerigel statt Findlingen, Betonplatten im Lager.
+    "festung": {"boden": ("gras", "gras_2", "gras_3", "gras_4"),
+                "wand": "hesco", "kaktus": "baum", "klippe": "moosfels", "schrott": "betonblock",
+                "brocken": "panzerigel",
+                "bilder": {"wand": ("hesco", "hesco_2", "hesco_3"),
+                           "fels": ("moosfels", "moosfels_2", "moosfels_3"),
+                           "schrott": ("betonblock", "betonblock_2", "betonblock_3"),
+                           "brocken": ("panzerigel", "panzerigel_2", "panzerigel_3"),
+                           "piste": ("feldweg", "feldweg_2", "feldweg_3", "feldweg_4"),
+                           "kies": ("ufer", "ufer_2", "ufer_3", "ufer_4"),
+                           "gestruepp": ("wiese", "wiese_2", "wiese_3", "wiese_4"),
+                           "pflaster": ("betonboden", "betonboden_5", "betonboden_6", "betonboden_7",
+                                        "betonboden_2", "betonboden", "betonboden_5", "betonboden_6",
+                                        "betonboden_7", "betonboden_3", "betonboden_6", "betonboden_5",
+                                        "betonboden_7", "betonboden_4", "betonboden")}},
 }
 
 # Kachelsaetze mit Varianten (seit 0.34.131): "bilder" ersetzt die
@@ -6886,6 +6968,13 @@ KARTENBILD = dict(
                       wand=(178, 172, 156), fels=(122, 132, 110), wand_licht=(206, 202, 186),
                       wand_dunkel=(96, 100, 86), deckung=(150, 136, 104),
                       deckung_rand=(36, 44, 28), baum=(38, 70, 34)),
+        # Seit 0.34.185: STELLUNG - die HESCO-Wall sandfarben, Platten grau.
+        "festung": dict(sand=(66, 92, 48), piste=(108, 90, 62), kies=(100, 98, 84),
+                        gestruepp=(80, 106, 54), pflaster=(124, 122, 114), dielen=(112, 84, 54),
+                        seicht=(76, 118, 126), wasser=(38, 74, 104), schatten=(34, 50, 28),
+                        wand=(186, 166, 120), fels=(122, 132, 110), wand_licht=(214, 196, 150),
+                        wand_dunkel=(112, 96, 66), deckung=(162, 160, 152),
+                        deckung_rand=(36, 44, 28), baum=(38, 70, 34)),
         "stadt": dict(sand=(118, 108, 94), piste=(44, 44, 48), kies=(100, 94, 88),
                       gestruepp=(74, 102, 56), pflaster=(122, 120, 116), dielen=(140, 136, 128),
                       seicht=(70, 100, 110), wasser=(34, 60, 76), schatten=(30, 30, 34),

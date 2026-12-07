@@ -129,6 +129,7 @@ Testmodus). Diese Seite bekommt dazu eine Zeile:
 
 | Seit | Was im Testmodus dazukam |
 | --- | --- |
+| 0.34.185 | Neuer Spawner-Eintrag (NACHSCHUB): STELLUNG: FEINDLANDUNG (TEAM, ANZAHL bis 8) - eine Landung wie in den Wellen von STELLUNG: 8 s markiert (rote Flaeche mit Countdown am Boden, auf der Minikarte, Zeile oben, Pfeil am Bildrand), dann schlaegt der Trupp in Kapseln ein. Mit INFO (Taste 8) steht ueber jeder Kapsel die Restzeit. Die Karte STELLUNG laesst sich im Testmodus laden (neuer Satz festung). |
 | 0.34.183 | HÖLLENKAPSEL: ICH / BOT zeigen die neue Kapsel (stehender Zylinder in 3D, klein, schneller Fall); waehrend sie am Boden steckt, ist sie ein Ziel - Schuesse aus dem Spawner (SPIELER, BOT) bleiben an ihr haengen. |
 | 0.34.182 | Neue Spawner-Eintraege (FIGUREN): HÖLLENKAPSEL: ICH - die eigene Figur faellt in der Kapsel auf die Stelle, lenkbar mit W/A/S/D; HÖLLENKAPSEL: BOT - ein Bot der gewaehlten Seite faellt und lenkt auf den naechsten Gegner. INFO-Ansicht (Taste 8): "KAPSEL x S", bei Bots die Linie zu ihrem Lenkziel. |
 | 0.34.181 | WELT > MECHKÖNIG: Bots, die danach dazukommen, holen sich den Mech (Bots duerfen in MECHKOENIG fahren). Die Gastfehler (Fahren, Uebernehmen) sind Netzfehler und lassen sich nur mit einem Gast nachstellen: `tests/gastprobe.py`. |

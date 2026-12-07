@@ -412,6 +412,10 @@ def eintraege() -> list:
                 lambda t, p, e, w: t.funkmast_setzen(p, w), mehrfach=False),
         Eintrag("STELLUNG: ANGRIFFSTRUPP", "NACHSCHUB", ("team",),
                 lambda t, p, e, w: t.angriffstrupp_setzen(p, w), mehrfach=False),
+        # STELLUNG (seit 0.34.185): eine angekuendigte Landung wie in den
+        # Wellen - markiert, Countdown, dann ein Trupp in Kapseln.
+        Eintrag("STELLUNG: FEINDLANDUNG", "NACHSCHUB", ("team", "anzahl"),
+                lambda t, p, e, w: t.feindlandung_setzen(p, w), mehrfach=False),
         Eintrag("ABWURF: MUNITION", "NACHSCHUB", ("team",),
                 lambda t, p, e, w: t.nachschub_setzen("munition", p, w), mehrfach=False),
         Eintrag("ABWURF: MEDKITS", "NACHSCHUB", ("team",),
@@ -2301,6 +2305,19 @@ class Testmodus(Gefecht):
             k.vorher.update(stelle)
             raus.append(k)
         return raus
+
+    def feindlandung_setzen(self, pos, w: dict) -> dict:
+        """Eine Landung wie in STELLUNG (seit 0.34.185): `vorwarnung` Sekunden
+        markiert (Boden, Karte, Pfeil am Rand), dann schlaegt ein Trupp der
+        Seite in Kapseln ein - so viele wie ANZAHL, hoechstens 8."""
+        from .stellung import TRUPP
+        team = int(w.get("team", 1)) if str(w.get("team", 1)).lstrip("-").isdigit() else 1
+        team = team if team in (0, 1) else 1
+        try:
+            n = max(1, min(8, int(w.get("anzahl", 4))))
+        except (TypeError, ValueError):
+            n = 4
+        return self.landung_ankuendigen(pygame.Vector2(pos), TRUPP, n, "TESTLANDUNG", team)
 
     def kisten_anzuenden(self, mitte, weite: float = 420.0) -> int:
         """Holzkisten um `mitte` so heiss machen, dass sie im naechsten

@@ -288,9 +288,18 @@ FELDER = (
     # Seit 0.34.180 (gewuenscht): die Bot-Kameraden in STELLUNG abschaltbar.
     # Sonst kaemen sie immer (K.STELLUNG kameraden), auch wer zu zweit allein
     # verteidigen will.
-    Feld("kameraden", "BOT-KAMERADEN", "RUNDE", True, None, schalter=True,
+    # Seit 0.34.185 heisst sie KI-UNTERSTUETZUNG (gewuenscht: "einstellen
+    # koennen, ob man Friendly-AI-Support hat"), und darunter steht, wie
+    # viele es sind.
+    Feld("kameraden", "KI-UNTERSTÜTZUNG", "RUNDE", True, None, schalter=True,
          gilt=lambda d: bool(_regeln(d).get("stellung")),
-         hilfe="AN: EIN PAAR BOTS VERTEIDIGEN MIT (WENIGER, JE MEHR SPIELER DA SIND). AUS: NUR DIE SPIELER."),
+         hilfe="AN: KI-VERBÜNDETE VERTEIDIGEN MIT. AUS: NUR DIE SPIELER."),
+    # 0: AUTOMATISCH - wie bisher K.STELLUNG kameraden, weniger je weiterem
+    # Spieler und nach der Schwierigkeit. Sonst genau so viele.
+    Feld("kameraden_zahl", "VERBÜNDETE", "RUNDE", 0, lambda d, u: range(0, K.STELLUNG["kameraden_hoechstens"] + 1),
+         text=lambda v, d, u: "AUTOMATISCH" if not v else "%d BOTS" % v, einzug=True,
+         gilt=lambda d: bool(_regeln(d).get("stellung")) and bool(d.get("kameraden", True)),
+         hilfe="WIE VIELE KI-VERBÜNDETE. AUTOMATISCH: WENIGER, JE MEHR SPIELER DA SIND."),
     # Seit 0.34.181 je Spielart eine Vorgabe (MODI bots_vorgabe): in den
     # Team-Spielarten ohne Horde (MECHKOENIG, KONVOI, STURMLANDUNG ...) kam mit
     # zwei Menschen sonst nie ein Gegner (gemeldet).
@@ -413,7 +422,8 @@ NACH_NAME = {f.schluessel: f for f in FELDER}
 # Karte, Dauer und Ausruestung sehen und nicht sechzehn Zeilen. Alles
 # andere steht unter ERWEITERT und behaelt dort seinen Wert, auch wenn
 # es gerade nicht zu sehen ist.
-EINFACH = ("modus", "karte", "runden", "ende_art", "ende_wert", "bots", "kameraden", "schlacht_seite", "freischalten",
+EINFACH = ("modus", "karte", "runden", "ende_art", "ende_wert", "bots", "kameraden", "kameraden_zahl",
+           "schlacht_seite", "freischalten",
            "huegel_zeit", "schwierigkeit", "loadouts", "loadout_nr",
            "faehigkeiten")
 for _f in FELDER:

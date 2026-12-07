@@ -3142,7 +3142,7 @@ class Spieler(Wesen):
                     from . import effekte
                     effekte.ring(self.welt, self.pos.x, self.pos.y + 3, self.ebene,
                                  3.0, 15.0, 0.7, (178, 214, 222))
-                elif not (getattr(self.welt, "satz", "") == "gruen"
+                elif not (getattr(self.welt, "satz", "") in ("gruen", "festung")
                           and self.welt.ebene(self.ebene).kachel(
                               int(self.pos.x // K.TILE), int(self.pos.y // K.TILE))
                           in (K.BODEN, K.GESTRUEPP)):

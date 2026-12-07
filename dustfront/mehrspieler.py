@@ -5020,6 +5020,8 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             # aus dem Spawner, ohne SCHLACHT.
             self.schlacht_schritt(dt)
         self.front_schritt(dt)          # prueft selbst, ob die Front gilt (auch Testmodus)
+        if not self.stellung and self.__dict__.get("st_landungen"):
+            self.landungen_schritt(dt)  # Landungen aus dem Spawner des Testmodus (seit 0.34.185)
         if self.schlacht:
             self.schlacht_schritt(dt)
             self.stellung_schritt(dt)         # STELLUNG (seit 0.34.173): Wellen und Bauzeit
@@ -5958,7 +5960,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                     toeter.abschuesse += K.GEFECHT["punkt_abschuss"]
                     if not k.__dict__.pop("_down_gebucht", False):
                         # Nicht schon beim Umwerfen gebucht (seit 0.34.134).
-                        self.schlacht_punkte(toeter, K.SCHLACHT["punkte"]["abschuss"], "ABSCHUSS")
+                        self.schlacht_punkte(toeter, *self.abschuss_punkte(k))
                         self.serie_punkte(toeter, "abschuss")
                     toeter.opfer[k.nummer] = toeter.opfer.get(k.nummer, 0) + 1
                     if k.toeter_waffe:
@@ -6012,7 +6014,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             k._down_gebucht = True
             toeter = getattr(k.toeter, "von", k.toeter)
             if isinstance(toeter, Kaempfer) and toeter is not k and toeter.team != k.team:
-                self.schlacht_punkte(toeter, K.SCHLACHT["punkte"]["abschuss"], "ABSCHUSS")
+                self.schlacht_punkte(toeter, *self.abschuss_punkte(k))
                 self.serie_punkte(toeter, "abschuss")
             else:
                 k._down_gebucht = False                  # ohne Gegner: beim Tod wie bisher
@@ -9028,6 +9030,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             self.dropzonen_zeichnen(flaeche, ebene, ecke)
         self.front_boden_zeichnen(flaeche, ebene, ecke)
         self.evak_boden_zeichnen(flaeche, ebene, ecke)     # EVAKUIERUNG: Relais und Landezone
+        self.stellung_boden_zeichnen(flaeche, ebene, ecke)  # STELLUNG: Landezonen (seit 0.34.185)
         self._zonenkreis_zeichnen(flaeche, ebene, ecke)
 
     def _zonenkreis_zeichnen(self, flaeche, ebene: int, ecke) -> None:
