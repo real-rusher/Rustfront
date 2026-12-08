@@ -444,8 +444,10 @@ def eintraege() -> list:
         # fuehrt in Richtung WINKEL (im Spiel: zweiter Klick auf der Karte).
         Eintrag("NAPALM-ANGRIFF", "NACHSCHUB", ("team", "winkel"),
                 lambda t, p, e, w: t.nachschub_setzen("napalm", p, w), mehrfach=False),
-        Eintrag("FALLSCHIRMJÄGER", "NACHSCHUB", ("team",),
-                lambda t, p, e, w: t.nachschub_setzen("fallschirmjaeger", p, w), mehrfach=False),
+        # Seit 0.34.183 statt der Fallschirmjaeger: die Truppenkapsel mit vier
+        # Bots, die ueber die sechs Rampen aussteigen (truppenkapsel.py).
+        Eintrag("TRUPPENKAPSEL", "NACHSCHUB", ("team",),
+                lambda t, p, e, w: t.nachschub_setzen("truppenkapsel", p, w), mehrfach=False),
         Eintrag("MEDKIT", "BEUTE", ("anzahl", "streuung"), _beute_setzer("medkit")),
         Eintrag("MUNITIONSKISTE", "BEUTE", ("anzahl", "streuung"),
                 _beute_setzer("munition")),
@@ -1669,6 +1671,8 @@ class Testmodus(Gefecht):
             return u
         if was == "fallschirmjaeger":
             return self.fallschirmjaeger_abwerfen(pos, team)
+        if was == "truppenkapsel":
+            return self.truppenkapsel_rufen(pos, team, vorlauf=1.0)
         if was == "napalm":
             from .schlacht import Luftangriff
             richtung = pygame.Vector2(1, 0).rotate(float(w.get("winkel", 0.0) or 0.0))
@@ -3054,6 +3058,18 @@ class Testmodus(Gefecht):
                 # Anzeige je Liegendem kostete nach einer Schlacht spuerbar.
                 SCHRIFT.zeichnen(ziel, "VERWUNDET", int(p.x), int(p.y) + 14, K.C_AMBER, 1,
                                  ausrichtung="mitte")
+                continue
+            if "tk_ort" in k.__dict__:
+                # In der Truppenkapsel (seit 0.34.183): sitzt noch, oder laeuft
+                # seine Rampe hinunter (Linie: wohin).
+                if k.kapsel_steckt > 0.0:
+                    text = "TRUPPENKAPSEL: SITZT %.1f S" % k.kapsel_steckt
+                else:
+                    from .truppenkapsel import tuer_richtung, rampe_ende
+                    raus = k.tk_ort + tuer_richtung(k.tk_tuer) * rampe_ende()
+                    pygame.draw.line(ziel, K.C_TEAL, p, kam.zu_bild(raus), 1)
+                    text = "TRUPPENKAPSEL: RAUS, LUKE %d" % (k.tk_tuer + 1)
+                SCHRIFT.zeichnen(ziel, text, int(p.x), int(p.y) + 14, K.C_AMBER, 1, ausrichtung="mitte")
                 continue
             if getattr(k, "kapsel_rest", 0.0) > 0.0:
                 # In der Hoellenkapsel (seit 0.34.182): wohin er lenkt.

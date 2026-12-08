@@ -73,6 +73,7 @@ from .konvoi import KonvoiTeil
 from .beutezug import BeutezugTeil
 from .sturmlandung import SturmlandungTeil
 from .absprung import AbsprungTeil, im_absprung
+from .truppenkapsel import TruppenkapselTeil
 from .front_karte import FrontKarteTeil, WerferKarteTeil
 from .luft import LuftTeil
 from .gastseite import GastTeil, WirtTeil
@@ -898,7 +899,7 @@ def _version_kleiner(a: str, b: str) -> bool:
 
 
 class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTeil, EvakuierungTeil, MechkoenigTeil, KonvoiTeil, BeutezugTeil,
-              SturmlandungTeil, AbsprungTeil,
+              SturmlandungTeil, AbsprungTeil, TruppenkapselTeil,
               FrontTeil, FrontKarteTeil,
               WerferKarteTeil, LuftTeil, GastTeil, WirtTeil):
     # Die Faehigkeiten der Klassen (Taste C, seit 0.34.73) legen Dinge aus
@@ -3025,6 +3026,8 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             return
         if self.absprung_eingabe(k, ein):
             return                          # in der Kapsel: nur lenken (seit 0.34.182)
+        if self.truppenkapsel_eingabe(k, ein):
+            return                          # die Rampe hinunter (seit 0.34.183)
         knoepfe = ein.get("knoepfe") or []
         if isinstance(knoepfe, list) and "aufgeben" in knoepfe:
             self.aufgeben(k)                # RESPAWN im Escape-Menue (seit 0.34.129)

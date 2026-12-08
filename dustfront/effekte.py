@@ -354,6 +354,11 @@ def _zeichne(ziel, f: Fx, ex: float, ey: float) -> None:
         from . import kapsel
         kapsel.fx_zeichnen(ziel, f, x, y)
         return
+    if f.art in GROSSE_ARTEN:
+        # Die Truppenkapsel (seit 0.34.183, truppenkapsel.py).
+        from . import truppenkapsel
+        truppenkapsel.fx_zeichnen(ziel, f, x, y)
+        return
     if f.art == "rauch":
         r = f.r0 + (f.r1 - f.r0) * (1.0 - (1.0 - a) ** 2)
         s = ballen(int(r), f.palette, f.variante % 4)
@@ -459,6 +464,11 @@ def _zeichne(ziel, f: Fx, ex: float, ey: float) -> None:
         ziel.blit(s2, (int(x - r), int(y - r)), special_flags=pygame.BLEND_ADD)
 
 
+# Teilchen, die weit ueber ihren Ort hinausreichen (die Truppenkapsel mit ihren
+# Rampen und Flossen, schraeg in der Perspektive): sie fallen erst spaeter aus dem Bild.
+GROSSE_ARTEN = frozenset(("tkapsel_boden", "tkapsel"))
+
+
 def zeichnen(ziel, liste, ebene: int, ecke, boden: bool) -> None:
     """Alle Teilchen der Ebene in dieser Schicht."""
     ex, ey = ecke.x, ecke.y
@@ -467,7 +477,9 @@ def zeichnen(ziel, liste, ebene: int, ecke, boden: bool) -> None:
         if f.ebene != ebene or f.boden != boden:
             continue
         if not (-120 < f.x - ex < breite + 120 and -220 < f.y - ey - f.z < hoehe + 120):
-            continue
+            if f.art not in GROSSE_ARTEN or not (-240 < f.x - ex < breite + 240
+                                                 and -240 < f.y - ey < hoehe + 240):
+                continue
         _zeichne(ziel, f, ex, ey)
 
 
@@ -1561,6 +1573,11 @@ def _kapsel():
     return kapsel
 
 
+def _truppenkapsel():
+    from . import truppenkapsel
+    return truppenkapsel
+
+
 def _seite_hoehe(radius: float) -> tuple:
     """Fallschirme: `radius` = Hoehe * 10 + Seite (0 oder 1)."""
     r = int(round(radius))
@@ -1597,4 +1614,8 @@ ARTEN = {
     # Die Abwurfkapsel (seit 0.34.155, kapsel.py): r = kapsel.kodieren(Laenge, Seite, Winkel).
     "kapsel_einschlag": lambda w, p, e, r: _kapsel().einschlag(w, p, e, r),
     "kapsel_auf": lambda w, p, e, r: _kapsel().auf(w, p, e, r),
+    # Die Truppenkapsel (seit 0.34.183, truppenkapsel.py): r = Seite + 1.
+    "truppen_einschlag": lambda w, p, e, r: _truppenkapsel().einschlag(w, p, e, r),
+    "truppen_auf": lambda w, p, e, r: _truppenkapsel().auf(w, p, e, r),
+    "truppen_rampen": lambda w, p, e, r: _truppenkapsel().rampen(w, p, e, r),
 }

@@ -1325,7 +1325,8 @@ STELLUNG = dict(
     # Mechs am Schirm, nahe der Festung (Welle: Arten).
     mechs={4: ("schreiter",), 6: ("glutstampfer",), 7: ("brecher",), 8: ("schreiter", "glutstampfer"),
            9: ("bollwerk", "brecher"), 10: ("bollwerk", "brecher", "glutstampfer")},
-    fallschirm={5: 1, 8: 1, 9: 2, 10: 2},   # so viele Fallschirmjaeger-Trupps hinter der Mauer
+    # So viele Truppenkapseln hinter der Mauer (seit 0.34.183 statt Fallschirmjaegern).
+    kapseln={5: 1, 8: 1, 9: 2, 10: 2},
     abwurf_weite=(420.0, 820.0),            # so weit vom Kommandostand landen Mechs und Springer
     # Bauen (BAUEN in der Nachschubtafel): nur so weit um den Kommandostand.
     bau_weite=900.0,
@@ -1441,6 +1442,43 @@ ABSPRUNG = dict(
     # man lenken kann) und zum Einschlag wieder zurueck.
     zoom=1.5,
     spur_takt=0.035, spur_laenge=40,   # Rauchspur: so oft ein Ort, so viele hoechstens
+)
+
+# Die Truppenkapsel (seit 0.34.183, truppenkapsel.py, art_truppenkapsel.py):
+# ersetzt die Fallschirmjaeger. Gewuenscht "wie die Landekapseln aus 40k ...
+# 6 Tueren, sechseckige Form": sie faellt schnell und stabil, schlaegt ein, und
+# nach `auf_nach` Sekunden sprengen Bolzen ihre sechs Luken ab, die als Rampen
+# auf den Boden fallen. Sechs Sitze, aber nur `anzahl` = 4 Bots - einer weniger
+# als vorher am Schirm ("sie werden durch die reduzierte Anzahl halt etwas
+# schwaecher"). Alle Masse in Welt-Pixeln.
+TRUPPENKAPSEL = dict(
+    anzahl=4,                  # so viele Bots steigen aus (sechs Sitze)
+    radius=27.0,               # Eckradius der sechseckigen Grundplatte
+    sockel=3.0,                # so hoch ist die Grundplatte (der Boden innen)
+    hoehe=44.0,                # so hoch reichen die Luken (der Kopfring)
+    kopf=9.0,                  # Eckradius oben, wo die Luken anliegen
+    flosse=68.0,               # so hoch ragen die Flossen an den Ecken
+    luke_dicke=2.2,
+    fall=dict(hoehe=900.0, tempo=300.0, beschl=600.0),   # gut 1,3 s Fall
+    perspektive=1.6,           # so viel groesser erscheint sie ganz oben (wie ABSPRUNG)
+    bild_hoch=70.0,            # so weit ueber ihrem Ziel steht sie im Bild ganz oben
+    vorlauf=1.8,               # so lange steht die Markierung, bevor sie faellt (s)
+    fuss=30.0,                 # so viel Platz braucht der Rumpf (px, Radius)
+    bahn_frei=8.0,             # ... und jede Rampe so breit frei
+    treffer_weite=30.0,        # wer so nah am Einschlag steht, wird getroffen
+    quetschen=400.0, fahrzeug=220.0, mast=260.0,           # Schaden darunter (andere Seite)
+    auf_nach=0.7,              # so lange steht sie geschlossen (s) ...
+    bolzen=0.08,               # ... die Bolzen knallen, dann fallen die Luken
+    tuer_fall=0.42,            # so lange fallen sie (s)
+    federn=0.16, feder_grad=7.0,                          # und federn einmal nach
+    sitz=15.0,                 # dort stehen die Bots auf (px vor der Mitte, Richtung ihrer Luke)
+    raus_versatz=0.15,         # einer nach dem anderen (s)
+    raus_hoechstens=1.6,       # so lange laufen sie hoechstens die Rampe hinunter (s), geschuetzt
+    raus_ueber=6.0,            # draussen sind sie so weit hinter dem Rampenende (px)
+    schutz=0.8,                # so lange sind sie danach noch geschuetzt (s)
+    liegen=60.0,               # so lange liegt die offene Kapsel da (s), dann verblasst sie
+    nicht_basis=900.0,         # nie naeher an der eigenen Basis (im Nachschub)
+    faktor=2.5,                # hoechstens so viele Bots aus Kapseln je Seite: Faktor mal Kaempfer je Seite
 )
 
 # Das Funkgeraet der Fahrzeuge (seit 0.34.95, gewuenscht): sitzt ein Bot
@@ -1569,7 +1607,9 @@ SCHLACHT = dict(
         ("krad", 2, "DROPZONE: KRAD"),
         ("aufklaerung", 4, "AUFKLÄRUNGSDROHNE"),
         ("napalm", 7, "NAPALM-ANGRIFF"),
-        ("fallschirmjaeger", 6, "FALLSCHIRMJÄGER"),
+        # Die Truppenkapsel (seit 0.34.183) ersetzt die Fallschirmjaeger: vier
+        # Bots statt fuenf, dafuer schnell und mit Einschlag.
+        ("truppenkapsel", 6, "TRUPPENKAPSEL"),
         ("panzerwagen", 6, "DROPZONE: PANZERWAGEN"),
         ("panzer", 9, "DROPZONE: PANZER"),
         ("jagdpanzer", 8, "DROPZONE: JAGDPANZER"),
@@ -1604,7 +1644,7 @@ SCHLACHT = dict(
     # je Gruppe eine Ueberschrift. (Ueberschrift, Spalte, Eintraege). Was hier
     # fehlt, steht unten in der rechten Spalte unter SONST.
     nachschub_gruppen=(
-        ("UNTERSTÜTZUNG", 0, ("munition", "medkit", "aufklaerung", "fallschirmjaeger", "napalm")),
+        ("UNTERSTÜTZUNG", 0, ("munition", "medkit", "aufklaerung", "truppenkapsel", "napalm")),
         ("WAFFEN", 0, ("waffe_flammenwerfer", "waffe_panzerbuechse", "waffe_minigun",
                        "waffe_raketenbuendel", "waffe_spule")),
         ("SCHWER", 0, ("panzer", "jagdpanzer", "werfer")),
@@ -1616,7 +1656,7 @@ SCHLACHT = dict(
     ),
     # Kurze Namen fuer die Tafel (der volle steht unten, wenn man waehlt).
     nachschub_kurz=dict(munition="MUNITION", medkit="SANITÄT", aufklaerung="DROHNE",
-                        fallschirmjaeger="FALLSCHIRM", napalm="NAPALM", bau_sandsack="SANDSACKWALL",
+                        truppenkapsel="TRUPPENKAPSEL", napalm="NAPALM", bau_sandsack="SANDSACKWALL",
                         bau_ausbessern="AUSBESSERN", bau_mg="MG-NEST"),
     # FREISCHALTEN (seit 0.34.129, Regel der Runde): was man kaufen kann, kommt
     # in Stufen - nicht nach festen Minuten, sondern nach dem Spielverlauf,
@@ -1626,7 +1666,7 @@ SCHLACHT = dict(
     # `stufen`: Anteil, ab dem Stufe 1, 2, 3 gilt; `hoechstens`: spaetestens
     # nach so vielen Sekunden (lange Runden warten sonst zu lange). AUS: alles sofort.
     stufe=dict(munition=0, medkit=0, krad=0, buggy=0, aufklaerung=0, bau_sandsack=0, bau_ausbessern=0, bau_mg=0,
-               panzerwagen=1, flakwagen=1, funkwagen=1, fallschirmjaeger=1, napalm=1,
+               panzerwagen=1, flakwagen=1, funkwagen=1, truppenkapsel=1, napalm=1,
                panzer=2, jagdpanzer=2, schreiter=2, spulenwagen=2, tragschrauber=2,
                brecher=2, glutstampfer=2, bollwerk=2,
                werfer=3,
@@ -1652,7 +1692,7 @@ SCHLACHT = dict(
                          munition="DREI KISTEN AM FALLSCHIRM", medkit="DREI MEDKITS AM FALLSCHIRM",
                          buggy="EINMAL, AUF FREIEM GELÄNDE", aufklaerung="DECKT AUF, MARKIERT LANGE",
                          panzerwagen="EINMAL, AUF FREIEM GELÄNDE", panzer="EINMAL, AUF FREIEM GELÄNDE",
-                         fallschirmjaeger="FÜNF BOTS AM SCHIRM, IN FORMATION",
+                         truppenkapsel="VIER BOTS ÜBER SECHS RAMPEN, ZERDRÜCKT, WAS DRUNTER STEHT",
                          napalm="ZWEI KLICKS: START, DANN RICHTUNG",
                          waffe_minigun="IN DER KAPSEL, BEIM TOD LIEGT SIE DA",
                          waffe_flammenwerfer="IN DER KAPSEL, BEIM TOD LIEGT ER DA",
@@ -1707,7 +1747,8 @@ SCHLACHT = dict(
     # eigenen Leute und im Kreis einer eigenen Drohne.
     karte_sicht=650.0,
     karte_nebel=(10, 8, 6, 170),
-    # Fallschirmjaeger (seit 0.34.100): anzahl Bots der eigenen Seite, in einer
+    # Fallschirmjaeger (seit 0.34.100; seit 0.34.183 nicht mehr im Nachschub -
+    # die Truppenkapsel ersetzt sie): anzahl Bots der eigenen Seite, in einer
     # Keilformation (abstand px) innerhalb breite px um den Punkt, nie naeher
     # als nicht_basis an der eigenen Basis. Sie beginnen hoehe hoch und sinken
     # mit sinken px/s; in der Luft tun sie nichts, sehen aber schon.

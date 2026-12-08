@@ -1516,6 +1516,68 @@ def fallschirmjaeger():
         pruef("Seed %d: gelandet, und dann wird gekaempft" % seed, gelandet and im_kampf)
 
 
+def truppenkapsel():
+    """Gewuenscht (0.34.183): die Truppenkapsel ersetzt die Fallschirmjaeger.
+    Vier Bots sitzen darin, bis die Rampen liegen - so lange ist keiner ein
+    Ziel, und keiner schiesst (auch nicht auf der Rampe). Die Gegner sehen
+    sie aber und gehen in Stellung. Dann laufen sie ueber ihre Rampen
+    hinaus, und es wird gekaempft wie immer."""
+    from dustfront import truppenkapsel as TKM
+    print("\n-- Truppenkapsel: wer darin sitzt, ist kein Ziel; ueber die Rampen hinaus, dann Kampf")
+    for seed in (61, 62, 63):
+        tm = neu(seed)
+        tx, ty, v = W.flaeche(tm, random.Random(seed), 30, 16)
+        rote = [tm.bot_setzen(v(4 + 2 * i, 8), 0, {"team": 0, "hirn": "goap" if i % 2 else "klassisch"})
+                for i in range(4)]
+        tm.nachschub_setzen("truppenkapsel", v(19, 8), {"team": 1})
+        blaue = []
+        for _ in range(int(6.0 / DT)):
+            tm.schritt(DT)
+            blaue = [k for k in tm.kaempfer.values() if getattr(k, "truppenkapsel", False)]
+            if blaue:
+                break
+        ort = pygame.Vector2(blaue[0].tk_ort) if blaue else pygame.Vector2(v(19, 8))
+        zahl = {"ziel_drin": 0, "schuss_drin": 0}
+        raus = {}                 # Bot -> (Stelle, Luke), wo er fertig war
+        tueren = {id(k): k.__dict__.get("tk_tuer") for k in blaue}
+        schuesse = Schuesse(tm, blaue)
+
+        def messen(tm=tm, zahl=zahl, schuesse=schuesse, blaue=blaue, raus=raus, tueren=tueren):
+            n0 = len(schuesse.liste)
+            schuesse.schritt()
+            drin = [k for k in blaue if "tk_ort" in k.__dict__]
+            for _t, von, _p, _r in schuesse.liste[n0:]:
+                if von in drin:
+                    zahl["schuss_drin"] += 1
+            sitzen = [k for k in drin if k.kapsel_steckt > 0.0]
+            for k in rote:
+                if k.lebt and k.hirn.ziel in sitzen:
+                    zahl["ziel_drin"] += 1
+            for k in blaue:
+                if id(k) not in raus and "tk_ort" not in k.__dict__ and k.lebt:
+                    raus[id(k)] = (pygame.Vector2(k.pos), tueren[id(k)])
+        laufen(tm, TKM.offen_zeit() + 4.0, messen)
+        reagiert = sum(1 for k in rote if getattr(k.hirn, "springer_gesehen", None) is not None)
+        pruef("Seed %d: vier Bots in der Kapsel; keiner ist Ziel, solange er sitzt, keiner schiesst vor dem Rampenende"
+              % seed, len(blaue) == K.TRUPPENKAPSEL["anzahl"] and zahl["ziel_drin"] == 0 and zahl["schuss_drin"] == 0,
+              "%d Bots, %d / %d" % (len(blaue), zahl["ziel_drin"], zahl["schuss_drin"]))
+        pruef("Seed %d: die Gegner haben sie gesehen (und gehen in Stellung)" % seed, reagiert >= 2,
+              "%d von %d" % (reagiert, len(rote)))
+        # Jeder ist ueber seine eigene Rampe hinaus: am Ende draussen, in Richtung seiner Luke.
+        ueber = [p_.distance_to(ort) >= TKM.rampe_ende() - 2.0
+                 and TKM.tuer_richtung(t_).dot((p_ - ort).normalize()) > 0.9
+                 for p_, t_ in raus.values()]
+        pruef("Seed %d: alle vier laufen ueber ihre eigene Rampe hinaus" % seed,
+              len(raus) == len(blaue) and blaue and all(ueber),
+              str([(round(p_.distance_to(ort)), t_) for p_, t_ in raus.values()]))
+        laufen(tm, 10.0)
+        im_kampf = any(k.lebt and k.hirn.ziel in blaue for k in rote) or any(
+            k.lebt and k.hirn.ziel in rote for k in blaue) or any(
+            not k.lebt or k.am_boden for k in blaue + rote)
+        tm.verlassen()
+        pruef("Seed %d: draussen wird gekaempft" % seed, im_kampf)
+
+
 def napalm():
     """Gewuenscht (0.34.101): ein Napalm-Angriff setzt eine Bahn unregelmaessig
     in Brand. Bots meiden die Feuer und laufen hinaus; wer darin steht,
@@ -2048,7 +2110,7 @@ def armee_menschen():
 
 TEILE = [nach_der_schlacht, kein_fehlfeuer, deckung_dicht, abschnitte, bergen, feuerschutz, mauern,
          planer, bergen_fluessig, drehen, keine_flucht, marsch, grosse_trupps, gefahren,
-         panzer_bot, schreiter_bot, mechs_bot, durchs_loch, sniper_finden, sniper_anlegen, mg_niederhalten_weit, spuren, feuer_umweg, fahrzeug_bots, vorstoss, fallschirmjaeger, napalm, front, verteilung, ausweichen, kolonne,
+         panzer_bot, schreiter_bot, mechs_bot, durchs_loch, sniper_finden, sniper_anlegen, mg_niederhalten_weit, spuren, feuer_umweg, fahrzeug_bots, vorstoss, fallschirmjaeger, truppenkapsel, napalm, front, verteilung, ausweichen, kolonne,
          krad_zu_zweit, panzerbuechse_schuetze,
          armee_raeumen, armee_kolonne, armee_vip, armee_verteidigen, armee_menschen]
 #

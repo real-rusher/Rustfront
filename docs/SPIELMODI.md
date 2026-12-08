@@ -47,7 +47,9 @@ trägt ein, was fertig ist (Version, Tests, Testmodus).
   Ziel ist der Kommandostand. Ab Welle 3 Panzerwagen, ab 5 ein Werfer, der auf
   gesehene Ziele schießt, ab 7 Mechs per Höllenkapsel *hinter* der Mauer, Welle
   10 Endkampf (BOLLWERK + Panzer). Angreifer tragen C4 und sprengen Mauern auf –
-  die Zerstörung wird zur Mechanik.
+  die Zerstörung wird zur Mechanik. Seit 0.34.183 landen in den Wellen 5, 8, 9
+  und 10 außerdem Truppenkapseln mit je vier Soldaten (vorher Fallschirmtrupps,
+  `K.STELLUNG["kapseln"]`).
 * **Bauphase** zwischen den Wellen (Vorgabe 40 s): Punkte aus Abschüssen kaufen
   Nachschub (Tafel wie SCHLACHT, eigene Liste): SANDSACKWAND, MAUER AUSBESSERN
   (setzt zerstörte Mauerkacheln der Basis aus `kachel_log` zurück), MG-NEST

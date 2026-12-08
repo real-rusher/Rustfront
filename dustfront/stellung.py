@@ -130,11 +130,12 @@ class StellungTeil:
         self.st_plan.reverse()                 # pop() nimmt von hinten
         for art in T["mechs"].get(w, ()):
             self._stellung_abwurf(art)
-        for _ in range(T["fallschirm"].get(w, 0)):
+        # Truppenkapseln (seit 0.34.183 statt Fallschirmjaegern): ihre Bots
+        # gehoeren zur Welle; bis sie gelandet ist, zaehlt ihre Zone als unterwegs.
+        for _ in range(T["kapseln"].get(w, 0)):
             punkt = self.stellung_landeplatz()
             if punkt is not None:
-                for k in self.fallschirmjaeger_abwerfen(punkt, 1):
-                    k.st_welle = True
+                self.truppenkapsel_rufen(punkt, 1, st_welle=True)
         self.st_schub_rest = 0.0
         self.welt.klang("rundenstart", 0.8)
         self._meldung = "WELLE %d VON %d" % (w, T["wellen"])

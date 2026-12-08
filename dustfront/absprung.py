@@ -203,6 +203,8 @@ class AbsprungTeil:
         for k in list(self.kaempfer.values()):
             if not im_absprung(k):
                 continue
+            if "tk_ort" in k.__dict__:
+                continue                    # sitzt in einer Truppenkapsel (seit 0.34.183, truppenkapsel.py)
             if not k.lebt:
                 k.kapsel_rest = k.kapsel_steckt = 0.0
                 k.trefferbar = True
@@ -258,11 +260,14 @@ class AbsprungTeil:
                     k.vorher.update(neben)
                 k.ebene = self.welt.oberste_ebene(neben)
 
-    def _kapsel_treffen(self, k, p, ebene: int) -> None:
-        """Was unter der Kapsel steht, wenn sie einschlaegt."""
+    def _kapsel_treffen(self, k, p, ebene: int, werte=None, team=None) -> None:
+        """Was unter der Kapsel steht, wenn sie einschlaegt. `werte`: Weite und
+        Schaden (treffer_weite, quetschen, fahrzeug, mast) - seit 0.34.183 auch
+        die der Truppenkapsel; `team`, wenn `k` fehlt."""
         from .entities import schaden_an
-        weite = A["treffer_weite"]
-        team = getattr(k, "team", -1)
+        A_ = A if werte is None else werte
+        weite = A_["treffer_weite"]
+        team = getattr(k, "team", -1) if team is None else int(team)
         for w in list(self.kaempfer.values()):
             if w is k or not w.lebt or int(w.ebene) != ebene or im_absprung(w):
                 continue
@@ -278,7 +283,7 @@ class AbsprungTeil:
                 if self.welt.frei(ort, w.radius, ebene):
                     w.pos.update(ort)
                 continue
-            schaden_an(w, A["quetschen"], (w.pos - p) * 4.0, k, "spreng", p)
+            schaden_an(w, A_["quetschen"], (w.pos - p) * 4.0, k, "spreng", p)
         # Alles andere, was getroffen werden kann und nicht zur eigenen Seite
         # gehoert: Zombies, Geraete, Drohnen am Boden.
         kaempfer = {id(x) for x in self.kaempfer.values()}
@@ -290,7 +295,7 @@ class AbsprungTeil:
                     or not getattr(w, "trefferbar", False) or getattr(w, "fraktion", "") in ("geschoss", fraktion)):
                 continue
             if w.pos.distance_to(p) <= weite + float(getattr(w, "radius", 10.0)):
-                schaden_an(w, A["quetschen"], (w.pos - p) * 4.0, k, "spreng", p)
+                schaden_an(w, A_["quetschen"], (w.pos - p) * 4.0, k, "spreng", p)
         from .fahrzeug import seite_von
         for b in getattr(self, "fahrzeuge", ()):
             if b.kaputt or getattr(b, "nur_bild", False) or int(b.ebene) != ebene or getattr(b, "luft", False):
@@ -299,11 +304,11 @@ class AbsprungTeil:
                 continue
             if self.mit_teams and team >= 0 and seite_von(b) == team:
                 continue
-            schaden_an(b, A["fahrzeug"], None, k, "spreng", p)
+            schaden_an(b, A_["fahrzeug"], None, k, "spreng", p)
         for m in list(self.welt.__dict__.get("bot_ziele", ())):
             if m.lebt and getattr(m, "team", -1) != team and int(getattr(m, "ebene", 0)) == ebene \
                     and m.pos.distance_to(p) <= weite + getattr(m, "radius", 10.0):
-                schaden_an(m, A["mast"], None, k, "spreng", p)
+                schaden_an(m, A_["mast"], None, k, "spreng", p)
 
     # ---- Netz ------------------------------------------------------------------------
     @staticmethod

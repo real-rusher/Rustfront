@@ -32,6 +32,7 @@ import pygame
 from . import config as K
 from . import fahrzeug as fahrzeug_modul
 from . import kapsel as kapsel_modul
+from . import truppenkapsel
 from .font import SCHRIFT
 
 S = K.SCHLACHT
@@ -219,6 +220,7 @@ class SchlachtTeil:
         self.dropzonen = []
         self.abwuerfe = []
         self.kapseln = []
+        self.truppenkapseln = []
         self.ueberfluege = []
         self.luftangriffe = []
         self.verstaerkung_weg()
@@ -317,7 +319,9 @@ class SchlachtTeil:
                 if zone.rest <= 0.0:
                     zone.rest = 0.0
                     ab = Abwurf(zone)
-                    if kapsel_modul.ist_kapsel(ab.art):
+                    if truppenkapsel.ist(ab.art):
+                        self.truppenkapsel_faellt(ab)      # seit 0.34.183
+                    elif kapsel_modul.ist_kapsel(ab.art):
                         # Die Kapsel (seit 0.34.155) faellt senkrecht und zu schnell, um
                         # auszuweichen: ihre Landestelle steht gleich fest.
                         ab.hoehe = kapsel_modul.daten()["hoehe"]
@@ -330,6 +334,12 @@ class SchlachtTeil:
                     self.abwuerfe.append(ab)
         for ab in list(self.abwuerfe):
             ab.alter += dt
+            if truppenkapsel.ist(ab.art):
+                ab.hoehe = truppenkapsel.hoehe(ab.alter)
+                if ab.hoehe <= 0.0:
+                    self.abwuerfe.remove(ab)
+                    self.truppenkapsel_landet(ab)
+                continue
             if kapsel_modul.ist_kapsel(ab.art):
                 ab.hoehe = kapsel_modul.hoehe(ab.alter)
                 if ab.hoehe <= 0.0:
@@ -348,6 +358,7 @@ class SchlachtTeil:
                 self.abwuerfe.remove(ab)
                 self._abwurf_landet(ab)
         self._kapseln_schritt(dt)
+        self.truppenkapseln_schritt(dt)     # seit 0.34.183
         self._springer_schritt(dt)
         for la in list(getattr(self, "luftangriffe", ())):
             self._luftangriff_schritt(la, dt)
@@ -388,12 +399,16 @@ class SchlachtTeil:
             return max(20.0, float(getattr(probe, "huelle_radius", 0.0)), float(probe.radius))
         if art == "mensch":
             return 12.0
+        if truppenkapsel.ist(art):
+            return truppenkapsel.rampe_ende()      # mit den Rampen (seit 0.34.183)
         return 26.0
 
     def landeplatz_frei(self, art: str, pos, winkel: float = 0.0, ohne=None) -> bool:
         """Kann hier etwas dieser Art landen, ohne auf etwas zu fallen? Auf der
         obersten Ebene an diesem Ort (seit 0.34.146) - ueber einer Tafel auf
         der Tafel."""
+        if truppenkapsel.ist(art):
+            return self.truppenkapsel_platz_frei(pos, ohne)      # Rumpf und sechs Rampen (0.34.183)
         ebene = self.welt.oberste_ebene(pos)
         e = self.welt.ebene(ebene)
         fuss = self.abwurf_fuss(art)
@@ -993,16 +1008,19 @@ class SchlachtTeil:
                     if q.distance_to(feind) < S["abwurf"]["sperre_basis"]:
                         return "BAHN ZU NAH AN DER FEINDLICHEN BASIS"
             return ""
-        if was == "fallschirmjaeger":
+        if truppenkapsel.ist(was):
+            # Die Truppenkapsel (seit 0.34.183, statt der Fallschirmjaeger): nie
+            # in der eigenen Basis, Platz fuer Rumpf und Rampen genau hier (die
+            # Markierung zeigt es), und die Grenze der Bots je Seite.
+            TK = K.TRUPPENKAPSEL
             eigen = self.schlacht_basis(k.team) if k.team in (0, 1) else None
-            if eigen is not None and punkt.distance_to(eigen) < S["fallschirmjaeger"]["nicht_basis"]:
+            if eigen is not None and punkt.distance_to(eigen) < TK["nicht_basis"]:
                 return "NICHT IN DER EIGENEN BASIS"
-            if len(self._sprung_plaetze(punkt, k.team)) < S["fallschirmjaeger"]["anzahl"]:
-                return "ZU WENIG PLATZ"
-            grenze = self.fallschirmjaeger_grenze()
-            if (k.team in (0, 1)
-                    and self.fallschirmjaeger_im_einsatz(k.team) + S["fallschirmjaeger"]["anzahl"] > grenze):
-                return "HÖCHSTENS %d FALLSCHIRMJÄGER" % grenze
+            if not self.truppenkapsel_platz_frei(punkt):
+                return "ZU WENIG PLATZ FÜR DIE RAMPEN"
+            grenze = self.truppenkapsel_grenze()
+            if k.team in (0, 1) and self.truppenkapsel_im_einsatz(k.team) + TK["anzahl"] > grenze:
+                return "HÖCHSTENS %d BOTS AUS KAPSELN" % grenze
             return ""
         if was in fahrzeug_modul.ARTEN:
             probe = fahrzeug_modul.neu(was, punkt, 0)
@@ -1035,8 +1053,8 @@ class SchlachtTeil:
                                               self.welt.ebene(0).pixel_breite))
             self.welt.klang("anflug", 1.0, punkt, 0)
             return ""
-        if was == "fallschirmjaeger":
-            self.fallschirmjaeger_abwerfen(punkt, k.team)
+        if truppenkapsel.ist(was):
+            self.truppenkapsel_rufen(punkt, k.team)
             return ""
         if was.startswith("bau_"):
             self.stellung_bauen(k, was, punkt)
@@ -1164,7 +1182,11 @@ class SchlachtTeil:
         if art in merk:
             return merk[art]
         d = S["dropzone"]
-        if art not in fahrzeug_modul.ARTEN:
+        if truppenkapsel.ist(art):
+            # Die Fackeln stehen bei den Rampenenden (seit 0.34.183).
+            seite = int(truppenkapsel.rampe_ende() * 1.5)
+            mass = (seite, seite)
+        elif art not in fahrzeug_modul.ARTEN:
             mass = (d["kiste"], d["kiste"])
         else:
             try:
@@ -1368,6 +1390,19 @@ class SchlachtTeil:
         a = S["abwurf"]
         for ab in self.abwuerfe:
             boden = ab.pos - ecke
+            if truppenkapsel.ist(ab.art):
+                # Die Truppenkapsel (seit 0.34.183): wie die Waffenkapsel aus dem Alter.
+                from . import art_truppenkapsel
+                alter = ab.alter
+                if not self.ist_gastgeber:
+                    alter += max(0.0, min(0.2, self._zeit_jetzt() - getattr(ab, "empfangen", self._zeit_jetzt())))
+                if not (-260 < boden.x < ziel.get_width() + 260 and -260 < boden.y < ziel.get_height() + 360):
+                    continue
+                ich = getattr(self, "ich", None)
+                art_truppenkapsel.fall(ziel, (boden.x, boden.y), truppenkapsel.anteil(alter), ab.team,
+                                       self._zeit_jetzt(), alter,
+                                       eigen=ich is not None and getattr(ich, "team", -2) == ab.team)
+                continue
             if kapsel_modul.ist_kapsel(ab.art):
                 # Die Abwurfkapsel (seit 0.34.155): ihre Hoehe folgt aus dem Alter -
                 # beim Gast zaehlt es zwischen zwei Meldungen weiter, sonst
@@ -2131,7 +2166,7 @@ class SchlachtTeil:
             gratis = bool(getattr(self, "belohnung_gratis", False)) and self._ist_admin_lokal()
             grund = self.belohnung_pruefen(ich, wahl, welt, gratis=gratis)
             weite = (S["aufklaerung"]["radius"] if wahl == "aufklaerung"
-                     else S["fallschirmjaeger"]["breite"] if wahl == "fallschirmjaeger"
+                     else truppenkapsel.rampe_ende() if truppenkapsel.ist(wahl)
                      else S["napalm"]["radius"][1] if wahl == "napalm"
                      else S["dropzone"]["radius"])
             rr = max(n(3), int(weite * f))
