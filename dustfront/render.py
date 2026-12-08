@@ -685,6 +685,8 @@ class Renderer:
                 if stufe is not None:
                     name = "holzkiste_glut_%d_%d" % (stufe, flacker)
             st = info[0]
+            if st is not None and st["form"] == "offen":
+                continue          # Panzerigel (seit 0.34.185): sein Schatten ist im Bild gemalt
             if st is not None and not info[1]:            # nicht voll (_stehend_fest)
                 # Ein Kaktus, ein Fass, eine Kiste: der Schatten hat ihre Form.
                 # Bis 0.34.18 warf jedes Hindernis den Schatten der ganzen
@@ -1145,6 +1147,11 @@ class Renderer:
             x1, ox0, ox1, rx_, rx1_, mx = ax
             y1, oy0, oy1, ry_, ry1_, my = ay
             weg = mx ** 2 + my ** 2
+            if st["form"] == "offen":
+                # Offen (seit 0.34.185, Panzerigel): nur das Bild in seiner
+                # Hoehe, keine Seiten - zwischen den Traegern liegt der Boden.
+                oben_dazu(weg, name, rx_, ry_, rx1_, ry1_, rb, rh, hoehe)
+                continue
             if rund:
                 seiten.append((weg, "rund", (x0, y0, x1, y1, ox0, oy0, ox1, oy1),
                                grund, st))

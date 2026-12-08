@@ -269,7 +269,7 @@ class Fx:
             f = math.exp(-self.zaeh * dt)
             self.vx *= f
             self.vy *= f
-            if self.art not in ("brocken", "klappe", "stueck"):
+            if self.art not in ("brocken", "klappe", "hk_teil", "stueck"):
                 self.vz *= f
         self.x += self.vx * dt
         self.y += self.vy * dt
@@ -293,7 +293,7 @@ class Fx:
                     # es in den Boden (effekte.ablegen), das Teilchen geht.
                     self.liegt = -1.0
                     return False
-                if self.art in ("brocken", "fetzen", "klappe", "stueck") and self.liegt > 0.0:
+                if self.art in ("brocken", "fetzen", "klappe", "hk_teil", "stueck") and self.liegt > 0.0:
                     # Gelandet: liegen bleiben, dann verblassen.
                     self.dauer = min(self.dauer, self.alter + self.liegt)
                     self.liegt = 0.0
@@ -349,13 +349,13 @@ def _zeichne(ziel, f: Fx, ex: float, ey: float) -> None:
         return
     x = f.x - ex
     y = f.y - ey - f.z
-    if f.art in ("kapsel_zu", "kapsel_offen", "klappe"):
+    if f.art in ("kapsel_zu", "kapsel_offen", "klappe", "hk_zu", "hk_offen", "hk_teil"):
         # Die Abwurfkapsel der gerufenen Waffen (seit 0.34.155, kapsel.py).
         from . import kapsel
         kapsel.fx_zeichnen(ziel, f, x, y)
         return
     if f.art in GROSSE_ARTEN:
-        # Die Truppenkapsel (seit 0.34.183, truppenkapsel.py).
+        # Die Truppenkapsel (seit 0.34.186, truppenkapsel.py).
         from . import truppenkapsel
         truppenkapsel.fx_zeichnen(ziel, f, x, y)
         return
@@ -1614,7 +1614,10 @@ ARTEN = {
     # Die Abwurfkapsel (seit 0.34.155, kapsel.py): r = kapsel.kodieren(Laenge, Seite, Winkel).
     "kapsel_einschlag": lambda w, p, e, r: _kapsel().einschlag(w, p, e, r),
     "kapsel_auf": lambda w, p, e, r: _kapsel().auf(w, p, e, r),
-    # Die Truppenkapsel (seit 0.34.183, truppenkapsel.py): r = Seite + 1.
+    # Die Kapsel eines Menschen (seit 0.34.183): schlicht, vier Teile.
+    "hoellenkapsel_einschlag": lambda w, p, e, r: _kapsel().einschlag(w, p, e, r, person=True),
+    "hoellenkapsel_auf": lambda w, p, e, r: _kapsel().auf(w, p, e, r, person=True),
+    # Die Truppenkapsel (seit 0.34.186, truppenkapsel.py): r = Seite + 1.
     "truppen_einschlag": lambda w, p, e, r: _truppenkapsel().einschlag(w, p, e, r),
     "truppen_auf": lambda w, p, e, r: _truppenkapsel().auf(w, p, e, r),
     "truppen_rampen": lambda w, p, e, r: _truppenkapsel().rampen(w, p, e, r),

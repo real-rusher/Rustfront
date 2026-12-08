@@ -808,6 +808,32 @@ BILD_MASS = {
     "wrack_oben":       (24, 30),
     "wrack_2_oben":     (24, 30),
     "wrack_3_oben":     (24, 30),
+    # Satz festung fuer STELLUNG (seit 0.34.185)
+    "hesco":            (TILE, TILE),
+    "hesco_oben":       (TILE, TILE),
+    "hesco_2":          (TILE, TILE),
+    "hesco_2_oben":     (TILE, TILE),
+    "hesco_3":          (TILE, TILE),
+    "hesco_3_oben":     (TILE, TILE),
+    "betonblock":       (TILE, TILE),
+    "betonblock_oben":  (28, 28),
+    "betonblock_2":     (TILE, TILE),
+    "betonblock_2_oben":(28, 28),
+    "betonblock_3":     (TILE, TILE),
+    "betonblock_3_oben":(28, 28),
+    "panzerigel":       (TILE, TILE),
+    "panzerigel_oben":  (26, 26),
+    "panzerigel_2":     (TILE, TILE),
+    "panzerigel_2_oben":(26, 26),
+    "panzerigel_3":     (TILE, TILE),
+    "panzerigel_3_oben":(26, 26),
+    "betonboden":       (TILE, TILE),
+    "betonboden_2":     (TILE, TILE),
+    "betonboden_3":     (TILE, TILE),
+    "betonboden_4":     (TILE, TILE),
+    "betonboden_5":     (TILE, TILE),
+    "betonboden_6":     (TILE, TILE),
+    "betonboden_7":     (TILE, TILE),
     "vignette":         (GAME_W, GAME_H),
 }
 
@@ -1303,8 +1329,7 @@ STELLUNG = dict(
     # 35 und 40 s, und dazu eine halbe Minute Fussmarsch vom Lager.
     erste_bau=20.0,            # Bauzeit vor der ersten Welle (s)
     bau=30.0,                  # Bauzeit zwischen den Wellen (s)
-    anmarsch=1100.0,           # so weit vom Kommandostand tauchen die Soldaten einer Welle auf (px, ausser Sicht)
-    vorposten_jeder=3,         # jeder dritte Soldat der Welle zieht zuerst zu einem Vorposten, die anderen zur Festung
+    vorposten_jeder=3,         # hat die Karte Vorposten: jeder dritte Soldat zieht zuerst dorthin, die anderen zum Stand
     grund=5,                   # Soldaten in Welle 1 ...
     je_welle=2.2,              # ... so viele mehr je Welle
     je_spieler=0.35,           # ... und so viel mehr Anteil je weiterem Menschen
@@ -1312,7 +1337,8 @@ STELLUNG = dict(
     gleichzeitig=16,           # so viele Soldaten der Welle hoechstens zugleich auf der Karte
     schub=4,                   # so viele kommen auf einmal nach
     schub_pause=2.5,           # so lange zwischen zwei Schueben (s)
-    kameraden=3,               # so viele Bots kaempfen mit den Menschen (ROT)
+    kameraden=3,               # so viele Bots kaempfen mit den Menschen (ROT), Regel VERBUENDETE AUTOMATISCH
+    kameraden_hoechstens=8,    # so viele kann man hoechstens fest einstellen (Regel VERBUENDETE)
     bonus=4,                   # Punkte fuer jeden Menschen nach einer gehaltenen Welle
     bonus_je_welle=1,          # ... und so viel mehr je Welle
     kommandostand="KOMMANDOSTAND",   # der Punkt der Karte, der nicht fallen darf
@@ -1325,9 +1351,35 @@ STELLUNG = dict(
     # Mechs am Schirm, nahe der Festung (Welle: Arten).
     mechs={4: ("schreiter",), 6: ("glutstampfer",), 7: ("brecher",), 8: ("schreiter", "glutstampfer"),
            9: ("bollwerk", "brecher"), 10: ("bollwerk", "brecher", "glutstampfer")},
-    # So viele Truppenkapseln hinter der Mauer (seit 0.34.183 statt Fallschirmjaegern).
+    # So viele Truppenkapseln je Welle (seit 0.34.186 statt Fallschirmjaeger-Trupps).
     kapseln={5: 1, 8: 1, 9: 2, 10: 2},
-    abwurf_weite=(420.0, 820.0),            # so weit vom Kommandostand landen Mechs und Springer
+    abwurf_weite=(420.0, 820.0),            # Karte ohne Landezonen: so weit vom Kommandostand landet alles
+    # Landungen (seit 0.34.185, gewuenscht: "klar auf der Map markiert, wo
+    # Gegner-Drops und Spawns passieren, wie im Defense Mode in Helldivers").
+    # Jede Welle kommt in Trupps; jeder Trupp wird an einer Landezone der
+    # Karte (`landezoneN:` im Kopf) angekuendigt - auf dem Boden, auf Karte
+    # und Minikarte und mit Pfeil am Bildrand - und landet nach `vorwarnung`
+    # in Kapseln. Fahrzeuge fahren vom Aufmarsch (Basen von BLAU) los, auch
+    # angekuendigt.
+    vorwarnung=8.0,            # so lange vorher wird eine Landung angekuendigt (s)
+    trupp=(3, 5),              # so viele Soldaten landen zusammen
+    landungen_zugleich=2,      # so viele Landungen hoechstens zugleich angekuendigt
+    landung_pause=3.0,         # so lange zwischen zwei Ankuendigungen (s)
+    kapsel_takt=0.3,           # so lange zwischen den Kapseln eines Trupps (s)
+    lz_streuung=110.0,         # so weit um die Mitte der Landezone schlagen sie ein (px)
+    lz_radius=165.0,           # so gross ist die Landezone auf Boden und Karte (px)
+    nachlauf=3.0,              # so lange bleibt die Marke nach der Landung stehen (s)
+    alarm_takt=8.0,            # so oft hoechstens die Meldung DURCHBRUCH (s)
+    # Punkte in STELLUNG (seit 0.34.185, gewuenscht: "das Punktesystem fuer
+    # diesen Modus umbauen"). Sie sind die Waehrung fuer Nachschub und BAUEN
+    # (schlacht_punkte) und zaehlen nicht ins Konto.
+    punkte=dict(
+        abschuss=1,            # je Angreifer
+        vor_der_mauer=1,       # ... mehr, wenn er draussen faellt (noch nicht im Lager)
+        landung=3,             # ein ganzer Trupp faellt, ohne ins Lager zu kommen: fuer jeden Verteidiger
+        kein_durchbruch=4,     # die Welle kam nirgends ins Lager: fuer jeden Verteidiger
+        ohne_verluste=3,       # in der Welle ist kein Verteidiger gefallen
+    ),
     # Bauen (BAUEN in der Nachschubtafel): nur so weit um den Kommandostand.
     bau_weite=900.0,
     sandsack_laenge=3,         # so viele Saecke legt ein Kauf quer
@@ -1417,16 +1469,21 @@ STURMLANDUNG = dict(
 # Absprung in der Hoellenkapsel (seit 0.34.182, absprung.py): wie in Helldivers 2
 # faellt man aus der Hoehe, lenkt die Kapsel und trifft, was darunter steht.
 ABSPRUNG = dict(
-    dauer=3.2,                 # so lange faellt die Kapsel (s)
-    hub=330.0,                 # so hoch (Bildpixel) beginnt sie ueber ihrer Stelle am Boden
-    anlauf=0.35,               # Anteil des Tempos am Anfang (danach immer schneller)
+    # Seit 0.34.183 (gemeldet: "faellt gefuehlt mit 0.1x speed"): vorher stieg
+    # sie in 3,2 s nur 70 Bildpixel herab. Jetzt kommt sie von oben ueber den
+    # Bildrand und wird immer schneller (Hoehe = hub * (1 - u ** kurve), u der
+    # vergangene Anteil der Fallzeit) - am Ende rund 400 Bildpixel je Sekunde.
+    dauer=2.4,                 # so lange faellt die Kapsel (s)
+    hub=320.0,                 # so hoch (Bildpixel) beginnt sie ueber ihrer Stelle am Boden
+    kurve=3.0,                 # wie stark sie beschleunigt (2 = wie im freien Fall)
     lenk_tempo=230.0,          # so schnell wandert die Stelle beim Lenken (px/s)
     lenk_weite=440.0,          # so weit hoechstens von der Abwurfstelle (px)
-    lenk_aus=0.35,             # die letzten Sekunden geht kein Lenken mehr
+    lenk_aus=0.3,              # die letzten Sekunden geht kein Lenken mehr
     rand=40.0,                 # so weit bleibt sie vom Kartenrand
     platz_radius=14.0,         # so viel Platz braucht sie zum Einschlagen (px)
     suche_weit=260.0,          # so weit wird um eine besetzte Stelle eine freie gesucht
-    laenge=34,                 # so gross ist die Kapsel eines Menschen (kapsel.kodieren)
+    # Seit 0.34.183 kleiner (gewuenscht: "sodass genau eine Person reinpasst").
+    laenge=26,                 # so gross ist die Kapsel eines Menschen (kapsel.kodieren)
     treffer_weite=26.0,        # wer so nah an der Einschlagstelle steht, wird getroffen
     quetschen=400.0,           # Schaden fuer Figuren und Zombies darunter (sicher toedlich)
     fahrzeug=160.0,            # ... fuer einen Wagen darunter
@@ -1434,17 +1491,24 @@ ABSPRUNG = dict(
     steckt=0.6,                # so lange steckt man nach dem Einschlag noch in der Kapsel (s)
     schutz=1.5,                # so lange ist man danach geschuetzt (s)
     kamera_sprung=300.0,       # weiter weg: die Kamera springt zur Kapsel, statt nachzuziehen
-    # Aussehen (art_kapsel.py, von oben): so viel groesser erscheint sie ganz oben
-    # (nah an der Kamera), so hoch (Bildpixel) steht sie dann ueber ihrer Stelle,
-    # so schnell dreht sie sich (Grad/s) - langsamer, je tiefer.
-    perspektive=2.4, bild_hoch=70.0, drall=40.0,
+    # Am Boden ist sie ein Hindernis (seit 0.34.183, gemeldet: "keine Hitbox,
+    # Schuesse gehen durch"): Kugeln bleiben an ihr haengen (Metall), solange
+    # man darin steckt. So weit reicht sie (Halbmesser, px).
+    huelle=13.0,
+    # So hoch steht die Kapsel (Bildpixel Seitenwand, seit 0.34.183 - gewuenscht
+    # "3D-Rendering, achte auf eine gute Hoehe"; 30 war "viel zu hoch"): etwas
+    # niedriger als eine Mauer (24), kaum hoeher als breit.
+    hoehe=18,
+    # Aussehen (art_kapsel.hoellenkapsel): immer gleich gross (vorher schrumpfte
+    # sie zum Boden hin - gemeldet "wtf?"), so schnell dreht sie sich im Fall.
+    drall=40.0,
     # Waehrend des eigenen Falls zoomt das Bild so weit hinaus (man sieht, wohin
     # man lenken kann) und zum Einschlag wieder zurueck.
     zoom=1.5,
     spur_takt=0.035, spur_laenge=40,   # Rauchspur: so oft ein Ort, so viele hoechstens
 )
 
-# Die Truppenkapsel (seit 0.34.183, truppenkapsel.py, art_truppenkapsel.py):
+# Die Truppenkapsel (seit 0.34.186, truppenkapsel.py, art_truppenkapsel.py):
 # ersetzt die Fallschirmjaeger. Gewuenscht "wie die Landekapseln aus 40k ...
 # 6 Tueren, sechseckige Form": sie faellt schnell und stabil, schlaegt ein, und
 # nach `auf_nach` Sekunden sprengen Bolzen ihre sechs Luken ab, die als Rampen
@@ -1607,7 +1671,7 @@ SCHLACHT = dict(
         ("krad", 2, "DROPZONE: KRAD"),
         ("aufklaerung", 4, "AUFKLÄRUNGSDROHNE"),
         ("napalm", 7, "NAPALM-ANGRIFF"),
-        # Die Truppenkapsel (seit 0.34.183) ersetzt die Fallschirmjaeger: vier
+        # Die Truppenkapsel (seit 0.34.186) ersetzt die Fallschirmjaeger: vier
         # Bots statt fuenf, dafuer schnell und mit Einschlag.
         ("truppenkapsel", 6, "TRUPPENKAPSEL"),
         ("panzerwagen", 6, "DROPZONE: PANZERWAGEN"),
@@ -1747,7 +1811,7 @@ SCHLACHT = dict(
     # eigenen Leute und im Kreis einer eigenen Drohne.
     karte_sicht=650.0,
     karte_nebel=(10, 8, 6, 170),
-    # Fallschirmjaeger (seit 0.34.100; seit 0.34.183 nicht mehr im Nachschub -
+    # Fallschirmjaeger (seit 0.34.100; seit 0.34.186 nicht mehr im Nachschub -
     # die Truppenkapsel ersetzt sie): anzahl Bots der eigenen Seite, in einer
     # Keilformation (abstand px) innerhalb breite px um den Punkt, nie naeher
     # als nicht_basis an der eigenen Basis. Sie beginnen hoehe hoch und sinken
@@ -4721,6 +4785,19 @@ STEHEN = {
     "beton":      dict(hoehe=26.0, rahmen=(0, 0, 32, 32), form="block", fugen=2),
     "truemmer":   dict(hoehe=12.0, rahmen=(3, 3, 26, 26), form="block", fugen=0),
     "wrack":      dict(hoehe=15.0, rahmen=(4, 1, 24, 30), form="block", fugen=1),
+    # Seit 0.34.185 (Satz festung, STELLUNG): die HESCO-Wall ist hoeher als
+    # eine Feldsteinmauer, der Betonblock eine Deckung in Brusthoehe. Der
+    # Panzerigel ist offen ("offen": nur sein Bild, kein Block darunter -
+    # zwischen den Traegern sieht man den Boden).
+    "hesco":      dict(hoehe=26.0, rahmen=(0, 0, 32, 32), form="block", fugen=3),
+    "hesco_2":    dict(hoehe=26.0, rahmen=(0, 0, 32, 32), form="block", fugen=3),
+    "hesco_3":    dict(hoehe=26.0, rahmen=(0, 0, 32, 32), form="block", fugen=3),
+    "betonblock": dict(hoehe=17.0, rahmen=(2, 2, 28, 28), form="block", fugen=1),
+    "betonblock_2": dict(hoehe=17.0, rahmen=(2, 2, 28, 28), form="block", fugen=1),
+    "betonblock_3": dict(hoehe=17.0, rahmen=(2, 2, 28, 28), form="block", fugen=1),
+    "panzerigel": dict(hoehe=6.0, rahmen=(3, 3, 26, 26), form="offen", fugen=0),
+    "panzerigel_2": dict(hoehe=6.0, rahmen=(3, 3, 26, 26), form="offen", fugen=0),
+    "panzerigel_3": dict(hoehe=6.0, rahmen=(3, 3, 26, 26), form="offen", fugen=0),
 }
 
 # Deckung (seit 0.34.26, world.Welt.schuss_halt / deckung). Jede feste
@@ -4778,6 +4855,23 @@ KARTENSAETZE = {
                          "wasser": ("kanal", "kanal_2", "kanal_3"),
                          "seicht": ("kanal_seicht", "kanal_seicht_2", "kanal_seicht_3"),
                          "gitter": ("kasernenplatz", "kasernenplatz_2", "kasernenplatz_3")}},
+    # Seit 0.34.185: STELLUNG - FLUSSTAL, aber die Stellung selbst neu
+    # (art_festung.py): HESCO-Wall statt Feldsteinmauer, Betonbloecke statt
+    # Schrott, Panzerigel statt Findlingen, Betonplatten im Lager.
+    "festung": {"boden": ("gras", "gras_2", "gras_3", "gras_4"),
+                "wand": "hesco", "kaktus": "baum", "klippe": "moosfels", "schrott": "betonblock",
+                "brocken": "panzerigel",
+                "bilder": {"wand": ("hesco", "hesco_2", "hesco_3"),
+                           "fels": ("moosfels", "moosfels_2", "moosfels_3"),
+                           "schrott": ("betonblock", "betonblock_2", "betonblock_3"),
+                           "brocken": ("panzerigel", "panzerigel_2", "panzerigel_3"),
+                           "piste": ("feldweg", "feldweg_2", "feldweg_3", "feldweg_4"),
+                           "kies": ("ufer", "ufer_2", "ufer_3", "ufer_4"),
+                           "gestruepp": ("wiese", "wiese_2", "wiese_3", "wiese_4"),
+                           "pflaster": ("betonboden", "betonboden_5", "betonboden_6", "betonboden_7",
+                                        "betonboden_2", "betonboden", "betonboden_5", "betonboden_6",
+                                        "betonboden_7", "betonboden_3", "betonboden_6", "betonboden_5",
+                                        "betonboden_7", "betonboden_4", "betonboden")}},
 }
 
 # Kachelsaetze mit Varianten (seit 0.34.131): "bilder" ersetzt die
@@ -6915,6 +7009,13 @@ KARTENBILD = dict(
                       wand=(178, 172, 156), fels=(122, 132, 110), wand_licht=(206, 202, 186),
                       wand_dunkel=(96, 100, 86), deckung=(150, 136, 104),
                       deckung_rand=(36, 44, 28), baum=(38, 70, 34)),
+        # Seit 0.34.185: STELLUNG - die HESCO-Wall sandfarben, Platten grau.
+        "festung": dict(sand=(66, 92, 48), piste=(108, 90, 62), kies=(100, 98, 84),
+                        gestruepp=(80, 106, 54), pflaster=(124, 122, 114), dielen=(112, 84, 54),
+                        seicht=(76, 118, 126), wasser=(38, 74, 104), schatten=(34, 50, 28),
+                        wand=(186, 166, 120), fels=(122, 132, 110), wand_licht=(214, 196, 150),
+                        wand_dunkel=(112, 96, 66), deckung=(162, 160, 152),
+                        deckung_rand=(36, 44, 28), baum=(38, 70, 34)),
         "stadt": dict(sand=(118, 108, 94), piste=(44, 44, 48), kies=(100, 94, 88),
                       gestruepp=(74, 102, 56), pflaster=(122, 120, 116), dielen=(140, 136, 128),
                       seicht=(70, 100, 110), wasser=(34, 60, 76), schatten=(30, 30, 34),

@@ -320,7 +320,7 @@ class SchlachtTeil:
                     zone.rest = 0.0
                     ab = Abwurf(zone)
                     if truppenkapsel.ist(ab.art):
-                        self.truppenkapsel_faellt(ab)      # seit 0.34.183
+                        self.truppenkapsel_faellt(ab)      # seit 0.34.186
                     elif kapsel_modul.ist_kapsel(ab.art):
                         # Die Kapsel (seit 0.34.155) faellt senkrecht und zu schnell, um
                         # auszuweichen: ihre Landestelle steht gleich fest.
@@ -358,7 +358,7 @@ class SchlachtTeil:
                 self.abwuerfe.remove(ab)
                 self._abwurf_landet(ab)
         self._kapseln_schritt(dt)
-        self.truppenkapseln_schritt(dt)     # seit 0.34.183
+        self.truppenkapseln_schritt(dt)     # seit 0.34.186
         self._springer_schritt(dt)
         for la in list(getattr(self, "luftangriffe", ())):
             self._luftangriff_schritt(la, dt)
@@ -400,7 +400,7 @@ class SchlachtTeil:
         if art == "mensch":
             return 12.0
         if truppenkapsel.ist(art):
-            return truppenkapsel.rampe_ende()      # mit den Rampen (seit 0.34.183)
+            return truppenkapsel.rampe_ende()      # mit den Rampen (seit 0.34.186)
         return 26.0
 
     def landeplatz_frei(self, art: str, pos, winkel: float = 0.0, ohne=None) -> bool:
@@ -408,7 +408,7 @@ class SchlachtTeil:
         obersten Ebene an diesem Ort (seit 0.34.146) - ueber einer Tafel auf
         der Tafel."""
         if truppenkapsel.ist(art):
-            return self.truppenkapsel_platz_frei(pos, ohne)      # Rumpf und sechs Rampen (0.34.183)
+            return self.truppenkapsel_platz_frei(pos, ohne)      # Rumpf und sechs Rampen (0.34.186)
         ebene = self.welt.oberste_ebene(pos)
         e = self.welt.ebene(ebene)
         fuss = self.abwurf_fuss(art)
@@ -818,6 +818,13 @@ class SchlachtTeil:
             if grund and int(wie_viel) > 0:
                 self._punkte_melden(k, int(wie_viel), grund)
 
+    def abschuss_punkte(self, opfer) -> tuple:
+        """(Punkte, Grund) fuer einen Abschuss - in STELLUNG eigene (seit
+        0.34.185, stellung_abschuss)."""
+        if getattr(self, "stellung", False):
+            return self.stellung_abschuss(opfer)
+        return S["punkte"]["abschuss"], "ABSCHUSS"
+
     def _punkte_melden(self, k, n: int, grund: str) -> None:
         """Fuer den Spieler selbst: wofuer es gerade Punkte gab (seit 0.34.138).
         Beim Gast kommt es als Klang-freie Meldung ueber den Stand."""
@@ -1009,7 +1016,7 @@ class SchlachtTeil:
                         return "BAHN ZU NAH AN DER FEINDLICHEN BASIS"
             return ""
         if truppenkapsel.ist(was):
-            # Die Truppenkapsel (seit 0.34.183, statt der Fallschirmjaeger): nie
+            # Die Truppenkapsel (seit 0.34.186, statt der Fallschirmjaeger): nie
             # in der eigenen Basis, Platz fuer Rumpf und Rampen genau hier (die
             # Markierung zeigt es), und die Grenze der Bots je Seite.
             TK = K.TRUPPENKAPSEL
@@ -1183,7 +1190,7 @@ class SchlachtTeil:
             return merk[art]
         d = S["dropzone"]
         if truppenkapsel.ist(art):
-            # Die Fackeln stehen bei den Rampenenden (seit 0.34.183).
+            # Die Fackeln stehen bei den Rampenenden (seit 0.34.186).
             seite = int(truppenkapsel.rampe_ende() * 1.5)
             mass = (seite, seite)
         elif art not in fahrzeug_modul.ARTEN:
@@ -1391,7 +1398,7 @@ class SchlachtTeil:
         for ab in self.abwuerfe:
             boden = ab.pos - ecke
             if truppenkapsel.ist(ab.art):
-                # Die Truppenkapsel (seit 0.34.183): wie die Waffenkapsel aus dem Alter.
+                # Die Truppenkapsel (seit 0.34.186): wie die Waffenkapsel aus dem Alter.
                 from . import art_truppenkapsel
                 alter = ab.alter
                 if not self.ist_gastgeber:

@@ -1517,7 +1517,7 @@ def fallschirmjaeger():
 
 
 def truppenkapsel():
-    """Gewuenscht (0.34.183): die Truppenkapsel ersetzt die Fallschirmjaeger.
+    """Gewuenscht (0.34.186): die Truppenkapsel ersetzt die Fallschirmjaeger.
     Vier Bots sitzen darin, bis die Rampen liegen - so lange ist keiner ein
     Ziel, und keiner schiesst (auch nicht auf der Rampe). Die Gegner sehen
     sie aber und gehen in Stellung. Dann laufen sie ueber ihre Rampen

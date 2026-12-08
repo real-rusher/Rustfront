@@ -1,5 +1,5 @@
 """
-DUSTFRONT - Die Truppenkapsel (seit 0.34.183)
+DUSTFRONT - Die Truppenkapsel (seit 0.34.186)
 =============================================
 
 Gewuenscht: "Mach mir eine neue Art Hellpods, und zwar wie die Landekapseln

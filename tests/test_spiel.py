@@ -24158,23 +24158,25 @@ pruef("BAUEN: ein MG-Nest steht dort und gehoert ROT",
                             and a_.fraktion == _ich173.fraktion
                             for a_ in w173.welt.wesen + w173.welt.neue), _grund173)
 from dustfront import zerstoerung as _ZS173
-_mauer173 = [(x_, y_) for (x_, y_) in [(62, 40), (62, 41), (62, 42)]]
+_mauer173 = [(x_, y_) for (x_, y_) in [(80, 40), (80, 41), (80, 42)]]   # Ostmauer des Lagers (seit 0.34.185)
 for x_, y_ in _mauer173:
     _ZS173.zerstoeren(w173.welt, 0, x_, y_, 0.0, 0.5)
 pruef("(Vorbereitung: drei Mauersteine der Ostmauer sind gesprengt)",
       all(w173.welt.ebene(0).kachel(x_, y_) == K.BODEN for x_, y_ in _mauer173))
-_aus173 = pygame.Vector2(62.5 * K.TILE, 41.5 * K.TILE)
+_aus173 = pygame.Vector2(80.5 * K.TILE, 41.5 * K.TILE)
 _grund173 = w173.belohnung_kaufen(_ich173, "bau_ausbessern", _aus173)
 pruef("BAUEN: MAUER AUSBESSERN setzt sie wieder",
       not _grund173 and all(w173.welt.ebene(0).kachel(x_, y_) == K.WAND for x_, y_ in _mauer173), _grund173)
 pruef("... wo nichts kaputt ist, gibt es nichts auszubessern; zu weit weg wird nicht gebaut",
       w173.belohnung_pruefen(_ich173, "bau_ausbessern", _aus173) == "HIER IST NICHTS KAPUTT"
-      and w173.belohnung_pruefen(_ich173, "bau_sandsack", _ks173.pos + pygame.Vector2(3000, 0))
-      == "ZU WEIT VON DER FESTUNG")
-# Die Welle
+      and w173.belohnung_pruefen(_ich173, "bau_sandsack", _ks173.pos + pygame.Vector2(1200, 0))
+      == "ZU WEIT VON DER FESTUNG")   # 1200 statt 3000: die Karte ist seit 0.34.185 schmaler, bau_weite 900
+# Die Welle (seit 0.34.185 in angekuendigten Landungen: erst markiert, dann in Kapseln)
 w173.st_rest = 0.01
-for _ in range(int(6.0 / K.FIXED_DT)):
+for _ in range(int(60.0 / K.FIXED_DT)):
     w173.schritt(K.FIXED_DT)
+    if w173.st_phase == "welle" and not w173.st_plan and not w173.st_landungen:
+        break
 _feinde173 = w173.stellung_feinde()
 pruef("Welle 1: GOAP-Soldaten von BLAU, die nicht wiederkommen und zu Fuss gehen",
       w173.st_phase == "welle" and w173.st_welle == 1
@@ -24200,11 +24202,14 @@ pruef("Spaetere Wellen bringen Fahrzeuge mit Fahrer von BLAU",
       _b173 is not None and _b173.fahrer is not None and _b173.fahrer.team == 1
       and getattr(_b173.fahrer, "st_welle", False))
 _zonen173 = len(w173.dropzonen)
-w173._stellung_abwurf("schreiter")
-pruef("... und Mechs am Schirm nahe der Festung",
+_lz173 = w173.stellung_landezonen()[2][0]
+w173.landung_ankuendigen(_lz173, _ST173.MECH, "schreiter", "OSTWIESE")
+for _ in range(int((K.STELLUNG["vorwarnung"] + 0.2) / K.FIXED_DT)):
+    w173.schritt(K.FIXED_DT)
+pruef("... und Mechs am Schirm an einer Landezone (angekuendigt, seit 0.34.185)",
       len(w173.dropzonen) == _zonen173 + 1 and w173.dropzonen[-1].team == 1
       and getattr(w173.dropzonen[-1], "st_welle", False)
-      and w173.dropzonen[-1].pos.distance_to(_ks173.pos) <= K.STELLUNG["abwurf_weite"][1] + 1)
+      and w173.dropzonen[-1].pos.distance_to(_lz173) < 1.0)
 _ks173.besitzer, _ks173.stand = 1, 1.0
 w173.st_phase = "welle"
 w173.schritt(K.FIXED_DT)
@@ -24534,13 +24539,16 @@ pruef("STELLUNG SCHWER: ein Kamerad weniger, die Angreifer zielen besser und rea
       and w179.bot_staerke(_kam179[0]) == (1.0, 1.0) if _kam179 else
       K.STELLUNG["kameraden"] + K.SCHWIERIGKEIT["schwer"]["kameraden"] - 1 <= 0, str(len(_kam179)))
 w179.st_rest = 0.01
-for _ in range(int(4.0 / K.FIXED_DT)):
+for _ in range(int(30.0 / K.FIXED_DT)):
     w179.schritt(K.FIXED_DT)
+    if w179.stellung_feinde():
+        break
 _f179 = w179.stellung_feinde()
 pruef("... und es kommen mehr (Faktor der Stufe)",
-      len(_f179) == int(K.STELLUNG["grund"] * (1.0 + K.STELLUNG["je_spieler"]) * K.SCHWIERIGKEIT["schwer"]["anzahl"])
-      and w179.bot_staerke(_f179[0]) == (K.SCHWIERIGKEIT["schwer"]["bot_fehler"], K.SCHWIERIGKEIT["schwer"]["bot_reaktion"]),
-      str(len(_f179)))
+      w179.st_gesamt == int(K.STELLUNG["grund"] * (1.0 + K.STELLUNG["je_spieler"]) * K.SCHWIERIGKEIT["schwer"]["anzahl"])
+      and _f179 and w179.bot_staerke(_f179[0]) == (K.SCHWIERIGKEIT["schwer"]["bot_fehler"],
+                                                    K.SCHWIERIGKEIT["schwer"]["bot_reaktion"]),
+      "%s %d" % (getattr(w179, "st_gesamt", None), len(_f179)))
 w179.verlassen(); g179.verlassen()
 # Bots schiessen auf Funkmasten - schlecht, aber sie tun es
 w179b, g179b = _paar59("sturmlandung", karte="staubtal")
@@ -24756,7 +24764,7 @@ for _i in range(int(40.0 / K.FIXED_DT)):
         if _f181 and min(k_.pos.distance_to(_ks181.pos) for k_ in _f181) < 650.0:
             _nah181 = _i * K.FIXED_DT
             break
-pruef("STELLUNG: die Welle taucht ausser Sicht vor der Festung auf und ist nach unter 30 s dort (vorher fast 40, nach 35 s Bauzeit)",
+pruef("STELLUNG: die Welle landet an den Landezonen und ist nach unter 30 s am Lager (vorher fast 40, nach 35 s Bauzeit)",
       _nah181 is not None and _nah181 < 30.0, str(_nah181))
 pruef("... die meisten ziehen zum Kommandostand, nicht zu den Vorposten",
       sum(1 for k_ in _w181.stellung_feinde() if (_w181.stellung_ziel(k_) or (None,))[0] is not None
@@ -24842,7 +24850,7 @@ _p182 = _frei182()
 pruef("(eine freie Flaeche fuer die Kapsel gefunden)", _p182 is not None)
 _k182 = _tm182.puppe_setzen(_p182, 0, {"team": 0}, name="KAPSEL")
 _ok182 = _tm182.absprung_starten(_k182, _p182)
-pruef("Absprung: man faellt erst (3,2 s), ist kein Ziel, nicht zu sehen und schiebbar nichts",
+pruef("Absprung: man faellt erst (K.ABSPRUNG dauer), ist kein Ziel, nicht zu sehen und schiebbar nichts",
       _ok182 and abs(_k182.kapsel_rest - _A182["dauer"]) < 1e-6 and not _k182.trefferbar
       and not _k182.schiebbar and _BOTS182.schwebt(_k182) and _k182.unverwundbar >= _A182["dauer"])
 _hoch182 = [_AB182.hub(_A182["dauer"]), _AB182.hub(_A182["dauer"] * 0.5), _AB182.hub(0.0)]
@@ -24852,8 +24860,8 @@ pruef("... aus der Hoehe, immer schneller (in der zweiten Haelfte mehr als in de
 _t182 = _fallen182(_k182)
 pruef("... schlaegt nach der Fallzeit ein, steckt kurz, dann fliegen die Klappen ab - und man steht da",
       abs(_t182 - (_A182["dauer"] + _A182["steckt"])) < 0.05 and _k182.trefferbar and _k182.schiebbar
-      and "kapsel_einschlag" in _arten182 and "kapsel_auf" in _arten182
-      and _arten182.index("kapsel_einschlag") < _arten182.index("kapsel_auf")
+      and "hoellenkapsel_einschlag" in _arten182 and "hoellenkapsel_auf" in _arten182
+      and _arten182.index("hoellenkapsel_einschlag") < _arten182.index("hoellenkapsel_auf")
       and _k182.pos.distance_to(_p182) < 1.0 and _k182.unverwundbar > 0.0, "%.2f s %s" % (_t182, _arten182[-3:]))
 # Lenken
 _tm182.absprung_starten(_k182, _p182)
@@ -25003,8 +25011,8 @@ _s182 = [_AK182.rumpf(34, 0, True), _AK182.rumpf(34, 1, False, 30), _AK182.ring(
          _AK182.klappe(34, 1, 2, 15, 0.5)]
 pruef("Aussehen (art_kapsel): Rumpf, offener Ring, Klappen - nicht leer, ungerade Masse (feste Mitte)",
       all(s_.get_bounding_rect().width > 6 for s_ in _s182) and _s182[0].get_width() % 2 == 1)
-pruef("... oben gross (nah an der Kamera), am Boden so gross wie gelandet",
-      _AK182.groesse_im_fall(34, 1.0) > 34 * 2.5 and _AK182.groesse_im_fall(34, 0.0) == 34)
+pruef("... im Fall so gross wie gelandet (seit 0.34.183 gewuenscht: nicht kleiner zum Boden hin)",
+      _AK182.groesse_im_fall(34, 1.0) == 34 and _AK182.groesse_im_fall(34, 0.0) == 34)
 _flaeche182 = pygame.Surface((300, 300))
 for _a in (1.0, 0.5, 0.0):
     _AK182.fall(_flaeche182, (150, 200), _a, 34, 0, 10, 1.0, [((150, 200), min(1.0, _a + 0.1), 0.1)], eigen=True)
@@ -25034,6 +25042,23 @@ _p182p.wirt.zeichnen_an = False
 _p182p.laufen(4.5)                       # die Kapseln zu Rundenbeginn sind unten
 _gk182 = _p182p.wirt_von()
 _p182p.w._wieder_einsteigen(_gk182)
+# Der Landeplatz ist zufaellig; liegt ueber ihm eine Mauer, bleibt die Kapsel
+# beim Lenken nach oben haengen, und die Probe schlug je nach Lauf fehl. Darum
+# eine Stelle, ueber der die ganze Lenkweite frei ist - geprueft wird das Lenken.
+def _oben_frei182(q_):
+    return all(_p182p.w.kapsel_platz_ok(q_ - pygame.Vector2(0, d_))
+               for d_ in range(0, int(_A182["lenk_weite"]) + 9, 8))
+_platz182 = None
+for _r182 in range(0, 2400, 32):
+    for _i182 in range(max(1, _r182 // 16)):
+        _q182 = _gk182.pos + pygame.Vector2(_r182, 0).rotate(360.0 * _i182 / max(1, _r182 // 16))
+        if _oben_frei182(_q182):
+            _platz182 = _q182
+            break
+    if _platz182 is not None:
+        break
+if _platz182 is not None and _platz182 != _gk182.pos:
+    _p182p.w.absprung_starten(_gk182, _platz182)
 _start182 = pygame.Vector2(_gk182.pos)
 _p182p.gast.taste("vor", True)           # sofort W, wie gemeldet
 _spur182 = []
@@ -25055,297 +25080,591 @@ pruef("... und unten steht er genau dort, wo der Gastgeber ihn hat", _spur182[-1
       and not _AB182.im_absprung(_gk182), "%.1f px" % _spur182[-1][0].distance_to(_spur182[-1][1]))
 _p182p.verlassen()
 
-print("\n-- 0.34.183: Truppenkapsel (sechs Rampen, vier Bots) statt Fallschirmjaeger")
-from dustfront import truppenkapsel as _TK183
-from dustfront import art_truppenkapsel as _ATK183
-from dustfront import bots as _BOTS183
-_T183 = K.TRUPPENKAPSEL
-_M183 = _ATK183.masse()
+# 0.34.183 - gemeldet: "kapsel hat keine hitbox, schuesse gehen also durch wenn
+# sie gerade kurz am boden steht ... faellt gefuehlt mit 0.1x speed, wird
+# kleiner wenn sie dem boden naeher kommt ... sollte kleiner, zylindrischer ...
+# sodass eben genau eine Person reinpasst."
+print("\n-- 0.34.183: Hoellenkapsel - Hitbox am Boden, schneller Fall, rund und klein")
+_A183 = K.ABSPRUNG
+_tm183 = _TM87.Testmodus(app, karte="staubtal")
+_tm183.wiedereinstieg = False
+_tm182 = _tm183                      # _frei182/_fallen182 rechnen mit _tm182
+_p183 = _frei182()
+_k183 = _tm183.puppe_setzen(_p183, 0, {"team": 0}, name="KAPSEL")
+_r183 = _k183.radius
+_tm183.absprung_starten(_k183, _p183)
+_fallen183 = 0.0
+while _k183.kapsel_rest > 0.0 and _fallen183 < 9.0:
+    _tm183.schritt(K.FIXED_DT)
+    _fallen183 += K.FIXED_DT
+pruef("Am Boden steckend ist die Kapsel ein Ziel in ihrer Groesse, aus Metall",
+      _k183.kapsel_steckt > 0.0 and _k183.trefferbar and _k183.radius >= _A183["huelle"]
+      and getattr(_k183, "treffer_art", "") == "metall", "r %.1f" % _k183.radius)
+_sch183 = _tm183.puppe_setzen(_k183.pos + pygame.Vector2(90, 0), 0, {"team": 1}, name="SCHUETZE")
+_g183 = EN.Geschoss(_k183.pos + pygame.Vector2(60, 0), 180.0, K.WAFFEN["sturm"], int(_k183.ebene), _sch183, "sturm")
+_tm183.welt.dazu(_g183)
+_leben183 = _k183.leben
+for _ in range(12):
+    if not _AB182.im_absprung(_k183):
+        break
+    _tm183.schritt(K.FIXED_DT)
+pruef("... eine Kugel darauf bleibt an ihr haengen (fliegt nicht durch) und macht keinen Schaden",
+      not _g183.lebt and _g183.pos.x > _k183.pos.x - 4.0 and _k183.leben == _leben183,
+      "Kugel bei %.0f, Kapsel bei %.0f" % (_g183.pos.x, _k183.pos.x))
+_fallen182(_k183)
+pruef("... nach dem Aussteigen wieder so gross wie vorher, nicht mehr aus Metall",
+      not _AB182.im_absprung(_k183) and _k183.radius == _r183 and "treffer_art" not in _k183.__dict__)
+_tm183.verlassen()
+_v183 = (_AB182.hub(K.FIXED_DT) - _AB182.hub(0.0)) / K.FIXED_DT
+pruef("Der Fall: von oben ueber den Bildrand, am Ende schnell (mehr als 300 Bildpixel je s)",
+      _AB182.hub(_A183["dauer"]) >= 300.0 and _v183 > 300.0, "%.0f px/s" % _v183)
+pruef("... und die Kapsel ist im Fall so gross wie unten (schrumpft nicht)",
+      len({_AK182.groesse_im_fall(_A183["laenge"], a_ / 10.0) for a_ in range(11)}) == 1)
+_hk183 = [_AK182.hoellenkapsel(_A183["laenge"], 0, True), _AK182.hoellenkapsel_boden(_A183["laenge"], 1)]
+_tl183 = [_AK182.hoellenkapsel_teil(_A183["laenge"], 1, k_) for k_ in range(4)]
+pruef("Aussehen: klein (passt einer hinein) und ohne Flossen - kaum breiter als ihr Durchmesser",
+      _A183["laenge"] <= 28 and all(s_.get_bounding_rect().width <= _A183["laenge"] + 3 for s_ in _hk183)
+      and all(s_.get_bounding_rect().width > 4 for s_ in _tl183),
+      str([s_.get_bounding_rect().width for s_ in _hk183]))
+_m183 = _hk183[0].get_width() // 2
+_rund183 = [_hk183[0].get_at((_m183 + int(round(_A183["laenge"] * 0.47 * math.cos(math.radians(w_)))),
+                              _m183 + int(round(_A183["laenge"] * 0.47 * math.sin(math.radians(w_))))))[3] > 0
+            for w_ in range(0, 360, 15)]
+pruef("... rund wie ein Zylinder von oben (rundum gleich weit gefuellt)", all(_rund183))
+_zy183 = _AK182.zylinder(_A183["laenge"], _A183["hoehe"], 0, True, 30.0)
+_zr183 = _zy183.get_bounding_rect()
+pruef("3D (gewuenscht): sie steht als Zylinder im Bild - um ihre Hoehe hoeher als breit, aber nicht hoeher als eine Mauer",
+      12 <= _A183["hoehe"] <= K.STEHEN["wand"]["hoehe"] and _zr183.height >= _zr183.width + _A183["hoehe"] - 2,
+      "%dx%d" % (_zr183.width, _zr183.height))
+_fl183 = pygame.Surface((120, 160), pygame.SRCALPHA)
+_AK182.fall(_fl183, (60, 150), 0.05, _A183["laenge"], 0, 0.0, 1.0, [], hub_px=_A183["hub"], person=True, marke_an=False)
+_fb183 = _fl183.get_bounding_rect()
+pruef("... auch im Fall (Fuss unten am Boden, der Deckel um die Hoehe darueber)",
+      _fb183.height >= _A183["hoehe"] + _A183["laenge"] - 4, "%d px hoch" % _fb183.height)
+pruef("Effekte: eigene Arten fuer Einschlag und Aufsprengen der Kapsel eines Menschen",
+      "hoellenkapsel_einschlag" in _EF155.ARTEN and "hoellenkapsel_auf" in _EF155.ARTEN)
+
+# ── 0.34.185: STELLUNG neu - Lager, Landezonen, Punkte, KI-Unterstuetzung ──
+# Gewuenscht: "ein klarer Bereich zu verteidigen, der auch gut Cover bietet und
+# wo klar auf der Map markiert Gegner-Drops und Spawns passieren, wie im
+# Defense Mode in Helldivers ... extrem hochwertige Designs ... das
+# Punktesystem fuer diesen Modus umbauen ... einstellen koennen, ob man
+# Friendly-AI-Support hat."
+print("\n-- 0.34.185: STELLUNG neu (Lager, Landezonen, Punkte, KI-Unterstuetzung)")
+from dustfront import stellung as _ST185, world as _WE185, core as _CO185
+_w185, _kopf185 = _WE185.karte_lesen("stellung")
+pruef("Karte: Satz festung (HESCO, Betonbloecke, Panzerigel, Betonplatten)",
+      _kopf185.get("satz") == "festung" and K.KARTENSAETZE["festung"]["wand"] == "hesco"
+      and K.KARTENSAETZE["festung"]["schrott"] == "betonblock"
+      and K.KARTENSAETZE["festung"]["brocken"] == "panzerigel", _kopf185.get("satz"))
+_bilder185 = ["hesco", "hesco_oben", "hesco_2_oben", "hesco_3_oben", "betonblock", "betonblock_oben",
+              "betonblock_3_oben", "panzerigel", "panzerigel_oben", "panzerigel_3_oben"] + \
+             list(K.KARTENSAETZE["festung"]["bilder"]["pflaster"])
+pruef("... jedes Bild des Satzes wird gemalt (kein Platzhalter), Oberseiten in der Groesse aus K.STEHEN",
+      all(n_ in _CO185._PLATZHALTER for n_ in _bilder185)
+      and _CO185._PLATZHALTER["betonblock_oben"]().get_size() == tuple(K.STEHEN["betonblock"]["rahmen"][2:])
+      and _CO185._PLATZHALTER["panzerigel_oben"]().get_size() == tuple(K.STEHEN["panzerigel"]["rahmen"][2:])
+      and _CO185._PLATZHALTER["hesco_oben"]().get_size() == (K.TILE, K.TILE))
+_hb185 = _CO185._PLATZHALTER["hesco_oben"]()
+pruef("... die HESCO-Wall ist hoeher als eine Feldsteinmauer, der Panzerigel offen (zwischen den Traegern Boden)",
+      K.STEHEN["hesco"]["hoehe"] > K.STEHEN["feldstein"]["hoehe"] and K.STEHEN["panzerigel"]["form"] == "offen"
+      and _CO185._PLATZHALTER["panzerigel_oben"]().get_at((1, 1))[3] < 40
+      and len({tuple(_hb185.get_at((x_, y_)))[:3] for x_ in range(32) for y_ in range(32)}) > 60)
+_e185 = _w185.ebene(0)
+_zone185 = [int(v_) for v_ in _kopf185["zone"].split()]
+_lz185 = [tuple(int(v_) for v_ in _kopf185[k_].split()[:2]) for k_ in sorted(_kopf185) if k_.startswith("landezone")]
+_ks185 = [int(v_) for v_ in _kopf185["punkt1"].split()[:2]]
+pruef("Ein klarer Bereich: die Zone im Kopf, der Kommandostand darin, ihr Rand fast ganz Mauer (Tore und Scharten offen)",
+      _zone185[0] < _ks185[0] < _zone185[2] and _zone185[1] < _ks185[1] < _zone185[3]
+      and 0.7 < sum(1 for x_ in range(_zone185[0], _zone185[2] + 1) for y_ in (_zone185[1], _zone185[3])
+                    if _e185.kachel(x_, y_) == K.WAND) / (2 * (_zone185[2] - _zone185[0] + 1)) < 0.95,
+      str(_zone185))
+_deckung185 = sum(1 for x_ in range(_zone185[0] + 1, _zone185[2]) for y_ in range(_zone185[1] + 1, _zone185[3])
+                  if _e185.kachel(x_, y_) in (K.SANDSACK, K.SCHROTT, K.WAND, K.HOLZKISTE, K.KISTE))
+pruef("... mit viel Deckung darin (Sandsaecke, Betonbloecke, Bunker, Kisten)", _deckung185 >= 60, str(_deckung185))
+pruef("Fuenf Landezonen: alle draussen, an drei Seiten (Nord, Ost, Sued), keine im Westen hinter dem Lager",
+      len(_lz185) == 5 and all(not (_zone185[0] <= x_ <= _zone185[2] and _zone185[1] <= y_ <= _zone185[3])
+                               for x_, y_ in _lz185)
+      and any(y_ < _zone185[1] for _x, y_ in _lz185) and any(y_ > _zone185[3] for _x, y_ in _lz185)
+      and any(x_ > _zone185[2] for x_, _y in _lz185) and all(x_ >= _zone185[0] for x_, _y in _lz185),
+      str(_lz185))
+pruef("... jede Landezone ist frei zum Landen (Boden in der Mitte begehbar)",
+      all(_e185.begehbar(x_, y_) for x_, y_ in _lz185))
+
+_wst185, _gst185 = _paar59("stellung", karte="stellung")
+_wst185._regeln_setzen(dict(_R199.vorgabe(), modus="stellung", karte="stellung"))
+for _ in range(10):
+    _wst185.schritt(K.NETZ["takt"]); _gst185.schritt(K.NETZ["takt"])
+for _k in _wst185.kaempfer.values():
+    _k.unverwundbar = 1e9
+_ich185 = _wst185.ich
+_lzw185 = _wst185.stellung_landezonen()
+pruef("Gastgeber und Gast lesen Zone und Landezonen aus der Karte",
+      len(_lzw185) == 5 and _wst185.stellung_zone() is not None
+      and _gst185.stellung_zone() == _wst185.stellung_zone()
+      and [n_ for _p, n_ in _gst185.stellung_landezonen()] == [n_ for _p, n_ in _lzw185])
+_wst185.st_rest = 0.0        # Schritt 1: die Welle geht los, Schritt 2: die erste Landung
+_wst185.schritt(K.FIXED_DT)
+_wst185.schritt(K.FIXED_DT)
+_an185 = _wst185.stellung_angekuendigt()
+pruef("Welle: die erste Landung wird an einer Landezone angekuendigt, mit Vorwarnzeit, noch kein Soldat da",
+      _an185 and _an185[0]["art"] == _ST185.TRUPP and _an185[0]["lz"] >= 0
+      and _an185[0]["pos"].distance_to(_lzw185[_an185[0]["lz"]][0]) < 1.0
+      and _an185[0]["rest"] > K.STELLUNG["vorwarnung"] - 0.5 and not _wst185.stellung_feinde(),
+      str(_an185[:1]))
+for _ in range(10):
+    _wst185.schritt(K.NETZ["takt"]); _gst185.schritt(K.NETZ["takt"])
+_gan185 = _gst185.stellung_angekuendigt()
+pruef("... der Gast hat sie auch (Ort, Name, Sekunden) - fuer Boden, Karte und Pfeil am Rand",
+      _gan185 and _gan185[0]["pos"].distance_to(_an185[0]["pos"]) < 1.5 and _gan185[0]["name"] == _an185[0]["name"]
+      and 0 < _gan185[0]["rest"] <= K.STELLUNG["vorwarnung"]
+      and any(_gan185[0]["name"] in t_ for t_ in [_ST185.landung_was(_gan185[0]) + "  " + _gan185[0]["name"]]))
+_bild185 = pygame.Surface((K.GAME_W, K.GAME_H))
+_gst185.stellung_zeichnen(_bild185)
+_flaeche185 = pygame.Surface((800, 800))
+_wst185.stellung_boden_zeichnen(_flaeche185, 0, _an185[0]["pos"] - pygame.Vector2(400, 400))
+pruef("... auf dem Boden ist sie markiert (rote Flaeche um die Landezone)",
+      _flaeche185.get_at((400, 400 + 40))[0] > _flaeche185.get_at((400, 400 + 40))[1] + 10,
+      str(_flaeche185.get_at((400, 440))))
+_karte185 = pygame.Surface((300, 200))
+_gst185.stellung_auf_karte(_karte185, lambda p_: (int(p_.x / 16), int(p_.y / 16)), 1 / 16.0, 1.0, True)
+pruef("... und auf der Karte (das Lager umrandet in der eigenen Farbe)",
+      tuple(_karte185.get_at((_zone185[0] * 2, (_zone185[1] * 2 + _zone185[3] * 2) // 2)))[:3]
+      == K.TEAMS["kombi"][0]["hud"][:3])
+for _ in range(int((K.STELLUNG["vorwarnung"] + 0.4) / K.FIXED_DT)):
+    _wst185.schritt(K.FIXED_DT)
+_trupp185 = [k_ for k_ in _wst185.kaempfer.values() if getattr(k_, "st_trupp", None) == _an185[0]["nr"]]
+pruef("Nach dem Countdown schlaegt der Trupp in Kapseln ein - in der Landezone, ohne zu lenken",
+      _trupp185 and all(k_.pos.distance_to(_an185[0]["pos"]) < K.STELLUNG["lz_streuung"] + K.ABSPRUNG["suche_weit"] + 1
+                        for k_ in _trupp185)
+      and any(getattr(k_, "kapsel_rest", 0.0) > 0.0 for k_ in _trupp185)
+      and all(k_.__dict__.get("kapsel_bot_ziel") is None for k_ in _trupp185),
+      str(len(_trupp185)))
+# Durchbruch und Punkte
+_draussen185 = _trupp185[0]
+pruef("Punkte: wer vor der Mauer faellt, bringt mehr als einer im Lager",
+      _wst185.abschuss_punkte(_draussen185) == (K.STELLUNG["punkte"]["abschuss"] + K.STELLUNG["punkte"]["vor_der_mauer"],
+                                               "VOR DER MAUER"))
+_zr185 = _wst185.stellung_zone()
+_drin185 = _trupp185[-1]
+_drin185.kapsel_rest = _drin185.kapsel_steckt = 0.0
+_drin185.pos.update(_zr185.center[0] + 120, _zr185.center[1] + 120)
+for _ in range(int(0.6 / K.FIXED_DT)):
+    _wst185.schritt(K.FIXED_DT)
+pruef("DURCHBRUCH: wer ins Lager kommt, wird gemerkt (Welle, Trupp) und zaehlt nur noch einfach",
+      _wst185.st_durchbruch and getattr(_drin185, "st_drin", False)
+      and _wst185.st_trupps[_an185[0]["nr"]]["durch"]
+      and _wst185.abschuss_punkte(_drin185) == (K.STELLUNG["punkte"]["abschuss"], "ABSCHUSS"))
+for _ in range(10):
+    _wst185.schritt(K.NETZ["takt"]); _gst185.schritt(K.NETZ["takt"])
+pruef("... auch der Gast weiss es (Anzeige DURCHBRUCH)", _gst185.st_durchbruch)
+_ausser185 = _R199.vorgabe(modus="team")
+pruef("Ausserhalb von STELLUNG bleibt ein Abschuss, was er war",
+      _ST185.StellungTeil.stellung_abschuss is not None
+      and type(_wst185).abschuss_punkte(type("G", (), {"stellung": False})(), None)
+      == (K.SCHLACHT["punkte"]["abschuss"], "ABSCHUSS"))
+# LANDUNG ZERSCHLAGEN: ein ganzer Trupp faellt draussen
+_wst185.st_trupps = {}
+_wst185.st_landungen = []
+_l185 = _wst185.landung_ankuendigen(_lzw185[0][0], _ST185.TRUPP, 3, _lzw185[0][1])
+for _ in range(int((K.STELLUNG["vorwarnung"] + 2.0) / K.FIXED_DT)):
+    _wst185.schritt(K.FIXED_DT)
+_t185 = [k_ for k_ in _wst185.kaempfer.values() if getattr(k_, "st_trupp", None) == _l185["nr"]]
+_vor185 = getattr(_ich185, "schlacht_punkte", 0)   # gibt es erst nach dem ersten Punkt
+for k_ in _t185:
+    k_.lebt = False
+for _ in range(int(0.6 / K.FIXED_DT)):
+    _wst185.schritt(K.FIXED_DT)
+pruef("LANDUNG ZERSCHLAGEN: faellt ein ganzer Trupp, ohne ins Lager zu kommen, gibt es Punkte fuer jeden Verteidiger",
+      len(_t185) == 3 and _wst185.st_trupps[_l185["nr"]]["fertig"]
+      and getattr(_ich185, "schlacht_punkte", 0) >= _vor185 + K.STELLUNG["punkte"]["landung"],
+      "%d -> %d" % (_vor185, getattr(_ich185, "schlacht_punkte", 0)))
+# Welle gehalten: mit Durchbruch kein KEIN DURCHBRUCH
+_wst185.st_plan = []
+_wst185.st_landungen = []
+for k_ in _wst185.stellung_feinde():
+    _wst185._bot_weg(k_)
+_vor185 = getattr(_ich185, "schlacht_punkte", 0)   # gibt es erst nach dem ersten Punkt
+_wst185.schritt(K.FIXED_DT)
+_bonus185 = K.STELLUNG["bonus"] + K.STELLUNG["bonus_je_welle"] * (_wst185.st_welle - 1)
+pruef("Welle gehalten mit Durchbruch: Bonus und OHNE VERLUSTE, aber kein KEIN DURCHBRUCH",
+      _wst185.st_phase == "bau"
+      and getattr(_ich185, "schlacht_punkte", 0) == _vor185 + _bonus185 + K.STELLUNG["punkte"]["ohne_verluste"],
+      "%d -> %d" % (_vor185, getattr(_ich185, "schlacht_punkte", 0)))
+_wst185.st_rest = 0.0
+_wst185.schritt(K.FIXED_DT)
+_wst185.st_plan = []
+_wst185.st_landungen = []
+_vor185 = getattr(_ich185, "schlacht_punkte", 0)   # gibt es erst nach dem ersten Punkt
+_wst185.schritt(K.FIXED_DT)
+_bonus185 = K.STELLUNG["bonus"] + K.STELLUNG["bonus_je_welle"] * (_wst185.st_welle - 1)
+pruef("... ohne Durchbruch und Verluste: alles",
+      _wst185.st_phase == "bau" and getattr(_ich185, "schlacht_punkte", 0) == _vor185 + _bonus185
+      + K.STELLUNG["punkte"]["kein_durchbruch"] + K.STELLUNG["punkte"]["ohne_verluste"],
+      "%d -> %d" % (_vor185, getattr(_ich185, "schlacht_punkte", 0)))
+_wst185.verlassen(); _gst185.verlassen()
+# Fahrzeuge der Welle fahren vom Aufmarsch los - angekuendigt
+_wf185, _gf185 = _paar59("stellung", karte="stellung")
+_wf185._regeln_setzen(dict(_R199.vorgabe(), modus="stellung", karte="stellung"))
+for _ in range(10):
+    _wf185.schritt(K.NETZ["takt"]); _gf185.schritt(K.NETZ["takt"])
+_wf185.st_welle = 2
+_wf185.st_rest = 0.0
+_wf185.schritt(K.FIXED_DT)
+pruef("Welle 3 plant ihr Fahrzeug als Landung vom Aufmarsch ein, nach dem ersten Trupp",
+      _wf185.st_welle == 3 and any(w_.startswith(_ST185.FAHRZEUG + ":") for w_ in _wf185.st_plan)
+      and _wf185.st_plan[-1].startswith(_ST185.TRUPP), str(_wf185.st_plan))
+_basis185 = _wf185.front_basen(1)[0]
+_lf185 = _wf185.landung_ankuendigen(_basis185.pos, _ST185.FAHRZEUG, "panzerwagen", _basis185.name)
+_fz185 = len(_wf185.fahrzeuge)
+for _ in range(int((K.STELLUNG["vorwarnung"] + 0.3) / K.FIXED_DT)):
+    _wf185.schritt(K.FIXED_DT)
+pruef("... und es faehrt nach dem Countdown am Aufmarsch los, mit Fahrer von BLAU",
+      len(_wf185.fahrzeuge) == _fz185 + 1 and _wf185.fahrzeuge[-1].pos.distance_to(_basis185.pos) < 400
+      and _wf185.fahrzeuge[-1].fahrer is not None and _wf185.fahrzeuge[-1].fahrer.team == 1
+      and "PANZERWAGEN" in _ST185.landung_was(_lf185))
+_wf185.verlassen(); _gf185.verlassen()
+# KI-UNTERSTUETZUNG: an/aus und wie viele
+_d185 = dict(_R199.vorgabe(), modus="stellung", karte="stellung")
+_sicht185 = [f_.schluessel for f_ in _R199.sichtbar(_d185, False)]
+pruef("Regel KI-UNTERSTÜTZUNG (an/aus) und darunter VERBÜNDETE (AUTOMATISCH oder 1 bis 8), schon in der einfachen Ansicht",
+      _R199.NACH_NAME["kameraden"].name(_d185) == "KI-UNTERSTÜTZUNG"
+      and "kameraden" in _sicht185 and "kameraden_zahl" in _sicht185
+      and _R199.anzeige(_d185, "kameraden_zahl", None) == "AUTOMATISCH"
+      and _R199.NACH_NAME["kameraden_zahl"].werte(_d185)[-1] == K.STELLUNG["kameraden_hoechstens"]
+      and "kameraden_zahl" not in [f_.schluessel for f_ in _R199.sichtbar(dict(_d185, kameraden=False), False)])
+_wk185, _gk185 = _paar59("stellung", karte="stellung")
+_wk185._regeln_setzen(dict(_d185, kameraden_zahl=6))
+for _ in range(10):
+    _wk185.schritt(K.NETZ["takt"]); _gk185.schritt(K.NETZ["takt"])
+_n185 = sum(1 for k_ in _wk185.kaempfer.values() if k_.ist_bot and k_.team == 0)
+_wk185.regelwerk["kameraden"] = False
+for _ in range(int(2.5 / K.NETZ["takt"])):     # nachgezaehlt wird jede Sekunde (verwalten_takt)
+    _wk185.schritt(K.NETZ["takt"]); _gk185.schritt(K.NETZ["takt"])
+pruef("... VERBÜNDETE 6: genau sechs KI-Verbuendete (auch mit zwei Spielern); AUS: keine",
+      _n185 == 6 and not any(k_.ist_bot and k_.team == 0 for k_ in _wk185.kaempfer.values()), str(_n185))
+_wk185.verlassen(); _gk185.verlassen()
+# Testmodus: Feindlandung aus dem Spawner
+_tm185 = _TM87.Testmodus(app, karte="stellung")
+pruef("Testmodus: Spawner-Eintrag STELLUNG: FEINDLANDUNG (Team und Anzahl)",
+      any(e_.name == "STELLUNG: FEINDLANDUNG" and "anzahl" in e_.optionen for e_ in _tm185.eintraege),
+      str([e_.name for e_ in _tm185.eintraege if "STELLUNG" in e_.name]))
+_lt185 = _tm185.feindlandung_setzen(pygame.Vector2(_tm185.ich.pos) + pygame.Vector2(260, 0), {"team": 1, "anzahl": 4})
+_tm185.schritt(K.FIXED_DT)
+_vorher185 = sum(1 for k_ in _tm185.kaempfer.values() if getattr(k_, "st_trupp", None) == _lt185["nr"])
+for _ in range(int((K.STELLUNG["vorwarnung"] + 2.0) / K.FIXED_DT)):
+    _tm185.schritt(K.FIXED_DT)
+pruef("... markiert erst, dann landen vier Soldaten in Kapseln",
+      _vorher185 == 0 and sum(1 for k_ in _tm185.kaempfer.values()
+                              if getattr(k_, "st_trupp", None) == _lt185["nr"] and k_.team == 1) == 4)
+_bild185 = pygame.Surface((K.GAME_W, K.GAME_H))
+_tm185.zeichnen(_bild185, 1.0)
+_tm185.verlassen()
+
+print("\n-- 0.34.186: Truppenkapsel (sechs Rampen, vier Bots) statt Fallschirmjaeger")
+from dustfront import truppenkapsel as _TK186
+from dustfront import art_truppenkapsel as _ATK186
+from dustfront import bots as _BOTS186
+_T186 = K.TRUPPENKAPSEL
+_M186 = _ATK186.masse()
 pruef("Vier Bots - einer weniger als die Fallschirmjaeger (gewuenscht: schwaecher durch die Anzahl) -, sechs Luken je 60 Grad",
-      _T183["anzahl"] == 4 and _T183["anzahl"] < K.SCHLACHT["fallschirmjaeger"]["anzahl"]
-      and len({(round(_TK183.tuer_richtung(i_).x, 3), round(_TK183.tuer_richtung(i_).y, 3)) for i_ in range(6)}) == 6
-      and all(abs(_TK183.tuer_richtung(i_).angle_to(_TK183.tuer_richtung(i_ + 1)) % 360.0 - 60.0) < 1e-6
+      _T186["anzahl"] == 4 and _T186["anzahl"] < K.SCHLACHT["fallschirmjaeger"]["anzahl"]
+      and len({(round(_TK186.tuer_richtung(i_).x, 3), round(_TK186.tuer_richtung(i_).y, 3)) for i_ in range(6)}) == 6
+      and all(abs(_TK186.tuer_richtung(i_).angle_to(_TK186.tuer_richtung(i_ + 1)) % 360.0 - 60.0) < 1e-6
               for i_ in range(6)))
-_fz183 = _TK183.fallzeit()
+_fz186 = _TK186.fallzeit()
 pruef("Fall: aus fall.hoehe in gut einer Sekunde, immer schneller",
-      _TK183.hoehe(0.0) == _T183["fall"]["hoehe"] and _TK183.hoehe(_fz183) < 0.5 and 1.0 < _fz183 < 2.0
-      and (_TK183.hoehe(0.0) - _TK183.hoehe(_fz183 / 2)) < (_TK183.hoehe(_fz183 / 2) - _TK183.hoehe(_fz183)),
-      "%.2f s" % _fz183)
-_phis183 = [_ATK183.phi_bei(i_ * 0.02) for i_ in range(int(_TK183.offen_zeit() / 0.02) + 30)]
+      _TK186.hoehe(0.0) == _T186["fall"]["hoehe"] and _TK186.hoehe(_fz186) < 0.5 and 1.0 < _fz186 < 2.0
+      and (_TK186.hoehe(0.0) - _TK186.hoehe(_fz186 / 2)) < (_TK186.hoehe(_fz186 / 2) - _TK186.hoehe(_fz186)),
+      "%.2f s" % _fz186)
+_phis186 = [_ATK186.phi_bei(i_ * 0.02) for i_ in range(int(_TK186.offen_zeit() / 0.02) + 30)]
 pruef("Luken: zu, bis die Bolzen knallen; dann kippen sie (immer schneller) und liegen am Ende flach",
-      _ATK183.phi_bei(0.0) == _M183["phi_zu"] and _ATK183.phi_bei(_T183["auf_nach"]) == _M183["phi_zu"]
-      and abs(_ATK183.phi_bei(_TK183.offen_zeit() + 1.0) - _M183["phi_offen"]) < 0.5
-      and _ATK183.offen_bei(_TK183.offen_zeit() + 0.01) and not _ATK183.offen_bei(_TK183.aufschlag_zeit() - 0.05)
-      and all(b_ <= a_ + 1e-6 for a_, b_ in zip(_phis183, _phis183[1:]) if b_ > _M183["phi_offen"] + 8.0),
-      "%.1f -> %.1f" % (_M183["phi_zu"], _M183["phi_offen"]))
-_zu183 = _ATK183.bild(0, _M183["phi_zu"])[0]
-_auf183 = _ATK183.bild(1, _M183["phi_offen"])[0]
-_schief183 = _ATK183.bild(0, _M183["phi_zu"], "alles", 260.0, 120.0)[0]
+      _ATK186.phi_bei(0.0) == _M186["phi_zu"] and _ATK186.phi_bei(_T186["auf_nach"]) == _M186["phi_zu"]
+      and abs(_ATK186.phi_bei(_TK186.offen_zeit() + 1.0) - _M186["phi_offen"]) < 0.5
+      and _ATK186.offen_bei(_TK186.offen_zeit() + 0.01) and not _ATK186.offen_bei(_TK186.aufschlag_zeit() - 0.05)
+      and all(b_ <= a_ + 1e-6 for a_, b_ in zip(_phis186, _phis186[1:]) if b_ > _M186["phi_offen"] + 8.0),
+      "%.1f -> %.1f" % (_M186["phi_zu"], _M186["phi_offen"]))
+_zu186 = _ATK186.bild(0, _M186["phi_zu"])[0]
+_auf186 = _ATK186.bild(1, _M186["phi_offen"])[0]
+_schief186 = _ATK186.bild(0, _M186["phi_zu"], "alles", 260.0, 120.0)[0]
 # Die Luken liegen bei 30 + 60 * i Grad: zwei zeigen genau nach oben und unten
 # (das Bild ist dort 2 * rampe_ende hoch), seitlich reichen sie cos(30) so weit.
 pruef("Bild (echtes 3D von oben): offen mit den Rampen viel breiter als geschlossen; am Bildrand neigt sie sich (breiter)",
-      _auf183.get_width() > _zu183.get_width() * 1.5 and _auf183.get_height() >= 2 * _TK183.rampe_ende() * 0.95
-      and _auf183.get_width() >= 2 * _TK183.rampe_ende() * math.cos(math.radians(30)) * 0.95
-      and _schief183.get_width() > _zu183.get_width(),
-      "%s %s %s" % (_zu183.get_size(), _auf183.get_size(), _schief183.get_size()))
-_tm183 = _TM87.Testmodus(app, karte="staubtal")
-_tm183.wiedereinstieg = False
-_rnd183 = random.Random(183)
-_e183 = _tm183.welt.ebene(0)
+      _auf186.get_width() > _zu186.get_width() * 1.5 and _auf186.get_height() >= 2 * _TK186.rampe_ende() * 0.95
+      and _auf186.get_width() >= 2 * _TK186.rampe_ende() * math.cos(math.radians(30)) * 0.95
+      and _schief186.get_width() > _zu186.get_width(),
+      "%s %s %s" % (_zu186.get_size(), _auf186.get_size(), _schief186.get_size()))
+_tm186 = _TM87.Testmodus(app, karte="staubtal")
+_tm186.wiedereinstieg = False
+_rnd186 = random.Random(183)
+_e186 = _tm186.welt.ebene(0)
 
 
-def _frei183():
+def _frei186():
     """Eine Stelle, um die herum die Kapsel auch 80 px weiter noch landen kann."""
     for _ in range(40000):
-        tx_ = _rnd183.randrange(8, _e183.breite - 8)
-        ty_ = _rnd183.randrange(8, _e183.hoehe - 8)
+        tx_ = _rnd186.randrange(8, _e186.breite - 8)
+        ty_ = _rnd186.randrange(8, _e186.hoehe - 8)
         p_ = pygame.Vector2((tx_ + 0.5) * K.TILE, (ty_ + 0.5) * K.TILE)
-        if _tm183.welt.oberste_ebene(p_) == 0 and all(
-                _tm183.truppenkapsel_platz_frei(p_ + pygame.Vector2(dx_, dy_))
+        if _tm186.welt.oberste_ebene(p_) == 0 and all(
+                _tm186.truppenkapsel_platz_frei(p_ + pygame.Vector2(dx_, dy_))
                 for dx_ in (-80, 0, 80) for dy_ in (-80, 0, 80)):
             return p_
     return None
 
 
-_arten183 = []
-_alt_ex183 = _tm183.welt.explosion
-def _ex183(p_, e_, r_, art_="spreng", von_=None):
-    _arten183.append((round(_tm183.welt.zeit, 3), art_))
-    return _alt_ex183(p_, e_, r_, art_, von_)
-_tm183.welt.explosion = _ex183
+_arten186 = []
+_alt_ex186 = _tm186.welt.explosion
+def _ex186(p_, e_, r_, art_="spreng", von_=None):
+    _arten186.append((round(_tm186.welt.zeit, 3), art_))
+    return _alt_ex186(p_, e_, r_, art_, von_)
+_tm186.welt.explosion = _ex186
 
 
-def _bots183():
-    return [k_ for k_ in _tm183.kaempfer.values() if getattr(k_, "truppenkapsel", False) and k_.lebt]
+def _bots186():
+    return [k_ for k_ in _tm186.kaempfer.values() if getattr(k_, "truppenkapsel", False) and k_.lebt]
 
 
-def _laufen183(sek_, je_=None):
+def _laufen186(sek_, je_=None):
     for _ in range(int(round(sek_ / K.FIXED_DT))):
-        _tm183.schritt(K.FIXED_DT)
+        _tm186.schritt(K.FIXED_DT)
         if je_ is not None:
             je_()
 
 
-_p183 = _frei183()
-pruef("(eine freie Flaeche fuer die Kapsel gefunden)", _p183 is not None)
+_p186 = _frei186()
+pruef("(eine freie Flaeche fuer die Kapsel gefunden)", _p186 is not None)
 # Platz: eine Mauer auf einer Rampe genuegt, damit sie dort nicht landen kann.
-_ende183 = _TK183.rampe_ende()
-_q183 = _p183 + _TK183.tuer_richtung(2) * (_ende183 - 3.0)
-_tq183 = (int(_q183.x // K.TILE), int(_q183.y // K.TILE))
-_altk183 = _e183.kachel(*_tq183)
-_e183.setzen(_tq183[0], _tq183[1], K.WAND)
+_ende186 = _TK186.rampe_ende()
+_q186 = _p186 + _TK186.tuer_richtung(2) * (_ende186 - 3.0)
+_tq186 = (int(_q186.x // K.TILE), int(_q186.y // K.TILE))
+_altk186 = _e186.kachel(*_tq186)
+_e186.setzen(_tq186[0], _tq186[1], K.WAND)
 pruef("Landeplatz: eine Mauer am Ende einer Rampe - dort nicht (die Rampen brauchen Platz)",
-      not _tm183.truppenkapsel_platz_frei(_p183) and not _tm183.landeplatz_frei("truppenkapsel", _p183))
-_e183.setzen(_tq183[0], _tq183[1], _altk183)
-_wg183 = _tm183.fahrzeug_setzen("buggy", _p183 + _TK183.tuer_richtung(4) * (_ende183 - 8.0), 0, {"winkel": 0})
-pruef("... ein Wagen auf einer Rampe ebenso", not _tm183.truppenkapsel_platz_frei(_p183))
-_tm183.loeschen(_wg183)
-_tm183.schritt(K.FIXED_DT)
-pruef("... ohne ihn: frei", _tm183.truppenkapsel_platz_frei(_p183))
+      not _tm186.truppenkapsel_platz_frei(_p186) and not _tm186.landeplatz_frei("truppenkapsel", _p186))
+_e186.setzen(_tq186[0], _tq186[1], _altk186)
+_wg186 = _tm186.fahrzeug_setzen("buggy", _p186 + _TK186.tuer_richtung(4) * (_ende186 - 8.0), 0, {"winkel": 0})
+pruef("... ein Wagen auf einer Rampe ebenso", not _tm186.truppenkapsel_platz_frei(_p186))
+_tm186.loeschen(_wg186)
+_tm186.schritt(K.FIXED_DT)
+pruef("... ohne ihn: frei", _tm186.truppenkapsel_platz_frei(_p186))
 # Der ganze Ablauf aus dem Spawner (Testmodus: Markierung 1 s).
-_namen183 = [e_.name for e_ in _TM87.eintraege()]
+_namen186 = [e_.name for e_ in _TM87.eintraege()]
 pruef("Testmodus: TRUPPENKAPSEL im Spawner, FALLSCHIRMJÄGER nicht mehr",
-      "TRUPPENKAPSEL" in _namen183 and "FALLSCHIRMJÄGER" not in _namen183)
-_zone183 = _tm183.nachschub_setzen("truppenkapsel", _p183, {"team": 0})
+      "TRUPPENKAPSEL" in _namen186 and "FALLSCHIRMJÄGER" not in _namen186)
+_zone186 = _tm186.nachschub_setzen("truppenkapsel", _p186, {"team": 0})
 pruef("... sie meldet eine Dropzone an (Fackeln), die Fackeln stehen bei den Rampenenden",
-      _zone183 in _tm183.dropzonen and _zone183.art == "truppenkapsel"
-      and abs(_tm183._zone_mass("truppenkapsel")[0] * 0.5 * 2 ** 0.5 - _ende183) < 15.0)
-_laufen183(1.0 + 0.1)
-_ab183 = [a_ for a_ in _tm183.abwuerfe if a_.art == "truppenkapsel"]
+      _zone186 in _tm186.dropzonen and _zone186.art == "truppenkapsel"
+      and abs(_tm186._zone_mass("truppenkapsel")[0] * 0.5 * 2 ** 0.5 - _ende186) < 15.0)
+_laufen186(1.0 + 0.1)
+_ab186 = [a_ for a_ in _tm186.abwuerfe if a_.art == "truppenkapsel"]
 pruef("Nach der Markierung faellt sie (ein Abwurf, auch fuer den Gast), kein Ziel fuer Flak",
-      len(_ab183) == 1 and _ab183[0].hoehe > 0
-      and not any(z_.objekt is _ab183[0] for z_ in _tm183.luft_ziele()))
-_t0183 = _tm183.welt.zeit
-_laufen183(_fz183 + 0.05)
-_b183 = _bots183()
-_mitte183 = pygame.Vector2(_ab183[0].pos)
+      len(_ab186) == 1 and _ab186[0].hoehe > 0
+      and not any(z_.objekt is _ab186[0] for z_ in _tm186.luft_ziele()))
+_t0186 = _tm186.welt.zeit
+_laufen186(_fz186 + 0.05)
+_b186 = _bots186()
+_mitte186 = pygame.Vector2(_ab186[0].pos)
 pruef("Einschlag: vier Bots sitzen darin - unsichtbar, kein Ziel, geschuetzt, je an einer anderen Luke",
-      len(_b183) == 4 and all(k_.kapsel_steckt > 0 and not k_.trefferbar and _BOTS183.schwebt(k_)
-                              and k_.unverwundbar > 1.0 and getattr(k_, "verstaerkung", False) for k_ in _b183)
-      and len({k_.tk_tuer for k_ in _b183}) == 4
-      and all(abs(k_.pos.distance_to(_mitte183) - _T183["sitz"]) < 1.0 for k_ in _b183),
-      str([(k_.tk_tuer, round(k_.kapsel_steckt, 2)) for k_ in _b183]))
+      len(_b186) == 4 and all(k_.kapsel_steckt > 0 and not k_.trefferbar and _BOTS186.schwebt(k_)
+                              and k_.unverwundbar > 1.0 and getattr(k_, "verstaerkung", False) for k_ in _b186)
+      and len({k_.tk_tuer for k_ in _b186}) == 4
+      and all(abs(k_.pos.distance_to(_mitte186) - _T186["sitz"]) < 1.0 for k_ in _b186),
+      str([(k_.tk_tuer, round(k_.kapsel_steckt, 2)) for k_ in _b186]))
 pruef("... die Kapsel steht als Effekt (vor den Figuren und nach den Mauern)",
-      {"tkapsel_boden", "tkapsel"} <= {f_.art for f_ in _tm183.welt.effekte}
-      and any(a_ == "truppen_einschlag" for _t, a_ in _arten183))
-_raus183 = {}
-_spur183 = []
-def _je183():
-    for k_ in _b183:
-        if k_.nummer not in _raus183 and k_.kapsel_steckt <= 0.0:
-            _raus183[k_.nummer] = _tm183.welt.zeit
-    _spur183.append([(k_.nummer, pygame.Vector2(k_.pos), k_.kapsel_steckt, k_.trefferbar) for k_ in _b183])
-_laufen183(_TK183.offen_zeit() + 2.5, _je183)
-_ev183 = [a_ for _t, a_ in _arten183 if a_.startswith("truppen_")]
-_zeit183 = {a_: t_ for t_, a_ in _arten183 if a_.startswith("truppen_")}
+      {"tkapsel_boden", "tkapsel"} <= {f_.art for f_ in _tm186.welt.effekte}
+      and any(a_ == "truppen_einschlag" for _t, a_ in _arten186))
+_raus186 = {}
+_spur186 = []
+def _je186():
+    for k_ in _b186:
+        if k_.nummer not in _raus186 and k_.kapsel_steckt <= 0.0:
+            _raus186[k_.nummer] = _tm186.welt.zeit
+    _spur186.append([(k_.nummer, pygame.Vector2(k_.pos), k_.kapsel_steckt, k_.trefferbar) for k_ in _b186])
+_laufen186(_TK186.offen_zeit() + 2.5, _je186)
+_ev186 = [a_ for _t, a_ in _arten186 if a_.startswith("truppen_")]
+_zeit186 = {a_: t_ for t_, a_ in _arten186 if a_.startswith("truppen_")}
 pruef("Bolzen, dann schlagen die Rampen auf - in dieser Reihenfolge, zu den Zeiten aus K.TRUPPENKAPSEL",
-      _ev183 == ["truppen_einschlag", "truppen_auf", "truppen_rampen"]
-      and abs(_zeit183["truppen_auf"] - _zeit183["truppen_einschlag"] - _T183["auf_nach"]) < 0.05
-      and abs(_zeit183["truppen_rampen"] - _zeit183["truppen_einschlag"] - _TK183.aufschlag_zeit()) < 0.05,
-      str(_arten183[-4:]))
-_frueh183 = min(_raus183.values()) - _zeit183["truppen_einschlag"] if _raus183 else -1
+      _ev186 == ["truppen_einschlag", "truppen_auf", "truppen_rampen"]
+      and abs(_zeit186["truppen_auf"] - _zeit186["truppen_einschlag"] - _T186["auf_nach"]) < 0.05
+      and abs(_zeit186["truppen_rampen"] - _zeit186["truppen_einschlag"] - _TK186.aufschlag_zeit()) < 0.05,
+      str(_arten186[-4:]))
+_frueh186 = min(_raus186.values()) - _zeit186["truppen_einschlag"] if _raus186 else -1
 pruef("Erst wenn die Rampen liegen, stehen sie auf - einer nach dem anderen",
-      len(_raus183) == 4 and abs(_frueh183 - _TK183.offen_zeit()) < 0.05
-      and len({round(t_, 2) for t_ in _raus183.values()}) == 4, "%.2f s" % _frueh183)
-_draussen183 = [k_ for k_ in _b183 if "tk_ort" not in k_.__dict__]
+      len(_raus186) == 4 and abs(_frueh186 - _TK186.offen_zeit()) < 0.05
+      and len({round(t_, 2) for t_ in _raus186.values()}) == 4, "%.2f s" % _frueh186)
+_draussen186 = [k_ for k_ in _b186 if "tk_ort" not in k_.__dict__]
 pruef("... und laufen ihre Rampe hinunter: alle draussen, hinter dem Rampenende, dann normale Bots",
-      len(_draussen183) == 4 and all(k_.trefferbar and k_.schiebbar and k_.kapsel_steckt == 0.0
-                                     and not _BOTS183.schwebt(k_) for k_ in _draussen183),
-      str([round(k_.pos.distance_to(_mitte183)) for k_ in _b183]))
+      len(_draussen186) == 4 and all(k_.trefferbar and k_.schiebbar and k_.kapsel_steckt == 0.0
+                                     and not _BOTS186.schwebt(k_) for k_ in _draussen186),
+      str([round(k_.pos.distance_to(_mitte186)) for k_ in _b186]))
 # Die Bahn: jeder ging in Richtung seiner Luke (die erste Stelle, an der er draussen war).
-_weg183 = {}
-for zeile_ in _spur183:
+_weg186 = {}
+for zeile_ in _spur186:
     for n_, p_, steckt_, _tb in zeile_:
-        if n_ not in _weg183 and p_.distance_to(_mitte183) >= _ende183:
-            _weg183[n_] = p_ - _mitte183
+        if n_ not in _weg186 and p_.distance_to(_mitte186) >= _ende186:
+            _weg186[n_] = p_ - _mitte186
 pruef("... jeder ueber seine eigene Rampe nach aussen (an ihrem Ende in Richtung seiner Luke)",
-      len(_weg183) == 4 and len({min(range(6), key=lambda i_: -_TK183.tuer_richtung(i_).dot(v_.normalize()))
-                                 for v_ in _weg183.values()}) == 4
-      and all(max(_TK183.tuer_richtung(i_).dot(v_.normalize()) for i_ in range(6)) > 0.95 for v_ in _weg183.values()),
-      str([(round(v_.x), round(v_.y)) for v_ in _weg183.values()]))
-_sichtbar_zu_frueh183 = any(tb_ and steckt_ > 0 for zeile_ in _spur183 for _n, _p, steckt_, tb_ in zeile_)
-pruef("... solange sie sitzen, sind sie nie zu treffen", not _sichtbar_zu_frueh183)
+      len(_weg186) == 4 and len({min(range(6), key=lambda i_: -_TK186.tuer_richtung(i_).dot(v_.normalize()))
+                                 for v_ in _weg186.values()}) == 4
+      and all(max(_TK186.tuer_richtung(i_).dot(v_.normalize()) for i_ in range(6)) > 0.95 for v_ in _weg186.values()),
+      str([(round(v_.x), round(v_.y)) for v_ in _weg186.values()]))
+_sichtbar_zu_frueh186 = any(tb_ and steckt_ > 0 for zeile_ in _spur186 for _n, _p, steckt_, tb_ in zeile_)
+pruef("... solange sie sitzen, sind sie nie zu treffen", not _sichtbar_zu_frueh186)
 # Solange ihr Bild am Boden liegt, landet keine zweite in ihren Rampen.
-_steht183 = [tk_ for tk_ in _tm183.truppenkapseln if tk_[0].distance_to(_mitte183) < 1.0]
-_daneben183 = _mitte183 + pygame.Vector2(_ende183 * 1.5, 0)
-_blockt183 = not _tm183.truppenkapsel_platz_frei(_daneben183)
-_frei_ohne183 = _tm183.truppenkapsel_platz_frei(_daneben183, nur_gelaende=True)
-if _steht183:
-    _steht183[0][3] = float(_T183["liegen"]) - K.FIXED_DT
-_tm183.truppenkapseln_schritt(2 * K.FIXED_DT)
+_steht186 = [tk_ for tk_ in _tm186.truppenkapseln if tk_[0].distance_to(_mitte186) < 1.0]
+_daneben186 = _mitte186 + pygame.Vector2(_ende186 * 1.5, 0)
+_blockt186 = not _tm186.truppenkapsel_platz_frei(_daneben186)
+_frei_ohne186 = _tm186.truppenkapsel_platz_frei(_daneben186, nur_gelaende=True)
+if _steht186:
+    _steht186[0][3] = float(_T186["liegen"]) - K.FIXED_DT
+_tm186.truppenkapseln_schritt(2 * K.FIXED_DT)
 pruef("... und solange sie steht (ihr Bild liegt), landet keine zweite in ihren Rampen; danach wieder",
-      len(_steht183) == 1 and _blockt183 and _frei_ohne183
-      and not any(tk_[0].distance_to(_mitte183) < 1.0 for tk_ in _tm183.truppenkapseln)
-      and _tm183.truppenkapsel_platz_frei(_daneben183))
+      len(_steht186) == 1 and _blockt186 and _frei_ohne186
+      and not any(tk_[0].distance_to(_mitte186) < 1.0 for tk_ in _tm186.truppenkapseln)
+      and _tm186.truppenkapsel_platz_frei(_daneben186))
 # INFO zeigt, was sie tun.
-_k183i = _tm183.puppe_setzen(_frei183() or _p183, 0, {"team": 0}, name="INFO")
-for k_ in _b183:
-    _tm183.loeschen(k_)
-_p183b = _frei183()
-_tm183.nachschub_setzen("truppenkapsel", _p183b, {"team": 1})
-_laufen183(1.0 + _fz183 + 0.1)
-_tm183.info = 1
-_tm183.beobachter = True
-_tm183.blick = 0
-_tm183.kamera.pos.update(_p183b)
-_bild183 = pygame.Surface((K.GAME_W, K.GAME_H))
-_txt183 = []
-_alt_s183 = _TM87.SCHRIFT.zeichnen
-_TM87.SCHRIFT.zeichnen = lambda z_, t_, *a_, **k_: (_txt183.append(t_), _alt_s183(z_, t_, *a_, **k_))[1]
-_tm183.zeichnen(_bild183, 1.0)
-_laufen183(_TK183.offen_zeit() + 0.1)
-_tm183.zeichnen(_bild183, 1.0)
-_TM87.SCHRIFT.zeichnen = _alt_s183
+_k186i = _tm186.puppe_setzen(_frei186() or _p186, 0, {"team": 0}, name="INFO")
+for k_ in _b186:
+    _tm186.loeschen(k_)
+_p186b = _frei186()
+_tm186.nachschub_setzen("truppenkapsel", _p186b, {"team": 1})
+_laufen186(1.0 + _fz186 + 0.1)
+_tm186.info = 1
+_tm186.beobachter = True
+_tm186.blick = 0
+_tm186.kamera.pos.update(_p186b)
+_bild186 = pygame.Surface((K.GAME_W, K.GAME_H))
+_txt186 = []
+_alt_s186 = _TM87.SCHRIFT.zeichnen
+_TM87.SCHRIFT.zeichnen = lambda z_, t_, *a_, **k_: (_txt186.append(t_), _alt_s186(z_, t_, *a_, **k_))[1]
+_tm186.zeichnen(_bild186, 1.0)
+_laufen186(_TK186.offen_zeit() + 0.1)
+_tm186.zeichnen(_bild186, 1.0)
+_TM87.SCHRIFT.zeichnen = _alt_s186
 pruef("INFO: \"TRUPPENKAPSEL: SITZT\", dann \"RAUS, LUKE n\" (mit Linie zum Rampenende); das Bild zeichnet sich",
-      any(t_.startswith("TRUPPENKAPSEL: SITZT") for t_ in _txt183)
-      and any(t_.startswith("TRUPPENKAPSEL: RAUS, LUKE") for t_ in _txt183), str([t_ for t_ in _txt183 if "TRUPPEN" in t_][:3]))
-_tm183.info = 0
-_tm183.beobachter = False
-for k_ in _bots183():
-    _tm183.loeschen(k_)
+      any(t_.startswith("TRUPPENKAPSEL: SITZT") for t_ in _txt186)
+      and any(t_.startswith("TRUPPENKAPSEL: RAUS, LUKE") for t_ in _txt186), str([t_ for t_ in _txt186 if "TRUPPEN" in t_][:3]))
+_tm186.info = 0
+_tm186.beobachter = False
+for k_ in _bots186():
+    _tm186.loeschen(k_)
 # Treffer beim Einschlag: Feind und Zombie darunter tot, Freund beiseite, Wagen der anderen beschaedigt.
-_p183e = _frei183()
-_tm183.nachschub_setzen("truppenkapsel", _p183e, {"team": 0})
-_laufen183(1.0 + 0.2)
-_ab183e = [a_ for a_ in _tm183.abwuerfe if a_.art == "truppenkapsel"][0]
-_p183e = pygame.Vector2(_ab183e.pos)
-_feind183 = _tm183.puppe_setzen(_p183e + pygame.Vector2(6, 0), 0, {"team": 1}, name="FEIND")
-_freund183 = _tm183.puppe_setzen(_p183e + pygame.Vector2(-8, 4), 0, {"team": 0}, name="FREUND")
-_zombie183 = _tm183.gegner_setzen("laeufer", _p183e + pygame.Vector2(0, 10), 0, {"ki": False})
-_laufen183(_fz183 - 0.35)
-_wagen183 = _tm183.fahrzeug_setzen("buggy", _p183e + pygame.Vector2(0, -26), 0, {"winkel": 0})
-_wagen183.basis_team = 1
-_wagen183.pos.update(_p183e + pygame.Vector2(0, -26)); _wagen183.vorher.update(_wagen183.pos)
-_lw183 = _wagen183.leben
-for w_, o_ in ((_feind183, (6, 0)), (_freund183, (-8, 4)), (_zombie183, (0, 10))):
-    w_.pos.update(_p183e + pygame.Vector2(o_))
-_laufen183(0.5)
+_p186e = _frei186()
+_tm186.nachschub_setzen("truppenkapsel", _p186e, {"team": 0})
+_laufen186(1.0 + 0.2)
+_ab186e = [a_ for a_ in _tm186.abwuerfe if a_.art == "truppenkapsel"][0]
+_p186e = pygame.Vector2(_ab186e.pos)
+_feind186 = _tm186.puppe_setzen(_p186e + pygame.Vector2(6, 0), 0, {"team": 1}, name="FEIND")
+_freund186 = _tm186.puppe_setzen(_p186e + pygame.Vector2(-8, 4), 0, {"team": 0}, name="FREUND")
+_zombie186 = _tm186.gegner_setzen("laeufer", _p186e + pygame.Vector2(0, 10), 0, {"ki": False})
+_laufen186(_fz186 - 0.35)
+_wagen186 = _tm186.fahrzeug_setzen("buggy", _p186e + pygame.Vector2(0, -26), 0, {"winkel": 0})
+_wagen186.basis_team = 1
+_wagen186.pos.update(_p186e + pygame.Vector2(0, -26)); _wagen186.vorher.update(_wagen186.pos)
+_lw186 = _wagen186.leben
+for w_, o_ in ((_feind186, (6, 0)), (_freund186, (-8, 4)), (_zombie186, (0, 10))):
+    w_.pos.update(_p186e + pygame.Vector2(o_))
+_laufen186(0.5)
 pruef("Einschlag: wer von der anderen Seite darunter steht, stirbt; Zombies auch",
-      (not _feind183.lebt or _feind183.am_boden) and not _zombie183.lebt, "%s %s" % (_feind183.leben, _zombie183.leben))
+      (not _feind186.lebt or _feind186.am_boden) and not _zombie186.lebt, "%s %s" % (_feind186.leben, _zombie186.leben))
 pruef("... die eigenen Leute werden nur beiseitegestossen",
-      _freund183.lebt and not _freund183.am_boden and _freund183.pos.distance_to(_p183e) >= _T183["treffer_weite"],
-      "%.0f px" % _freund183.pos.distance_to(_p183e))
+      _freund186.lebt and not _freund186.am_boden and _freund186.pos.distance_to(_p186e) >= _T186["treffer_weite"],
+      "%.0f px" % _freund186.pos.distance_to(_p186e))
 pruef("... ein Wagen der anderen, der noch darunter gefahren ist, nimmt Schaden",
-      _wagen183.leben <= _lw183 - _T183["fahrzeug"] + 1.0 or _wagen183.kaputt, "%.0f -> %.0f" % (_lw183, _wagen183.leben))
-_tm183.verlassen()
+      _wagen186.leben <= _lw186 - _T186["fahrzeug"] + 1.0 or _wagen186.kaputt, "%.0f -> %.0f" % (_lw186, _wagen186.leben))
+_tm186.verlassen()
 
 # SCHLACHT: kaufen statt Fallschirmjaeger, eigene Basis gesperrt, Grenze zaehlt auch, was noch faellt.
-_preis183 = {n_: c_ for n_, c_, _t in K.SCHLACHT["belohnungen"]}
+_preis186 = {n_: c_ for n_, c_, _t in K.SCHLACHT["belohnungen"]}
 pruef("Nachschub: TRUPPENKAPSEL (6 Punkte) in UNTERSTÜTZUNG, die Fallschirmjaeger sind nicht mehr zu kaufen",
-      _preis183.get("truppenkapsel") == 6 and "fallschirmjaeger" not in _preis183
+      _preis186.get("truppenkapsel") == 6 and "fallschirmjaeger" not in _preis186
       and "truppenkapsel" in K.SCHLACHT["nachschub_gruppen"][0][2] and "truppenkapsel" in K.SCHLACHT["stufe"]
       and "truppenkapsel" in K.SCHLACHT["belohnung_hilfe"])
-class _SL183(_SL107.SchlachtTeil, _TK183.TruppenkapselTeil):
+class _SL186(_SL107.SchlachtTeil, _TK186.TruppenkapselTeil):
     def __init__(self):
         self.kaempfer = {}
         self.dropzonen = []
         self.abwuerfe = []
-_sl183 = _SL183()
-_sl183.schlacht_seite = 6
-_g6_183 = _sl183.truppenkapsel_grenze()
-_sl183.schlacht_seite = 1
+_sl186 = _SL186()
+_sl186.schlacht_seite = 6
+_g6_186 = _sl186.truppenkapsel_grenze()
+_sl186.schlacht_seite = 1
 pruef("Grenze: hoechstens 2,5 mal die Seite Bots aus Kapseln (bei 6: 15), nie weniger als eine Kapsel",
-      _g6_183 == 15 and _sl183.truppenkapsel_grenze() == _T183["anzahl"], "%d %d" % (_g6_183, _sl183.truppenkapsel_grenze()))
-w183, g183 = _paar59("schlacht", karte="staubtal_offen")
-w183._regeln_setzen(dict(_R199.vorgabe(), modus="schlacht", karte="staubtal_offen", schlacht_seite=1,
+      _g6_186 == 15 and _sl186.truppenkapsel_grenze() == _T186["anzahl"], "%d %d" % (_g6_186, _sl186.truppenkapsel_grenze()))
+w186, g186 = _paar59("schlacht", karte="staubtal_offen")
+w186._regeln_setzen(dict(_R199.vorgabe(), modus="schlacht", karte="staubtal_offen", schlacht_seite=1,
                          freischalten="aus"))
 for _ in range(10):
-    w183.schritt(K.NETZ["takt"]); g183.schritt(K.NETZ["takt"])
-_ich183 = w183.ich
-_ich183.schlacht_punkte = 50
-_basis183 = w183.schlacht_basis(_ich183.team)
+    w186.schritt(K.NETZ["takt"]); g186.schritt(K.NETZ["takt"])
+_ich186 = w186.ich
+_ich186.schlacht_punkte = 50
+_basis186 = w186.schlacht_basis(_ich186.team)
 pruef("Kaufen: nicht in der eigenen Basis",
-      w183.belohnung_pruefen(_ich183, "truppenkapsel", pygame.Vector2(_basis183)) == "NICHT IN DER EIGENEN BASIS")
-_mitte183s = w183._schlacht_punkte()[2]
-_hier183 = w183.freie_landestelle("truppenkapsel", _mitte183s)
-_grund183 = w183.belohnung_kaufen(_ich183, "truppenkapsel", _hier183)
+      w186.belohnung_pruefen(_ich186, "truppenkapsel", pygame.Vector2(_basis186)) == "NICHT IN DER EIGENEN BASIS")
+_mitte186s = w186._schlacht_punkte()[2]
+_hier186 = w186.freie_landestelle("truppenkapsel", _mitte186s)
+_grund186 = w186.belohnung_kaufen(_ich186, "truppenkapsel", _hier186)
 pruef("... in der Mitte: geht, kostet 6 Punkte, die Kapsel ist angemeldet und zaehlt schon fuer die Grenze",
-      _grund183 == "" and _ich183.schlacht_punkte == 44
-      and any(z_.art == "truppenkapsel" and z_.team == _ich183.team for z_ in w183.dropzonen)
-      and w183.truppenkapsel_im_einsatz(_ich183.team) == _T183["anzahl"], _grund183)
-_noch183 = w183.freie_landestelle("truppenkapsel", _mitte183s + pygame.Vector2(0, 400))
-_g183 = w183.belohnung_pruefen(_ich183, "truppenkapsel", _noch183)
+      _grund186 == "" and _ich186.schlacht_punkte == 44
+      and any(z_.art == "truppenkapsel" and z_.team == _ich186.team for z_ in w186.dropzonen)
+      and w186.truppenkapsel_im_einsatz(_ich186.team) == _T186["anzahl"], _grund186)
+_noch186 = w186.freie_landestelle("truppenkapsel", _mitte186s + pygame.Vector2(0, 400))
+_g186 = w186.belohnung_pruefen(_ich186, "truppenkapsel", _noch186)
 pruef("... eine zweite (Seite 1: Grenze 4 Bots) nicht, solange die erste noch faellt",
-      _g183.startswith("HÖCHSTENS 4 BOTS"), _g183)
-_neben183 = _hier183 + pygame.Vector2(_ende183 * 0.6, 0)
+      _g186.startswith("HÖCHSTENS 4 BOTS"), _g186)
+_neben186 = _hier186 + pygame.Vector2(_ende186 * 0.6, 0)
 pruef("... und nie so dicht an einer anderen, dass die Rampen sich treffen",
-      not w183.truppenkapsel_platz_frei(_neben183))
-w183.verlassen(); g183.verlassen()
+      not w186.truppenkapsel_platz_frei(_neben186))
+w186.verlassen(); g186.verlassen()
 
 # STELLUNG: Welle 5 bringt eine Kapsel statt eines Fallschirmtrupps.
 pruef("STELLUNG: kapseln statt fallschirm (gleiche Wellen)",
       K.STELLUNG.get("kapseln") == {5: 1, 8: 1, 9: 2, 10: 2} and "fallschirm" not in K.STELLUNG)
-w183s, g183s = _paar59("stellung", karte="stellung")
-w183s._regeln_setzen(dict(_R199.vorgabe(), modus="stellung", karte="stellung"))
+w186s, g186s = _paar59("stellung", karte="stellung")
+w186s._regeln_setzen(dict(_R199.vorgabe(), modus="stellung", karte="stellung"))
 for _ in range(10):
-    w183s.schritt(K.NETZ["takt"]); g183s.schritt(K.NETZ["takt"])
-w183s.st_welle = 4
-w183s._welle_los()
-_zonen183 = [z_ for z_ in w183s.dropzonen if z_.art == "truppenkapsel"]
-pruef("... Welle 5: eine Kapsel fuer BLAU, ihre Zone zaehlt als unterwegs",
-      w183s.st_welle == 5 and len(_zonen183) == 1 and _zonen183[0].team == 1
-      and getattr(_zonen183[0], "st_welle", False) and w183s._stellung_unterwegs() >= 1)
-for _ in range(int((_T183["vorlauf"] + _fz183 + 0.3) / K.NETZ["takt"])):
-    w183s.schritt(K.NETZ["takt"]); g183s.schritt(K.NETZ["takt"])
-_sb183 = [k_ for k_ in w183s.kaempfer.values() if getattr(k_, "truppenkapsel", False)]
+    w186s.schritt(K.NETZ["takt"]); g186s.schritt(K.NETZ["takt"])
+from dustfront import stellung as _ST186
+w186s.st_welle = 4
+w186s._welle_los()
+_plan186 = [p_ for p_ in w186s.st_plan if p_.startswith(_ST186.SPRINGER + ":")]
+pruef("... Welle 5: im Plan eine Truppenkapsel mit vier Mann (statt eines Fallschirmtrupps)",
+      w186s.st_welle == 5 and _plan186 == ["%s:%d" % (_ST186.SPRINGER, _T186["anzahl"])], str(_plan186))
+# Nur diese Landung, angekuendigt an einer Landezone der Karte wie im Spiel.
+w186s.st_plan = []
+_lz186 = w186s.stellung_landezonen()
+_l186 = w186s.landung_ankuendigen(_lz186[0][0] if _lz186 else w186s.stellung_landeplatz(),
+                                  _ST186.SPRINGER, _T186["anzahl"], "TEST")
+pruef("... angekuendigt als TRUPPENKAPSEL", _ST186.landung_was(_l186) == "TRUPPENKAPSEL")
+for _ in range(int((K.STELLUNG["vorwarnung"] + 0.2) / K.NETZ["takt"])):
+    w186s.schritt(K.NETZ["takt"]); g186s.schritt(K.NETZ["takt"])
+_zonen186 = [z_ for z_ in w186s.dropzonen if z_.art == "truppenkapsel"] + [
+    a_ for a_ in w186s.abwuerfe if a_.art == "truppenkapsel"]
+pruef("... nach der Vorwarnung kommt sie (BLAU), und bis sie steht, zaehlt sie als unterwegs",
+      len(_zonen186) >= 1 and all(z_.team == 1 for z_ in _zonen186) and w186s._stellung_unterwegs() >= 1
+      and w186s._st_offen_zahl() >= _T186["anzahl"], str(len(_zonen186)))
+for _ in range(int((_fz186 + 0.5) / K.NETZ["takt"])):
+    w186s.schritt(K.NETZ["takt"]); g186s.schritt(K.NETZ["takt"])
+_sb186 = [k_ for k_ in w186s.kaempfer.values() if getattr(k_, "truppenkapsel", False)]
 pruef("... gelandet: vier Bots von BLAU, sie gehoeren zur Welle",
-      len(_sb183) == 4 and all(k_.team == 1 and getattr(k_, "st_welle", False) for k_ in _sb183)
-      and all(k_ in w183s.stellung_feinde() for k_ in _sb183), str(len(_sb183)))
-w183s.verlassen(); g183s.verlassen()
+      len(_sb186) == 4 and all(k_.team == 1 and getattr(k_, "st_welle", False) for k_ in _sb186)
+      and all(k_ in w186s.stellung_feinde() for k_ in _sb186), str(len(_sb186)))
+w186s.verlassen(); g186s.verlassen()
 
 # Gast: sieht den Fall, die Kapsel am Boden, und die Bots erst, wenn sie aussteigen.
-import gastprobe as _GP183
-_p183g = _GP183.Probe(app, "team", karte="staubtal_offen", ping=0.12, schwank=0.03, seed=183, regeln={"bots": 0})
-_gk183 = _p183g.wirt_von()
-_ort183g = _p183g.w.freie_landestelle("truppenkapsel", _gk183.pos + pygame.Vector2(180, 0))
-_p183g.w.nachschub_an = True
-_p183g.w.truppenkapsel_rufen(_ort183g, 0, vorlauf=0.5)
-_gsicht183 = {"fall": False, "fx": False, "versteckt": False, "sichtbar_sitzend": False, "raus": False}
-def _jeg183(pr_):
+import gastprobe as _GP186
+_p186g = _GP186.Probe(app, "team", karte="staubtal_offen", ping=0.12, schwank=0.03, seed=183, regeln={"bots": 0})
+_gk186 = _p186g.wirt_von()
+_ort186g = _p186g.w.freie_landestelle("truppenkapsel", _gk186.pos + pygame.Vector2(180, 0))
+_p186g.w.nachschub_an = True
+_p186g.w.truppenkapsel_rufen(_ort186g, 0, vorlauf=0.5)
+_gsicht186 = {"fall": False, "fx": False, "versteckt": False, "sichtbar_sitzend": False, "raus": False}
+def _jeg186(pr_):
     if any(getattr(a_, "art", "") == "truppenkapsel" for a_ in pr_.g.abwuerfe):
-        _gsicht183["fall"] = True
+        _gsicht186["fall"] = True
     if any(f_.art == "tkapsel" for f_ in pr_.g.welt.effekte):
-        _gsicht183["fx"] = True
+        _gsicht186["fx"] = True
     for k_ in pr_.w.kaempfer.values():
         if not getattr(k_, "truppenkapsel", False):
             continue
@@ -25353,17 +25672,17 @@ def _jeg183(pr_):
         if kg_ is None:
             continue
         if k_.kapsel_steckt > 0.3 and kg_.kapsel_steckt > 0.0:
-            _gsicht183["versteckt"] = True
+            _gsicht186["versteckt"] = True
         if k_.kapsel_steckt > 0.3 and kg_.kapsel_steckt <= 0.0 and getattr(kg_, "lebt", False):
-            _gsicht183["sichtbar_sitzend"] = True
+            _gsicht186["sichtbar_sitzend"] = True
         if "tk_ort" not in k_.__dict__ and kg_.kapsel_steckt <= 0.0:
-            _gsicht183["raus"] = True
-_p183g.laufen(0.5 + _fz183 + _TK183.offen_zeit() + 2.5, je=_jeg183)
-pruef("Gast: sieht die Kapsel fallen (Abwurf) und am Boden stehen (Effekt)", _gsicht183["fall"] and _gsicht183["fx"],
-      str(_gsicht183))
+            _gsicht186["raus"] = True
+_p186g.laufen(0.5 + _fz186 + _TK186.offen_zeit() + 2.5, je=_jeg186)
+pruef("Gast: sieht die Kapsel fallen (Abwurf) und am Boden stehen (Effekt)", _gsicht186["fall"] and _gsicht186["fx"],
+      str(_gsicht186))
 pruef("... die Bots darin sind auch bei ihm unsichtbar, und erst draussen zu sehen",
-      _gsicht183["versteckt"] and not _gsicht183["sichtbar_sitzend"] and _gsicht183["raus"], str(_gsicht183))
-_p183g.verlassen()
+      _gsicht186["versteckt"] and not _gsicht186["sichtbar_sitzend"] and _gsicht186["raus"], str(_gsicht186))
+_p186g.verlassen()
 
 print()
 print("FEHLER:", fails or "keine")

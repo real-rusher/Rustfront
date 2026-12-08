@@ -1,5 +1,5 @@
 """
-DUSTFRONT - Das Aussehen der Truppenkapsel (seit 0.34.183)
+DUSTFRONT - Das Aussehen der Truppenkapsel (seit 0.34.186)
 =========================================================
 
 Gewuenscht: "eine neue Art Hellpods, wie die Landekapseln aus 40k ... an den

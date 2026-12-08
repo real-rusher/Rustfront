@@ -58,9 +58,34 @@ def im_absprung(w) -> bool:
 
 def hub(rest: float) -> float:
     """So hoch (Bildpixel) ist die Kapsel, wenn sie noch `rest` Sekunden faellt:
-    erst langsam, dann immer schneller (wie kapsel.hoehe, nur laenger)."""
+    aus der Ruhe immer schneller, am Ende `hub * kurve / dauer` Bildpixel je
+    Sekunde (seit 0.34.183 - vorher kroch sie 70 Pixel in 3,2 s herab)."""
     u = 1.0 - max(0.0, min(1.0, float(rest) / A["dauer"]))      # Anteil der Fallzeit, der vorbei ist
-    return A["hub"] * max(0.0, 1.0 - u * (A["anlauf"] + (1.0 - A["anlauf"]) * u))
+    return A["hub"] * max(0.0, 1.0 - u ** A["kurve"])
+
+
+def huelle_an(k) -> None:
+    """Die Kapsel steht am Boden: sie haelt Kugeln auf (seit 0.34.183, gemeldet:
+    "keine Hitbox, Schuesse gehen durch, wenn sie kurz am Boden steht"). Der
+    Kaempfer darin wird so gross wie sie und klingt wie Metall; Schaden nimmt
+    er keinen (unverwundbar laeuft bis nach dem Aussteigen)."""
+    if "_kp_radius" not in k.__dict__:
+        k._kp_radius = k.radius
+        k._kp_art = k.__dict__.get("treffer_art")
+    k.radius = max(float(k._kp_radius), A["huelle"])
+    k.treffer_art = "metall"
+    k.trefferbar = True
+
+
+def huelle_weg(k) -> None:
+    """Ausgestiegen (oder gestorben): wieder so gross wie vorher."""
+    if "_kp_radius" in k.__dict__:
+        k.radius = k.__dict__.pop("_kp_radius")
+        art = k.__dict__.pop("_kp_art", None)
+        if art is None:
+            k.__dict__.pop("treffer_art", None)
+        else:
+            k.treffer_art = art
 
 
 class AbsprungTeil:
@@ -143,6 +168,7 @@ class AbsprungTeil:
         k.kapsel_start = pygame.Vector2(stelle)
         k.kapsel_rest = float(A["dauer"])
         k.kapsel_steckt = 0.0
+        huelle_weg(k)
         k.kapsel_will = pygame.Vector2(0, 0)
         k.kapsel_winkel = random.Random(k.nummer * 31 + int(self.welt.zeit * 10)).uniform(0.0, 360.0)
         k.trefferbar = False
@@ -204,9 +230,10 @@ class AbsprungTeil:
             if not im_absprung(k):
                 continue
             if "tk_ort" in k.__dict__:
-                continue                    # sitzt in einer Truppenkapsel (seit 0.34.183, truppenkapsel.py)
+                continue                    # sitzt in einer Truppenkapsel (seit 0.34.186, truppenkapsel.py)
             if not k.lebt:
                 k.kapsel_rest = k.kapsel_steckt = 0.0
+                huelle_weg(k)
                 k.trefferbar = True
                 k.schiebbar = True
                 continue
@@ -234,7 +261,8 @@ class AbsprungTeil:
                 k.vorher.update(k.pos)
             if k.kapsel_steckt <= 0.0:
                 code = kapsel_modul.kodieren(A["laenge"], k.team, k.kapsel_winkel)
-                self.welt.explosion(pygame.Vector2(k.pos), int(k.ebene), code, "kapsel_auf")
+                self.welt.explosion(pygame.Vector2(k.pos), int(k.ebene), code, "hoellenkapsel_auf")
+                huelle_weg(k)
                 k.trefferbar = True
                 k.schiebbar = True
                 k.unverwundbar = max(getattr(k, "unverwundbar", 0.0), A["schutz"])
@@ -247,7 +275,7 @@ class AbsprungTeil:
         ebene = self.welt.oberste_ebene(stelle)
         k.ebene = ebene
         code = kapsel_modul.kodieren(A["laenge"], k.team, k.kapsel_winkel)
-        self.welt.explosion(pygame.Vector2(stelle), ebene, code, "kapsel_einschlag")
+        self.welt.explosion(pygame.Vector2(stelle), ebene, code, "hoellenkapsel_einschlag")
         self._kapsel_treffen(k, stelle, ebene)
         k.kapsel_rest = 0.0
         k.kapsel_steckt = float(A["steckt"])
@@ -259,10 +287,11 @@ class AbsprungTeil:
                 if hasattr(k, "vorher"):
                     k.vorher.update(neben)
                 k.ebene = self.welt.oberste_ebene(neben)
+        huelle_an(k)
 
     def _kapsel_treffen(self, k, p, ebene: int, werte=None, team=None) -> None:
         """Was unter der Kapsel steht, wenn sie einschlaegt. `werte`: Weite und
-        Schaden (treffer_weite, quetschen, fahrzeug, mast) - seit 0.34.183 auch
+        Schaden (treffer_weite, quetschen, fahrzeug, mast) - seit 0.34.186 auch
         die der Truppenkapsel; `team`, wenn `k` fehlt."""
         from .entities import schaden_an
         A_ = A if werte is None else werte
@@ -422,7 +451,8 @@ class AbsprungTeil:
                     self._kapsel_bereich(ziel, start - ecke, rest, zeit)
             liste = [((p.x - ecke.x, p.y - ecke.y), an, zeit - t) for p, an, t in spur[:-1]]
             art_kapsel.fall(ziel, (boden.x, boden.y), anteil, A["laenge"], k.team,
-                            k.__dict__.get("kapsel_winkel", 0.0), zeit, liste, eigen=eigen)
+                            k.__dict__.get("kapsel_winkel", 0.0), zeit, liste, eigen=eigen,
+                            hub_px=A["hub"], person=True)
         for n in [n for n in spuren if n not in da]:
             del spuren[n]
 

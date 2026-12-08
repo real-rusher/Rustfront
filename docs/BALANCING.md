@@ -38,7 +38,7 @@ eingebaut sind, mit Messungen: `docs/BALANCE_VORSCHLAEGE.md` (Stand 0.34.147).
 | Panzerwagen | 6 (8) | 1 | 3 | ueberall |
 | Flakwagen | 5 (9) | 1 | 2 | ueberall |
 | Funkwagen | 6 (7) | 1 | 1 | **eigene Haelfte** |
-| Truppenkapsel (seit 0.34.183, statt Fallschirmjaeger) | 6 (8) | 1 | 2,5 Bots je Kaempfer der Seite | nicht in der eigenen Basis, Platz fuer sechs Rampen |
+| Truppenkapsel (seit 0.34.186, statt Fallschirmjaeger) | 6 (8) | 1 | 2,5 Bots je Kaempfer der Seite | nicht in der eigenen Basis, Platz fuer sechs Rampen |
 | Napalm-Angriff | 7 (10) | 1 | - | Bahn nicht in die feindliche Basis |
 | Jagdpanzer | 8 (10) | 2 | 2 | ueberall |
 | Spulenwagen | 8 (10) | 2 | 1 | ueberall |

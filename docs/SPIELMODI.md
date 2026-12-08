@@ -47,7 +47,7 @@ trägt ein, was fertig ist (Version, Tests, Testmodus).
   Ziel ist der Kommandostand. Ab Welle 3 Panzerwagen, ab 5 ein Werfer, der auf
   gesehene Ziele schießt, ab 7 Mechs per Höllenkapsel *hinter* der Mauer, Welle
   10 Endkampf (BOLLWERK + Panzer). Angreifer tragen C4 und sprengen Mauern auf –
-  die Zerstörung wird zur Mechanik. Seit 0.34.183 landen in den Wellen 5, 8, 9
+  die Zerstörung wird zur Mechanik. Seit 0.34.186 landen in den Wellen 5, 8, 9
   und 10 außerdem Truppenkapseln mit je vier Soldaten (vorher Fallschirmtrupps,
   `K.STELLUNG["kapseln"]`).
 * **Bauphase** zwischen den Wellen (Vorgabe 40 s): Punkte aus Abschüssen kaufen
@@ -56,6 +56,14 @@ trägt ein, was fertig ist (Version, Tests, Testmodus).
   (Selbstschussanlage `geschuetz`), Munition, Sanität, Fahrzeuge und Mechs per
   Höllenkapsel.
 * **Neu**: Kommandostand-Wesen, Wellen aus Soldaten-Trupps, Bauzone, Ausbessern.
+* **Seit 0.34.185 neu (wie im Verteidigungseinsatz von Helldivers)**: ein Lager in der
+  Kartenmitte (HESCO-Wall, drei Tore, Scharten, viel Deckung innen; Satz `festung`),
+  der Bereich als `zone:` im Kartenkopf. Die Wellen kommen in **Landungen** an fünf
+  Landezonen (`landezoneN:`): 8 s vorher angekündigt und markiert (Boden, Karte,
+  Minikarte, Zeile oben, Pfeil am Bildrand), dann Kapseln; Fahrzeuge fahren
+  angekündigt vom Aufmarsch los. Eigene Punkte (K.STELLUNG `punkte`): vor der Mauer
+  mehr, LANDUNG ZERSCHLAGEN, KEIN DURCHBRUCH, OHNE VERLUSTE. Regel KI-UNTERSTÜTZUNG
+  mit VERBÜNDETE (automatisch oder 1–8).
 
 ### 2. EVAKUIERUNG – Koop, Zombies mit Auftrag
 
@@ -101,7 +109,7 @@ Seit 0.34.179 haben alle sechs die Regel SCHWIERIGKEIT (`stufen=True` in `K.MODI
 
 | Modus | Stand |
 | --- | --- |
-| STELLUNG | spielbar seit 0.34.173 (stellung.py, karten/stellung.txt, Tests, Testmodus). Offen: Video, Feinschliff der Balance nach echten Runden, eigene Verhaltensszene |
+| STELLUNG | spielbar seit 0.34.173, neu seit 0.34.185 (Lager, Landezonen, Punkte; stellung.py, art_festung.py, karten/stellung.txt, Tests, Testmodus). Offen: Video, Feinschliff der Balance nach echten Runden, eigene Verhaltensszene |
 | EVAKUIERUNG | spielbar seit 0.34.174 (evakuierung.py, jede Karte, Tests, Testmodus). Offen: Video, Feinschliff nach echten Runden |
 | KONVOI | spielbar seit 0.34.176 (konvoi.py, jede Karte - die Route kommt aus dem Fahrwegenetz, Tests, Testmodus). Offen: eigene Passkarte |
 | STURMLANDUNG | Absprung wie HD2 (fallen, lenken, treffen) seit 0.34.182; spielbar seit 0.34.178 (sturmlandung.py, jede Karte, Tests, Testmodus). Bots schiessen (ungenau) auf Masten seit 0.34.179 |

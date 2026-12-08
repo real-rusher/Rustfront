@@ -224,7 +224,8 @@ def flug_zeichnen(ziel, boden, hub: float, laenge: int, team: int, alter: float,
     d = daten()
     anteil = max(0.0, min(1.0, hub / max(1.0, d["hoehe"] * K.SCHLACHT["abwurf"]["bild_hub"])))
     spur = [((boden[0], boden[1]), min(1.0, anteil + 0.07 * j), 0.035 * j) for j in range(1, 10)]
-    art_kapsel.fall(ziel, boden, anteil, laenge, team, winkel, zeit, spur, eigen=False)
+    art_kapsel.fall(ziel, boden, anteil, laenge, team, winkel, zeit, spur, eigen=False,
+                    hub_px=d["hoehe"] * K.SCHLACHT["abwurf"]["bild_hub"])
 
 
 def fx_zeichnen(ziel, f, x: float, y: float) -> None:
@@ -234,7 +235,11 @@ def fx_zeichnen(ziel, f, x: float, y: float) -> None:
     a = f.anteil
     laenge = int(f.r0)
     team = int(f.variante)
-    if f.art == "kapsel_zu":
+    # Die Kapsel eines Menschen (seit 0.34.183, absprung.py): dieselben Ablaeufe,
+    # die schlichten Bilder (art_kapsel.hoellenkapsel).
+    person = f.art.startswith("hk_")
+    zu_bild = ak.hoellenkapsel if person else ak.rumpf
+    if f.art in ("kapsel_zu", "hk_zu"):
         # Das Licht blinkt, schneller, je naeher das Aufsprengen.
         takt = 5.0 + 12.0 * a
         licht = int(f.alter * takt) % 2 == 0
@@ -244,26 +249,41 @@ def fx_zeichnen(ziel, f, x: float, y: float) -> None:
         d = int(laenge + 2 * max(0.0, sack) * 2)
         sch = ak._schatten(int(laenge * 0.62), 150)
         ziel.blit(sch, (int(x - sch.get_width() / 2 + 2), int(y - sch.get_height() / 2 + 3)))
-        s = ak.rumpf(d, team, licht, f.winkel)
-        ziel.blit(s, (int(round(x - s.get_width() / 2)), int(round(y - s.get_height() / 2))))
+        if person:
+            # Stehend mit Hoehe (seit 0.34.183, art_kapsel.zylinder_zeichnen).
+            ak.zylinder_zeichnen(ziel, x, y, d, int(K.ABSPRUNG["hoehe"]), team, licht, f.winkel)
+        else:
+            s = zu_bild(d, team, licht, f.winkel)
+            ziel.blit(s, (int(round(x - s.get_width() / 2)), int(round(y - s.get_height() / 2))))
         # Der Rand glueht nach, die ersten Zehntelsekunden.
         if f.alter < 0.6:
             g = 1.0 - f.alter / 0.6
             gl = ak._schein(int(laenge * 0.66), ak.GLUT[2], int(170 * g * g))
             ziel.blit(gl, (int(x - gl.get_width() / 2), int(y - gl.get_height() / 2)), special_flags=pygame.BLEND_RGB_ADD)
         if licht:
+            ly = y - (int(K.ABSPRUNG["hoehe"]) if person else 0)
             lp = ak._schein(max(3, int(laenge * 0.16)), ak.teamfarbe(team), 150)
-            ziel.blit(lp, (int(x - lp.get_width() / 2), int(y - lp.get_height() / 2)), special_flags=pygame.BLEND_RGB_ADD)
-    elif f.art == "kapsel_offen":
-        s = ak.ring(laenge, team, f.winkel)
+            ziel.blit(lp, (int(x - lp.get_width() / 2), int(ly - lp.get_height() / 2)), special_flags=pygame.BLEND_RGB_ADD)
+    elif f.art in ("kapsel_offen", "hk_offen"):
+        s = (ak.hoellenkapsel_boden if person else ak.ring)(laenge, team, f.winkel)
         if a > 0.82:
             s = s.copy()
             s.set_alpha(int(255 * (1.0 - a) / 0.18))
         ziel.blit(s, (int(round(x - s.get_width() / 2)), int(round(y - s.get_height() / 2))))
-    elif f.art == "klappe":
+    elif f.art in ("klappe", "hk_teil"):
         # Ueberschlagen: eine Achse wird schmal und wieder breit.
         kipp = abs(math.cos(math.radians(f.winkel * 1.7))) if f.z > 0.5 else 1.0
-        s = ak.klappe(laenge, team, int(f.r1), f.winkel - (45.0 + 90.0 * int(f.r1)), kipp)
+        if person:
+            # Wand und Deckel eines Viertels, mit Hoehe (seit 0.34.183).
+            hoch = int(K.ABSPRUNG["hoehe"])
+            if f.z > 1.0:
+                sch = ak._schatten(max(3, int(laenge * 0.3)), 110)
+                ziel.blit(sch, (int(x - sch.get_width() / 2 + 1), int(y + f.z - sch.get_height() / 2 + 2)))
+            ak.zylinder_zeichnen(ziel, x, y - hoch * 0.5, laenge, hoch, team, False, 0.0, teil=int(f.r1) % 4,
+                                 dreh=f.winkel - (45.0 + 90.0 * int(f.r1)),
+                                 deck=int(255 * (1.0 - a) / 0.18) if a > 0.82 else 255)
+            return
+        s = (ak.hoellenkapsel_teil if person else ak.klappe)(laenge, team, int(f.r1), f.winkel - (45.0 + 90.0 * int(f.r1)), kipp)
         if f.z > 1.0:
             sch = ak._schatten(max(3, int(laenge * 0.2)), 110)
             ziel.blit(sch, (int(x - sch.get_width() / 2 + 1), int(y + f.z - sch.get_height() / 2 + 2)))
@@ -277,8 +297,9 @@ def fx_zeichnen(ziel, f, x: float, y: float) -> None:
 # Effekte (Welt.explosion -> effekte.ARTEN, beim Gast genauso)
 # ══════════════════════════════════════════════════════════════════
 
-def einschlag(welt, pos, ebene: int, code: float) -> None:
-    """Die Kapsel schlaegt ein und steckt im Boden."""
+def einschlag(welt, pos, ebene: int, code: float, person: bool = False) -> None:
+    """Die Kapsel schlaegt ein und steckt im Boden. `person`: die Kapsel eines
+    Menschen (absprung.py) - sie steckt `steckt` Sekunden statt `auf_nach`."""
     from . import effekte as fx
     laenge, team, winkel = dekodieren(code)
     d = daten()
@@ -295,7 +316,8 @@ def einschlag(welt, pos, ebene: int, code: float) -> None:
     fx.rauch(welt, r, x, y, 3, ebene, "staub", laenge * 0.3, laenge * 0.9, 1.6, vz=20.0, zaeh=2.0)
     welt.krater(pygame.Vector2(x, y), ebene, laenge * 0.5, int(abs(x) * 7 + abs(y) * 13))
     # Die Kapsel selbst, bis sie aufgeht.
-    f = fx.Fx("kapsel_zu", x, y, 0.0, ebene, d["auf_nach"])
+    steckt = K.ABSPRUNG["steckt"] if person else d["auf_nach"]
+    f = fx.Fx("hk_zu" if person else "kapsel_zu", x, y, 0.0, ebene, steckt)
     f.r0 = laenge
     f.variante = team
     f.winkel = winkel
@@ -305,14 +327,15 @@ def einschlag(welt, pos, ebene: int, code: float) -> None:
         w = math.radians(90 * (i % 4) + r.uniform(-20, 20))
         fx.rauch(welt, r, x + math.cos(w) * laenge * 0.4, y + math.sin(w) * laenge * 0.4 - laenge * 0.3,
                  6, ebene, "grau", 2, r.uniform(4, 7), r.uniform(0.6, 0.9), vz=r.uniform(18, 30),
-                 zaeh=2.0, verzoegert=i * d["auf_nach"] / 6.0, dicht=0.6)
+                 zaeh=2.0, verzoegert=i * steckt / 6.0, dicht=0.6)
     welt.ruckeln(4.5, "explosion", pygame.Vector2(x, y), ebene)
     welt.klang("einschlag", 0.75, pygame.Vector2(x, y), ebene)
     welt.klang("buggy_aufprall", 0.6, pygame.Vector2(x, y), ebene)
 
 
-def auf(welt, pos, ebene: int, code: float) -> None:
-    """Die Kapsel sprengt ihre Klappen ab: die Waffe liegt frei."""
+def auf(welt, pos, ebene: int, code: float, person: bool = False) -> None:
+    """Die Kapsel sprengt ihre Klappen ab: die Waffe liegt frei. `person`: die
+    Kapsel eines Menschen - Wand und Decke fliegen in vier Teilen weg."""
     from . import effekte as fx
     laenge, team, winkel = dekodieren(code)
     d = daten()
@@ -323,7 +346,7 @@ def auf(welt, pos, ebene: int, code: float) -> None:
     fx.rauch(welt, r, x, y, 6, ebene, "grau", laenge * 0.25, laenge * 0.8, 1.2, vz=30.0, zaeh=2.2)
     fx.ring(welt, x, y, ebene, laenge * 0.3, laenge * 1.5, 0.3, (230, 230, 230))
     # Der Ring, der liegen bleibt.
-    f = fx.Fx("kapsel_offen", x, y, 0.0, ebene, d["liegen"])
+    f = fx.Fx("hk_offen" if person else "kapsel_offen", x, y, 0.0, ebene, d["liegen"])
     f.r0 = laenge
     f.variante = team
     f.winkel = winkel
@@ -333,7 +356,7 @@ def auf(welt, pos, ebene: int, code: float) -> None:
     for k in range(4):
         w = math.radians(45 + 90 * k + winkel + r.uniform(-12, 12))
         v = r.uniform(70, 120) * (laenge / 30.0)
-        kl = fx.Fx("klappe", x + math.cos(w) * laenge * 0.25, y + math.sin(w) * laenge * 0.25,
+        kl = fx.Fx("hk_teil" if person else "klappe", x + math.cos(w) * laenge * 0.25, y + math.sin(w) * laenge * 0.25,
                    laenge * 0.3, ebene, d["liegen"])
         kl.r0 = laenge
         kl.r1 = float(k)             # welche der vier Klappen (art_kapsel.klappe)

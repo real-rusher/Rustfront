@@ -141,17 +141,23 @@ class FrontKarteTeil:
                 pygame.draw.rect(ziel, K.C_CREAM, r.inflate(2, 2), 1)
             SCHRIFT.zeichnen(ziel, p.buchstabe, r.centerx, r.y + 3,
                              (16, 11, 8) if p.besitzer >= 0 else K.C_CREAM, 1, ausrichtung="mitte")
+        # Wie weit die Leiste nach unten reicht: STELLUNG setzt ihre Zeilen
+        # darunter, sonst lagen Welle und Fortschritt im Lager uebereinander.
+        unten = y + 14
         ich = self.ich
         if ich is not None and ich.lebt and int(ich.ebene) == 0:
             for p in punkte:
                 if ich.pos.distance_to(p.pos) <= F["radius"]:
                     self._fortschritt(ziel, p, ich.team, y + 16)
+                    unten = y + 34
                     break
         jetzt = self.welt.zeit
         meldungen = [m for m in self.__dict__.get("_front_meldungen", ()) if jetzt - m[0] < 4.0]
         for j, (_t, text, team) in enumerate(meldungen[-2:]):
             SCHRIFT.zeichnen(ziel, text, K.GAME_W // 2, y + 38 + j * 10, seiten_farbe(team), 1,
                              ausrichtung="mitte")
+            unten = y + 38 + j * 10 + 9
+        self._front_unten = unten
 
     def _fortschritt(self, ziel, p, team: int, y: int) -> None:
         r = pygame.Rect(K.GAME_W // 2 - 80, y, 160, 6)
@@ -186,6 +192,8 @@ class FrontKarteTeil:
         for p in self.front_punkte():
             gross = max(4.0 * m, F["radius"] * mass_px * 0.55)
             zeichen_malen(ziel, p, punkt(p.pos), gross, namen, m)
+        if hasattr(self, "stellung_auf_karte"):
+            self.stellung_auf_karte(ziel, punkt, mass_px, m, namen)   # Lager und Landezonen (0.34.185)
 
     # ---- Einstiegskarte nach dem Tod ----------------------------------------------
     @property

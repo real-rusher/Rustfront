@@ -97,7 +97,7 @@ class LuftTeil:
                     or getattr(ab, "art", "") == "truppenkapsel"):
                 # Der Schirm ist ab, oder es ist eine Kapsel (seit 0.34.155, eine
                 # halbe Sekunde im Fall; seit 0.34.164 auch Medkits und Munition,
-                # seit 0.34.183 die Truppenkapsel): daran ist nichts zu schiessen.
+                # seit 0.34.186 die Truppenkapsel): daran ist nichts zu schiessen.
                 continue
             liste.append(LuftZiel(ab, "abwurf", "team%d" % ab.team if ab.team >= 0 else "", ab.pos,
                                   max(0.0, ab.hoehe) * hub, 26.0, True, self._abwurf_treffer))

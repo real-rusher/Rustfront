@@ -3290,8 +3290,11 @@ class BotTeil:
             menschen = sum(1 for k in self.kaempfer.values() if not getattr(k, "ist_bot", False))
             stufe = getattr(self, "stufe", None) or K.SCHWIERIGKEIT[K.SCHWIERIGKEIT_VORGABE]
             soll0 = max(0, K.STELLUNG["kameraden"] + int(stufe.get("kameraden", 0)) - max(0, menschen - 1))
+            zahl = int(getattr(self, "regelwerk", {}).get("kameraden_zahl", 0) or 0)
+            if zahl > 0:
+                soll0 = zahl        # Regel VERBUENDETE: fest so viele (seit 0.34.185)
             if not getattr(self, "regelwerk", {}).get("kameraden", True):
-                soll0 = 0           # Regel BOT-KAMERADEN aus (seit 0.34.180)
+                soll0 = 0           # Regel KI-UNTERSTUETZUNG aus (seit 0.34.180)
             bots = [k for k in self._bots() if not getattr(k, "verstaerkung", False)]
             return [(0, soll0 - sum(1 for k in bots if k.team == 0)),
                     (1, -sum(1 for k in bots if k.team == 1))]
