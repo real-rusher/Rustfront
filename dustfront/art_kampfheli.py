@@ -266,7 +266,7 @@ def _triebwerk(b, sy, rnd):
     _staub(b, rnd, 10, -12, 5, yc - 2.6, yc + 2.6, _STAUB)
 
 
-def _kanzel(b, fahrer, rnd):
+def _kanzel(b, fahrer, rnd, schuetze=None):
     """Die Tandemkanzel: vorn der Schuetze (sein Zielgeraet), hinten und
     hoeher der Pilot. Flache Scheiben in schweren Rahmen, getoent; der
     Pilot schimmert durch."""
@@ -288,6 +288,10 @@ def _kanzel(b, fahrer, rnd):
     b.rect((26, 26, 24), 36.0, -1.8, 3.0, 3.6, 0.6)
     b.rect((70, 72, 70), 36.3, -1.4, 2.4, 2.8, 0.5)
     b.kreis((120, 200, 210), (38.0, 0.0), 0.5)
+    if schuetze is not None:
+        # Seit 0.34.189 hier, unter Glas und Rahmen wie der Pilot (vorher
+        # eine Auflage obendrauf: er sass sichtbar ueber der Scheibe).
+        _insasse(b, schuetze, 33.4, 0.0, arme=5)
     # Glas: getoent, halb durchsichtig - darunter sieht man den Piloten
     def glas():
         b.poly(GLAS + (150,), [(40.4, -2.2), (39.0, -3.8), (30.4, -4.4), (30.4, 4.4), (39.0, 3.8),
@@ -319,23 +323,27 @@ def _kanzel(b, fahrer, rnd):
 
 def schuetze_zeichnen(fahrer) -> pygame.Surface:
     """Der Schuetze vorn in der Kanzel (seit 0.34.188), als Auflage auf den
-    Rumpf: nur die Figur, schon unter der vorderen Scheibe getoent - so
-    liegt das Glas nicht doppelt ueber dem leeren Sitz."""
-    nackt = _Blatt(N, G)
-    _insasse(nackt, fahrer, 33.4, 0.0, arme=5)
-    figur = nackt.fertig(rand=False)
-    b = _Blatt(N, G)
-    _insasse(b, fahrer, 33.4, 0.0, arme=5)
-
-    def glas():
-        b.poly(GLAS + (150,), [(40.4, -2.2), (39.0, -3.8), (30.4, -4.4), (30.4, 4.4), (39.0, 3.8),
-                               (40.4, 2.2)])
-        b.poly((236, 246, 246, 110), [(38.6, -3.4), (37.0, -3.6), (33.4, -0.6), (35.0, -0.4)])
-    _halb_durch(b, glas)
-    mit = b.fertig(rand=False)
-    maske = pygame.mask.from_surface(figur, 1)
+    Rumpf. Seit 0.34.189 genau die Pixel, in denen sich der Heli mit Schuetze
+    vom leeren unterscheidet: er sitzt in der Wanne, unter getoentem Glas,
+    Spiegelung und Rahmen - wie der Pilot -, und der Rest bleibt der Rumpf
+    darunter (mit oder ohne Pilot)."""
+    leer = kampfheli_zeichnen(None)
+    mit = kampfheli_zeichnen(None, schuetze=fahrer)
     raus = pygame.Surface(mit.get_size(), pygame.SRCALPHA)
-    maske.to_surface(raus, setsurface=mit, unsetcolor=(0, 0, 0, 0))
+    breit, hoch = mit.get_size()
+    # Nur innerhalb der vorderen Kanzel (mit Rahmen): die Schultern ragen
+    # sonst ueber den schmalen Kanzelrand auf die Nasenplatten.
+    kanzel = _Blatt(N, G)
+    kanzel.poly((255, 255, 255), [(41.4, -2.7), (39.6, -4.5), (29.2, -5.1), (29.2, 5.1), (39.6, 4.5),
+                                  (41.4, 2.7)])
+    innen = pygame.mask.from_surface(kanzel.fertig(rand=False), 100)
+    # Pixel fuer Pixel (einmal beim Laden, 224 x 224): ohne numpy, das nicht
+    # ueberall da ist.
+    for y in range(hoch):
+        for x in range(breit):
+            farbe = mit.get_at((x, y))
+            if innen.get_at((x, y)) and farbe != leer.get_at((x, y)):
+                raus.set_at((x, y), farbe)
     return raus
 
 
@@ -356,7 +364,7 @@ def _sensorkopf(b):
     b.kreis((14, 16, 18), (43.6, 0.0), 0.7)
 
 
-def kampfheli_zeichnen(fahrer=None) -> pygame.Surface:
+def kampfheli_zeichnen(fahrer=None, schuetze=None) -> pygame.Surface:
     """Der Kampfhubschrauber von oben, ohne Rotor, Kinnkanone und Lenkraketen
     (eigene Bilder). 224 x 224, Rotormitte in der Bildmitte. Mit `fahrer`
     sitzt der Pilot hinten in der Kanzel und das Heck traegt den Streifen
@@ -440,7 +448,7 @@ def kampfheli_zeichnen(fahrer=None) -> pygame.Surface:
         _nietreihe(b, (42.4, 4.0 * sy), (31.6, 5.0 * sy), 6)
     _sensorkopf(b)
     # Die Kanzel
-    _kanzel(b, fahrer, rnd)
+    _kanzel(b, fahrer, rnd, schuetze)
     # Hinter der Kanzel: der Ruecken mit Getriebeverkleidung und Mast
     ruecken = [(12.0, -4.0), (11.0, -5.2), (-10.0, -5.2), (-14.0, -3.6), (-14.0, 3.6), (-10.0, 5.2),
                (11.0, 5.2), (12.0, 4.0)]

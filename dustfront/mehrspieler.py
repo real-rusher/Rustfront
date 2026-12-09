@@ -4529,8 +4529,11 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         return None
 
     def _schuetze_hinweis(self, ziel, b, ich, taste_e) -> None:
-        """Was der Schuetze sieht (seit 0.34.188): seine Tasten und die Munition."""
-        p = self.kamera.zu_bild(ich.pos)
+        """Was der Schuetze sieht (seit 0.34.188): seine Tasten und die Munition.
+        Seit 0.34.189 unter dem Heli, wo er fliegt, nicht unter dem Schatten."""
+        p = self.kamera.zu_bild(b.pos)
+        if getattr(b, "hoch_oben", False):
+            p.y -= max(0.0, float(b.hoehe))
         y = int(p.y) + 40
         if b.kaputt:
             return
@@ -4542,6 +4545,51 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         else:
             text = "IM FLUG: [LMB] KANONE  [RMB] RAKETEN  [F] LENKRAKETE   [%s] AUSSTEIGEN" % taste_e
         SCHRIFT.zeichnen(ziel, text, int(p.x), y, K.C_CREAM, 1, ausrichtung="mitte")
+
+    def _luft_sitz(self, k):
+        """Das Luftfahrzeug (Tragschrauber, Kampfheli), in dem `k` sitzt, und
+        sein Platz darin (0 Pilot, 1 Schuetze) - oder (None, 0). Beim Gast aus
+        der Meldung: wer faehrt, und wer vorn im Kampfheli sitzt."""
+        if not getattr(k, "im_fahrzeug", False):
+            return None, 0
+        if self.ist_gastgeber:
+            b, platz = getattr(k, "fahrzeug", None), 0
+            if b is None:
+                b, platz = getattr(k, "mitfahrt", None), 1
+        else:
+            b, platz = None, 0
+            for f in self.fahrzeuge:
+                if getattr(f, "fahrer_nummer", -1) == k.nummer:
+                    b = f
+                    break
+            if b is None:
+                b, platz = self._mein_heli_als_schuetze(k), 1
+        if b is None or not getattr(b, "ist_heli", False):
+            return None, 0
+        return b, platz
+
+    def _schild_ort(self, k):
+        """Wo Name, Balken und Zeichen von `k` stehen (seit 0.34.189), im Bild:
+        der Ort, an dem man ihn sieht. Im Luftfahrzeug ueber dem Heli selbst -
+        um seine Hoehe nach oben versetzt, wie luft.py ihn zeichnet -, der
+        Schuetze eine Zeile ueber dem Piloten. Vorher standen beide bei ihrem
+        Ort am Boden, also beim Schatten oder mitten auf dem Rumpf, und der
+        Schuetze gar nicht. Zweiter Wert: ob er hoch oben fliegt (dann ueber
+        allen Ebenen und keinem Dach)."""
+        b, platz = self._luft_sitz(k)
+        if b is None:
+            # Am Fallschirm (seit 0.34.100) steht der Name bei der Figur oben,
+            # nicht bei ihrem Schatten.
+            return self.kamera.zu_bild(k.pos - pygame.Vector2(
+                0, getattr(k, "schirm_hoehe", 0.0) * K.SCHLACHT["abwurf"]["bild_hub"])), False
+        f = K.LUFT_SCHILD
+        werte = getattr(b, "werte", {}) or {}
+        halb = float(werte.get("achse", 0.0)) + float(werte.get("kreis", getattr(b, "radius", 12.0)))
+        hub = max(0.0, float(getattr(b, "hoehe", 0.0))) if getattr(b, "hoch_oben", False) else 0.0
+        # Abzueglich der 12 Pixel, die `_namen_zeichnen` jedem im Wagen noch
+        # dazugibt - sonst kaeme die Zeile doppelt.
+        oben = hub + halb * f["ueber"] + platz * f["zeile"] - 12.0
+        return self.kamera.zu_bild(b.pos) - pygame.Vector2(0, oben), getattr(b, "hoch_oben", False)
 
     def _ist_mitfahrer(self, k) -> bool:
         """Sitzt `k` hinten auf einem Panzerwagen (und faehrt nicht)?"""
@@ -4735,6 +4783,8 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             wagen = self._mein_wagen()
             schwer = wagen is not None and getattr(wagen, "rechteckig", False)
             p = self.kamera.zu_bild(ich.pos)
+            if getattr(wagen, "hoch_oben", False):
+                p.y -= max(0.0, float(wagen.hoehe))     # unter dem Heli, nicht dem Schatten (0.34.189)
             unten = int(wagen.huelle_radius) + 8 if schwer else 30
             if schwer and wagen.art in ("panzer", "jagdpanzer") and not wagen.kaputt:
                 # Ob die Kanone geladen ist - die einzige Zahl, die man im
@@ -9673,38 +9723,43 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         # Markierte Fahrzeuge (seit 0.34.100): dieselbe Raute, hoeher, und sie
         # faehrt mit - auch im Nebel.
         for b in getattr(self, "fahrzeuge", ()):
-            if (int(getattr(b, "ebene", 0)) == self.blick and not getattr(b, "kaputt", False)
+            oben = getattr(b, "hoch_oben", False)
+            if ((int(getattr(b, "ebene", 0)) == self.blick or oben) and not getattr(b, "kaputt", False)
                     and self.fahrzeug_fuer_mich_markiert(b)):
-                m = self.kamera.zu_bild(b.pos)
+                # Hoch oben ueber dem Heli, nicht ueber seinem Schatten (0.34.189)
+                m = self.kamera.zu_bild(b.pos) - pygame.Vector2(
+                    0, max(0.0, float(getattr(b, "hoehe", 0.0))) if oben else 0.0)
                 if 0 <= m.x <= K.GAME_W and 0 <= m.y <= K.GAME_H:
                     x, y = int(m.x), int(m.y) - 36
                     raute = [(x, y - 5), (x + 5, y), (x, y + 5), (x - 5, y)]
                     pygame.draw.polygon(ziel, (16, 11, 8), [(a, c + 1) for a, c in raute])
                     pygame.draw.polygon(ziel, K.C_RED, raute)
         for k in self.kaempfer.values():
-            if not k.lebt or k.ebene != self.blick:
+            if not k.lebt:
+                continue
+            # Im Heli steht alles ueber dem Heli, und hoch oben von jeder
+            # Ebene aus und ueber jedem Dach - wie der Heli selbst (0.34.189).
+            p, oben = self._schild_ort(k)
+            if k.ebene != self.blick and not oben:
                 continue
             if self.fuer_mich_markiert(k):
                 # Markiert (seit 0.34.95): eine rote Raute, auch im Nebel und
                 # im Rauch - die Drohne hat ihn von oben gesehen.
-                m = self.kamera.zu_bild(k.pos)
+                m = p
                 if 0 <= m.x <= K.GAME_W and 0 <= m.y <= K.GAME_H:
                     x, y = int(m.x), int(m.y) - 20
                     raute = [(x, y - 4), (x + 4, y), (x, y + 4), (x - 4, y)]
                     pygame.draw.polygon(ziel, (16, 11, 8), [(a, b + 1) for a, b in raute])
                     pygame.draw.polygon(ziel, K.C_RED, raute)
-            if k is not self.ich and self.welt.verdeckt(k.pos, k.ebene):
+            if k is not self.ich and not oben and self.welt.verdeckt(k.pos, k.ebene):
                 continue
             if not self.im_licht(k.pos):
                 continue                # im Nebel steht auch kein Name
-            if k is not self.ich and self._ist_mitfahrer(k):
+            if (k is not self.ich and self._ist_mitfahrer(k)
+                    and self._luft_sitz(k)[0] is None):
                 continue                # hinten auf dem Wagen: der Fahrer steht dort
             if im_absprung(k):
                 continue                # in der Kapsel (seit 0.34.182)
-            # Am Fallschirm (seit 0.34.100) steht der Name bei der Figur oben,
-            # nicht bei ihrem Schatten.
-            p = self.kamera.zu_bild(k.pos - pygame.Vector2(
-                0, getattr(k, "schirm_hoehe", 0.0) * K.SCHLACHT["abwurf"]["bild_hub"]))
             if not (0 <= p.x <= K.GAME_W and 0 <= p.y <= K.GAME_H):
                 continue
             eigen = (k is self.ich)

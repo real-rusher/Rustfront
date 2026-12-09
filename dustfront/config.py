@@ -229,6 +229,13 @@ FIGUR_DREH_RUHE = 2.6
 # Pixel ueber ihrem Schatten, so viel groesser, Schatten so versetzt.
 HOCH_OBEN = dict(hoehe=26, gross=1.25, schatten=(6, 10))
 
+# Namen und Balken der Insassen eines Luftfahrzeugs (seit 0.34.189): sie
+# stehen ueber dem Heli, wo er gezeichnet ist (also um seine Hoehe nach
+# oben), nicht bei seinem Schatten am Boden. `ueber`: so weit ueber seiner
+# Mitte, als Anteil von achse + kreis (der halben Laenge); `zeile`: so viele
+# Pixel steht der Schuetze ueber dem Piloten.
+LUFT_SCHILD = dict(ueber=0.55, zeile=14)
+
 # Das Zielfernrohr (seit 0.34.96, Waffen mit scope=True): mit der rechten
 # Maustaste laeuft das Bild weit zum Mauszeiger (zug, hoechstens weite),
 # und um den Zeiger ist ein Kreis von `linse` Weltpixeln klar - auch im

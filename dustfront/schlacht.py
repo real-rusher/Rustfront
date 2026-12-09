@@ -1192,8 +1192,11 @@ class SchlachtTeil:
             "dz": [[round(z.pos.x), round(z.pos.y), z.team, round(z.rest * 2.0) / 2.0, z.art,
                     1 if z.einmalig else 0, 1 if z.fahrzeug is not None else 0, z.kennung]
                    for z in self.dropzonen],
+            # Seit 0.34.189 mit der gekauften Besatzung: sie sitzt beim Gast im
+            # fallenden Wagen sichtbar drin.
             "ab": [[round(a.pos.x), round(a.pos.y), round(a.hoehe, 1), a.art, a.team,
-                    round(a.winkel), round(a.alter, 2), round(a.gerissen, 2)]
+                    round(a.winkel), round(a.alter, 2), round(a.gerissen, 2),
+                    int(getattr(a.zone, "besatzung", 0))]
                    for a in self.abwuerfe],
             "ue": [[round(u.pos.x), round(u.pos.y), u.team] for u in self.ueberfluege],
             # Napalm-Angriffe (seit 0.34.101): Bahn und Seite, fuer die Karte.
@@ -1232,6 +1235,7 @@ class SchlachtTeil:
                 a.alter = float(e[6])
                 a.empfangen = self._zeit_jetzt()      # die Kapsel faellt dazwischen weiter (0.34.155)
                 a.gerissen = float(e[7]) if len(e) > 7 else 0.0
+                z.besatzung = max(0, min(16, int(e[8]))) if len(e) > 8 else 0
                 abw.append(a)
             except (TypeError, ValueError, IndexError):
                 continue
@@ -1547,7 +1551,10 @@ class SchlachtTeil:
                 sturz = ab.winkel + pendel * 0.8
             hub = hoch * a["bild_hub"]
             last = boden + pygame.Vector2(pendel, -hub)
-            self._fracht_zeichnen(ziel, ab.art, last, sturz)
+            # Mit gekaufter Besatzung (seit 0.34.189) sitzt sie schon am Schirm
+            # drin - so, wie der Wagen gleich unten steht.
+            self._fracht_zeichnen(ziel, ab.art, last, sturz,
+                                  team=ab.team if getattr(ab.zone, "besatzung", 0) > 0 else None)
             # Der Schirm - ab ist er nach dem Riss.
             gross = ab.art in fahrzeug_modul.ARTEN
             if ab.gerissen <= 0.0:
@@ -1573,7 +1580,9 @@ class SchlachtTeil:
             schirm = last + pygame.Vector2(pendel * 0.3, -a["schirm_ueber"] * 0.9)
             self._schirm_zeichnen(ziel, schirm, last, k.team, S["fallschirmjaeger_schirm"])
 
-    def _fracht_zeichnen(self, ziel, art: str, p, winkel: float) -> None:
+    def _fracht_zeichnen(self, ziel, art: str, p, winkel: float, team=None) -> None:
+        """`team`: besetzt von dieser Mannschaft (seit 0.34.189) - dasselbe
+        Bild mit Fahrer, das der Wagen nach der Landung hat; None: leer."""
         bilder = self.renderer.bilder
         if art in ("munition", "medkit"):
             # Seit 0.34.138 so viele Kisten, wie unten liegen, und genau dort,
@@ -1587,7 +1596,7 @@ class SchlachtTeil:
             return
         if not getattr(fahrzeug_modul.ARTEN.get(art), "rechteckig", False):
             # Alles, was kein Rechteck mit Aufbau ist: das Bild der Art selbst.
-            s = bilder.gedreht(art, winkel)
+            s = bilder.gedreht(self._fracht_bildname(art, team), winkel)
             ziel.blit(s, s.get_rect(center=(int(p.x), int(p.y))))
             return
         # Wanne und Turm bzw. Ring als EIN Bild (seit 0.34.117): am Schirm
@@ -1595,21 +1604,51 @@ class SchlachtTeil:
         # (jedes mit seiner eigenen Rasterung) - die Luke und das Geschuetz
         # wanderten gegen den Rest. Jetzt wird einmal im Ruhezustand
         # zusammengesetzt und das ganze Bild gedreht.
-        ganz = self._fracht_ganz(art)
+        ganz = self._fracht_ganz(art, team)
         k = int(round(winkel))
         gedreht = self.__dict__.setdefault("_fracht_gedreht", {})
-        s = gedreht.get((art, k))
+        s = gedreht.get((art, team, k))
         if s is None:
-            s = gedreht[(art, k)] = pygame.transform.rotate(ganz, -k)
+            s = gedreht[(art, team, k)] = pygame.transform.rotate(ganz, -k)
         ziel.blit(s, s.get_rect(center=(int(p.x), int(p.y))))
 
-    def _fracht_ganz(self, art: str) -> pygame.Surface:
-        """Der Wagen mit seinem Aufbau, nach rechts gerichtet, leer und
-        ruhend - auf einer Flaeche, die fuer jede Drehung gross genug ist."""
+    @staticmethod
+    def _fracht_wagen(art: str, team):
+        """Ein Wagen nur zum Zeichnen, leer oder (seit 0.34.189) besetzt von
+        `team` - so wie ihn der Gast aus der Meldung kennt (besetzt, team)."""
+        v = fahrzeug_modul.neu(art, (0, 0), 0, 0.0, nur_bild=True)
+        if team is not None:
+            v.besetzt = True
+            v.team = int(team)
+        return v
+
+    def _fracht_bildname(self, art: str, team) -> str:
+        """Das Bild der Fracht am Schirm: die Art, mit Besatzung ihr Bild mit
+        Fahrer (Buggy, Krad, Trosswagen ...)."""
+        if team is None:
+            return art
+        namen = self.__dict__.setdefault("_fracht_namen", {})
+        name = namen.get((art, team))
+        if name is None:
+            try:
+                name = str(self._fracht_wagen(art, team).bild)
+            except Exception:       # ohne Bild mit Fahrer bleibt es das leere
+                name = art
+            from .core import Bilder
+            if name not in K.BILD_MASS and not Bilder.mass(name):
+                name = art
+            namen[(art, team)] = name
+        return name
+
+    def _fracht_ganz(self, art: str, team=None) -> pygame.Surface:
+        """Der Wagen mit seinem Aufbau, nach rechts gerichtet, ruhend - leer
+        oder mit Besatzung (`team`, seit 0.34.189: im Turm sitzt dann der
+        Fahrer wie nach der Landung) - auf einer Flaeche, die fuer jede
+        Drehung gross genug ist."""
         vorrat = self.__dict__.setdefault("_fracht_ganz_bilder", {})
-        s = vorrat.get(art)
+        s = vorrat.get((art, team))
         if s is None:
-            v = fahrzeug_modul.neu(art, (0, 0), 0, 0.0, nur_bild=True)
+            v = self._fracht_wagen(art, team)
             v.winkel = 0.0
             v.aufbau = 0.0
             v.ruecklauf = v.ruck = 0.0
@@ -1618,7 +1657,7 @@ class SchlachtTeil:
             s = pygame.Surface((n, n), pygame.SRCALPHA)
             s.blit(w, w.get_rect(center=(n // 2, n // 2)))
             v.zeichnen_oben(self.renderer, s, pygame.Vector2(n // 2, n // 2))
-            vorrat[art] = s
+            vorrat[(art, team)] = s
         return s
 
     @staticmethod

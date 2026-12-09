@@ -25769,7 +25769,12 @@ _l187 = _g187.leben
 for _ in range(int(1.6 / K.FIXED_DT)):
     _ein187(ziel_=_g187.pos, feuert_=_g187.lebt and not getattr(_g187, "am_boden", False))
 _rel187 = (_kh187.kanone_winkel - _kh187.winkel + 180) % 360 - 180
-pruef("Kanone: der Kinnturm dreht zum Zeiger (50 Grad neben der Nase)", 35.0 < _rel187 < 60.0, "%.0f" % _rel187)
+# Gegen die wirkliche Richtung zum Ziel (seit 0.34.189): der Heli treibt nach dem
+# Rueckwaertsflug noch etwas, dann steht das Ziel nicht mehr genau bei 50 Grad.
+_dreh187 = _kh187.pos + pygame.Vector2(_kh187.werte["kanone_ort"]).rotate(_kh187.winkel)
+_soll187 = (pygame.Vector2(1, 0).angle_to(_g187.pos - _dreh187) - _kh187.winkel + 180) % 360 - 180
+pruef("Kanone: der Kinnturm dreht zum Zeiger (gut 50 Grad neben der Nase, auf wenige Grad genau)",
+      35.0 < _soll187 < 75.0 and abs(_rel187 - _soll187) < 6.0, "%.0f, Ziel bei %.0f" % (_rel187, _soll187))
 pruef("... sie schiesst (Gurt kleiner) und trifft den Gegner am Boden",
       _kh187.gurt < _gurt187 and (_g187.leben < _l187 or not _g187.lebt or getattr(_g187, "am_boden", False)),
       "Gurt %d -> %d, Leben %.0f -> %.0f" % (_gurt187, _kh187.gurt, _l187, _g187.leben))
@@ -26236,7 +26241,152 @@ for _ in range(int((K.SCHLACHT["abwurf"]["vorlauf_kauf"] + 5.0) / K.NETZ["takt"]
 pruef("... Kampfheli mit Pilot und Schuetze: beim Gast von weit oben (ueber 200) herab, ohne Schirm",
       not _ok188 and _gh188 and max(_gh188) > 200 and not any(a_.art == "kampfheli" for a_ in _w188.abwuerfe),
       "%s %s" % (_ok188, max(_gh188) if _gh188 else None))
+# 0.34.189 beim Gast: Namen ueber dem sinkenden Heli, nicht bei seinem Schatten.
+_gkh189 = next((b_ for b_ in _g188.fahrzeuge if b_.art == "kampfheli" and b_.hoch_oben), None)
+_gpi189 = _g188.kaempfer.get(getattr(_gkh189, "fahrer_nummer", -1))
+_gor189 = _g188._schild_ort(_gpi189) if _gpi189 is not None else (None, False)
+pruef("0.34.189 Gast: der Pilot im Kampfheli hat seinen Namen ueber dem Heli in der Luft (um die Hoehe hoeher)",
+      _gkh189 is not None and _gor189[1] and _g188._luft_sitz(_gpi189) == (_gkh189, 0)
+      and _gor189[0].y < _g188.kamera.zu_bild(_gkh189.pos).y - _gkh189.hoehe,
+      "%s %s" % (_gkh189 and round(_gkh189.hoehe), _gor189))
+# ... und die gekaufte Besatzung sitzt beim Gast schon im fallenden Wagen.
+_gk188.schlacht_punkte = 40
+_ok189 = ""
+for _v in range(40):
+    _q189 = _basis188 + _hin188 * (380 + _v * 30) + pygame.Vector2(-_hin188.y, _hin188.x) * ((_v % 5) - 2) * 60
+    _ok189 = _w188.belohnung_kaufen(_gk188, "buggy", _q189, besatzung=1)
+    if not _ok189:
+        break
+_gab189 = []
+for _ in range(int((K.SCHLACHT["abwurf"]["vorlauf_kauf"] + 3.0) / K.NETZ["takt"])):
+    _w188.schritt(K.NETZ["takt"]); _g188.schritt(K.NETZ["takt"])
+    _gab189 = [a_ for a_ in _g188.abwuerfe if a_.art == "buggy"]
+    if _gab189 and _gab189[0].hoehe < K.SCHLACHT["abwurf"]["hoehe"] * 0.8:
+        break
+_teams189 = []
+_alt_fracht189 = _g188._fracht_zeichnen
+_g188._fracht_zeichnen = lambda z_, art_, p_, w_, team=None: (_teams189.append((art_, team)),
+                                                               _alt_fracht189(z_, art_, p_, w_, team=team))
+_g188.abwuerfe_zeichnen(pygame.Surface((K.GAME_W, K.GAME_H)), 1.0)
+del _g188._fracht_zeichnen
+pruef("0.34.189 Gast: der Buggy mit Bot faellt am Schirm schon besetzt (Besatzung kommt mit, Bild mit Fahrer)",
+      not _ok189 and _gab189 and _gab189[0].zone.besatzung == 1
+      and ("buggy", _gk188.team) in _teams189
+      and _g188._fracht_bildname("buggy", _gk188.team) != "buggy",
+      "%s %s %s" % (_ok189, [(a_.art, a_.zone.besatzung) for a_ in _gab189], _teams189))
 _w188.verlassen(); _g188.verlassen()
+
+print("\n-- 0.34.189: Schuetze unter der Scheibe, Namen im Heli, Besatzung am Schirm")
+from dustfront import testmodus as _TM189, art_kampfheli as _AK189
+from dustfront.font import SCHRIFT as _SCH189
+# Der Schuetze sitzt unter dem Glas: das Overlay sind nur Pixel in der vorderen Kanzel.
+_ov189 = _AK189.schuetze_zeichnen(_AK189._NEUTRAL)
+_r189 = _ov189.get_bounding_rect()
+_leer189 = _AK189.kampfheli_zeichnen(None)
+_voll189 = _AK189.kampfheli_zeichnen(None, schuetze=_AK189._NEUTRAL)
+_anders189 = sum(1 for y_ in range(_r189.top, _r189.bottom) for x_ in range(_r189.left, _r189.right)
+                 if _ov189.get_at((x_, y_)).a and _ov189.get_at((x_, y_)) != _voll189.get_at((x_, y_)))
+pruef("Kampfheli: der Schuetze sitzt in der Kanzel (Overlay klein, vorn rechts der Mitte, nicht leer)",
+      0 < _r189.w <= 24 and 0 < _r189.h <= 20 and _r189.left > _ov189.get_width() // 2,
+      str(_r189))
+pruef("... das Overlay ist genau das Bild mit Schuetze - unter Scheibe und Rahmen, nicht darueber",
+      _anders189 == 0, str(_anders189))
+# Namen im Heli: ueber dem Heli in seiner Hoehe, der Schuetze ueber dem Piloten.
+_tm189 = _TM189.Testmodus(app, karte="staubtal_offen")
+_e189 = _tm189.welt.ebene(0)
+_rnd189 = random.Random(189)
+for _ in range(40000):
+    _tx189 = _rnd189.randrange(60, _e189.breite - 80)
+    _ty189 = _rnd189.randrange(30, _e189.hoehe - 50)
+    if all(not K.KACHELN[_e189.kachel(_tx189 + x_, _ty189 + y_)]["fest"]
+           for x_ in range(40) for y_ in range(24)):
+        break
+_z189 = lambda x_, y_: pygame.Vector2((_tx189 + x_ + 0.5) * K.TILE, (_ty189 + y_ + 0.5) * K.TILE)
+_kh189 = _tm189.fahrzeug_setzen("kampfheli", _z189(12, 14), 0, {"winkel": 0})
+_pi189 = _tm189.puppe_setzen(_kh189.ausstiegsorte(9.0)[0], 0, {"team": 0}, name="PILOT")
+_sc189 = _tm189.puppe_setzen(_kh189.ausstiegsorte(9.0)[1], 0, {"team": 0}, name="SCHUETZE")
+def _ein189(k_, **w_):
+    z_ = _kh189.pos + _kh189.vorn * 300
+    _tm189._anwenden(k_, {"will": list(w_.get("will", (0, 0))), "ziel": [z_.x, z_.y],
+                          "knoepfe": list(w_.get("knoepfe", ())), "feuert": False, "zielt": False})
+_ein189(_pi189, knoepfe=["nutzen"])
+_tm189.schritt(K.FIXED_DT)
+for _ in range(int(0.6 / K.FIXED_DT)):
+    _tm189.schritt(K.FIXED_DT)
+_ein189(_sc189, knoepfe=["nutzen"])
+_tm189.schritt(K.FIXED_DT)
+for _ in range(int(1.5 / K.FIXED_DT)):
+    _ein189(_pi189, will=(0, -1)); _ein189(_sc189)
+    _tm189.schritt(K.FIXED_DT)
+for _ in range(int(2.5 / K.FIXED_DT)):
+    _ein189(_pi189); _ein189(_sc189)
+    _tm189.schritt(K.FIXED_DT)
+_tm189._geist.pos.update(_kh189.pos); _tm189._geist.vorher.update(_kh189.pos)
+_tm189.kamera.pos.update(_kh189.pos); _tm189.kamera.vorher.update(_kh189.pos)
+_oben189 = _tm189.kamera.zu_bild(_kh189.pos).y - _kh189.hoehe
+_pp189, _ph189 = _tm189._schild_ort(_pi189)
+_sp189, _sh189 = _tm189._schild_ort(_sc189)
+pruef("Namen im Heli: Pilot (Platz 0) und Schuetze (Platz 1) sitzen im Kampfheli, der hoch oben fliegt",
+      _kh189.hoch_oben and _kh189.hoehe > 20 and _tm189._luft_sitz(_pi189) == (_kh189, 0)
+      and _tm189._luft_sitz(_sc189) == (_kh189, 1) and _ph189 and _sh189, "%.0f" % _kh189.hoehe)
+pruef("... beide Schilder stehen ueber dem Heli in der Luft (nicht bei seinem Schatten), der Schuetze eine Zeile hoeher",
+      _pp189.y < _oben189 and abs((_pp189.y - _sp189.y) - K.LUFT_SCHILD["zeile"]) < 0.5 and _pp189.x == _sp189.x,
+      "%s %s %.0f" % (_pp189, _sp189, _oben189))
+_gemalt189 = []
+_alt_schrift189 = _SCH189.zeichnen
+_SCH189.zeichnen = lambda z_, text_, x_, y_, *a_, **k_: (_gemalt189.append((text_, x_, y_)),
+                                                         _alt_schrift189(z_, text_, x_, y_, *a_, **k_))
+try:
+    _tm189._namen_zeichnen(pygame.Surface((K.GAME_W, K.GAME_H)))
+finally:
+    del _SCH189.zeichnen
+_ny189 = dict((t_, y_) for t_, x_, y_ in _gemalt189)
+pruef("... gezeichnet: beide Namen (auch der des Schuetzen), ueber dem Heli, SCHUETZE ueber PILOT",
+      "PILOT" in _ny189 and "SCHUETZE" in _ny189 and _ny189["SCHUETZE"] < _ny189["PILOT"] < _oben189,
+      "%s %.0f" % (_ny189, _oben189))
+# Hoch oben auch von einer anderen Ebene aus (wie der Heli selbst): der Blick auf eine
+# andere Ebene (nur fuer den Vergleich in _namen_zeichnen; die Karte hat ggf. nur eine).
+_tm189.blick = _kh189.ebene + 1
+_gemalt189 = []
+_SCH189.zeichnen = lambda z_, text_, x_, y_, *a_, **k_: (_gemalt189.append((text_, x_, y_)),
+                                                         _alt_schrift189(z_, text_, x_, y_, *a_, **k_))
+try:
+    _tm189._namen_zeichnen(pygame.Surface((K.GAME_W, K.GAME_H)))
+finally:
+    del _SCH189.zeichnen
+pruef("... und von jeder Ebene aus zu lesen, solange er hoch oben fliegt",
+      any(t_ == "PILOT" for t_, _x, _y in _gemalt189), str(_gemalt189))
+_tm189.blick = _kh189.ebene
+_tm189.verlassen()
+# Besatzung am Schirm (Gastgeber): Bild mit Fahrer, auch fuer Wagen mit Turm.
+_tm189 = _TM189.Testmodus(app, karte="staubtal_offen")
+_bn189 = _tm189._fracht_bildname("buggy", 0)
+_pl189 = _tm189._fracht_ganz("panzer", None)
+_pv189 = _tm189._fracht_ganz("panzer", 0)
+_diff189 = sum(1 for y_ in range(0, _pl189.get_height(), 2) for x_ in range(0, _pl189.get_width(), 2)
+               if _pl189.get_at((x_, y_)) != _pv189.get_at((x_, y_)))
+pruef("Abwurf mit Besatzung: am Schirm das Bild mit Fahrer (Buggy), leer bleibt leer",
+      _bn189 != "buggy" and _bn189 in K.BILD_MASS and _tm189._fracht_bildname("buggy", None) == "buggy", _bn189)
+pruef("... auch im Turm (Panzer): besetzt sieht anders aus als leer", _diff189 > 10, str(_diff189))
+_zn189 = _tm189.nachschub_setzen("panzer", _tm189.ich.pos + pygame.Vector2(200, 0), {"team": 0, "bots": 1})
+_ab189 = []
+for _ in range(int(3.0 / K.FIXED_DT)):
+    _tm189.schritt(K.FIXED_DT)
+    _ab189 = [a_ for a_ in _tm189.abwuerfe if a_.art == "panzer"]
+    if _ab189:
+        break
+_teams189 = []
+_alt_fracht189 = _tm189._fracht_zeichnen
+_tm189._fracht_zeichnen = lambda z_, art_, p_, w_, team=None: (_teams189.append((art_, team)),
+                                                                _alt_fracht189(z_, art_, p_, w_, team=team))
+_tm189.abwuerfe_zeichnen(pygame.Surface((K.GAME_W, K.GAME_H)), 1.0)
+del _tm189._fracht_zeichnen
+_meldung189 = _tm189.schlacht_meldung() if hasattr(_tm189, "schlacht_meldung") else {}
+pruef("... der Panzer mit Bot (Testmodus ABWURF, bots 1) faellt besetzt; die Meldung traegt die Besatzung",
+      _ab189 and ("panzer", 0) in _teams189
+      and (not _meldung189 or any(len(e_) > 8 and e_[8] == 1 for e_ in _meldung189.get("ab", []))),
+      "%s %s" % (_teams189, _meldung189.get("ab") if _meldung189 else None))
+_tm189.verlassen()
 
 print()
 print("FEHLER:", fails or "keine")
