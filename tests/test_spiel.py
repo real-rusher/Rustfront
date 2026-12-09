@@ -26291,6 +26291,11 @@ pruef("Kampfheli: der Schuetze sitzt in der Kanzel (Overlay klein, vorn rechts d
       str(_r189))
 pruef("... das Overlay ist genau das Bild mit Schuetze - unter Scheibe und Rahmen, nicht darueber",
       _anders189 == 0, str(_anders189))
+# Die Kontur bleibt: wo der leere Heli (fast) durchsichtig ist, bleibt er es.
+_aussen189 = sum(1 for y_ in range(_voll189.get_height()) for x_ in range(_voll189.get_width())
+                 if _leer189.get_at((x_, y_)).a < 200 and _voll189.get_at((x_, y_)) != _leer189.get_at((x_, y_)))
+pruef("... die Kontur des Rumpfs bleibt (keine Schultern seitlich aus der schmalen Kanzel)",
+      _aussen189 == 0 and _r189.h <= 12, "%d Pixel, %s" % (_aussen189, _r189))
 # Namen im Heli: ueber dem Heli in seiner Hoehe, der Schuetze ueber dem Piloten.
 _tm189 = _TM189.Testmodus(app, karte="staubtal_offen")
 _e189 = _tm189.welt.ebene(0)

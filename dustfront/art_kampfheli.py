@@ -290,8 +290,18 @@ def _kanzel(b, fahrer, rnd, schuetze=None):
     b.kreis((120, 200, 210), (38.0, 0.0), 0.5)
     if schuetze is not None:
         # Seit 0.34.189 hier, unter Glas und Rahmen wie der Pilot (vorher
-        # eine Auflage obendrauf: er sass sichtbar ueber der Scheibe).
+        # eine Auflage obendrauf: er sass sichtbar ueber der Scheibe). Die
+        # vordere Kanzel ist schmaler als seine Schultern: was ueber die
+        # Wanne hinausragt, wird weggeschnitten - sonst stuende er als zwei
+        # Beulen seitlich aus dem Rumpf.
+        vorher = b.s.copy()
         _insasse(b, schuetze, 33.4, 0.0, arme=5)
+        rahmen = _Blatt(b.n, b.g)
+        rahmen.poly((255, 255, 255), [(x * 0.97 + 0.6, y * 0.86) for x, y in wanne])
+        aussen = pygame.mask.from_surface(rahmen.s, 100)
+        aussen.invert()
+        mit = b.s.copy()
+        aussen.to_surface(b.s, setsurface=vorher, unsetsurface=mit)
     # Glas: getoent, halb durchsichtig - darunter sieht man den Piloten
     def glas():
         b.poly(GLAS + (150,), [(40.4, -2.2), (39.0, -3.8), (30.4, -4.4), (30.4, 4.4), (39.0, 3.8),
@@ -331,18 +341,13 @@ def schuetze_zeichnen(fahrer) -> pygame.Surface:
     mit = kampfheli_zeichnen(None, schuetze=fahrer)
     raus = pygame.Surface(mit.get_size(), pygame.SRCALPHA)
     breit, hoch = mit.get_size()
-    # Nur innerhalb der vorderen Kanzel (mit Rahmen): die Schultern ragen
-    # sonst ueber den schmalen Kanzelrand auf die Nasenplatten.
-    kanzel = _Blatt(N, G)
-    kanzel.poly((255, 255, 255), [(41.4, -2.7), (39.6, -4.5), (29.2, -5.1), (29.2, 5.1), (39.6, 4.5),
-                                  (41.4, 2.7)])
-    innen = pygame.mask.from_surface(kanzel.fertig(rand=False), 100)
-    # Pixel fuer Pixel (einmal beim Laden, 224 x 224): ohne numpy, das nicht
-    # ueberall da ist.
+    # Die Schultern schneidet schon _kanzel an der Wanne ab: alles, was sich
+    # unterscheidet, ist der Schuetze unter dem Glas. Pixel fuer Pixel (einmal
+    # beim Laden, 224 x 224): ohne numpy, das nicht ueberall da ist.
     for y in range(hoch):
         for x in range(breit):
             farbe = mit.get_at((x, y))
-            if innen.get_at((x, y)) and farbe != leer.get_at((x, y)):
+            if farbe != leer.get_at((x, y)):
                 raus.set_at((x, y), farbe)
     return raus
 
