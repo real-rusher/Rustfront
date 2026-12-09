@@ -802,7 +802,9 @@ _INSASSEN = ("buggy", "panzer_turm", "panzerwagen_ring",
              "krad", "krad_beiwagen", "jagdpanzer_rohr", "tragschrauber", "flak_lafette",
              # Seit 0.34.163 der Pilot des SCHREITERS (art_mech), seit 0.34.169
              # auch der weiteren Mechs (art_mechs).
-             "schreiter_rumpf", "brecher_rumpf", "glutstampfer_rumpf", "bollwerk_rumpf")
+             "schreiter_rumpf", "brecher_rumpf", "glutstampfer_rumpf", "bollwerk_rumpf",
+             # Seit 0.34.187 der Pilot des Kampfhelis (art_kampfheli).
+             "kampfheli")
 
 
 def insassen_bildname(grund: str, skin: str, team_vorsatz: str = "") -> str:
@@ -839,6 +841,9 @@ def _insassen_zeichner(grund: str):
             return art_neue_fahrzeuge.jagdpanzer_aufbau(fahrer)
         if grund == "tragschrauber":
             return art_neue_fahrzeuge.tragschrauber_zeichnen(fahrer)
+        if grund == "kampfheli":
+            from . import art_kampfheli
+            return art_kampfheli.kampfheli_zeichnen(fahrer)
         if grund == "flak_lafette":
             return art_neue_fahrzeuge.flak_lafette(fahrer)
         if grund == "schreiter_rumpf":

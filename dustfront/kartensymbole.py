@@ -187,6 +187,23 @@ def _tragschrauber(m):
     m.rad(74, 74, 7)
 
 
+def _kampfheli(m):
+    """Der Kampfheli von der Seite (seit 0.34.187): langer Rumpf, gestufte
+    Kanzel, Sensor an der Nase, Kanone darunter, Raketenkasten am Fluegel,
+    langer Ausleger mit Flosse."""
+    m.balken((2, 14), (98, 14), 6)                    # Rotor
+    m.balken((52, 14), (52, 28), 7)                   # Mast
+    m.poly([(30, 30), (60, 26), (80, 34), (94, 44), (90, 54), (36, 56), (26, 48)])  # Rumpf
+    m.poly([(66, 32), (78, 36), (86, 44), (68, 44)], loch=True)  # Kanzel
+    m.rect(90, 42, 8, 10, rund=3)                     # Sensor
+    m.balken((80, 58), (94, 62), 4)                   # Kanone
+    m.rect(36, 56, 26, 9, rund=4)                     # Raketenkasten
+    m.balken((4, 40), (30, 44), 7)                    # Ausleger
+    m.poly([(0, 22), (10, 22), (12, 46), (2, 46)])    # Flosse
+    m.rad(70, 72, 6)
+    m.rad(8, 56, 4)
+
+
 def _schreiter(m):
     """Der Mech von der Seite (seit 0.34.163): Kabine, MG nach vorn, zwei
     Beine mit Knie und flachem Fuss."""
@@ -241,7 +258,7 @@ def _bollwerk(m):
 ZEICHNER = {"buggy": _buggy, "krad": _krad, "panzer": _panzer, "jagdpanzer": _jagdpanzer,
             "panzerwagen": _panzerwagen, "flakwagen": _flakwagen, "trosswagen": _trosswagen,
             "funkwagen": _funkwagen, "werfer": _werfer, "spulenwagen": _spulenwagen,
-            "tragschrauber": _tragschrauber, "schreiter": _schreiter,
+            "tragschrauber": _tragschrauber, "kampfheli": _kampfheli, "schreiter": _schreiter,
             "brecher": _brecher, "glutstampfer": _glutstampfer, "bollwerk": _bollwerk}
 
 _MERK: dict = {}

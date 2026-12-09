@@ -1858,11 +1858,11 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             for pos, team in drohnen():
                 spuren.append((jetzt, pygame.Vector2(pos), r, team))
         for b in getattr(self, "fahrzeuge", ()):
-            if b.art != "tragschrauber" or b.kaputt or not getattr(b, "in_der_luft", False):
+            if not getattr(b, "ist_heli", False) or b.kaputt or not getattr(b, "in_der_luft", False):
                 continue
             team = self._team_von_seite(fahrzeug_modul.seite_von(b))
             if team in (0, 1):
-                spuren.append((jetzt, pygame.Vector2(b.pos), float(K.TRAGSCHRAUBER["aufklaerung"]), team))
+                spuren.append((jetzt, pygame.Vector2(b.pos), float(b.werte["aufklaerung"]), team))
 
     def werfer_zonen(self, team: int) -> list:
         """[(Ort, Radius, Art)]: wohin die Werfer dieser Seite schiessen
@@ -4151,7 +4151,20 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         # Seit 0.34.65: was hinten heraus geht, auf den Tasten, die am
         # Steuer sonst nichts tun - R wirft Nebel, F streut Naegel.
         knoepfe = ein.get("knoepfe") or []
-        if b.art == "tragschrauber" and getattr(b, "luft", False):
+        if getattr(b, "ist_kampfheli", False):
+            # Der Kampfheli (seit 0.34.187): RMB sind Raketen, also steigt er
+            # mit Umschalt; R sinkt, F schiesst eine Lenkrakete.
+            if isinstance(knoepfe, list):
+                if getattr(b, "luft", False):
+                    if "dash" in knoepfe:
+                        b.hoehe_wechseln(+1)
+                    if "nachladen" in knoepfe:
+                        b.hoehe_wechseln(-1)
+                        knoepfe = [x for x in knoepfe if x != "nachladen"]
+                if "nahkampf" in knoepfe:
+                    b.lenk_wunsch = True
+                    knoepfe = [x for x in knoepfe if x != "nahkampf"]
+        elif b.art == "tragschrauber" and getattr(b, "luft", False):
             # In der Luft (seit 0.34.147): RMB steigt eine Ebene, R sinkt eine.
             zweit = bool(ein.get("zielt"))
             if zweit and not b._zweit_alt:
@@ -4731,6 +4744,31 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                     SCHRIFT.zeichnen(ziel, "NÄCHSTE %.0f S" % math.ceil(rest), x0 + breite + 5,
                                      int(p.y) + unten, K.C_TEAL, 1)
                 unten += 9
+            if wagen is not None and getattr(wagen, "ist_kampfheli", False) and not wagen.kaputt:
+                # Der Kampfheli (seit 0.34.187): Flugzustand, Hoehe und die drei Waffen.
+                farbe = K.C_AMBER
+                if not wagen.luft:
+                    txt = "FAHREN: AB %d PX/S HEBT ER AB" % int(wagen.werte["abheben"])
+                elif wagen.landen:
+                    txt = "LANDET - PLATZ NOETIG"
+                elif getattr(wagen, "zu_tief", 0.0) > 0.0:
+                    txt = "ZU TIEF - [UMSCHALT] STEIGEN"
+                    farbe = K.C_RED
+                else:
+                    txt = "[LMB] KANONE  [RMB] RAKETEN  [F] LENKRAKETE  [E] LANDEN"
+                SCHRIFT.zeichnen(ziel, txt, int(p.x), int(p.y) + unten, farbe, 1,
+                                 ausrichtung="mitte")
+                unten += 10
+                if wagen.luft and len(self.welt.ebenen) > 1:
+                    stufe = int(getattr(wagen, "flugstufe", wagen.ebene))
+                    txt = "HÖHE: EBENE %d / %d  [UMSCHALT] STEIGEN  [%s] SINKEN" % (
+                        stufe, len(self.welt.ebenen) - 1, self._tastenname("nachladen"))
+                    SCHRIFT.zeichnen(ziel, txt, int(p.x), int(p.y) + unten, K.C_CREAM, 1,
+                                     ausrichtung="mitte")
+                    unten += 10
+                SCHRIFT.zeichnen(ziel, wagen.munition_text(), int(p.x), int(p.y) + unten,
+                                 K.C_CREAM, 1, ausrichtung="mitte")
+                unten += 10
             if wagen is not None and wagen.art == "trosswagen" and not wagen.kaputt:
                 # Abschleppen (seit 0.34.138): immer sagen, was die rechte
                 # Maustaste gerade tut - "so etwas sollte klar sein".
@@ -4791,6 +4829,11 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                      else wagen.steuer_hilfe() if getattr(wagen, "ist_mech", False)
                      else "[LMB] MG"),
                     taste_e)
+            elif wagen is not None and getattr(wagen, "ist_kampfheli", False):
+                text = "[%s/%s] VOR/ZURÜCK  [%s/%s] DREHEN  [LMB] KANONE  [RMB] RAKETEN  [F] LENKRAKETE  [UMSCHALT/%s] HÖHE  [%s] LANDEN / AUSSTEIGEN" % (
+                    self._tastenname("vor"), self._tastenname("zurueck"),
+                    self._tastenname("links"), self._tastenname("rechts"),
+                    self._tastenname("nachladen"), taste_e)
             elif wagen is not None and wagen.art == "tragschrauber":
                 text = "[%s/%s] GAS  [%s/%s] KURVE  [LMB] BOMBE  [RMB/%s] HÖHE  [%s] LANDEN / AUSSTEIGEN" % (
                     self._tastenname("vor"), self._tastenname("zurueck"),
@@ -5018,6 +5061,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         self.werfer_schritt(dt)
         self.sold_schritt(dt)                 # Punkte fuer alle (seit 0.34.138)
         self.tragschrauber_schritt(dt)
+        self.kampfheli_schritt(dt)            # seit 0.34.187
         if not self.schlacht and self.__dict__.get("nachschub_an"):
             # Testmodus (seit 0.34.100): Abwuerfe, Drohnen und Fallschirmjaeger
             # aus dem Spawner, ohne SCHLACHT.

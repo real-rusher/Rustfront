@@ -176,7 +176,7 @@ OPTIONEN = {
     # Seit 0.34.73: die Klasse (K.KLASSEN) - Waffen, Vorteile, Faehigkeit (C).
     "klasse": ("KLASSE", lambda: [""] + list(K.KLASSEN),
                lambda v: K.KLASSEN[v]["name"] if v in K.KLASSEN else "KEINE"),
-    "fahrzeug": ("FAHRZEUG", lambda: ["panzer", "panzerwagen", "buggy", "krad", "jagdpanzer", "trosswagen", "spulenwagen", "funkwagen", "werfer", "tragschrauber", "flakwagen", "schreiter", "brecher", "glutstampfer", "bollwerk"],
+    "fahrzeug": ("FAHRZEUG", lambda: ["panzer", "panzerwagen", "buggy", "krad", "jagdpanzer", "trosswagen", "spulenwagen", "funkwagen", "werfer", "tragschrauber", "kampfheli", "flakwagen", "schreiter", "brecher", "glutstampfer", "bollwerk"],
                  lambda v: v.upper()),
     "fuehrer": ("ANFÜHRER", lambda: ["funk", "ohne", "keiner"],
                 lambda v: {"funk": "MIT FUNK", "ohne": "OHNE FUNK", "keiner": "KEINER"}[v]),
@@ -367,6 +367,11 @@ def eintraege() -> list:
         # landet. Zum Draufschiessen: die Maus auf sein Bild legen.
         Eintrag("TRAGSCHRAUBER", "OBJEKTE", ("anzahl", "streuung", "winkel"),
                 lambda t, p, e, w: t.fahrzeug_setzen("tragschrauber", p, e, w)),
+        # Seit 0.34.187: der gepanzerte Kampfheli. Einsteigen (E), Gas bis er
+        # abhebt; ohne Gas schwebt er. LMB Kanone, RMB Raketen, F Lenkrakete,
+        # Umschalt steigt, R sinkt, E landet.
+        Eintrag("KAMPFHELI", "OBJEKTE", ("anzahl", "streuung", "winkel"),
+                lambda t, p, e, w: t.fahrzeug_setzen("kampfheli", p, e, w)),
         # Seit 0.34.114: nur Bots fahren ihn. Hier steht er leer (ein Bot der Seite
         # steigt von selbst ein, wenn er fahren darf); mit einem Fahrer gleich
         # drin: FIGUREN, FAHRER MIT FAHRZEUG, FAHRZEUG FLAKWAGEN.
@@ -430,6 +435,8 @@ def eintraege() -> list:
                 lambda t, p, e, w: t.nachschub_setzen("schreiter", p, w), mehrfach=False),
         Eintrag("ABWURF: TRAGSCHRAUBER", "NACHSCHUB", ("team",),
                 lambda t, p, e, w: t.nachschub_setzen("tragschrauber", p, w), mehrfach=False),
+        Eintrag("ABWURF: KAMPFHELI", "NACHSCHUB", ("team",),
+                lambda t, p, e, w: t.nachschub_setzen("kampfheli", p, w), mehrfach=False),
         Eintrag("ABWURF: FLAKWAGEN", "NACHSCHUB", ("team",),
                 lambda t, p, e, w: t.nachschub_setzen("flakwagen", p, w), mehrfach=False),
         Eintrag("ABWURF: WERFER", "NACHSCHUB", ("team",),
@@ -2524,7 +2531,7 @@ class Testmodus(Gefecht):
 
     def _kante_art(self) -> str:
         from . import fahrzeug as fahrzeug_modul
-        arten = [a for a in sorted(fahrzeug_modul.ARTEN) if a != "tragschrauber"]
+        arten = [a for a in sorted(fahrzeug_modul.ARTEN) if a not in ("tragschrauber", "kampfheli")]
         return arten[self.__dict__.get("_kante_nr", 0) % len(arten)]
 
     def kante_sturz(self, art=None):
@@ -3031,6 +3038,29 @@ class Testmodus(Gefecht):
             SCHRIFT.zeichnen(ziel, text, x, y, farbe, 1, ausrichtung="mitte")
         return belegt
 
+    def _kampfheli_info(self, ziel) -> None:
+        """Der Kampfheli (seit 0.34.187): Linien zu den Einschlaegen im Flug
+        (gelb Kanone, orange Raketen), zu jeder Lenkrakete und ihrem Ziel
+        (rot), dazu Munition und Flughoehe."""
+        kam = self.kamera
+        for b in self.fahrzeuge:
+            if not getattr(b, "ist_kampfheli", False) or b.kaputt:
+                continue
+            if b.ebene != self.blick and not b.hoch_oben:
+                continue
+            p = kam.zu_bild(b.pos)
+            for e in b.einschlaege:
+                q = kam.zu_bild(pygame.Vector2(e[2], e[3]))
+                pygame.draw.line(ziel, (230, 210, 90) if e[4] == 0 else (240, 150, 60), p, q, 1)
+            for f in b.lenk_flug:
+                q = kam.zu_bild(pygame.Vector2(f[0], f[1]))
+                z = kam.zu_bild(pygame.Vector2(f[7], f[8]))
+                pygame.draw.line(ziel, (230, 70, 60), q, z, 1)
+                pygame.draw.circle(ziel, (230, 70, 60), (int(z.x), int(z.y)), 6, 1)
+            SCHRIFT.zeichnen(ziel, "%s  HÖHE %d  EBENE %d  (%s)" % (
+                b.info_text(), int(b.hoehe), int(b.flugstufe), b.werte["name"]),
+                int(p.x), int(p.y) + 40, K.C_TEAL, 1, ausrichtung="mitte")
+
     def _schreiter_info(self, ziel) -> None:
         """Der SCHREITER (seit 0.34.163): wo die Fuesse aufsetzen (Kreuz links,
         Kreis rechts), Gang, Schritte und Raketen."""
@@ -3065,6 +3095,7 @@ class Testmodus(Gefecht):
         if self.front_an and self.blick == 0:
             self._front_info(ziel)
         self._schreiter_info(ziel)
+        self._kampfheli_info(ziel)
         for k in self._bots():
             if k.ebene != self.blick or not k.lebt or k.hirn is None:
                 continue

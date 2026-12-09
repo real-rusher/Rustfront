@@ -18,6 +18,7 @@ davon eingebaut ist.
 | WERFER | behalten; schiesst nur im Umkreis gueltiger Ziele (von jemandem im Team gesehene oder markierte Gegner und Fahrzeuge, Hotzones, spaeter weitere Objectives). Sehr leicht zu zerstoeren, dann grosse Explosion, die alle im Umkreis toetet. Jeder Schuss verraet ihn kurz auf Karte oder Minikarte, mit eigenem Symbol | **0.34.112** |
 | FLAKWAGEN | behalten; nur Bots fahren ihn (sie spawnen darin oder werden damit gedroppt), weil Spieler nicht zwischen Boden- und Luftzielen wechseln koennen | **0.34.114** |
 | TRAGSCHRAUBER | behalten; das Zielproblem fuer Spieler loesen. Es soll spaeter mehr Hubschrauber geben, und man soll auf andere Etagen schiessen koennen | **0.34.113** |
+| KAMPFHELI | neu gewuenscht: staerker gepanzerter Kampfheli mit mehreren Waffensystemen, vom Apache inspiriert, im Stil des Tragschraubers, weit groesser | **0.34.187** |
 | GLEITER, RAEUMER, LADUNGSTRAEGER | verworfen | - |
 | LANDSCHIFF | **verworfen fuer diese Entwicklungsphase, aber gemerkt**: die fahrende Basis mit Plaetzen fuer Fahrer, Hauptturm und vier Seitentuerme, Einstieg der Gefallenen am Heck. Konzept und Zeichner liegen auf der Entscheidungsseite | zurueckgestellt |
 
@@ -165,3 +166,21 @@ koennte fuer Helis und fuer Ziele auf anderen Etagen gelten.
   **Anhaengen** von Fahrzeugen gibt es nicht - Fahrzeuge werden nur in der
   Zone hinter dem Wagen repariert.
 
+## Was 0.34.187 gebaut hat (Kampfheli)
+
+* `dustfront/fahrzeug.py`: `Kampfheli(Tragschrauber)`. Er erbt Flug,
+  Ebenen-Hoehe, Landung und Absturz; `dreh_stand` 1.0 (dreht im Stand voll),
+  `flug_reise` 0 (schwebt), `flug_min` < 0 (rueckwaerts), `landen_tempo` 0
+  (setzt senkrecht auf). Drei Waffen: Kinnkanone im Turm (`kanone`),
+  Raketensalve (`raketen`), Lenkraketen (`lenkraketen`) - alle Werte in
+  `K.KAMPFHELI`, Panzerung in `K.PANZERUNG["kampfheli"]`. Das Fahrzeug
+  sammelt Treffer in `treffer_neu`; das Gefecht rechnet sie in
+  `luft.LuftTeil.kampfheli_schritt` ab (nur der Gastgeber).
+* `dustfront/art_kampfheli.py`: Rumpf, Kanone, Lenkrakete, Rotor (sechs
+  Stellungen), Schatten, Wrack, Teamfarben. Die Lage der Waffen im Bild
+  steht in `KANONE_ORT` / `LENKRAKETEN` und passt zu `K.KAMPFHELI`
+  (ein Test prueft das).
+* `dustfront/luft.py`: zeichnet ihn in der Luft samt Leuchtspur, Rauchfaeden,
+  Lenkraketen und Muendungsfeuer; `ist_heli` statt der Art.
+* `dustfront/bots.py`: `_kampfheli_steuern` - abheben, Abstand halten,
+  Kanone, Salve ab `raketen_ab`, Lenkrakete auf Fahrzeuge (`K.BOTS["kampfheli"]`).

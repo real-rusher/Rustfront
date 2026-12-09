@@ -276,7 +276,8 @@ ZOOM = dict(
     # (470 px Radius, also 940 px hoch: 2,75 * 360 = 990), der Tragschrauber
     # in der Luft weiter. Faellt der Zustand weg, springt der Zoom auf die
     # hoechste erlaubte Stufe zurueck; kommt er, zoomt das Bild einmal hinaus.
-    fahrzeug={"funkwagen": (2.75, 2.75, "aufgebaut"), "tragschrauber": (2.5, 2.25, "luft")},
+    fahrzeug={"funkwagen": (2.75, 2.75, "aufgebaut"), "tragschrauber": (2.5, 2.25, "luft"),
+              "kampfheli": (2.75, 2.5, "luft")},
     nebel=(14, 10, 8, 168),   # Farbe und Deckkraft des Nebels
     nebel_rand=(96, 78, 56),  # die Kante des normalen Bildes
 )
@@ -1066,7 +1067,7 @@ NETZ = dict(
     wagen_sprung_winkel=50.0,
     wagen_glaetten=7.0,
     wagen_nachrechnen=150,
-    wagen_ohne_vorhersage=("tragschrauber",),
+    wagen_ohne_vorhersage=("tragschrauber", "kampfheli"),
     # Am Steuer puffert der Gastgeber die Fahrt eines Gasts (siehe eingabe_puffer
     # unten, gastseite.WirtTeil) - auch wenn der Puffer fuer Figuren aus ist.
     wagen_puffer=True,
@@ -1641,7 +1642,7 @@ SCHLACHT = dict(
                   rauch=22, rauch_tempo=0.26, steigen=64.0, rauch_gross=30, wind=0.65, rauch_deck=245.0,
                   rauch_freund=(120, 170, 255), rauch_feind=(240, 88, 72), rauch_alt=(150, 150, 160),
                   licht_freund=(110, 180, 255), licht_feind=(255, 96, 70),
-                  zeichen=dict(buggy="B", flakwagen="A", tragschrauber="H", werfer="W", funkwagen="F", spulenwagen="S", krad="K", jagdpanzer="J", schreiter="X", brecher="X", glutstampfer="X", bollwerk="X", panzer="P", panzerwagen="L", munition="M",
+                  zeichen=dict(buggy="B", flakwagen="A", tragschrauber="H", kampfheli="G", werfer="W", funkwagen="F", spulenwagen="S", krad="K", jagdpanzer="J", schreiter="X", brecher="X", glutstampfer="X", bollwerk="X", panzer="P", panzerwagen="L", munition="M",
                                medkit="+")),
     # Punkte (nur Menschen). Ein zerstoertes Fahrzeug bringt seit 0.34.129 die
     # Haelfte seines Kaufpreises (`fahrzeug_anteil`, mindestens `fahrzeug_min`),
@@ -1687,6 +1688,7 @@ SCHLACHT = dict(
         ("funkwagen", 6, "DROPZONE: FUNKWAGEN"),
         ("werfer", 10, "DROPZONE: WERFER"),
         ("tragschrauber", 9, "DROPZONE: TRAGSCHRAUBER"),
+        ("kampfheli", 16, "DROPZONE: KAMPFHELI"),      # seit 0.34.187
         ("flakwagen", 5, "DROPZONE: FLAKWAGEN"),
         # Schwere Waffen am Fallschirm (seit 0.34.154, gewuenscht: "ueber das
         # Stratagem-Menue callen, fuer Punkte als Airdrop"). Wer sie traegt,
@@ -1712,8 +1714,10 @@ SCHLACHT = dict(
         ("WAFFEN", 0, ("waffe_flammenwerfer", "waffe_panzerbuechse", "waffe_minigun",
                        "waffe_raketenbuendel", "waffe_spule")),
         ("SCHWER", 0, ("panzer", "jagdpanzer", "werfer")),
+        # Der Kampfheli (seit 0.34.187) steht rechts beim Tragschrauber: links
+        # haette die Spalte eine Zeile zu viel fuer Hilfe und ADMIN-Zeile.
         ("FAHRZEUGE", 1, ("krad", "buggy", "panzerwagen", "flakwagen", "funkwagen", "spulenwagen",
-                          "tragschrauber")),
+                          "tragschrauber", "kampfheli")),
         ("MECHS", 1, ("schreiter", "brecher", "glutstampfer", "bollwerk")),
         # Nur in STELLUNG zu sehen (SchlachtTeil._tafel bauen=True).
         ("BAUEN", 1, ("bau_sandsack", "bau_ausbessern", "bau_mg")),
@@ -1733,7 +1737,7 @@ SCHLACHT = dict(
                panzerwagen=1, flakwagen=1, funkwagen=1, truppenkapsel=1, napalm=1,
                panzer=2, jagdpanzer=2, schreiter=2, spulenwagen=2, tragschrauber=2,
                brecher=2, glutstampfer=2, bollwerk=2,
-               werfer=3,
+               werfer=3, kampfheli=3,
                waffe_flammenwerfer=0, waffe_panzerbuechse=0, waffe_minigun=1, waffe_raketenbuendel=1,
                waffe_spule=1),
     freischalten=dict(
@@ -1746,10 +1750,10 @@ SCHLACHT = dict(
     # seit 0.34.130 nur mit der Regel HÖCHSTENS JE SEITE (Vorgabe aus).
     hoechstens_je_seite=dict(panzerwagen=3, flakwagen=2, funkwagen=1, jagdpanzer=2, schreiter=2,
                              brecher=2, glutstampfer=2, bollwerk=2,
-                             spulenwagen=1, panzer=2, tragschrauber=1, werfer=1),
+                             spulenwagen=1, panzer=2, tragschrauber=1, kampfheli=1, werfer=1),
     # Nur in der eigenen Haelfte abzuwerfen: wirkt auf Entfernung, gehoert nach hinten.
-    nur_eigene_haelfte=("funkwagen", "werfer", "tragschrauber"),
-    belohnung_hilfe=dict(bau_sandsack="DREI SANDSÄCKE QUER, NAHE DER FESTUNG", bau_ausbessern="SETZT ZERSTÖRTE MAUERN UND SÄCKE IM KREIS WIEDER", bau_mg="SELBSTSCHUSSANLAGE, SCHIESST AUF ALLES VON BLAU", flakwagen="BOT-FLAK GEGEN FLIEGER", tragschrauber="FLIEGT, SIEHT ALLES, ZWEI BOMBEN", werfer="SALVEN AUF GESEHENE ZIELE, SEHR ZERBRECHLICH", funkwagen="PEILEN ODER STÖREN, NUR AUFGEBAUT", spulenwagen="BLITZ UND EMP-FELD, NUR AUFGEBAUT", krad="EINMAL, SCHNELL, KEIN SCHUTZ", jagdpanzer="EINMAL, WEIT, NUR VON VORN DICK", schreiter="MECH: MG UND RAKETEN, DREHT DEN RUMPF",
+    nur_eigene_haelfte=("funkwagen", "werfer", "tragschrauber", "kampfheli"),
+    belohnung_hilfe=dict(bau_sandsack="DREI SANDSÄCKE QUER, NAHE DER FESTUNG", bau_ausbessern="SETZT ZERSTÖRTE MAUERN UND SÄCKE IM KREIS WIEDER", bau_mg="SELBSTSCHUSSANLAGE, SCHIESST AUF ALLES VON BLAU", flakwagen="BOT-FLAK GEGEN FLIEGER", tragschrauber="FLIEGT, SIEHT ALLES, ZWEI BOMBEN", kampfheli="GEPANZERT, SCHWEBT: KANONE, RAKETEN, LENKRAKETEN", werfer="SALVEN AUF GESEHENE ZIELE, SEHR ZERBRECHLICH", funkwagen="PEILEN ODER STÖREN, NUR AUFGEBAUT", spulenwagen="BLITZ UND EMP-FELD, NUR AUFGEBAUT", krad="EINMAL, SCHNELL, KEIN SCHUTZ", jagdpanzer="EINMAL, WEIT, NUR VON VORN DICK", schreiter="MECH: MG UND RAKETEN, DREHT DEN RUMPF",
                          brecher="MECH: ZWEI MASCHINENKANONEN (LMB/RMB)",
                          glutstampfer="MECH: FLAMMENWERFER UND PANZERKANONE",
                          bollwerk="MECH: FLAK-ZWILLING, SCHILD AUF RMB",
@@ -2795,6 +2799,79 @@ TRAGSCHRAUBER = dict(
                  ebene_px=40.0),
 )
 
+# Der KAMPFHELI (seit 0.34.187, gewuenscht: "staerker gepanzerter Kampfheli,
+# mehrere Waffensysteme, vom Apache inspiriert, im Stil vom Tragschrauber, weit
+# groesser"). Er fliegt wie der Tragschrauber (fahrzeug.Kampfheli erbt dessen
+# Flug, Hoehe in Ebenen und Absturz), ist aber ein Hubschrauber: er kann in
+# der Luft stehen (`flug_reise` 0: ohne Gas bremst er bis zum Schweben),
+# langsam rueckwaerts (`flug_min` negativ) und auf der Stelle drehen
+# (`dreh_stand`), und er landet senkrecht (`landen_tempo` 0).
+# Drei Waffen statt Bomben (luft.LuftTeil.kampfheli_schritt): alles schlaegt
+# dort ein, wohin von oben gezielt ist - ueber Mauern hinweg.
+# Masse in Spielpixeln (+x vorn, +y rechts), passend zu art_kampfheli.py
+# (Entwurfspixel mal 1,4).
+KAMPFHELI = dict(
+    {k: v for k, v in TRAGSCHRAUBER.items()
+     if k != "bombe"},
+    marke="KH",
+    bomben=0,                 # keine Bomben (Tragschrauber.schritt fragt danach)
+    name="KAMPFHELI",
+    motor_takt=0.3,
+    hoechst=60.0,             # am Boden rollt er nur
+    kreis=20.0,
+    achse=30.0,
+    einsteigen=72.0,
+    leben=620.0,              # gepanzert: Kugeln zaehlen weniger (K.PANZERUNG "kampfheli")
+    explosion_radius=96.0,
+    explosion_schaden=110.0,
+    fahrer_schaden=90.0,
+    wrack_zeit=14.0,
+    neu_nach=90.0,
+    balken_breite=56,
+    abheben=30.0,
+    flug_hoechst=230.0,
+    flug_reise=0.0,           # ohne Gas: schweben
+    flug_min=-70.0,           # [S]: langsam rueckwaerts
+    flug_beschl=150.0,
+    drehen=78.0,
+    dreh_stand=1.0,           # so viel davon dreht er im Schweben (Tragschrauber 0,45)
+    hoehe=80.0,
+    landen_tempo=0.0,
+    sinken=40.0,
+    luft_radius=44.0,
+    aufklaerung=360.0,
+    # Wo die Waffen sitzen (Spielpixel), wie im Bild
+    kanone_ort=(47.6, 0.0),
+    raketen_ort=((20.4, -23.2), (20.4, 23.2)),     # die Kaesten unter den Fluegeln, vorn
+    lenk_ort=((4.2, -31.9), (4.2, -36.4), (4.2, 31.9), (4.2, 36.4)),
+    rotor_hoehe=8.0,          # so viel ueber dem Rumpf steht der Rotor im Bild
+    # [LMB] Die Kettenkanone im Kinnturm: dreht zum Zeiger, aber nur `bogen`
+    # Grad neben der Nase. Jede Granate schlaegt nach der Flugzeit dort ein,
+    # wohin sie zeigt, gestreut um `streuung` Pixel plus `streuung_je_px`
+    # mal die Strecke. Leer laedt sie in `nachladen` s den ganzen Gurt.
+    kanone=dict(takt=0.11, reichweite=560.0, tempo=1500.0, bogen=110.0, dreh=280.0,
+                streuung=8.0, streuung_je_px=0.035, radius=22.0, schaden=24.0, fahrzeug=30.0,
+                magazin=120, nachladen=4.5, lauf=27.0, klang="schuss_panzerbuechse", laut=0.55),
+    # [RMB] Ungelenkte Raketen aus den Kaesten: eine Salve geradeaus (`bogen`
+    # Grad zum Zeiger hin), sie schlagen auf der Strecke bis zum Zeiger ein
+    # (mindestens `min_weite`). Sie laden einzeln nach: in der Luft langsam,
+    # am Boden schnell.
+    raketen=dict(salve=4, salve_takt=0.09, takt=0.9, reichweite=820.0, min_weite=140.0,
+                 tempo=760.0, bogen=8.0, streuung=3.0, weite_streuung=0.06,
+                 radius=42.0, schaden=55.0, fahrzeug=45.0, magazin=24,
+                 nachladen_luft=2.2, nachladen_boden=0.3),
+    # [F] Lenkraketen auf das Fahrzeug unter dem Zeiger (oder nahe daran:
+    # `fang` Pixel); ohne Fahrzeug auf den Boden am Zeiger. Sie fliegen
+    # einer Kurve nach (`lenken` Grad je s) und schlagen durch die Panzerung
+    # (`volltreffer` wie die Bombe).
+    lenkraketen=dict(magazin=4, takt=1.0, reichweite=1100.0, fang=110.0, tempo=300.0,
+                     tempo_max=620.0, beschl=520.0, lenken=200.0, flugzeit=4.0,
+                     # Ein Volltreffer nimmt einem Panzer rund 600 von 950: zwei
+                     # Lenkraketen fuer einen Panzer.
+                     radius=36.0, schaden=110.0, fahrzeug=300.0, volltreffer=1.5,
+                     nachladen_luft=12.0, nachladen_boden=1.5),
+)
+
 # Der Flakwagen (seit 0.34.114): ein Laster mit einem Vierling auf der
 # Pritsche - ein Panzerwagen, dessen Ring-MG gegen die Luft gebaut ist.
 # Seit 0.34.138 duerfen ihn auch Menschen fahren, seit 0.34.143 faellt er
@@ -2865,7 +2942,7 @@ FAHRZEUG_BEFREIEN = dict(ringe=(1.0, 2.0, 3.0, 4.0, 6.0, 8.0, 11.0, 15.0, 20.0))
 # vorn_anteil (seit 0.34.157): so weit muss der andere Wagen vorn liegen
 # (Kosinus des Winkels zur Fahrtrichtung, 0.5 = 60 Grad), damit geschoben wird.
 SCHIEBEN = dict(gas=0.3, tempo=70.0, vorn_anteil=0.5,
-                gewicht=dict(buggy=1, krad=1, tragschrauber=1, trosswagen=2, funkwagen=2,
+                gewicht=dict(buggy=1, krad=1, tragschrauber=1, kampfheli=3, trosswagen=2, funkwagen=2,
                              spulenwagen=2, werfer=2, flakwagen=2, panzerwagen=2,
                              panzer=3, jagdpanzer=3, schreiter=3, brecher=3, glutstampfer=3,
                              bollwerk=3))
@@ -3001,6 +3078,10 @@ PANZERUNG = {
     # Der Tragschrauber: dünnes Blech.
     "tragschrauber": dict(kugel=1.0, panzerbrechend=1.2, spreng=1.5, hohlladung=1.5,
                           feuer=1.2, nahkampf=0.8, ramm=1.0),
+    # Der KAMPFHELI (seit 0.34.187): gepanzerte Kanzel und Triebwerke - in der
+    # Luft trifft ihn alles als "kugel" (luft.py), auch die Flak.
+    "kampfheli": dict(kugel=0.4, panzerbrechend=0.9, spreng=0.8, hohlladung=1.1,
+                      feuer=0.5, nahkampf=0.2, ramm=0.6),
     # Der Flakwagen: Laster mit Schild, etwas weniger Blech als der Panzerwagen.
     "flakwagen": dict(kugel=0.5, panzerbrechend=1.3, spreng=0.95, hohlladung=1.7,
                       feuer=0.35, nahkampf=0.2, ramm=0.7),
@@ -3231,6 +3312,13 @@ FAHRZEUG_WAFFEN = {
 # Maus und zielt erst ungenau, dann besser - nie vorhaltend. Das Spiel
 # streut seine Schuesse wie die aller anderen.
 BOTS = dict(
+    # Der Kampfheli mit Bot (seit 0.34.187, bots._kampfheli_steuern): so viel
+    # Abstand haelt er zum Gegner (naeher: rueckwaerts, weiter: vor), keine
+    # Raketen auf Menschen naeher als `raketen_ab`, Lenkraketen hoechstens alle
+    # `lenk_pause` s, nichts, wo eigene Leute naeher als `freunde_abstand` am
+    # Ziel stehen; unter `heim_unter` Leben zurueck zur Basis.
+    kampfheli=dict(abstand=(240.0, 480.0), raketen_ab=220.0, lenk_pause=2.5,
+                   freunde_abstand=80.0, heim_unter=0.3, ankommen=260.0),
     # Gestaffeltes Denken (seit 0.34.135, gewuenscht: "die Rechenleistung der
     # Bots aufteilen, muss aber fluessig laufen"): ab `staffel` [i][0] Bots
     # denkt jeder nur jeden [i][1]. Schritt (versetzt, mit der ganzen
@@ -3632,7 +3720,7 @@ BOTS = dict(
         sicht=dict(panzer=720.0, panzerwagen=560.0, buggy=380.0, krad=380.0, flakwagen=560.0,
                    jagdpanzer=900.0, spulenwagen=440.0, trosswagen=380.0, funkwagen=380.0, schreiter=720.0,
                    brecher=720.0, glutstampfer=640.0, bollwerk=720.0,
-                   werfer=380.0, tragschrauber=520.0),   # seit 0.34.131 fahren Bots alle
+                   werfer=380.0, tragschrauber=520.0, kampfheli=620.0),   # seit 0.34.131 fahren Bots alle
         # Seit 0.34.84 (gemeldet nach einer grossen Fahrzeugschlacht):
         # Liegt das Ziel hinter ihm und weiter weg als das, wendet er
         # vorwaerts, statt die ganze Strecke rueckwaerts zu fahren.
@@ -6629,6 +6717,18 @@ for _team in TEAMS["kombi"]:
     BILD_MASS["tragschrauber_%s_fahrer" % _team["name"].lower()] = (160, 160)
 for _i in range(6):
     BILD_MASS["rotor_%d" % _i] = (192, 192)
+# Der Kampfhubschrauber (seit 0.34.187, art_kampfheli.py): gut doppelt so lang
+# wie der Tragschrauber, Rotor mit vier Blaettern.
+for _name in ("kampfheli", "kampfheli_fahrer", "kampfheli_wrack", "kampfheli_schatten"):
+    BILD_MASS[_name] = (224, 224)
+for _team in TEAMS["kombi"]:
+    BILD_MASS["kampfheli_%s_fahrer" % _team["name"].lower()] = (224, 224)
+for _i in range(6):
+    BILD_MASS["kampfheli_rotor_%d" % _i] = (192, 192)
+    BILD_MASS["kampfheli_rotor_schatten_%d" % _i] = (192, 192)
+BILD_MASS["kampfheli_rotor_still"] = (192, 192)
+BILD_MASS["kampfheli_kanone"] = (64, 64)
+BILD_MASS["kampfheli_lenkrakete"] = (32, 32)
 for _name in ("werfer", "werfer_wrack", "werfer_schatten"):
     BILD_MASS[_name] = (FAHRZEUG_BILD["flaeche"], FAHRZEUG_BILD["flaeche"])
 for _i in range(1, 17):

@@ -19528,10 +19528,10 @@ _preis129 = {n_: c_ for n_, c_, _t in K.SCHLACHT["belohnungen"]}
 pruef("Preise: alles billiger als im Vorschlag, der Konter Flak billiger als der Tragschrauber",
       # Seit 0.34.154 kommen die gerufenen Waffen dazu (waffe_*), seit 0.34.163 der
       # SCHREITER, seit 0.34.170 die weiteren Mechs, seit 0.34.173 BAUEN (bau_*, nur
-      # STELLUNG) - die gab es im Vorschlag nicht.
+      # STELLUNG), seit 0.34.187 der KAMPFHELI - die gab es im Vorschlag nicht.
       set(_vorschlag129) <= set(_preis129)
       and all(n_ in _vorschlag129 or n_.startswith("waffe_") or n_.startswith("bau_")
-              or n_ in K.MECH_ARTEN for n_ in _preis129)
+              or n_ in K.MECH_ARTEN or n_ == "kampfheli" for n_ in _preis129)
       and all(_preis129[n_] < _vorschlag129[n_] for n_ in _vorschlag129)
       and _preis129["flakwagen"] < _preis129["tragschrauber"], str(_preis129))
 pruef("... Panzer, Napalm und Tragschrauber frueher als im Vorschlag (dort erst ganz am Ende)",
@@ -25683,6 +25683,230 @@ pruef("Gast: sieht die Kapsel fallen (Abwurf) und am Boden stehen (Effekt)", _gs
 pruef("... die Bots darin sind auch bei ihm unsichtbar, und erst draussen zu sehen",
       _gsicht186["versteckt"] and not _gsicht186["sichtbar_sitzend"] and _gsicht186["raus"], str(_gsicht186))
 _p186g.verlassen()
+
+
+print("\n-- 0.34.187: KAMPFHELI - gepanzert, schwebt, Kanone, Raketen, Lenkraketen")
+from dustfront import testmodus as _TM187, fahrzeug as _FZ187, art_kampfheli as _AK187
+_tm187 = _TM187.Testmodus(app, karte="staubtal_offen")
+_namen187 = [e_.name for e_ in _tm187.eintraege]
+pruef("Testmodus: KAMPFHELI im Spawner (OBJEKTE) und als Abwurf (NACHSCHUB); im Nachschub teurer als der Tragschrauber",
+      "KAMPFHELI" in _namen187 and "ABWURF: KAMPFHELI" in _namen187
+      and dict((n_, c_) for n_, c_, _t in K.SCHLACHT["belohnungen"]).get("kampfheli", 0)
+      > dict((n_, c_) for n_, c_, _t in K.SCHLACHT["belohnungen"])["tragschrauber"]
+      and K.SCHLACHT["hoechstens_je_seite"]["kampfheli"] == 1)
+# Bild: weit groesser als der Tragschrauber, alle Teile da
+_mk187 = pygame.mask.from_surface(app.bilder.bild("kampfheli"), 40).get_bounding_rects()[0]
+_mt187 = pygame.mask.from_surface(app.bilder.bild("tragschrauber"), 40).get_bounding_rects()[0]
+pruef("Kampfheli-Bild: gut doppelt so lang wie der Tragschrauber, und breiter",
+      _mk187.width >= _mt187.width * 1.9 and _mk187.height > _mt187.height * 1.5,
+      "%s / %s" % (_mk187.size, _mt187.size))
+_teile187 = ["kampfheli_wrack", "kampfheli_schatten", "kampfheli_kanone", "kampfheli_lenkrakete",
+             "kampfheli_rotor_0", "kampfheli_rotor_5", "kampfheli_rotor_schatten_3", "kampfheli_rotor_still",
+             "kampfheli_rot_fahrer", "kampfheli_blau_fahrer"]
+pruef("... Wrack, Schatten, Kanone, Lenkrakete, Rotor (6 Stellungen, stehend) und je Mannschaft gezeichnet",
+      all(app.bilder.bild(n_).get_size() == K.BILD_MASS[n_] for n_ in _teile187))
+pruef("... die Mannschaft sieht man am Heck: ROT und BLAU sind verschieden",
+      pygame.image.tobytes(app.bilder.bild("kampfheli_rot_fahrer"), "RGBA")
+      != pygame.image.tobytes(app.bilder.bild("kampfheli_blau_fahrer"), "RGBA"))
+pruef("... Kanone und Lenkraketen sitzen im Spiel dort, wo sie im Bild sind (Entwurf mal Massstab)",
+      abs(K.KAMPFHELI["kanone_ort"][0] - _AK187.KANONE_ORT[0] * _AK187.G) < 0.5
+      and all(abs(a_[0] - b_[0] * _AK187.G) < 0.5 and abs(a_[1] - b_[1] * _AK187.G) < 0.5
+              for a_, b_ in zip(K.KAMPFHELI["lenk_ort"], _AK187.LENKRAKETEN)))
+pruef("Kampfheli: staerker gepanzert als der Tragschrauber (mehr Leben, Kugeln zaehlen weniger)",
+      K.KAMPFHELI["leben"] >= K.TRAGSCHRAUBER["leben"] * 3
+      and K.PANZERUNG["kampfheli"]["kugel"] < K.PANZERUNG["tragschrauber"]["kugel"])
+_e187 = _tm187.welt.ebene(0)
+_rnd187 = random.Random(187)
+for _ in range(40000):
+    _tx187 = _rnd187.randrange(60, _e187.breite - 110)
+    _ty187 = _rnd187.randrange(30, _e187.hoehe - 50)
+    if all(not K.KACHELN[_e187.kachel(_tx187 + x_, _ty187 + y_)]["fest"]
+           for x_ in range(70) for y_ in range(36)):
+        break
+_z187 = lambda x_, y_: pygame.Vector2((_tx187 + x_ + 0.5) * K.TILE, (_ty187 + y_ + 0.5) * K.TILE)
+_kh187 = _tm187.fahrzeug_setzen("kampfheli", _z187(6, 18), 0, {"winkel": 0})
+_pi187 = _tm187.puppe_setzen(_kh187.ausstiegsorte(9.0)[0], 0, {"team": 0}, name="PILOT")
+_tm187._anwenden(_pi187, {"will": [0, 0], "ziel": [0, 0], "knoepfe": ["nutzen"]})
+pruef("Kampfheli: eigene Art, steigt ein, am Boden ein Wagen",
+      isinstance(_kh187, _FZ187.Kampfheli) and _pi187.fahrzeug is _kh187 and not _kh187.luft
+      and _kh187.ist_heli and _kh187.trefferbar)
+def _ein187(will_=(0, 0), ziel_=None, feuert_=False, zielt_=False, knoepfe_=()):
+    z_ = ziel_ if ziel_ is not None else _kh187.pos + _kh187.vorn * 300
+    _tm187._anwenden(_pi187, {"will": list(will_), "ziel": [z_.x, z_.y], "knoepfe": list(knoepfe_),
+                              "feuert": feuert_, "zielt": zielt_})
+    _tm187.schritt(K.FIXED_DT)
+for _ in range(int(1.5 / K.FIXED_DT)):
+    _ein187(will_=(0, -1))
+for _ in range(int(3.0 / K.FIXED_DT)):
+    _ein187()
+pruef("Kampfheli: mit Gas hebt er ab und steigt auf seine Hoehe (nicht mehr vom Boden zu treffen)",
+      _kh187.luft and _kh187.in_der_luft and _kh187.hoehe > K.KAMPFHELI["hoehe"] * 0.8 and not _kh187.trefferbar,
+      "luft %s hoehe %.0f" % (_kh187.luft, _kh187.hoehe))
+pruef("... ohne Gas schwebt er (bremst bis fast null, anders als der Tragschrauber)",
+      abs(_kh187.flug_v) < 5.0, "%.1f" % _kh187.flug_v)
+_ort187 = pygame.Vector2(_kh187.pos)
+_w187 = _kh187.winkel
+for _ in range(int(0.6 / K.FIXED_DT)):
+    _ein187(will_=(1, 0))
+pruef("... und dreht im Schweben auf der Stelle",
+      abs((_kh187.winkel - _w187 + 180) % 360 - 180) > 20.0 and _kh187.pos.distance_to(_ort187) < 15.0,
+      "%.0f Grad, %.0f px" % ((_kh187.winkel - _w187 + 180) % 360 - 180, _kh187.pos.distance_to(_ort187)))
+for _ in range(int(1.2 / K.FIXED_DT)):
+    _ein187(will_=(-1, 0))
+for _ in range(int(1.0 / K.FIXED_DT)):
+    _ein187(will_=(0, 1))
+pruef("... [S] fliegt er langsam rueckwaerts", _kh187.flug_v < -20.0, "%.1f" % _kh187.flug_v)
+for _ in range(int(1.5 / K.FIXED_DT)):
+    _ein187()
+pruef("Luftziel: in der Luft ist er ein Luftziel (wie der Tragschrauber)",
+      any(lz_.objekt is _kh187 for lz_ in _tm187.luft_ziele()))
+# Die Kanone: ein Gegner seitlich vor ihm - der Turm dreht hin, die Granaten treffen.
+_g187 = _tm187.puppe_setzen(_kh187.pos + pygame.Vector2(260, 0).rotate(_kh187.winkel + 50), 0, {"team": 1},
+                            name="ZIEL")
+_tm187.welt._raster_bauen()
+_gurt187 = _kh187.gurt
+_l187 = _g187.leben
+for _ in range(int(1.6 / K.FIXED_DT)):
+    _ein187(ziel_=_g187.pos, feuert_=_g187.lebt and not getattr(_g187, "am_boden", False))
+_rel187 = (_kh187.kanone_winkel - _kh187.winkel + 180) % 360 - 180
+pruef("Kanone: der Kinnturm dreht zum Zeiger (50 Grad neben der Nase)", 35.0 < _rel187 < 60.0, "%.0f" % _rel187)
+pruef("... sie schiesst (Gurt kleiner) und trifft den Gegner am Boden",
+      _kh187.gurt < _gurt187 and (_g187.leben < _l187 or not _g187.lebt or getattr(_g187, "am_boden", False)),
+      "Gurt %d -> %d, Leben %.0f -> %.0f" % (_gurt187, _kh187.gurt, _l187, _g187.leben))
+# Ueber eine Mauer hinweg: von oben schlaegt sie dahinter ein.
+_ws187 = _kh187.pos + pygame.Vector2(200, 0).rotate(_kh187.winkel - 30)
+_mx187, _my187 = int(_ws187.x // K.TILE), int(_ws187.y // K.TILE)
+for _dy in range(-3, 4):
+    for _dx in range(-3, 4):
+        _e187.setzen(_mx187 + _dx, _my187 + _dy, K.WAND)
+_hinter187 = _tm187.puppe_setzen(_kh187.pos + pygame.Vector2(300, 0).rotate(_kh187.winkel - 30), 0,
+                                 {"team": 1}, name="HINTER")
+_tm187.welt._raster_bauen()
+_mauer187 = not _tm187.welt.sicht_frei(_kh187.pos, _hinter187.pos, 0)
+_lh187 = _hinter187.leben
+for _ in range(int(1.6 / K.FIXED_DT)):
+    _ein187(ziel_=_hinter187.pos, feuert_=_hinter187.lebt and not getattr(_hinter187, "am_boden", False))
+pruef("... von oben trifft sie auch hinter einer Mauer",
+      _mauer187 and (_hinter187.leben < _lh187 or not _hinter187.lebt or getattr(_hinter187, "am_boden", False)),
+      "Mauer %s, %.0f -> %.0f" % (_mauer187, _lh187, _hinter187.leben))
+# Raketen: eine Salve geradeaus auf ein Fahrzeug vor ihm.
+_pw187 = _tm187.fahrzeug_setzen("panzerwagen", _kh187.pos + _kh187.vorn * 380, 0, {"winkel": 90})
+_pw187.basis_team = 1
+_tm187.welt._raster_bauen()
+_rak187 = _kh187.raketen
+_lp187 = _pw187.leben
+_ein187(ziel_=_pw187.pos, zielt_=True)
+for _ in range(int(1.4 / K.FIXED_DT)):
+    _ein187(ziel_=_pw187.pos)
+pruef("Raketen: [RMB] schiesst eine Salve (so viele, wie `salve` sagt)",
+      _rak187 - _kh187.raketen == K.KAMPFHELI["raketen"]["salve"], "%d -> %d" % (_rak187, _kh187.raketen))
+pruef("... sie schlagen am Fahrzeug ein und beschaedigen es", _pw187.leben < _lp187,
+      "%.0f -> %.0f" % (_lp187, _pw187.leben))
+# Lenkraketen: auf das Fahrzeug unter dem Zeiger, auch wenn es seitlich steht und faehrt.
+_lk187 = _tm187.fahrzeug_setzen("panzer", _kh187.pos + pygame.Vector2(560, 0).rotate(_kh187.winkel + 70), 0,
+                                {"winkel": 0})
+_lk187.basis_team = 1
+_tm187.welt._raster_bauen()
+_ll187 = _lk187.leben
+_anz187 = _kh187.lenkraketen
+pruef("Lenkrakete: das Ziel unter dem Zeiger ist der Panzer (nicht der eigene Heli, nicht der Boden)",
+      _kh187.lenk_ziel(_lk187.pos + pygame.Vector2(30, 20)) is _lk187
+      and _kh187.lenk_ziel(_kh187.pos) is None)
+_ein187(ziel_=_lk187.pos, knoepfe_=["nahkampf"])
+_flog187 = len(_kh187.lenk_flug) == 1 and _kh187.lenk_flug[0][6] is _lk187
+for _ in range(int(4.0 / K.FIXED_DT)):
+    _ein187(ziel_=_lk187.pos)
+pruef("... [F] schiesst eine, sie fliegt ihm nach und trifft schwer (mehr als eine ganze Raketensalve)",
+      _flog187 and _kh187.lenkraketen == _anz187 - 1 and not _kh187.lenk_flug
+      and _ll187 - _lk187.leben > K.KAMPFHELI["raketen"]["fahrzeug"] * 2,
+      "%s, %.0f -> %.0f" % (_flog187, _ll187, _lk187.leben))
+# Gezeichnet: Raketen, Leuchtspur, Rotor - ohne Fehler, auch mit INFO.
+_bild187 = pygame.Surface((K.GAME_W, K.GAME_H))
+_ein187(feuert_=True, zielt_=True, ziel_=_pw187.pos)
+_ein187(knoepfe_=["nahkampf"], ziel_=_lk187.pos)
+_tm187.info = 1
+_tm187.zeichnen(_bild187, 1.0)
+_tm187.info = 0
+pruef("... im Flug gezeichnet (Rumpf, Rotor, Leuchtspur, Raketen, Lenkrakete) ohne Fehler, auch mit INFO",
+      bool(_kh187.einschlaege) and bool(_kh187.lenk_flug))
+# Netz: der Gast sieht Munition, Turm und was fliegt.
+_gast187 = _FZ187.neu("kampfheli", pygame.Vector2(_kh187.pos), 0, _kh187.winkel, nur_bild=True)
+_gast187.netz_extra_setzen(_kh187.netz_extra())
+pruef("Netz: Gast bekommt Hoehe, Kinnturm, Munition, Einschlaege und Lenkraketen",
+      _gast187.luft and abs(_gast187.hoehe - int(_kh187.hoehe)) <= 1
+      and abs(_gast187.kanone_winkel - round(_kh187.kanone_winkel)) < 1.0
+      and (_gast187.gurt, _gast187.raketen, _gast187.lenkraketen) == (_kh187.gurt, _kh187.raketen, _kh187.lenkraketen)
+      and len(_gast187.einschlaege) == len(_kh187.einschlaege[-12:])
+      and len(_gast187.lenk_flug) == len(_kh187.lenk_flug[:4]))
+for _ in range(int(2.0 / K.FIXED_DT)):
+    _ein187()
+# Nachladen in der Luft (langsam) und am Boden (schnell): landen mit E.
+_ein187(knoepfe_=["nutzen"])
+for _ in range(int(4.0 / K.FIXED_DT)):
+    _ein187()
+pruef("Landen: [E] setzt ihn senkrecht auf (kein Absturz, Platz ist da)",
+      not _kh187.luft and not _kh187.kaputt and _kh187.hoehe == 0.0, "luft %s hoehe %.0f" % (_kh187.luft, _kh187.hoehe))
+for _ in range(int(3.0 / K.FIXED_DT)):
+    _ein187()
+pruef("... am Boden laden Raketen und Lenkraketen schnell nach",
+      _kh187.raketen > _rak187 - K.KAMPFHELI["raketen"]["salve"] and _kh187.lenkraketen == K.KAMPFHELI["lenkraketen"]["magazin"],
+      "%d / %d" % (_kh187.raketen, _kh187.lenkraketen))
+_tm187.verlassen()
+# Ein Bot fliegt ihn: hebt ab, und gegen einen Panzer schiesst er.
+_tm187b = _TM187.Testmodus(app, karte="staubtal_offen")
+_kb187 = _tm187b.fahrer_setzen(_z187(6, 18), 0, {"fahrzeug": "kampfheli", "team": 0, "hirn": "klassisch", "winkel": 0},
+                               mit_fahrzeug=True)
+_kbh187 = _kb187.fahrzeug if _kb187 is not None else None
+for _ in range(int(4.0 / K.FIXED_DT)):
+    _tm187b.schritt(K.FIXED_DT)
+pruef("Kampfheli mit Bot: er hebt ab", _kbh187 is not None and _kbh187.luft, str(getattr(_kbh187, "luft", None)))
+if _kbh187 is not None:
+    _ziel187b = _tm187b.fahrzeug_setzen("panzer", _kbh187.pos + _kbh187.vorn * 420, 0, {"winkel": 0})
+    _ziel187b.basis_team = 1
+    _mz187 = _tm187b.puppe_setzen(_kbh187.pos + _kbh187.vorn * 380, 0, {"team": 1}, name="ZIEL")
+    _tm187b.welt._raster_bauen()
+    _vor187 = (_kbh187.gurt, _kbh187.raketen)
+    for _ in range(int(6.0 / K.FIXED_DT)):
+        _tm187b.schritt(K.FIXED_DT)
+    pruef("... einen Gegner unter sich beschiesst er (Kanone oder Raketen)",
+          (_kbh187.gurt, _kbh187.raketen) != _vor187, "%s -> %s" % (_vor187, (_kbh187.gurt, _kbh187.raketen)))
+_tm187b.verlassen()
+# Gastgeber und Gast ueber das Netz: der Gast sieht den Heli fliegen und schiessen.
+from dustfront import fahrzeug as _FZ187n
+_w187, _ga187 = gefechtspaar("team", ende_art="zeit", ende_wert=600)
+_wk187 = _w187.kaempfer[0]
+_hn187 = _FZ187n.neu("kampfheli", pygame.Vector2(_wk187.pos) + pygame.Vector2(0, 60), _wk187.ebene, 0.0)
+_hn187.welt = _w187.welt
+_w187.fahrzeuge.append(_hn187)
+_w187.welt.dazu(_hn187)
+_wk187.fahrzeug = _hn187
+_hn187.fahrer = _wk187
+_wk187.im_fahrzeug = True
+_hn187.luft = True
+_hn187.hoehe = K.KAMPFHELI["hoehe"]
+_hn187.flugstufe = len(_w187.welt.ebenen) - 1
+_gsah187 = {"luft": False, "spur": False, "lenk": False, "turm": False}
+_i187 = [0]
+def _ein_wirt187():
+    z_ = _hn187.pos + pygame.Vector2(300, 140)
+    return {"t": "ein", "will": [0.0, 0.0], "ziel": [z_.x, z_.y], "feuert": True,
+            "zielt": _i187[0] % 20 == 0, "nutzen": False, "ziehen": False, "hb": False, "rl": False,
+            "waffe": -1, "knoepfe": ["nahkampf"] if _i187[0] == 5 else [], "admin": "", "ag": False}
+_w187._meine_eingabe = _ein_wirt187
+for _i187[0] in range(int(2.5 / K.NETZ["takt"])):
+    _w187.schritt(K.NETZ["takt"])
+    _ga187.schritt(K.NETZ["takt"])
+    for _b187 in _ga187.fahrzeuge:
+        if _b187.art == "kampfheli":
+            _gsah187["luft"] |= _b187.luft and _b187.hoehe > 40
+            _gsah187["spur"] |= bool(_b187.einschlaege)
+            _gsah187["lenk"] |= bool(_b187.lenk_flug)
+            _gsah187["turm"] |= abs((_b187.kanone_winkel - _b187.winkel + 180) % 360 - 180) > 10
+_gb187 = pygame.Surface((K.GAME_W, K.GAME_H))
+_ga187.zeichnen(_gb187, 1.0)
+pruef("Netz (Gastgeber + Gast): der Gast sieht den Kampfheli in der Luft, Leuchtspur/Raketen, Lenkrakete und den gedrehten Kinnturm",
+      all(_gsah187.values()), str(_gsah187))
+_w187.verlassen(); _ga187.verlassen()
 
 print()
 print("FEHLER:", fails or "keine")

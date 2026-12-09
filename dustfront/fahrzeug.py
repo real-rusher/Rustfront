@@ -2871,6 +2871,9 @@ class Tragschrauber(Buggy):
     art = "tragschrauber"
     werte = K.TRAGSCHRAUBER
     schiesst = True
+    # Fliegt er (seit 0.34.187 auch der Kampfheli)? Wer nach Luftfahrzeugen
+    # fragt (luft.py, Bots, Karte), fragt das und nicht die Art.
+    ist_heli = True
 
     def __init__(self, pos, ebene: int = 0, winkel: float = 0.0,
                  nur_bild: bool = False) -> None:
@@ -2975,7 +2978,10 @@ class Tragschrauber(Buggy):
         schritt = f["flug_beschl"] * dt
         self.flug_v += max(-schritt, min(schritt, ziel_v - self.flug_v))
         lenk = self.lenk if self.fahrer is not None else 0.0
-        dreh = lenk * f["drehen"] * (0.45 + 0.55 * min(1.0, self.flug_v / f["flug_hoechst"]))
+        # Im Schweben dreht ein Hubschrauber voll (K.KAMPFHELI dreh_stand), der
+        # Tragschrauber nur langsam - er braucht Fahrt.
+        stand = f.get("dreh_stand", 0.45)
+        dreh = lenk * f["drehen"] * (stand + (1.0 - stand) * min(1.0, abs(self.flug_v) / f["flug_hoechst"]))
         self.winkel = (self.winkel + dreh * dt + 180.0) % 360.0 - 180.0
         neu = self.pos + self.vorn * self.flug_v * dt
         e = self.welt.ebene(self.ebene)
@@ -3025,7 +3031,7 @@ class Tragschrauber(Buggy):
         self.landen = False
         if Buggy.passt(self, self.pos):
             self.luft = False
-            self.geschw = self.vorn * min(self.flug_v, self.werte["hoechst"] * 0.6)
+            self.geschw = self.vorn * max(0.0, min(self.flug_v, self.werte["hoechst"] * 0.6))
             self.flug_v = 0.0
         else:
             self.luft = False
@@ -3044,7 +3050,7 @@ class Tragschrauber(Buggy):
             if hasattr(k, "am_boden") and k.lebt:
                 k.am_boden = True
                 k.sterben(von)
-            abschuss_buchen(von, k, "tragschrauber", lebte)
+            abschuss_buchen(von, k, self.art, lebte)
 
     def _zerstoeren(self, von) -> None:
         self._insassen_toeten(von)
@@ -3183,6 +3189,374 @@ class Tragschrauber(Buggy):
         self.bomben_fall = []
         self.takt = {}
         self.feuer = self.zweit = self._feuer_alt = False
+
+
+class Kampfheli(Tragschrauber):
+    """Der KAMPFHELI (seit 0.34.187, K.KAMPFHELI, Bild art_kampfheli.py):
+    gepanzert, gut doppelt so gross wie der Tragschrauber, drei Waffen.
+
+    Er fliegt wie der Tragschrauber (Abheben ab `abheben`, Flughoehe in
+    Ebenen, Landen mit E, Absturz), kann aber in der Luft stehen: ohne Gas
+    bremst er bis zum Schweben, [S] fliegt langsam rueckwaerts, gedreht
+    wird auch im Stand. Gestiegen wird mit [Umschalt], gesunken mit [R].
+
+    * [LMB] Kettenkanone im Kinnturm: dreht zum Zeiger (`kanone` bogen),
+      jede Granate schlaegt nach ihrer Flugzeit dort ein, wohin der Lauf
+      zeigt - von oben, also ueber Mauern hinweg.
+    * [RMB] Raketensalve aus den Kaesten unter den Fluegeln, geradeaus.
+    * [F] Lenkrakete auf das Fahrzeug unter dem Zeiger; sie fliegt ihm nach.
+
+    Was einschlaegt, sammelt er in `treffer_neu`; Schaden und Explosion
+    rechnet das Gefecht (luft.LuftTeil.kampfheli_schritt). `einschlaege`
+    (Granaten und Raketen im Flug) und `lenk_flug` (Lenkraketen) gehen
+    uebers Netz, damit der Gast Leuchtspur und Raketen sieht."""
+
+    art = "kampfheli"
+    werte = K.KAMPFHELI
+    schatten_bild = "kampfheli_schatten"
+    zeichnet_selbst = True
+    ist_kampfheli = True
+    # In dieser Reihenfolge gehen die Lenkraketen weg (aussen zuerst, abwechselnd
+    # links und rechts; Plaetze wie K.KAMPFHELI lenk_ort).
+    LENK_REIHE = (1, 3, 0, 2)
+
+    def __init__(self, pos, ebene: int = 0, winkel: float = 0.0,
+                 nur_bild: bool = False) -> None:
+        super().__init__(pos, ebene, winkel, nur_bild)
+        w = self.werte
+        self.kanone_winkel = float(winkel)     # wohin der Kinnturm zeigt (Grad, absolut)
+        self.gurt = int(w["kanone"]["magazin"])
+        self.raketen = int(w["raketen"]["magazin"])
+        self.lenkraketen = int(w["lenkraketen"]["magazin"])
+        self.lenk_wunsch = False               # [F] gedrueckt (Gefecht._fahren setzt es)
+        self.einschlaege: list = []            # [Rest, Gesamt, x, y, Art 0 Kanone / 1 Rakete]
+        self.lenk_flug: list = []              # [x, y, Hoehe, Winkel, Tempo, Rest, Ziel, zx, zy]
+        self.treffer_neu: list = []            # [x, y, Art, Richtung, Ziel] fuer das Gefecht
+        self._uhr = dict(kanone=0.0, raketen=0.0, lenk=0.0, gurt=0.0, rak_laden=0.0,
+                         lenk_laden=0.0, salve=0.0)
+        self.salve_rest = 0
+        self._rohr = 0
+        self.muendung_rest = 0.0               # Sekunden, die das Muendungsfeuer noch steht
+
+    @property
+    def bild(self) -> str:
+        if self.kaputt:
+            return "kampfheli_wrack"
+        return self._insassen_bild("kampfheli")
+
+    # ---- Ablauf ---------------------------------------------------------
+    def schritt(self, dt: float) -> None:
+        super().schritt(dt)
+        self.muendung_rest = max(0.0, self.muendung_rest - dt)
+        if self.nur_bild or self.welt is None:
+            return
+        self._flug_zaehlen(dt)
+        if self.kaputt:
+            self.einschlaege = []
+            return
+        self._kanone_fuehren(dt)
+        self._nachladen(dt)
+        for k in self._uhr:
+            if k in ("kanone", "raketen", "lenk", "salve"):
+                self._uhr[k] = max(0.0, self._uhr[k] - dt)
+        if (self.fahrer is not None and self.in_der_luft and self.emp_rest <= 0.0
+                and not self.landen):
+            self._schiessen_luft()
+        else:
+            self.salve_rest = 0
+        self.lenk_wunsch = False
+
+    def staub_gast(self, dt: float) -> None:
+        """Beim Gast: was fliegt, zaehlt bis zur naechsten Meldung weiter."""
+        super().staub_gast(dt)
+        self.muendung_rest = max(0.0, self.muendung_rest - dt)
+        for e in self.einschlaege:
+            e[0] = max(0.0, e[0] - dt)
+
+    def _kanone_fuehren(self, dt: float) -> None:
+        """Der Kinnturm dreht zum Zeiger, hoechstens `bogen` Grad neben die Nase;
+        ohne Fahrer zurueck nach vorn."""
+        d = self.werte["kanone"]
+        soll = self.winkel
+        ziel = getattr(self.fahrer, "ziel", None) if self.fahrer is not None else None
+        if ziel is not None:
+            weg = pygame.Vector2(ziel) - self.kanone_mitte()
+            if weg.length_squared() > 64.0:
+                rel = (math.degrees(math.atan2(weg.y, weg.x)) - self.winkel + 180.0) % 360.0 - 180.0
+                soll = self.winkel + max(-d["bogen"], min(d["bogen"], rel))
+        diff = (soll - self.kanone_winkel + 180.0) % 360.0 - 180.0
+        schritt = d["dreh"] * dt
+        self.kanone_winkel = (self.kanone_winkel + max(-schritt, min(schritt, diff)) + 180.0) % 360.0 - 180.0
+
+    def kanone_mitte(self, pos=None) -> pygame.Vector2:
+        pos = self.pos if pos is None else pos
+        return pygame.Vector2(pos) + pygame.Vector2(self.werte["kanone_ort"]).rotate(self.winkel)
+
+    def _nachladen(self, dt: float) -> None:
+        """Der Gurt laedt leer ganz nach; Raketen und Lenkraketen einzeln, am
+        Boden (stehend) schnell, in der Luft langsam."""
+        w = self.werte
+        u = self._uhr
+        if self.gurt <= 0:
+            u["gurt"] -= dt
+            if u["gurt"] <= 0.0:
+                self.gurt = int(w["kanone"]["magazin"])
+        boden = not self.luft and self.geschw.length() < 5.0
+        for name, zahl, uhr in (("raketen", "raketen", "rak_laden"), ("lenkraketen", "lenkraketen", "lenk_laden")):
+            d = w[name]
+            if getattr(self, zahl) >= d["magazin"]:
+                u[uhr] = d["nachladen_luft"]
+                continue
+            u[uhr] = min(u[uhr], d["nachladen_boden"]) if boden else u[uhr]
+            u[uhr] -= dt
+            if u[uhr] <= 0.0:
+                setattr(self, zahl, getattr(self, zahl) + 1)
+                u[uhr] = d["nachladen_boden"] if boden else d["nachladen_luft"]
+
+    def _schiessen_luft(self) -> None:
+        w = self.werte
+        u = self._uhr
+        if self.feuer and self.gurt > 0 and u["kanone"] <= 0.0:
+            u["kanone"] = w["kanone"]["takt"]
+            self._granate()
+        r = w["raketen"]
+        if self.zweit and self.salve_rest <= 0 and self.raketen > 0 and u["raketen"] <= 0.0:
+            u["raketen"] = r["takt"]
+            self.salve_rest = min(int(r["salve"]), self.raketen)
+            u["salve"] = 0.0
+        if self.salve_rest > 0 and u["salve"] <= 0.0:
+            u["salve"] = r["salve_takt"]
+            self._rakete_ab()
+        if self.lenk_wunsch and self.lenkraketen > 0 and u["lenk"] <= 0.0:
+            u["lenk"] = w["lenkraketen"]["takt"]
+            self._lenkrakete_ab()
+
+    def _zielweite(self, von, richtung: float, weite_min: float, weite_max: float) -> float:
+        """So weit, wie der Zeiger in dieser Richtung liegt (projiziert)."""
+        ziel = getattr(self.fahrer, "ziel", None)
+        if ziel is None:
+            return weite_max * 0.6
+        weg = pygame.Vector2(ziel) - von
+        weit = weg.dot(pygame.Vector2(1, 0).rotate(richtung))
+        return max(weite_min, min(weite_max, weit))
+
+    def _granate(self) -> None:
+        d = self.werte["kanone"]
+        self.gurt -= 1
+        if self.gurt <= 0:
+            self._uhr["gurt"] = d["nachladen"]
+        a = self.kanone_winkel
+        m = self.kanone_mitte() + pygame.Vector2(d["lauf"], 0).rotate(a)
+        weit = self._zielweite(m, a, 60.0, d["reichweite"])
+        streu = d["streuung"] + d["streuung_je_px"] * weit
+        p = m + pygame.Vector2(weit, 0).rotate(a) + pygame.Vector2(RND.gauss(0.0, streu * 0.5),
+                                                                   RND.gauss(0.0, streu * 0.5))
+        zeit = max(0.04, p.distance_to(m) / d["tempo"])
+        self.einschlaege.append([zeit, zeit, p.x, p.y, 0])
+        self.muendung_rest = 0.05
+        self.welt.klang(d["klang"], d["laut"], m, self.ebene)
+        if hasattr(self.fahrer, "zaehlen"):
+            self.fahrer.zaehlen("schuesse", 1.0, "heli_kanone")
+
+    def _rakete_ab(self) -> None:
+        r = self.werte["raketen"]
+        self.salve_rest -= 1
+        if self.raketen <= 0:
+            self.salve_rest = 0
+            return
+        self.raketen -= 1
+        seite = self._rohr
+        self._rohr = 1 - self._rohr
+        start = self.pos + pygame.Vector2(self.werte["raketen_ort"][seite]).rotate(self.winkel)
+        richtung = self.winkel
+        ziel = getattr(self.fahrer, "ziel", None)
+        if ziel is not None:
+            weg = pygame.Vector2(ziel) - start
+            if weg.length_squared() > 400.0:
+                rel = (math.degrees(math.atan2(weg.y, weg.x)) - self.winkel + 180.0) % 360.0 - 180.0
+                richtung += max(-r["bogen"], min(r["bogen"], rel))
+        richtung += RND.uniform(-r["streuung"], r["streuung"])
+        weit = self._zielweite(start, richtung, r["min_weite"], r["reichweite"])
+        weit *= 1.0 + RND.uniform(-r["weite_streuung"], r["weite_streuung"])
+        p = start + pygame.Vector2(weit, 0).rotate(richtung)
+        zeit = max(0.08, weit / r["tempo"])
+        self.einschlaege.append([zeit, zeit, p.x, p.y, 1])
+        self.welt.klang("rakete", 0.8, start, self.ebene)
+        if hasattr(self.fahrer, "zaehlen"):
+            self.fahrer.zaehlen("schuesse", 1.0, "heli_raketen")
+
+    def lenk_ziel(self, punkt):
+        """Das Ziel einer Lenkrakete: ein fremdes Fahrzeug (oder ein Boss)
+        hoechstens `fang` Pixel vom Zeiger, das naechste. Sonst None."""
+        d = self.werte["lenkraketen"]
+        if punkt is None or self.welt is None:
+            return None
+        punkt = pygame.Vector2(punkt)
+        eigen = seite_von(self)
+        beste, best_d = None, d["fang"]
+        for x in self.welt.wesen:
+            if x is self or not x.lebt or getattr(x, "nur_bild", False):
+                continue
+            if getattr(x, "ist_fahrzeug", False):
+                if x.kaputt or (eigen is not None and seite_von(x) == eigen):
+                    continue
+                ort = (pygame.Vector2(x.pos.x, x.pos.y - x.hoehe)
+                       if getattr(x, "in_der_luft", False) else x.pos)
+            elif getattr(x, "ist_boss", False):
+                ort = x.pos
+            else:
+                continue
+            ab = ort.distance_to(punkt)
+            if ab <= best_d and x.pos.distance_to(self.pos) <= d["reichweite"]:
+                beste, best_d = x, ab
+        return beste
+
+    def _lenkrakete_ab(self) -> None:
+        d = self.werte["lenkraketen"]
+        platz = self.LENK_REIHE[(int(d["magazin"]) - self.lenkraketen) % len(self.LENK_REIHE)]
+        self.lenkraketen -= 1
+        start = self.pos + pygame.Vector2(self.werte["lenk_ort"][platz]).rotate(self.winkel)
+        punkt = getattr(self.fahrer, "ziel", None)
+        ziel = self.lenk_ziel(punkt)
+        zp = pygame.Vector2(punkt) if punkt is not None else start + self.vorn * 400.0
+        self.lenk_flug.append([start.x, start.y, float(self.hoehe), self.winkel, d["tempo"],
+                               d["flugzeit"], ziel, zp.x, zp.y])
+        self.welt.klang("rakete", 1.0, start, self.ebene)
+        if hasattr(self.fahrer, "zaehlen"):
+            self.fahrer.zaehlen("schuesse", 1.0, "lenkrakete")
+
+    def _flug_zaehlen(self, dt: float) -> None:
+        """Granaten und Raketen im Flug: angekommen -> `treffer_neu`. Die
+        Lenkraketen fliegen ihrem Ziel nach (die Hoehe sinkt mit der Strecke
+        auf die des Ziels)."""
+        for e in list(self.einschlaege):
+            e[0] -= dt
+            if e[0] <= 0.0:
+                self.einschlaege.remove(e)
+                flug = math.degrees(math.atan2(e[3] - self.pos.y, e[2] - self.pos.x))
+                self.treffer_neu.append([e[2], e[3], "kanone" if e[4] == 0 else "rakete", flug, None])
+        d = self.werte["lenkraketen"]
+        for f in list(self.lenk_flug):
+            ziel = f[6]
+            if ziel is not None and (not ziel.lebt or getattr(ziel, "kaputt", False)):
+                f[6] = ziel = None
+            if ziel is not None:
+                f[7], f[8] = ziel.pos.x, ziel.pos.y
+            zh = float(getattr(ziel, "hoehe", 0.0)) if getattr(ziel, "in_der_luft", False) else 0.0
+            f[4] = min(d["tempo_max"], f[4] + d["beschl"] * dt)
+            weg = pygame.Vector2(f[7] - f[0], f[8] - f[1])
+            weit = weg.length()
+            if weit > 0.5:
+                soll = math.degrees(math.atan2(weg.y, weg.x))
+                diff = (soll - f[3] + 180.0) % 360.0 - 180.0
+                drehen = d["lenken"] * dt
+                f[3] = (f[3] + max(-drehen, min(drehen, diff)) + 180.0) % 360.0 - 180.0
+            schritt = f[4] * dt
+            f[0] += math.cos(math.radians(f[3])) * schritt
+            f[1] += math.sin(math.radians(f[3])) * schritt
+            f[2] += (zh - f[2]) * min(1.0, schritt / max(20.0, weit))
+            f[5] -= dt
+            if weit <= schritt + 10.0 or f[5] <= 0.0:
+                self.lenk_flug.remove(f)
+                ort = (f[7], f[8]) if weit <= schritt + 10.0 else (f[0], f[1])
+                self.treffer_neu.append([ort[0], ort[1], "lenkrakete", f[3], ziel])
+        if len(self.treffer_neu) > 64:          # ohne Gefecht (Tests) nicht endlos sammeln
+            del self.treffer_neu[:-64]
+
+    # ---- Zeichnen ---------------------------------------------------------
+    def rumpf_zeichnen(self, renderer, ziel, mitte, dunkel=None) -> None:
+        """Kinnkanone und Lenkraketen (unter dem Rumpf), dann der Rumpf - um
+        `mitte` im Bild. Am Boden (zeichnen_unten) und in der Luft (luft.py)."""
+        bilder = renderer.bilder
+        teile = []
+        if not self.kaputt:
+            k = pygame.Vector2(self.werte["kanone_ort"]).rotate(self.winkel)
+            teile.append(("kampfheli_kanone", self.kanone_winkel, k))
+            voll = int(self.werte["lenkraketen"]["magazin"])
+            weg = voll - max(0, min(voll, self.lenkraketen))
+            for platz in self.LENK_REIHE[weg:]:
+                teile.append(("kampfheli_lenkrakete", self.winkel,
+                              pygame.Vector2(self.werte["lenk_ort"][platz]).rotate(self.winkel)))
+        teile.append((self.bild, self.winkel, pygame.Vector2(0, 0)))
+        for name, winkel, versatz in teile:
+            s = bilder.gedreht(name, winkel)
+            if dunkel is not None:
+                s = renderer.dunkel(s, dunkel)
+            elif self.blitz > 0:
+                s = s.copy()
+                s.fill((140, 140, 140), special_flags=pygame.BLEND_RGB_ADD)
+            ziel.blit(s, s.get_rect(center=(int(round(mitte.x + versatz.x)),
+                                            int(round(mitte.y + versatz.y)))))
+
+    def zeichnen_unten(self, renderer, ziel, p, dunkel=None) -> None:
+        """Am Boden: Schatten und der ganze Hubschrauber. In der Luft zeichnet
+        ihn luft.py ueber allem."""
+        if self.hoch_oben:
+            return
+        sch = renderer.bilder.gedreht(self.schatten_bild, self.winkel)
+        ziel.blit(sch, sch.get_rect(center=(int(p.x) + 3, int(p.y) + 4)))
+        self.rumpf_zeichnen(renderer, ziel, pygame.Vector2(p), dunkel)
+
+    def zeichnen_oben(self, renderer, ziel, p, dunkel=None) -> None:
+        """Nichts: der Rotor kommt aus luft.py."""
+
+    # ---- Anzeige ----------------------------------------------------------
+    def munition_text(self) -> str:
+        w = self.werte
+        gurt = ("KANONE %d" % self.gurt if self.gurt > 0
+                else "KANONE LÄDT %.1f" % max(0.0, self._uhr["gurt"]))
+        return "%s  RAKETEN %d/%d  LENK %d/%d" % (gurt, self.raketen, w["raketen"]["magazin"],
+                                                 self.lenkraketen, w["lenkraketen"]["magazin"])
+
+    def info_text(self) -> str:
+        """Fuer die INFO-Ansicht des Testmodus."""
+        return "KANONE %d RAKETEN %d LENK %d IM FLUG %d" % (
+            self.gurt, self.raketen, self.lenkraketen, len(self.einschlaege) + len(self.lenk_flug))
+
+    # ---- Netz -------------------------------------------------------------
+    def netz_extra(self):
+        return [int(self.luft), int(self.hoehe), self.flugstufe, int(self.zu_tief > 0.0),
+                int(round(self.kanone_winkel)), self.gurt, self.raketen, self.lenkraketen,
+                [[round(e[0], 2), round(e[1], 2), int(e[2]), int(e[3]), int(e[4])]
+                 for e in self.einschlaege[-12:]],
+                [[int(f[0]), int(f[1]), int(f[2]), int(f[3])] for f in self.lenk_flug[:4]],
+                int(self.muendung_rest > 0.0)]
+
+    def netz_extra_setzen(self, wert) -> None:
+        try:
+            self.luft = bool(int(wert[0]))
+            self.hoehe = max(0.0, min(300.0, float(wert[1])))
+            self.flugstufe = max(0, min(9, int(wert[2])))
+            self.zu_tief = 1.0 if int(wert[3]) else 0.0
+            self.kanone_winkel = float(wert[4])
+            self.gurt = max(0, min(999, int(wert[5])))
+            self.raketen = max(0, min(99, int(wert[6])))
+            self.lenkraketen = max(0, min(9, int(wert[7])))
+            self.einschlaege = [[float(e[0]), max(0.01, float(e[1])), float(e[2]), float(e[3]), int(e[4])]
+                                for e in wert[8][:12]]
+            self.lenk_flug = [[float(f[0]), float(f[1]), float(f[2]), float(f[3]), 0.0, 1.0, None, 0.0, 0.0]
+                              for f in wert[9][:4]]
+            if int(wert[10]):
+                self.muendung_rest = 0.05
+        except (TypeError, ValueError, IndexError):
+            self.einschlaege = []
+            self.lenk_flug = []
+
+    def zuruecksetzen(self) -> None:
+        super().zuruecksetzen()
+        w = self.werte
+        self.bomben = 0
+        self.kanone_winkel = self.winkel
+        self.gurt = int(w["kanone"]["magazin"])
+        self.raketen = int(w["raketen"]["magazin"])
+        self.lenkraketen = int(w["lenkraketen"]["magazin"])
+        self.einschlaege = []
+        self.lenk_flug = []
+        self.treffer_neu = []
+        self.salve_rest = 0
+        self.lenk_wunsch = False
+        for k in self._uhr:
+            self._uhr[k] = 0.0
 
 
 class Jagdpanzer(Panzer):
@@ -3945,7 +4319,7 @@ class Bollwerk(_WeitererMech):
 ARTEN = {"buggy": Buggy, "panzer": Panzer, "panzerwagen": Panzerwagen,
          "krad": Krad, "jagdpanzer": Jagdpanzer, "trosswagen": Trosswagen,
          "spulenwagen": Spulenwagen, "funkwagen": Funkwagen,
-         "werfer": Werfer, "tragschrauber": Tragschrauber, "flakwagen": Flakwagen,
+         "werfer": Werfer, "tragschrauber": Tragschrauber, "kampfheli": Kampfheli, "flakwagen": Flakwagen,
          "schreiter": Schreiter, "brecher": Brecher, "glutstampfer": Glutstampfer,
          "bollwerk": Bollwerk}
 

@@ -104,7 +104,7 @@ def _winkel_zu(von, nach) -> float:
 # Welches Fahrzeug ein Bot lieber nimmt (seit 0.34.131), in Pixeln Umweg:
 # was selten ist und viel bewirkt, zuerst - und damit eine Seite ihre Basis
 # nutzt, steigen Fahrer dort ein, wo so etwas frei steht (front._fahrer_basis).
-FAHRZEUG_VORZUG = {"tragschrauber": 520.0, "werfer": 480.0, "panzer": 420.0, "schreiter": 410.0,
+FAHRZEUG_VORZUG = {"kampfheli": 560.0, "tragschrauber": 520.0, "werfer": 480.0, "panzer": 420.0, "schreiter": 410.0,
                    "brecher": 410.0, "glutstampfer": 400.0, "bollwerk": 400.0,
                    "jagdpanzer": 400.0,
                    "spulenwagen": 340.0, "funkwagen": 320.0, "panzerwagen": 280.0, "flakwagen": 260.0,
@@ -2421,6 +2421,9 @@ class BotHirn(Taktik):
                 verdeckt = min(frisch, key=lambda o: o[0].distance_to(b.pos))[0]
         if getattr(self.g, "schlacht", False) and b.art != "krad":
             self._absetzen_pruefen(b, z)
+        if getattr(b, "ist_kampfheli", False):
+            # Der Kampfheli (seit 0.34.187): schweben und schiessen.
+            return self._kampfheli_steuern(b, ein, dt, z)
         if b.art == "tragschrauber":
             # Fliegen (seit 0.34.131): eigene Steuerung, siehe _schrauber_steuern.
             return self._schrauber_steuern(b, ein, dt)
@@ -2434,7 +2437,7 @@ class BotHirn(Taktik):
         # Ein Krad mit Beifahrer ist bewaffnet - der schiesst (seit 0.34.143).
         schuetze = b.art == "krad" and any(x.lebt for x in b.__dict__.get("_mitfahrer") or ())
         unbewaffnet = not (getattr(b, "rechteckig", False) or getattr(b, "schiesst", False)
-                           or getattr(b, "flak", False) or b.art == "tragschrauber" or schuetze)
+                           or getattr(b, "flak", False) or getattr(b, "ist_heli", False) or schuetze)
         if unbewaffnet and not stellung:
             # Seit 0.34.138 (gemeldet: "Bots in Buggies versuchen die ganze Zeit
             # einen anzufahren und umkreisen einen, obwohl sie keinen Schaden
@@ -2742,6 +2745,69 @@ class BotHirn(Taktik):
             ein["hb"] = True
             if b.geschw.length() <= feld["stillstand"]:
                 self._druecken(ein, dt)
+
+    def _kampfheli_steuern(self, b, ein: dict, dt: float, z) -> dict:
+        """Der Kampfheli mit Bot (seit 0.34.187): am Boden Gas, bis er abhebt.
+        In der Luft zur Front; sieht er einen Gegner, haelt er Abstand
+        (K.BOTS["kampfheli"]), dreht die Nase zu ihm und schiesst: die Kanone,
+        wenn der Turm ihn erreicht, Raketen, wenn die Nase auf ihn zeigt,
+        Lenkraketen auf Fahrzeuge. Nicht, wenn eigene Leute dort stehen.
+        Angeschlagen fliegt er heim und schwebt dort."""
+        k = self.k
+        g = self.g
+        f = b.werte
+        kb = K.BOTS["kampfheli"]
+        jetzt = g.welt.zeit
+        if not b.luft:
+            ein["gl"] = [1.0, 0.0]
+            ein["will"] = [round(b.vorn.x, 2), round(b.vorn.y, 2)]
+            ein["ziel"] = [round(b.pos.x + b.vorn.x * 200, 1), round(b.pos.y + b.vorn.y * 200, 1)]
+            return ein
+        basis = g.schlacht_basis(k.team) if hasattr(g, "schlacht_basis") else None
+        heim = b.leben < b.max_leben * kb["heim_unter"] and basis is not None
+        if z is not None and not heim:
+            ort = pygame.Vector2(z.pos)
+            weg = ort - b.pos
+            dist = weg.length()
+            diff = _winkel_diff(b.winkel, math.degrees(math.atan2(weg.y, weg.x)))
+            gas = 1.0 if dist > kb["abstand"][1] else (-1.0 if dist < kb["abstand"][0] else 0.0)
+            ein["gl"] = [gas, round(max(-1.0, min(1.0, diff / 20.0)), 2)]
+            ein["will"] = [round(b.vorn.x, 2), round(b.vorn.y, 2)]
+            ein["ziel"] = [round(ort.x, 1), round(ort.y, 1)]
+            freunde = any(x.lebt and x.team == k.team and x is not k
+                          and x.pos.distance_to(ort) <= kb["freunde_abstand"] for x in g.kaempfer.values())
+            if freunde:
+                return ein
+            kd, rd = f["kanone"], f["raketen"]
+            ein["feuert"] = dist <= kd["reichweite"] and abs(diff) <= kd["bogen"] - 10.0
+            fahrzeug = getattr(z, "ist_fahrzeug", False)
+            ein["zielt"] = (b.raketen > 0 and abs(diff) <= rd["bogen"]
+                            and rd["min_weite"] <= dist <= rd["reichweite"] * 0.9
+                            and (fahrzeug or dist >= kb["raketen_ab"]))
+            if (fahrzeug and b.lenkraketen > 0 and abs(diff) <= 60.0
+                    and dist <= f["lenkraketen"]["reichweite"]
+                    and jetzt >= self.__dict__.get("_lenk_bis", 0.0)):
+                ein["knoepfe"].append("nahkampf")         # F: Lenkrakete
+                self._lenk_bis = jetzt + kb["lenk_pause"]
+            return ein
+        if heim:
+            ziel = pygame.Vector2(basis)
+        else:
+            ziel = self.__dict__.get("_flug_ziel")
+            if ziel is None or jetzt >= self.__dict__.get("_flug_neu", 0.0):
+                ort = g.front_fahrziel(k) if getattr(g, "front_an", False) else None
+                if ort is None:
+                    punkte = getattr(g, "_schlacht_punkte", None)
+                    ort = punkte()[2] if punkte is not None else b.pos
+                self._flug_ziel = ziel = pygame.Vector2(ort)
+                self._flug_neu = jetzt + 20.0
+        weg = ziel - b.pos
+        diff = _winkel_diff(b.winkel, math.degrees(math.atan2(weg.y, weg.x))) if weg.length() > 1.0 else 0.0
+        gas = 1.0 if weg.length() > kb["ankommen"] and abs(diff) < 60.0 else 0.0
+        ein["gl"] = [gas, round(max(-1.0, min(1.0, diff / 20.0)), 2)]
+        ein["will"] = [round(b.vorn.x, 2), round(b.vorn.y, 2)]
+        ein["ziel"] = [round(b.pos.x + b.vorn.x * 200, 1), round(b.pos.y + b.vorn.y * 200, 1)]
+        return ein
 
     def _schrauber_steuern(self, b, ein: dict, dt: float) -> dict:
         """Der Tragschrauber (seit 0.34.131 auch mit Bot): am Boden Gas, bis

@@ -112,7 +112,7 @@ class LuftTeil:
                 liste.append(LuftZiel(w, "drohne", getattr(w, "fraktion", ""), w.pos,
                                       K.HOCH_OBEN["hoehe"], 14.0, False, self._drohne_treffer))
         for b in getattr(self, "fahrzeuge", ()):
-            if b.art == "tragschrauber" and b.in_der_luft and not b.nur_bild:
+            if getattr(b, "ist_heli", False) and b.in_der_luft and not b.nur_bild:
                 liste.append(LuftZiel(b, "fahrzeug", fahrzeug_modul.seite_von(b) or "", b.pos, b.hoehe,
                                       b.werte["luft_radius"], False, self._fahrzeug_luft_treffer))
         self._lz_merk = (jetzt, liste)
@@ -133,7 +133,7 @@ class LuftTeil:
         flak = bool(getattr(getattr(ich, "fahrzeug", None), "flak", False))
         kandidaten = []
         for b in getattr(self, "fahrzeuge", ()):
-            if b.art == "tragschrauber" and getattr(b, "luft", False) and not b.kaputt:
+            if getattr(b, "ist_heli", False) and getattr(b, "luft", False) and not b.kaputt:
                 if b is getattr(ich, "fahrzeug", None) or fahrzeug_modul.seite_von(b) == ich.fraktion:
                     continue
                 kandidaten.append((pygame.Vector2(b.pos.x, b.pos.y - b.hoehe), b.werte["luft_radius"]))
@@ -353,13 +353,62 @@ class LuftTeil:
                     b._aufkl_rest = f["aufklaerung_takt"]
                     self._tragschrauber_aufklaeren(b)
 
+    # ---- Der Kampfheli im Gefecht (seit 0.34.187) -------------------------------
+    def kampfheli_schritt(self, dt: float) -> None:
+        """Was die Waffen des Kampfhelis treffen (fahrzeug.Kampfheli sammelt
+        es in `treffer_neu`): Explosion, Zerstoerung, Schaden. Dazu sieht er
+        wie der Tragschrauber die Gegner unter sich."""
+        from . import zerstoerung
+        f = K.KAMPFHELI
+        for b in self.fahrzeuge:
+            if not getattr(b, "ist_kampfheli", False) or b.nur_bild:
+                continue
+            treffer, b.treffer_neu = b.treffer_neu, []
+            von = b.fahrer
+            for x, y, art, richtung, ziel in treffer:
+                p = pygame.Vector2(x, y)
+                unten = self.welt.oberste_ebene(p)
+                if art == "kanone":
+                    d = f["kanone"]
+                    self.welt.explosion(p, unten, richtung, "jagd_einschlag", von)
+                    zerstoerung.explosion(self.welt, p, unten, "maschinenkanone", von, richtung)
+                    self.flaechenschaden(p, unten, d["radius"], d["schaden"], d["fahrzeug"], von,
+                                         "heli_kanone")
+                elif art == "rakete":
+                    d = f["raketen"]
+                    self.welt.explosion(p, unten, d["radius"], "klein", von)
+                    zerstoerung.explosion(self.welt, p, unten, "klein", von)
+                    self.flaechenschaden(p, unten, d["radius"], d["schaden"], d["fahrzeug"], von,
+                                         "heli_raketen")
+                else:
+                    d = f["lenkraketen"]
+                    if ziel is not None and getattr(ziel, "in_der_luft", False):
+                        # Ein Luftziel: dort oben, voll
+                        from .entities import abschuss_buchen
+                        lebte = ziel.lebt
+                        ziel.schaden(d["fahrzeug"], None, von, art="hohlladung",
+                                     herkunft=pygame.Vector2(b.pos))
+                        abschuss_buchen(von, ziel, "lenkrakete", lebte)
+                        self.welt.explosion(pygame.Vector2(ziel.pos), ziel.ebene, float(ziel.hoehe),
+                                            "heli_treffer", von)
+                        continue
+                    self.welt.explosion(p, unten, d["radius"], "panzer", von)
+                    zerstoerung.explosion(self.welt, p, unten, "panzer", von, richtung)
+                    self.flaechenschaden(p, unten, d["radius"], d["schaden"], d["fahrzeug"], von,
+                                         "lenkrakete", d["volltreffer"])
+            if b.in_der_luft and b.fahrer is not None and b.emp_rest <= 0.0 and not b.kaputt:
+                b._aufkl_rest -= dt
+                if b._aufkl_rest <= 0.0:
+                    b._aufkl_rest = b.werte["aufklaerung_takt"]
+                    self._tragschrauber_aufklaeren(b)
+
     def _tragschrauber_aufklaeren(self, b) -> None:
         """Alles Gegnerische unter dem Tragschrauber ist fuer die Seite markiert."""
         team = self._team_von_seite(fahrzeug_modul.seite_von(b))
         if team is None:
             return
         eigen, feind = "team%d" % team, "team%d" % (1 - team)
-        r = K.TRAGSCHRAUBER["aufklaerung"]
+        r = b.werte["aufklaerung"]
         w = self.welt
         # Von oben sieht er auf jeder Ebene, was unter freiem Himmel steht
         # (seit 0.34.146) - auch auf einer Tafel, ueber die er fliegt.
@@ -508,14 +557,18 @@ class LuftTeil:
             # zeichnet es der Renderer wie jedes Wrack.
             # In der Luft ueber allem und von jeder Ebene zu sehen (seit 0.34.146);
             # am Boden nur auf der angeschauten Ebene (dort steht sein Rotor).
-            if b.art != "tragschrauber" or (b.kaputt and b.hoehe <= 2.0) or (b.ebene != self.blick and not b.hoch_oben):
+            if (not getattr(b, "ist_heli", False) or (b.kaputt and b.hoehe <= 2.0)
+                    or (b.ebene != self.blick and not b.hoch_oben)):
                 continue
             p = b.zeichenpos(misch) - ecke
-            if not (-120 < p.x < ziel.get_width() + 120 and -200 < p.y < ziel.get_height() + 200):
+            if not (-180 < p.x < ziel.get_width() + 180 and -260 < p.y < ziel.get_height() + 260):
                 continue
             h = max(0.0, b.hoehe)
             besetzt = (b.fahrer is not None or getattr(b, "besetzt", False)) and not b.kaputt
             st = int(t * 40.0) % 6
+            if getattr(b, "ist_kampfheli", False):
+                self._kampfheli_zeichnen(ziel, b, p, h, st, besetzt, ecke)
+                continue
             # Der Schatten (seit 0.34.119 genau der Umriss des Tragschraubers und
             # seines Rotors - kein Oval): faellt schraeg nach rechts unten, je
             # hoeher, desto weiter weg.
@@ -535,6 +588,89 @@ class LuftTeil:
                 m = p + pygame.Vector2(-3.4, 0).rotate(b.winkel) - pygame.Vector2(0, h + 6.0)
                 ziel.blit(rotor, rotor.get_rect(center=(int(m.x), int(m.y))))
             self._bomben_fallend_zeichnen(ziel, b, ecke)
+
+    def _kampfheli_zeichnen(self, ziel, b, p, h: float, st: int, besetzt: bool, ecke) -> None:
+        """Der Kampfheli (seit 0.34.187): in der Luft Schatten, Rumpf samt
+        Kanone und Lenkraketen (fahrzeug.Kampfheli.rumpf_zeichnen) und Rotor
+        ueber allem; am Boden nur der Rotor (den Rumpf zeichnet der Renderer).
+        Dazu was er verschiesst - beim Gastgeber und beim Gast aus denselben
+        Listen."""
+        r = self.renderer
+        f = b.werte
+        oben = p - pygame.Vector2(0, h)
+        if b.hoch_oben:
+            versatz = pygame.Vector2(h * 0.32, h * 0.12)
+            sch = r.bilder.gedreht(b.schatten_bild, b.winkel)
+            ziel.blit(sch, sch.get_rect(center=(int(p.x + versatz.x), int(p.y + versatz.y))))
+            if h > 2.0 and not b.kaputt:
+                rs = r.bilder.bild("kampfheli_rotor_schatten_%d" % st)
+                ziel.blit(rs, rs.get_rect(center=(int(p.x + versatz.x), int(p.y + versatz.y))))
+            b.rumpf_zeichnen(r, ziel, oben)
+        if not b.kaputt:
+            self._kampfheli_schuesse_zeichnen(ziel, b, p, h, ecke)
+            name = ("kampfheli_rotor_%d" % st) if (h > 2.0 or besetzt) else "kampfheli_rotor_still"
+            rotor = r.bilder.bild(name)
+            m = oben - pygame.Vector2(0, f["rotor_hoehe"])
+            ziel.blit(rotor, rotor.get_rect(center=(int(m.x), int(m.y))))
+
+    def _kampfheli_schuesse_zeichnen(self, ziel, b, p, h: float, ecke) -> None:
+        """Leuchtspur der Kanone, Raketen mit Rauchfaden, Lenkraketen und das
+        Muendungsfeuer. Alles faellt von seiner Hoehe auf den Boden: der
+        Bildort ist der Bodenort minus die Hoehe, die mit dem Weg abnimmt."""
+        f = b.werte
+        jetzt = pygame.time.get_ticks() / 1000.0
+        lauf = pygame.Vector2(f["kanone_ort"]).rotate(b.winkel) + pygame.Vector2(
+            f["kanone"]["lauf"], 0).rotate(b.kanone_winkel)
+        mund = p + lauf - pygame.Vector2(0, h)
+        for e in b.einschlaege:
+            u = max(0.0, min(1.0, 1.0 - e[0] / max(0.01, e[1])))
+            ende = pygame.Vector2(e[2], e[3]) - ecke
+            if e[4] == 0:
+                start = mund
+            else:
+                # Aus dem Kasten, aus dem sie kam (links oder rechts)
+                seite = 0 if int(e[2] + e[3]) % 2 else 1
+                start = p + pygame.Vector2(f["raketen_ort"][seite]).rotate(b.winkel) - pygame.Vector2(0, h)
+            jetzt_p = start + (ende - start) * u
+            weg = ende - start
+            if weg.length_squared() < 1.0:
+                continue
+            rich = weg.normalize()
+            if e[4] == 0:
+                # Leuchtspur: ein heller Strich mit warmem Saum
+                hinten = jetzt_p - rich * 16.0
+                pygame.draw.line(ziel, (255, 150, 60), hinten, jetzt_p, 3)
+                pygame.draw.line(ziel, (255, 240, 190), hinten + rich * 6.0, jetzt_p, 1)
+            else:
+                # Rauchfaden: Wolken zurueck bis zum Kasten, hinten blasser
+                for k in range(1, 9):
+                    q = jetzt_p - rich * (k * 7.0)
+                    if (q - start).dot(rich) < 0.0:
+                        break
+                    g = 150 + k * 9
+                    pygame.draw.circle(ziel, (g, g - 4, g - 10), (int(q.x), int(q.y)), 1 + k // 3)
+                pygame.draw.circle(ziel, (255, 180, 70), (int(jetzt_p.x - rich.x * 4), int(jetzt_p.y - rich.y * 4)), 3)
+                pygame.draw.line(ziel, (40, 40, 34), jetzt_p - rich * 5.0, jetzt_p + rich * 3.0, 3)
+                pygame.draw.line(ziel, (150, 150, 130), jetzt_p - rich * 4.0, jetzt_p + rich * 2.0, 1)
+        for fl in b.lenk_flug:
+            q = pygame.Vector2(fl[0], fl[1] - fl[2]) - ecke
+            rich = pygame.Vector2(1, 0).rotate(fl[3])
+            for k in range(1, 12):
+                w = q - rich * (k * 6.0) + pygame.Vector2(math.sin(jetzt * 9.0 + k) * 0.8, -k * 0.3)
+                g = 170 + k * 6
+                pygame.draw.circle(ziel, (g, g - 2, g - 8), (int(w.x), int(w.y)), 1 + k // 3)
+            flamme = q - rich * 9.0
+            pygame.draw.circle(ziel, (255, 170, 60), (int(flamme.x), int(flamme.y)), 3)
+            pygame.draw.circle(ziel, (255, 240, 190), (int(flamme.x), int(flamme.y)), 1)
+            s = self.renderer.bilder.gedreht("kampfheli_lenkrakete", fl[3])
+            ziel.blit(s, s.get_rect(center=(int(q.x), int(q.y))))
+        if b.muendung_rest > 0.0 and h > 2.0:
+            rich = pygame.Vector2(1, 0).rotate(b.kanone_winkel)
+            pygame.draw.circle(ziel, (255, 170, 60), (int(mund.x + rich.x * 3), int(mund.y + rich.y * 3)), 5)
+            pygame.draw.circle(ziel, (255, 246, 210), (int(mund.x + rich.x * 3), int(mund.y + rich.y * 3)), 2)
+            for a in (-28, 0, 28):
+                spitze = mund + rich.rotate(a) * (12 if a == 0 else 7)
+                pygame.draw.line(ziel, (255, 214, 120), mund, spitze, 2 if a == 0 else 1)
 
     def _bomben_fallend_zeichnen(self, ziel, b, ecke) -> None:
         """Fallende Schrottbomben (seit 0.34.123 neu, art_bombe.py): klein,
