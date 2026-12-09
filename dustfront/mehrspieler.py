@@ -3980,6 +3980,8 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                 continue
             if len(b.mitfahrer) >= b.werte["plaetze"]:
                 continue
+            if getattr(b, "luft", False):
+                continue                # in einen fliegenden Heli steigt niemand (seit 0.34.188)
             d = b.pos.distance_squared_to(k.pos)
             # Seit 0.34.138 zaehlt der Abstand zum Blech, nicht zur Mitte
             # (gemeldet: "hinten in den Panzerwagen einsteigen geht nicht so
@@ -4050,6 +4052,19 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             knoepfe = ein.get("knoepfe") or []
             if isinstance(knoepfe, list) and "nachladen" in knoepfe:
                 k.nachladen()
+        wagen = k.mitfahrt
+        if getattr(wagen, "ist_kampfheli", False):
+            # Der Schuetze im Kampfheli (seit 0.34.188): der Zeiger dreht die
+            # Kinnkanone, LMB feuert sie, RMB die Raketen, F die Lenkrakete.
+            # Aussteigen erst am Boden - in der Luft tut E nichts.
+            wagen.feuer = bool(ein.get("feuert"))
+            wagen.zweit = bool(ein.get("zielt"))
+            knoepfe = ein.get("knoepfe") or []
+            if isinstance(knoepfe, list) and "nahkampf" in knoepfe:
+                wagen.lenk_wunsch = True
+            if self._e_gedrueckt(ein) and k.treppe_rest <= 0 and not getattr(wagen, "luft", False):
+                self._absitzen(k)
+            return
         if self._e_gedrueckt(ein) and k.treppe_rest <= 0:
             self._absitzen(k)
 
@@ -4073,6 +4088,14 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                     von = getattr(b, "kaputt_von", None)
                     if von is None or getattr(von, "fraktion", None) != k.fraktion or von is k:
                         k.schaden(b.werte["fahrer_schaden"], None, von)
+                    continue
+                if getattr(b, "ist_kampfheli", False) and b.fahrer is None:
+                    # Der Pilot ist ausgestiegen (oder weg): der Schuetze rutscht
+                    # ans Steuer (seit 0.34.188, gewuenscht).
+                    self._absitzen(k, versetzen=False)
+                    k.pos.update(b.pos)
+                    self._einsteigen(k, b)
+                    b.feuer = b.zweit = False
                     continue
                 if k.am_boden or (b.art == "krad" and b.fahrer is None):
                     self._absitzen(k)
@@ -4139,7 +4162,10 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             v = geschw.length() if geschw is not None else 0.0
             if v > 0.0:
                 geschw *= max(0.0, v - K.FAHRZEUG_UEBERNEHMEN["bremse"] * K.FIXED_DT) / v
-        if getattr(b, "rechteckig", False) or getattr(b, "schiesst", False):
+        # Im Kampfheli fuehrt der Schuetze die Waffen, wenn einer vorn sitzt
+        # (seit 0.34.188, Gefecht._mitfahren) - der Pilot fliegt nur.
+        heli_schuetze = getattr(b, "ist_kampfheli", False) and b.schuetze is not None
+        if (getattr(b, "rechteckig", False) or getattr(b, "schiesst", False)) and not heli_schuetze:
             b.feuer = bool(ein.get("feuert"))
             b.zweit = bool(ein.get("zielt"))
         if b.art == "trosswagen":
@@ -4162,7 +4188,8 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                         b.hoehe_wechseln(-1)
                         knoepfe = [x for x in knoepfe if x != "nachladen"]
                 if "nahkampf" in knoepfe:
-                    b.lenk_wunsch = True
+                    if not heli_schuetze:
+                        b.lenk_wunsch = True
                     knoepfe = [x for x in knoepfe if x != "nahkampf"]
         elif b.art == "tragschrauber" and getattr(b, "luft", False):
             # In der Luft (seit 0.34.147): RMB steigt eine Ebene, R sinkt eine.
@@ -4488,6 +4515,34 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                 rect.center = (x, y - 7)
                 pygame.draw.arc(ziel, farbe, rect, math.radians(35), math.radians(145), 1)
 
+    def _mein_heli_als_schuetze(self, k):
+        """Der Kampfheli, in dem `k` vorn als Schuetze sitzt - oder None. Beim
+        Gast: der naechste Kampfheli mit besetztem Schuetzenplatz, auf dem er
+        steht (er sitzt dort, wo der Heli ist)."""
+        if self.ist_gastgeber:
+            b = getattr(k, "mitfahrt", None)
+            return b if getattr(b, "ist_kampfheli", False) else None
+        for b in self.fahrzeuge:
+            if (getattr(b, "ist_kampfheli", False) and getattr(b, "besetzt_mit", 0) > 0
+                    and b.pos.distance_to(k.pos) < 12.0):
+                return b
+        return None
+
+    def _schuetze_hinweis(self, ziel, b, ich, taste_e) -> None:
+        """Was der Schuetze sieht (seit 0.34.188): seine Tasten und die Munition."""
+        p = self.kamera.zu_bild(ich.pos)
+        y = int(p.y) + 40
+        if b.kaputt:
+            return
+        SCHRIFT.zeichnen(ziel, "SCHÜTZE  " + b.munition_text(), int(p.x), y, K.C_AMBER, 1,
+                         ausrichtung="mitte")
+        y += 10
+        if getattr(b, "luft", False):
+            text = "[MAUS] KANONE DREHEN  [LMB] KANONE  [RMB] RAKETEN  [F] LENKRAKETE"
+        else:
+            text = "IM FLUG: [LMB] KANONE  [RMB] RAKETEN  [F] LENKRAKETE   [%s] AUSSTEIGEN" % taste_e
+        SCHRIFT.zeichnen(ziel, text, int(p.x), y, K.C_CREAM, 1, ausrichtung="mitte")
+
     def _ist_mitfahrer(self, k) -> bool:
         """Sitzt `k` hinten auf einem Panzerwagen (und faehrt nicht)?"""
         if not k.im_fahrzeug:
@@ -4508,7 +4563,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             fahrer = self.kaempfer.get(getattr(b, "fahrer_nummer", -1))
             frei = b.werte["plaetze"] - getattr(b, "besetzt_mit", 0)
         return (fahrer is not None and fahrer is not ich and frei > 0
-                and fahrer.fraktion == ich.fraktion)
+                and fahrer.fraktion == ich.fraktion and not getattr(b, "luft", False))
 
     def _fahrzeuge_uebernehmen(self, eintraege) -> None:
         """Beim Gast: die gemeldeten Buggys hinstellen, mit Zwischenlage
@@ -4667,6 +4722,10 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             return
         taste_e = self._tastenname("nutzen")
         if ich.im_fahrzeug and self._ist_mitfahrer(ich):
+            heli = self._mein_heli_als_schuetze(ich)
+            if heli is not None:
+                self._schuetze_hinweis(ziel, heli, ich, taste_e)
+                return
             # Hinten aufgesessen (seit 0.34.95): nur wie man herunterkommt.
             p = self.kamera.zu_bild(ich.pos)
             SCHRIFT.zeichnen(ziel, "AUFGESESSEN  [%s] ABSTEIGEN" % taste_e, int(p.x),
@@ -4908,7 +4967,8 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             unten = int(b.huelle_radius) + 8 if getattr(b, "rechteckig", False) else 30
             if besetzt:
                 drauf = len(b.mitfahrer) if self.ist_gastgeber else getattr(b, "besetzt_mit", 0)
-                text = "[%s] AUFSITZEN (%d/%d)" % (taste_e, drauf, b.werte["plaetze"])
+                text = ("[%s] ALS SCHÜTZE EINSTEIGEN" % taste_e if getattr(b, "ist_kampfheli", False)
+                        else "[%s] AUFSITZEN (%d/%d)" % (taste_e, drauf, b.werte["plaetze"]))
             else:
                 text = "[%s] EINSTEIGEN" % taste_e
             SCHRIFT.zeichnen(ziel, text, int(p.x), int(p.y) + unten, K.C_CREAM, 1,
@@ -4997,9 +5057,11 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                         punkt2 = None
                         if "x2" in nachricht:
                             punkt2 = (float(nachricht.get("x2", 0.0)), float(nachricht.get("y2", 0.0)))
+                        # "bots": gekaufte Besatzung (seit 0.34.188).
                         self.belohnung_kaufen(k, str(nachricht.get("was", "")), punkt,
                                               gratis=bool(nachricht.get("gratis")),
-                                              punkt2=punkt2)
+                                              punkt2=punkt2,
+                                              besatzung=max(0, min(9, int(nachricht.get("bots", 0)))))
                     except (TypeError, ValueError):
                         pass
             elif art == "aussehen":

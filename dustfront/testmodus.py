@@ -207,6 +207,9 @@ OPTIONEN = {
     "armee_radius": ("RADIUS", lambda: [200, 350, 550, 800, 1200], lambda v: "%d PX" % v),
     "wachsamkeit": ("WACHSAMKEIT", lambda: [0, 1, 2, 3], lambda v: K.ARMEE["wach_namen"][v]),
     "front_art": ("FRONT", lambda: ["halten", "angriff"], lambda v: "HALTEN" if v == "halten" else "ANGRIFF"),
+    # Gekaufte Besatzung (seit 0.34.188): so viele Bots sitzen schon drin, der
+    # erste am Steuer (mehr, als der Wagen Plaetze hat, werden es nicht).
+    "bots": ("BOTS", lambda: [0, 1, 2, 3, 4, 5], lambda v: "KEINE" if not v else "%d" % v),
     "stirnband": ("STIRNBAND", lambda: [""] + [K.bild_kennung(n) for n, _f in K.STIRNBAND_FARBEN],
                   lambda v: "VORGABE" if not v else
                   next(n for n, _f in K.STIRNBAND_FARBEN if K.bild_kennung(n) == v)),
@@ -425,29 +428,29 @@ def eintraege() -> list:
                 lambda t, p, e, w: t.nachschub_setzen("munition", p, w), mehrfach=False),
         Eintrag("ABWURF: MEDKITS", "NACHSCHUB", ("team",),
                 lambda t, p, e, w: t.nachschub_setzen("medkit", p, w), mehrfach=False),
-        Eintrag("ABWURF: BUGGY", "NACHSCHUB", ("team",),
+        Eintrag("ABWURF: BUGGY", "NACHSCHUB", ("team", "bots"),
                 lambda t, p, e, w: t.nachschub_setzen("buggy", p, w), mehrfach=False),
-        Eintrag("ABWURF: KRAD", "NACHSCHUB", ("team",),
+        Eintrag("ABWURF: KRAD", "NACHSCHUB", ("team", "bots"),
                 lambda t, p, e, w: t.nachschub_setzen("krad", p, w), mehrfach=False),
-        Eintrag("ABWURF: JAGDPANZER", "NACHSCHUB", ("team",),
+        Eintrag("ABWURF: JAGDPANZER", "NACHSCHUB", ("team", "bots"),
                 lambda t, p, e, w: t.nachschub_setzen("jagdpanzer", p, w), mehrfach=False),
-        Eintrag("ABWURF: SCHREITER", "NACHSCHUB", ("team",),
+        Eintrag("ABWURF: SCHREITER", "NACHSCHUB", ("team", "bots"),
                 lambda t, p, e, w: t.nachschub_setzen("schreiter", p, w), mehrfach=False),
-        Eintrag("ABWURF: TRAGSCHRAUBER", "NACHSCHUB", ("team",),
+        Eintrag("ABWURF: TRAGSCHRAUBER", "NACHSCHUB", ("team", "bots"),
                 lambda t, p, e, w: t.nachschub_setzen("tragschrauber", p, w), mehrfach=False),
-        Eintrag("ABWURF: KAMPFHELI", "NACHSCHUB", ("team",),
+        Eintrag("ABWURF: KAMPFHELI", "NACHSCHUB", ("team", "bots"),
                 lambda t, p, e, w: t.nachschub_setzen("kampfheli", p, w), mehrfach=False),
         Eintrag("ABWURF: FLAKWAGEN", "NACHSCHUB", ("team",),
                 lambda t, p, e, w: t.nachschub_setzen("flakwagen", p, w), mehrfach=False),
-        Eintrag("ABWURF: WERFER", "NACHSCHUB", ("team",),
+        Eintrag("ABWURF: WERFER", "NACHSCHUB", ("team", "bots"),
                 lambda t, p, e, w: t.nachschub_setzen("werfer", p, w), mehrfach=False),
-        Eintrag("ABWURF: FUNKWAGEN", "NACHSCHUB", ("team",),
+        Eintrag("ABWURF: FUNKWAGEN", "NACHSCHUB", ("team", "bots"),
                 lambda t, p, e, w: t.nachschub_setzen("funkwagen", p, w), mehrfach=False),
-        Eintrag("ABWURF: SPULENWAGEN", "NACHSCHUB", ("team",),
+        Eintrag("ABWURF: SPULENWAGEN", "NACHSCHUB", ("team", "bots"),
                 lambda t, p, e, w: t.nachschub_setzen("spulenwagen", p, w), mehrfach=False),
-        Eintrag("ABWURF: PANZERWAGEN", "NACHSCHUB", ("team",),
+        Eintrag("ABWURF: PANZERWAGEN", "NACHSCHUB", ("team", "bots"),
                 lambda t, p, e, w: t.nachschub_setzen("panzerwagen", p, w), mehrfach=False),
-        Eintrag("ABWURF: PANZER", "NACHSCHUB", ("team",),
+        Eintrag("ABWURF: PANZER", "NACHSCHUB", ("team", "bots"),
                 lambda t, p, e, w: t.nachschub_setzen("panzer", p, w), mehrfach=False),
         Eintrag("AUFKLÄRUNGSDROHNE", "NACHSCHUB", ("team",),
                 lambda t, p, e, w: t.nachschub_setzen("aufklaerung", p, w), mehrfach=False),
@@ -1694,6 +1697,8 @@ class Testmodus(Gefecht):
             return la
         zone = Dropzone(pos, team, was, 0.0, einmalig=True)
         zone.rest = 1.0
+        # Besatzung (seit 0.34.188): ein Heli mit Pilot kommt dann von oben.
+        zone.besatzung = max(0, min(self.besatzung_plaetze(was), int(w.get("bots", 0) or 0)))
         self.dropzonen.append(zone)
         return zone
 
@@ -3215,6 +3220,18 @@ class Testmodus(Gefecht):
             wagen_ = getattr(k, "mitfahrt", None)
             if getattr(wagen_, "art", "") == "krad":
                 zustand += " IM BEIWAGEN"
+            elif getattr(wagen_, "ist_kampfheli", False):
+                # Seit 0.34.188: der Schuetze fuehrt die Waffen (bots._heli_schuetze).
+                zustand += " SCHÜTZE" + (" > ZIEL" if h.ziel is not None else "")
+                if h.ziel is not None:
+                    pygame.draw.line(ziel, K.C_RED, p, kam.zu_bild(h.ziel.pos), 1)
+            elif wagen_ is not None:
+                # Hinten drauf (bots._hinten_drauf): wie lange schon, wie lange der Wagen steht.
+                hm_ = h.__dict__.get("_hinten")
+                if hm_ is not None and hm_[0] is wagen_:
+                    zustand += " HINTEN %ds STEHT %.0fs" % (int(self.welt.zeit - hm_[1]), hm_[2])
+            if getattr(k, "besatzung", False):
+                zustand += " (BESATZUNG)"
             fz_k = getattr(k, "fahrzeug", None)
             if getattr(fz_k, "art", "") == "krad":
                 if fz_k.__dict__.get("_mitfahrer"):

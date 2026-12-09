@@ -1853,6 +1853,80 @@ def krad_zu_zweit():
           all(w_[3] for w_ in werte), str([w_[3] for w_ in werte]))
 
 
+def besatzung():
+    """Seit 0.34.188 (gewuenscht: "stell sicher, dass wenn man quasi einen
+    vollen oder fast vollen Truppentransporter in dieser Form kauft, die Bots
+    auch irgendwann an einer sinnvollen Stelle aussteigen"). Ein Panzerwagen
+    mit fuenf Bots faellt; weiter vorn stehen Gegner. Der Bot am Steuer
+    faehrt los, und die vier hinten steigen ab - nicht dort, wo er gelandet
+    ist, und nicht erst nach Minuten -, und unten wird gekaempft. Dann fuer
+    sich ein Kampfheli mit Pilot und Schuetze ueber Gegnern: er sinkt von
+    oben, landet nicht, und der Schuetze schiesst."""
+    print("\n-- Besatzung: voller Panzerwagen setzt ab, Kampfheli zu zweit")
+    werte = []
+    for seed in (71, 72, 73):
+        tm = neu(seed)
+        tx, ty, v = W.flaeche(tm, random.Random(seed), 46, 14)
+        blaue = [tm.bot_setzen(v(42, 4 + 2 * i), 0, {"team": 1, "hirn": "klassisch"}) for i in range(4)]
+        tm.nachschub_setzen("panzerwagen", v(6, 7), {"team": 0, "bots": 5})
+        st = {"pw": None, "start": None, "ab": None, "rote": []}
+
+        def messen(tm=tm, st=st):
+            if st["pw"] is None:
+                st["pw"] = next((b for b in tm.fahrzeuge if b.art == "panzerwagen"
+                                 and getattr(b, "gekauft", False)), None)
+                if st["pw"] is not None:
+                    st["start"] = (tm.welt.zeit, pygame.Vector2(st["pw"].pos), len(st["pw"].mitfahrer))
+                    st["rote"] = [k for k in st["pw"].mitfahrer]
+            elif st["ab"] is None and not st["pw"].mitfahrer:
+                st["ab"] = (tm.welt.zeit, pygame.Vector2(st["pw"].pos),
+                            min(k.pos.distance_to(st["pw"].pos) for k in blaue))
+        laufen(tm, 45.0, messen)
+        start, ab = st["start"], st["ab"]
+        unten = [k for k in st["rote"] if k.mitfahrt is None]
+        gekaempft = any(not k.lebt or k.am_boden for k in blaue + st["rote"]) or any(
+            k.lebt and k.hirn.ziel in blaue for k in unten)
+        w_ = dict(voll=start[2] if start else 0,
+                  ab=round(ab[0] - start[0], 1) if ab and start else None,
+                  weg=round(ab[1].distance_to(start[1])) if ab and start else 0,
+                  feind=round(ab[2]) if ab else -1, kampf=gekaempft)
+        tm.verlassen()
+        # Der Kampfheli fuer sich: ueber den Gegnern herunter (ohne Front fliegt
+        # der Pilot sonst irgendwohin, und der Schuetze saehe nie einen).
+        tm = neu(seed)
+        tx, ty, v = W.flaeche(tm, random.Random(seed), 46, 14)
+        blaue = [tm.bot_setzen(v(42, 4 + 2 * i), 0, {"team": 1, "hirn": "klassisch"}) for i in range(4)]
+        tm.nachschub_setzen("kampfheli", v(36, 7), {"team": 0, "bots": 2})
+        st = {"heli": None, "gelandet": False}
+
+        def heli_messen(tm=tm, st=st):
+            if st["heli"] is None:
+                st["heli"] = next((b for b in tm.fahrzeuge if b.art == "kampfheli"), None)
+            elif not st["heli"].luft:
+                st["gelandet"] = True
+        laufen(tm, 15.0, heli_messen)
+        heli = st["heli"]
+        w_["heli"] = heli is not None and heli.luft and not st["gelandet"]
+        w_["schuss"] = heli is not None and (heli.gurt < K.KAMPFHELI["kanone"]["magazin"]
+                                             or heli.raketen < K.KAMPFHELI["raketen"]["magazin"])
+        tm.verlassen()
+        werte.append(w_)
+    print("   ", werte)
+    pruef("Panzerwagen mit 5 Bots: landet voll (4 hinten drauf, %d Seeds)" % len(werte),
+          all(w_["voll"] == 4 for w_ in werte), str([w_["voll"] for w_ in werte]))
+    # Sinnvoll heisst: weit weg vom Landeplatz, nachdem er gefahren ist - oder
+    # gleich, wenn die Gegner schon nah sind (Seed 73: sie laufen auf ihn zu).
+    pruef("... die vier steigen in 45 s ab: nach der Fahrt (weit weg vom Landeplatz) oder gleich, wenn Gegner nah sind",
+          all(w_["ab"] is not None and (w_["weg"] > 400 or w_["feind"] <= K.SCHLACHT["absetzen_vor"])
+              for w_ in werte),
+          str([(w_["ab"], w_["weg"], w_["feind"]) for w_ in werte]))
+    pruef("... in der Naehe der Gegner (hoechstens 1500 px), und es wird gekaempft",
+          all(0 <= w_["feind"] <= 1500 and w_["kampf"] for w_ in werte),
+          str([(w_["feind"], w_["kampf"]) for w_ in werte]))
+    pruef("Kampfheli mit Pilot und Schuetze: bleibt in der Luft (landet nicht), der Schuetze schiesst",
+          all(w_["heli"] and w_["schuss"] for w_ in werte), str([(w_["heli"], w_["schuss"]) for w_ in werte]))
+
+
 def panzerbuechse_schuetze():
     """Gemeldet (0.34.142): "Bots mit der Panzerbuechse brauchen extrem lang
     zum Schiessen, wechseln sehr oft den Punkt, auf den sie zielen." Je Seed:
@@ -2111,7 +2185,7 @@ def armee_menschen():
 TEILE = [nach_der_schlacht, kein_fehlfeuer, deckung_dicht, abschnitte, bergen, feuerschutz, mauern,
          planer, bergen_fluessig, drehen, keine_flucht, marsch, grosse_trupps, gefahren,
          panzer_bot, schreiter_bot, mechs_bot, durchs_loch, sniper_finden, sniper_anlegen, mg_niederhalten_weit, spuren, feuer_umweg, fahrzeug_bots, vorstoss, fallschirmjaeger, truppenkapsel, napalm, front, verteilung, ausweichen, kolonne,
-         krad_zu_zweit, panzerbuechse_schuetze,
+         krad_zu_zweit, panzerbuechse_schuetze, besatzung,
          armee_raeumen, armee_kolonne, armee_vip, armee_verteidigen, armee_menschen]
 #
 # Ohne Angabe laufen die Szenen seit 0.34.94 gleichzeitig, je eine in einem

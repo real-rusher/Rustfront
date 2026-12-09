@@ -53,6 +53,7 @@ class Dropzone:
         self.winkel = float(winkel)
         self.einmalig = einmalig
         self.rest = -1.0             # Sekunden bis zum Abwurf, -1: nichts faellig
+        self.besatzung = 0           # gekaufte Bots dazu (seit 0.34.188): Fahrer zuerst
         self.fahrzeug = None         # was hier gelandet ist und noch lebt
 
 
@@ -211,6 +212,9 @@ class SchlachtTeil:
         self._napalm_start = None
         self.belohnung_offen = False
         self.belohnung_wahl = 0
+        # Angekreuzte Besatzung je Fahrzeug (seit 0.34.188): {Art: Bots}. Bleibt
+        # die Runde ueber stehen - wer immer mit vollem Wagen kauft, kreuzt einmal an.
+        self.besatzung_wahl: dict = {}
         self._sl_meldung = ""
 
     def dropzonen_anlegen(self) -> None:
@@ -318,6 +322,9 @@ class SchlachtTeil:
                 zone.rest -= dt
                 if zone.rest <= 0.0:
                     zone.rest = 0.0
+                    if zone.besatzung > 0 and getattr(fahrzeug_modul.ARTEN.get(zone.art), "ist_heli", False):
+                        self.luft_ankunft(zone)            # seit 0.34.188: ohne Schirm
+                        continue
                     ab = Abwurf(zone)
                     if truppenkapsel.ist(ab.art):
                         self.truppenkapsel_faellt(ab)      # seit 0.34.186
@@ -598,6 +605,9 @@ class SchlachtTeil:
             fahrer = self.bot_ans_steuer(b, zone.team)
             if getattr(zone, "st_welle", False):
                 fahrer.st_welle = True
+        elif getattr(zone, "besatzung", 0) > 0:
+            # Gekaufte Besatzung (seit 0.34.188): sie sitzt schon drin.
+            self.besatzung_setzen(b, zone.team, zone.besatzung)
         if zone.einmalig and zone in self.dropzonen:
             # Die gekaufte Zone gilt einmal; danach verschwindet sie.
             self.dropzonen.remove(zone)
@@ -970,16 +980,110 @@ class SchlachtTeil:
     def belohnungen() -> list:
         return list(S["belohnungen"])
 
+    # ---- Besatzung zum Fahrzeug (seit 0.34.188) ----------------------------
+    @staticmethod
+    def besatzung_plaetze(was: str) -> int:
+        """So viele Bots kann man zu `was` kaufen: Fahrer und Mitfahrer
+        (werte "plaetze"). 0 fuer alles andere - und fuer den Flakwagen, der
+        ohnehin mit Bot kommt (nur_bot)."""
+        art = fahrzeug_modul.ARTEN.get(was)
+        if art is None or art.werte.get("nur_bot"):
+            return 0
+        return 1 + int(art.werte.get("plaetze", 0))
+
+    @staticmethod
+    def belohnung_preis(was: str, besatzung: int = 0) -> int:
+        """Der Preis mit `besatzung` Bots dazu (je Bot K.SCHLACHT besatzung preis)."""
+        kosten = next((c for n, c, _t in S["belohnungen"] if n == was), 0)
+        return int(kosten) + max(0, int(besatzung)) * int(S["besatzung"]["preis"])
+
+    def besatzung_grenze(self) -> int:
+        """So viele gekaufte Besatzungs-Bots darf eine Seite zugleich haben."""
+        b = S["besatzung"]
+        return max(int(b["mindestens"]), int(b["faktor"] * max(1, int(getattr(self, "schlacht_seite", 1)))))
+
+    def besatzung_im_einsatz(self, team: int) -> int:
+        """Lebende Besatzungs-Bots dieser Seite und die, die noch kommen."""
+        n = sum(1 for k in self.kaempfer.values()
+                if getattr(k, "besatzung", False) and k.team == team and k.lebt)
+        zonen = [z for z in self.dropzonen if z.team == team]
+        n += sum(int(getattr(z, "besatzung", 0)) for z in zonen)
+        n += sum(int(getattr(a.zone, "besatzung", 0)) for a in self.abwuerfe
+                 if a.team == team and a.zone not in zonen)
+        return n
+
+    def besatzung_setzen(self, b, team: int, anzahl: int) -> list:
+        """`anzahl` neue Bots in den Wagen `b`: erst ans Steuer, dann auf die
+        Plaetze (im Kampfheli: der Schuetze). Wie die Fallschirmjaeger
+        zusaetzliche Bots (`verstaerkung`), die nicht wiederkommen."""
+        raus = []
+        for i in range(max(0, int(anzahl))):
+            if i == 0:
+                k = self.bot_ans_steuer(b, team)
+            else:
+                if len(b.mitfahrer) >= int(b.werte.get("plaetze", 0)):
+                    break
+                k = self._bot_dazu(team)
+                k.verstaerkung = True
+                k.darf_fahren = False
+                k.pos.update(b.pos)
+                if hasattr(k, "vorher"):
+                    k.vorher.update(b.pos)
+                k.unverwundbar = 0.0
+                self._aufsitzen(k, b)
+            k.besatzung = True
+            raus.append(k)
+        return raus
+
+    def luft_ankunft(self, zone: Dropzone):
+        """Ein Luftfahrzeug mit Pilot (seit 0.34.188, gewuenscht: "soll sich
+        einfach von oben, also ueber der Cam, absenken und auf Flughoehe gehen,
+        also gar nicht landen"): kein Schirm - es erscheint hoch ueber der
+        Zone, schon im Flug, und sinkt auf seine Flughoehe."""
+        w = self.welt
+        B = S["besatzung"]
+        unten = w.oberste_ebene(zone.pos)
+        winkel = zone.winkel
+        feind = self.schlacht_basis(1 - zone.team) if zone.team in (0, 1) else None
+        if feind is not None and feind.distance_to(zone.pos) > 1.0:
+            hin = feind - zone.pos
+            winkel = math.degrees(math.atan2(hin.y, hin.x))
+        b = fahrzeug_modul.neu(zone.art, zone.pos, unten, winkel)
+        w.dazu(b)
+        b.start = (pygame.Vector2(zone.pos), unten, winkel)
+        b.basis_team = zone.team
+        b.gekauft = zone.einmalig
+        b.dropzone = zone
+        b.luft = True
+        b.hoehe = float(B["luft_hoehe"])
+        b.anflug = float(B["luft_sinken"])
+        b.flug_v = float(b.werte["flug_reise"])
+        b.flugstufe = len(w.ebenen) - 1
+        self.fahrzeuge.append(b)
+        zone.fahrzeug = b
+        self.besatzung_setzen(b, zone.team, zone.besatzung)
+        w.klang("drohne", 1.0, zone.pos, unten)
+        if zone.einmalig and zone in self.dropzonen:
+            self.dropzonen.remove(zone)
+        return b
+
     def belohnung_pruefen(self, k, was: str, punkt, gratis: bool = False,
-                          punkt2=None) -> str:
+                          punkt2=None, besatzung: int = 0) -> str:
         """Leer, wenn der Kauf geht - sonst warum nicht. `gratis`: der
         ADMIN-Schalter (seit 0.34.100) - spart nur die Punkte, nicht die
-        anderen Pruefungen."""
+        anderen Pruefungen. `besatzung`: so viele Bots dazu (seit 0.34.188)."""
         d = dict((n, (kosten, text)) for n, kosten, text in S["belohnungen"])
         if was not in d:
             return "UNBEKANNT"
-        if not gratis and getattr(k, "schlacht_punkte", 0) < d[was][0]:
+        besatzung = int(besatzung)
+        if besatzung < 0 or besatzung > self.besatzung_plaetze(was):
+            return "SO VIELE PLÄTZE HAT ER NICHT"
+        if not gratis and getattr(k, "schlacht_punkte", 0) < self.belohnung_preis(was, besatzung):
             return "ZU WENIG PUNKTE"
+        if besatzung and k.team in (0, 1):
+            grenze = self.besatzung_grenze()
+            if self.besatzung_im_einsatz(k.team) + besatzung > grenze:
+                return "HÖCHSTENS %d BOTS ALS BESATZUNG" % grenze
         e = self.welt.ebene(0)
         if not (0 <= punkt.x < e.pixel_breite and 0 <= punkt.y < e.pixel_hoehe):
             return "AUSSERHALB DER KARTE"
@@ -1042,17 +1146,19 @@ class SchlachtTeil:
         return ""
 
     def belohnung_kaufen(self, k, was: str, punkt, gratis: bool = False,
-                         punkt2=None) -> str:
+                         punkt2=None, besatzung: int = 0) -> str:
         """Beim Gastgeber: pruefen, Punkte abziehen, ausfuehren. Gratis nur
         fuer den ADMIN (darf_gratis) - was ein anderer schickt, zaehlt nicht."""
         punkt = pygame.Vector2(punkt)
         gratis = bool(gratis) and self.darf_gratis(k)
         if was == "napalm" and punkt2 is None:
             return "RICHTUNG WÄHLEN"
-        grund = self.belohnung_pruefen(k, was, punkt, gratis=gratis, punkt2=punkt2)
+        grund = self.belohnung_pruefen(k, was, punkt, gratis=gratis, punkt2=punkt2,
+                                       besatzung=besatzung)
         if grund:
             return grund
-        kosten = next(c for n, c, _t in S["belohnungen"] if n == was)
+        besatzung = int(besatzung)
+        kosten = self.belohnung_preis(was, besatzung)
         if not gratis:
             k.schlacht_punkte -= kosten
         if was == "aufklaerung":
@@ -1071,6 +1177,7 @@ class SchlachtTeil:
                                                  k.team, k.fraktion, von=k))
             return ""
         zone = Dropzone(punkt, k.team, was, 0.0, einmalig=True)
+        zone.besatzung = besatzung
         # Eine Kapsel (gerufene Waffe, seit 0.34.155) kommt viel schneller.
         zone.rest = (kapsel_modul.daten()["vorlauf"] if kapsel_modul.ist_kapsel(was)
                      else S["abwurf"]["vorlauf_kauf"])
@@ -1787,6 +1894,39 @@ class SchlachtTeil:
             return kurz
         return text.split(": ", 1)[1] if ": " in text else text
 
+    # Die Kaestchen der Besatzung (seit 0.34.188): rechts in der Zeile, vor dem
+    # Preis (fuer den bleiben PREIS_BREIT Pixel), KAESTCHEN gross, im Abstand
+    # KAESTCHEN_SCHRITT. Das erste ist der Fahrer.
+    KAESTCHEN = 6
+    KAESTCHEN_SCHRITT = 7
+    PREIS_BREIT = 12
+
+    @classmethod
+    def _kaestchen(cls, i: int, bauen: bool = False) -> list:
+        """Die Rechtecke der Kaestchen in Zeile `i` (leer ohne Plaetze)."""
+        r = cls._belohnung_zeile(i, bauen)
+        if not r.width:
+            return []
+        n = cls.besatzung_plaetze(S["belohnungen"][i][0])
+        x = r.right - 4 - cls.PREIS_BREIT - 3 - n * cls.KAESTCHEN_SCHRITT + 1
+        y = r.y + (r.height - cls.KAESTCHEN) // 2
+        return [pygame.Rect(x + j * cls.KAESTCHEN_SCHRITT, y, cls.KAESTCHEN, cls.KAESTCHEN)
+                for j in range(n)]
+
+    def besatzung_fuer(self, was: str) -> int:
+        """Wie viele Bots zu `was` angekreuzt sind (nie mehr als Plaetze)."""
+        wahl = self.__dict__.get("besatzung_wahl") or {}
+        return max(0, min(self.besatzung_plaetze(was), int(wahl.get(was, 0))))
+
+    def besatzung_aendern(self, was: str, um: int = 0, auf=None) -> None:
+        """Ein Kaestchen mehr oder weniger (`um`) oder genau `auf` Bots."""
+        n = self.besatzung_fuer(was) + um if auf is None else int(auf)
+        n = max(0, min(self.besatzung_plaetze(was), n))
+        if "besatzung_wahl" not in self.__dict__:
+            self.besatzung_wahl = {}
+        self.besatzung_wahl[was] = n
+        self.welt.klang("aufheben", 0.35)
+
     def belohnung_ereignis(self, ev) -> bool:
         """Tasten und Maus, solange das Menue offen ist. True: verbraucht."""
         if not self.belohnung_offen:
@@ -1815,6 +1955,13 @@ class SchlachtTeil:
                     stelle = 0
                 self._wahl(reihe[(stelle + schritt) % len(reihe)])
                 return True
+            if (ev.key in (pygame.K_LEFT, pygame.K_a, pygame.K_RIGHT, pygame.K_d)
+                    and 0 <= self.belohnung_wahl < len(liste)):
+                # Besatzung (seit 0.34.188): rechts ein Bot mehr, links einer weniger.
+                was = liste[self.belohnung_wahl][0]
+                if self.besatzung_plaetze(was):
+                    self.besatzung_aendern(was, 1 if ev.key in (pygame.K_RIGHT, pygame.K_d) else -1)
+                return True
             return True
         if ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 3:
             if self._napalm_start is not None:
@@ -1824,6 +1971,15 @@ class SchlachtTeil:
             return True
         if ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
             maus = self.app.zu_spiel(ev.pos)
+            for i in range(len(liste)):
+                for j, kr in enumerate(self._kaestchen(i, self.stellung)):
+                    if kr.inflate(2, 6).collidepoint(maus):
+                        # Wie Sterne: ein Klick fuellt bis hierher, ein Klick
+                        # auf das letzte volle nimmt es weg.
+                        was = liste[i][0]
+                        self.besatzung_aendern(was, auf=j if self.besatzung_fuer(was) == j + 1 else j + 1)
+                        self._wahl(i)
+                        return True
             for i in range(len(liste)):
                 if self._belohnung_zeile(i, self.stellung).collidepoint(maus):
                     self._wahl(i)
@@ -1869,6 +2025,7 @@ class SchlachtTeil:
         if ich is None:
             return False
         gratis = bool(getattr(self, "belohnung_gratis", False)) and self._ist_admin_lokal()
+        besatzung = self.besatzung_fuer(was)
         punkt2 = None
         if was == "napalm":
             # Zwei Klicks (seit 0.34.101): erst der Start, dann die Richtung.
@@ -1883,12 +2040,16 @@ class SchlachtTeil:
                 return False
             punkt, punkt2 = self._napalm_start, pygame.Vector2(punkt)
         if self.ist_gastgeber:
-            grund = self.belohnung_kaufen(ich, was, punkt, gratis=gratis, punkt2=punkt2)
+            grund = self.belohnung_kaufen(ich, was, punkt, gratis=gratis, punkt2=punkt2,
+                                          besatzung=besatzung)
         else:
-            grund = self.belohnung_pruefen(ich, was, punkt, gratis=gratis, punkt2=punkt2)
+            grund = self.belohnung_pruefen(ich, was, punkt, gratis=gratis, punkt2=punkt2,
+                                           besatzung=besatzung)
             if not grund:
                 nachricht = {"t": "belohnung", "was": was,
                              "x": round(punkt.x, 1), "y": round(punkt.y, 1)}
+                if besatzung:
+                    nachricht["bots"] = besatzung          # seit 0.34.188
                 if punkt2 is not None:
                     nachricht["x2"] = round(punkt2.x, 1)
                     nachricht["y2"] = round(punkt2.y, 1)
@@ -1933,6 +2094,7 @@ class SchlachtTeil:
                 continue
             gewaehlt = i == self.belohnung_wahl
             bis = self.gesperrt_bis(name)            # seit 0.34.129: noch nicht frei
+            kosten = self.belohnung_preis(name, self.besatzung_fuer(name))   # mit Besatzung
             leistbar = (gratis or punkte >= kosten) and not bis
             pygame.draw.rect(ziel, (46, 34, 22) if gewaehlt else (22, 17, 12), r)
             pygame.draw.rect(ziel, K.C_AMBER if gewaehlt else (64, 50, 36), r, 1)
@@ -1946,6 +2108,8 @@ class SchlachtTeil:
                 SCHRIFT.zeichnen(ziel, str(taste[i]), links, oben, K.C_MUTED if leistbar else K.C_MUTED_DK, 1)
                 links += 9
             SCHRIFT.zeichnen(ziel, self._kurzname(name, text), links, oben, farbe, 1)
+            if not bis:
+                self._kaestchen_zeichnen(ziel, i, name, leistbar)
             # Gesperrt: nur die Zeit ("0:46"), damit lange Namen Platz haben.
             SCHRIFT.zeichnen(ziel, bis.replace("IN ", "") or ("0" if gratis else "%d" % kosten),
                              r.right - 4, oben,
@@ -1955,6 +2119,13 @@ class SchlachtTeil:
             name_, kosten_, text_ = S["belohnungen"][wahl_]
             hilfe_ = S["belohnung_hilfe"].get(name_, "")
             bis_ = self.gesperrt_bis(name_)
+            bots_ = self.besatzung_fuer(name_)
+            if bots_:
+                kosten_ = self.belohnung_preis(name_, bots_)
+                text_ = "%s +%d BOT%s" % (text_, bots_, "S" if bots_ > 1 else "")
+            elif self.besatzung_plaetze(name_):
+                # Was die Kaestchen tun, steht hier, solange keins angekreuzt ist.
+                hilfe_ = "KÄSTCHEN = BOTS (+%d P), 1. FÄHRT [A/D]" % S["besatzung"]["preis"]
             SCHRIFT.zeichnen(ziel, "%s  %d P%s" % (text_, kosten_, ("  FREI " + bis_) if bis_ else ""),
                              16, self._belohnung_hilfe_rect(self.stellung).y + 2, K.C_CREAM, 1)
             if hilfe_:
@@ -1980,6 +2151,20 @@ class SchlachtTeil:
             hilfe = "2. [KLICK AUF DIE KARTE] WOHIN   [RECHTSKLICK] ZURÜCK   [TAB] ZU"
         SCHRIFT.zeichnen(ziel, hilfe, K.GAME_W // 2, K.GAME_H - 18, K.C_MUTED, 1,
                          ausrichtung="mitte")
+
+    def _kaestchen_zeichnen(self, ziel, i: int, name: str, leistbar: bool) -> None:
+        """Die Kaestchen der Besatzung in Zeile `i`: angekreuzt gefuellt, das
+        erste (Fahrer) mit hellerem Rand."""
+        voll = self.besatzung_fuer(name)
+        for j, kr in enumerate(self._kaestchen(i, self.stellung)):
+            an = j < voll
+            rand = (K.C_AMBER if an else (120, 96, 64)) if leistbar else (70, 56, 40)
+            if j == 0 and not an:
+                rand = (150, 126, 90) if leistbar else (84, 68, 50)
+            pygame.draw.rect(ziel, (14, 11, 8), kr)
+            pygame.draw.rect(ziel, rand, kr, 1)
+            if an:
+                pygame.draw.rect(ziel, K.C_AMBER if leistbar else K.C_MUTED_DK, kr.inflate(-2, -2))
 
     def _belohnung_karte(self, ziel, ich) -> None:
         """Die Karte der Tafel: einmal auf der Spielflaeche und - wenn das

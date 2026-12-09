@@ -332,10 +332,15 @@ class BotHirn(Taktik):
         if not k.lebt:
             return ein
         beiwagen = False
+        hinten = None                 # "heli": Schuetze im Kampfheli, "wagen": hinten drauf
         if getattr(k, "mitfahrt", None) is not None:
-            if getattr(k.mitfahrt, "art", "") != "krad":
-                # Hinten auf dem Panzerwagen (seit 0.34.96): der Fahrer setzt ab.
-                return ein
+            if getattr(k.mitfahrt, "ist_kampfheli", False):
+                hinten = "heli"       # seit 0.34.188: er fuehrt die Waffen
+            elif getattr(k.mitfahrt, "art", "") != "krad":
+                # Hinten auf dem Panzerwagen (seit 0.34.96): ein Bot-Fahrer setzt
+                # ab; faehrt ein Mensch oder niemand, entscheidet er selbst
+                # (seit 0.34.188, _hinten_drauf).
+                hinten = "wagen"
             # Im Beiwagen (seit 0.34.143): er sieht, zielt und schiesst wie zu
             # Fuss - laufen, werfen und aussteigen nicht (Gefecht._mitfahren
             # nimmt nur Abzug, Zeiger und Nachladen). Absitzen tut er, wenn
@@ -362,6 +367,10 @@ class BotHirn(Taktik):
             if self.ziel is not None:
                 ein["ziel"] = [round(self.ziel.pos.x, 1), round(self.ziel.pos.y, 1)]
             return ein
+        if hinten == "heli":
+            return self._heli_schuetze(dt, ein)
+        if hinten == "wagen":
+            return self._hinten_drauf(dt, ein)
         # Am Steuer (seit 0.34.71) - und wer fahren darf, aber keinen Wagen
         # hat, geht zum naechsten freien.
         if k.fahrzeug is not None:
@@ -2774,21 +2783,8 @@ class BotHirn(Taktik):
             ein["gl"] = [gas, round(max(-1.0, min(1.0, diff / 20.0)), 2)]
             ein["will"] = [round(b.vorn.x, 2), round(b.vorn.y, 2)]
             ein["ziel"] = [round(ort.x, 1), round(ort.y, 1)]
-            freunde = any(x.lebt and x.team == k.team and x is not k
-                          and x.pos.distance_to(ort) <= kb["freunde_abstand"] for x in g.kaempfer.values())
-            if freunde:
-                return ein
-            kd, rd = f["kanone"], f["raketen"]
-            ein["feuert"] = dist <= kd["reichweite"] and abs(diff) <= kd["bogen"] - 10.0
-            fahrzeug = getattr(z, "ist_fahrzeug", False)
-            ein["zielt"] = (b.raketen > 0 and abs(diff) <= rd["bogen"]
-                            and rd["min_weite"] <= dist <= rd["reichweite"] * 0.9
-                            and (fahrzeug or dist >= kb["raketen_ab"]))
-            if (fahrzeug and b.lenkraketen > 0 and abs(diff) <= 60.0
-                    and dist <= f["lenkraketen"]["reichweite"]
-                    and jetzt >= self.__dict__.get("_lenk_bis", 0.0)):
-                ein["knoepfe"].append("nahkampf")         # F: Lenkrakete
-                self._lenk_bis = jetzt + kb["lenk_pause"]
+            if b.schuetze is None:
+                self._heli_waffen(b, ein, z)          # allein: er schiesst selbst
             return ein
         if heim:
             ziel = pygame.Vector2(basis)
@@ -2807,6 +2803,100 @@ class BotHirn(Taktik):
         ein["gl"] = [gas, round(max(-1.0, min(1.0, diff / 20.0)), 2)]
         ein["will"] = [round(b.vorn.x, 2), round(b.vorn.y, 2)]
         ein["ziel"] = [round(b.pos.x + b.vorn.x * 200, 1), round(b.pos.y + b.vorn.y * 200, 1)]
+        return ein
+
+    def _heli_waffen(self, b, ein: dict, z) -> None:
+        """Die drei Waffen des Kampfhelis auf `z` (Pilot allein oder Schuetze):
+        die Kanone, wenn der Turm ihn erreicht, Raketen, wenn die Nase auf ihn
+        zeigt, Lenkraketen auf Fahrzeuge. Nicht, wenn eigene Leute dort stehen."""
+        k = self.k
+        g = self.g
+        f = b.werte
+        kb = K.BOTS["kampfheli"]
+        ort = pygame.Vector2(z.pos)
+        weg = ort - b.pos
+        dist = weg.length()
+        diff = _winkel_diff(b.winkel, math.degrees(math.atan2(weg.y, weg.x)))
+        ein["ziel"] = [round(ort.x, 1), round(ort.y, 1)]
+        if any(x.lebt and x.team == k.team and x is not k and x.pos.distance_to(ort) <= kb["freunde_abstand"]
+               for x in g.kaempfer.values()):
+            return
+        kd, rd = f["kanone"], f["raketen"]
+        ein["feuert"] = dist <= kd["reichweite"] and abs(diff) <= kd["bogen"] - 10.0
+        fahrzeug = getattr(z, "ist_fahrzeug", False)
+        ein["zielt"] = (b.raketen > 0 and abs(diff) <= rd["bogen"]
+                        and rd["min_weite"] <= dist <= rd["reichweite"] * 0.9
+                        and (fahrzeug or dist >= kb["raketen_ab"]))
+        jetzt = g.welt.zeit
+        if (fahrzeug and b.lenkraketen > 0 and abs(diff) <= 60.0
+                and dist <= f["lenkraketen"]["reichweite"]
+                and jetzt >= self.__dict__.get("_lenk_bis", 0.0)):
+            ein["knoepfe"].append("nahkampf")         # F: Lenkrakete
+            self._lenk_bis = jetzt + kb["lenk_pause"]
+
+    def _heli_schuetze(self, dt: float, ein: dict) -> dict:
+        """Vorn im Kampfheli (seit 0.34.188): er sieht von oben, dreht die
+        Kanone auf den Gegner und schiesst - fliegen tut der Pilot. Ohne
+        Gegner schaut er nach vorn. Aussteigen nie von selbst."""
+        k = self.k
+        b = k.mitfahrt
+        z = self.ziel if self.ziel is not None and self.ziel_ok(self.ziel) else None
+        ein["ziel"] = [round(b.pos.x + b.vorn.x * 200, 1), round(b.pos.y + b.vorn.y * 200, 1)]
+        if z is not None and b.in_der_luft:
+            self._heli_waffen(b, ein, z)
+        ein["knoepfe"] = [x for x in ein["knoepfe"] if x != "nutzen"]
+        return ein
+
+    def _hinten_drauf(self, dt: float, ein: dict) -> dict:
+        """Hinten auf einem Panzerwagen (seit 0.34.188). Faehrt ein Bot, setzt
+        der ab (_absetzen_pruefen). Faehrt ein Mensch oder niemand, steigt er
+        selbst ab, wo es Sinn hat: der Wagen haelt eine Weile, ein Gegner ist
+        nah und der Wagen langsam, es faehrt niemand - und spaetestens nach
+        `mitfahrer_hoechstens` s beim naechsten Halt (K.SCHLACHT). Parkt der
+        Bot-Fahrer `mitfahrer_bot_stand` s, steigen sie auch ab."""
+        k = self.k
+        b = k.mitfahrt
+        s = K.SCHLACHT
+        jetzt = self.g.welt.zeit
+        merk = self.__dict__.get("_hinten")
+        fahrer = b.fahrer
+        if merk is None or merk[0] is not b or merk[3] is not fahrer:
+            # [Wagen, seit wann (dieser Fahrer), wie lange er steht, Fahrer,
+            # schon gefahren, wo er zuletzt stand]
+            self._hinten = merk = [b, jetzt, 0.0, fahrer, False, pygame.Vector2(b.pos)]
+        tempo = b.geschw.length() if getattr(b, "geschw", None) is not None else 0.0
+        # "Steht" heisst: kommt nicht vom Fleck. Nach dem Tempo allein zaehlte
+        # ein Bot-Fahrer, der beim Parken immer wieder kurz anruckt, nie als stehend.
+        if b.pos.distance_to(merk[5]) > K.SCHLACHT["mitfahrer_fleck"]:
+            merk[5] = pygame.Vector2(b.pos)
+            merk[2] = 0.0
+            merk[4] = merk[4] or tempo > 40.0 or jetzt - merk[1] > 1.0
+        else:
+            merk[2] += dt
+        dauer = jetzt - merk[1]
+        z = self.ziel if self.ziel is not None and self.ziel_ok(self.ziel) else None
+        if z is not None:
+            ein["ziel"] = [round(z.pos.x, 1), round(z.pos.y, 1)]
+        feind_nah = (z is not None and z.pos.distance_to(b.pos) < s["absetzen_vor"]
+                     and tempo < s["mitfahrer_langsam"])
+        bot_faehrt = fahrer is not None and getattr(fahrer, "ist_bot", False)
+        if bot_faehrt:
+            # Der Bot setzt sie selbst ab. Parkt er aber nach der Fahrt (am Ziel,
+            # oder er weiss nicht weiter), sitzen sie nicht ewig hinten.
+            # Und wer selbst einen Gegner nah sieht, waehrend der Wagen kaum
+            # faehrt, wartet nicht auf ihn (ausserhalb der SCHLACHT setzt der
+            # Bot gar nicht ab: _absetzen_pruefen).
+            raus = (feind_nah or (dauer >= s["mitfahrer_hoechstens"] and tempo < s["mitfahrer_langsam"])
+                    or (merk[4] and merk[2] >= s["mitfahrer_bot_stand"]))
+        elif fahrer is None:
+            # Niemand faehrt: warten, ob einer kommt - ausser es wird gekaempft.
+            raus = feind_nah or dauer >= s["mitfahrer_warten"]
+        else:
+            # Ein Mensch faehrt: er haelt zum Absetzen (erst nachdem er gefahren ist).
+            raus = (feind_nah or (merk[4] and merk[2] >= s["mitfahrer_stand"])
+                    or (dauer >= s["mitfahrer_hoechstens"] and tempo < s["mitfahrer_langsam"]))
+        if raus and k.treppe_rest <= 0.0:
+            ein["knoepfe"].append("nutzen")
         return ein
 
     def _schrauber_steuern(self, b, ein: dict, dt: float) -> dict:

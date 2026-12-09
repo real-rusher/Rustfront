@@ -166,6 +166,24 @@ koennte fuer Helis und fuer Ziele auf anderen Etagen gelten.
   **Anhaengen** von Fahrzeugen gibt es nicht - Fahrzeuge werden nur in der
   Zone hinter dem Wagen repariert.
 
+## Was 0.34.188 dazukam (Kampfheli zu zweit, Besatzung)
+
+* Kampfheli: `plaetze=1` (der Schuetze). `Kampfheli.schuetze` ist der erste
+  lebende Mitfahrer, `waffen_fuehrer` der Schuetze oder - allein - der
+  Pilot. Kanone, Raketen und Lenkrakete folgen dessen Zeiger und Knoepfen
+  (`Gefecht._mitfahren`); der Pilot fliegt. Einsteigen als Schuetze nur am
+  Boden, in der Luft steigt keiner aus. Ohne Pilot rutscht der Schuetze ans
+  Steuer (`Gefecht._mitfahrer_nachziehen`). Bild: `kampfheli_schuetze_*`
+  unter der vorderen Kanzel (`art_kampfheli.schuetze_zeichnen`).
+* Bots: `BotHirn._heli_schuetze` (Waffen ueber `_heli_waffen`, wie sonst der
+  Bot-Pilot) und `_hinten_drauf` fuer Mitfahrer auf Panzerwagen (Regeln in
+  K.SCHLACHT `mitfahrer_*`).
+* SCHLACHT: Kaestchen je Platz in der Nachschubtafel, `besatzung` an der
+  Dropzone; `SchlachtTeil.besatzung_setzen` setzt die Bots beim Landen,
+  `luft_ankunft` laesst Tragschrauber und Kampfheli mit Pilot von oben
+  sinken (`Tragschrauber.anflug`, K.SCHLACHT `besatzung`).
+* Raketen: `effekte.rakete_einschlag`.
+
 ## Was 0.34.187 gebaut hat (Kampfheli)
 
 * `dustfront/fahrzeug.py`: `Kampfheli(Tragschrauber)`. Er erbt Flug,

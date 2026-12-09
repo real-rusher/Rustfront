@@ -2904,6 +2904,9 @@ class Tragschrauber(Buggy):
 
     schatten_bild = "tragschrauber_schatten"
     explosion_art = "absturz"
+    # Anflug von oben (seit 0.34.188, gekauft mit Pilot): so viele px/s sinkt er
+    # auf seine Flughoehe; 0 = er fliegt schon dort.
+    anflug = 0.0
 
     @property
     def bild(self) -> str:
@@ -3010,7 +3013,14 @@ class Tragschrauber(Buggy):
                 self._aufsetzen()
         else:
             soll = f["hoehe"] + f["stufe_px"] * (self.flugstufe - self.ebene)
-            self.hoehe += (soll - self.hoehe) * min(1.0, f["steigen"] * dt)
+            if self.anflug > 0.0 and self.hoehe > soll:
+                # Gleichmaessig herunter, nicht mit einem Satz aus 460 px Hoehe.
+                self.hoehe = max(soll, self.hoehe - self.anflug * dt)
+                if self.hoehe <= soll + 0.5:
+                    self.anflug = 0.0
+            else:
+                self.anflug = 0.0
+                self.hoehe += (soll - self.hoehe) * min(1.0, f["steigen"] * dt)
 
     def hoehe_wechseln(self, um: int) -> None:
         """Eine Ebene hoeher oder tiefer fliegen (RMB steigt, R sinkt; seit
@@ -3169,7 +3179,8 @@ class Tragschrauber(Buggy):
     def netz_extra_setzen(self, wert) -> None:
         try:
             self.luft = bool(int(wert[0]))
-            self.hoehe = max(0.0, min(200.0, float(wert[1])))
+            # Bis 600 (seit 0.34.188): ein gekaufter Heli mit Pilot kommt von hoch oben.
+            self.hoehe = max(0.0, min(600.0, float(wert[1])))
             self.bomben = max(0, min(9, int(wert[2])))
             self.bomben_fall = [[float(b[0]), float(b[1]), float(b[2]), float(b[3]) if len(b) > 3 else 0.0]
                                 for b in wert[3][:4]]
@@ -3216,6 +3227,7 @@ class Kampfheli(Tragschrauber):
     schatten_bild = "kampfheli_schatten"
     zeichnet_selbst = True
     ist_kampfheli = True
+    besetzt_mit = 0                # beim Gast: ob vorn der Schuetze sitzt (0 oder 1)
     # In dieser Reihenfolge gehen die Lenkraketen weg (aussen zuerst, abwechselnd
     # links und rechts; Plaetze wie K.KAMPFHELI lenk_ort).
     LENK_REIHE = (1, 3, 0, 2)
@@ -3244,6 +3256,50 @@ class Kampfheli(Tragschrauber):
             return "kampfheli_wrack"
         return self._insassen_bild("kampfheli")
 
+    # ---- Pilot und Schuetze (seit 0.34.188) ----------------------------
+    # Gewuenscht: "Der Heli soll von zwei Leuten gesteuert werden, wobei einer
+    # die Waffe dreht und die Raketen feuert, und der andere den Heli steuert."
+    # Der Pilot ist `fahrer`; der Schuetze sitzt auf dem einen Platz
+    # (`mitfahrer`, K.KAMPFHELI plaetze) wie hinten auf einem Panzerwagen.
+    @property
+    def mitfahrer(self) -> list:
+        """Wer vorn als Schuetze sitzt (hoechstens einer). Beim Gast steht hier
+        nichts; er kennt nur die Zahl (`besetzt_mit`)."""
+        liste = self.__dict__.get("_mitfahrer")
+        if liste is None:
+            liste = self._mitfahrer = []
+        return liste
+
+    @property
+    def schuetze(self):
+        """Der Schuetze vorn (beim Gastgeber), sonst None."""
+        for k in self.__dict__.get("_mitfahrer") or ():
+            if getattr(k, "lebt", False):
+                return k
+        return None
+
+    @property
+    def waffen_fuehrer(self):
+        """Wer die Waffen fuehrt: der Schuetze; ist der Platz leer, der Pilot
+        selbst - allein ist man nicht wehrlos."""
+        s = self.schuetze
+        return s if s is not None else self.fahrer
+
+    @property
+    def mit_schuetze(self) -> bool:
+        """Sitzt vorn jemand - beim Gastgeber aus der Liste, beim Gast gemeldet."""
+        if self.nur_bild:
+            return self.besetzt_mit > 0
+        return self.schuetze is not None
+
+    def _schuetzen_bild(self) -> str:
+        """Die Auflage mit dem Schuetzen, in den Farben seiner Seite."""
+        s = self.schuetze
+        team = getattr(s, "team", -1) if s is not None else getattr(self, "team", -1)
+        if 0 <= team < len(K.TEAMS["kombi"]):
+            return "kampfheli_schuetze_%s_fahrer" % K.TEAMS["kombi"][team]["name"].lower()
+        return "kampfheli_schuetze_fahrer"
+
     # ---- Ablauf ---------------------------------------------------------
     def schritt(self, dt: float) -> None:
         super().schritt(dt)
@@ -3259,7 +3315,7 @@ class Kampfheli(Tragschrauber):
         for k in self._uhr:
             if k in ("kanone", "raketen", "lenk", "salve"):
                 self._uhr[k] = max(0.0, self._uhr[k] - dt)
-        if (self.fahrer is not None and self.in_der_luft and self.emp_rest <= 0.0
+        if (self.waffen_fuehrer is not None and self.in_der_luft and self.emp_rest <= 0.0
                 and not self.landen):
             self._schiessen_luft()
         else:
@@ -3278,7 +3334,8 @@ class Kampfheli(Tragschrauber):
         ohne Fahrer zurueck nach vorn."""
         d = self.werte["kanone"]
         soll = self.winkel
-        ziel = getattr(self.fahrer, "ziel", None) if self.fahrer is not None else None
+        fuehrer = self.waffen_fuehrer
+        ziel = getattr(fuehrer, "ziel", None) if fuehrer is not None else None
         if ziel is not None:
             weg = pygame.Vector2(ziel) - self.kanone_mitte()
             if weg.length_squared() > 64.0:
@@ -3333,7 +3390,7 @@ class Kampfheli(Tragschrauber):
 
     def _zielweite(self, von, richtung: float, weite_min: float, weite_max: float) -> float:
         """So weit, wie der Zeiger in dieser Richtung liegt (projiziert)."""
-        ziel = getattr(self.fahrer, "ziel", None)
+        ziel = getattr(self.waffen_fuehrer, "ziel", None)
         if ziel is None:
             return weite_max * 0.6
         weg = pygame.Vector2(ziel) - von
@@ -3355,8 +3412,8 @@ class Kampfheli(Tragschrauber):
         self.einschlaege.append([zeit, zeit, p.x, p.y, 0])
         self.muendung_rest = 0.05
         self.welt.klang(d["klang"], d["laut"], m, self.ebene)
-        if hasattr(self.fahrer, "zaehlen"):
-            self.fahrer.zaehlen("schuesse", 1.0, "heli_kanone")
+        if hasattr(self.waffen_fuehrer, "zaehlen"):
+            self.waffen_fuehrer.zaehlen("schuesse", 1.0, "heli_kanone")
 
     def _rakete_ab(self) -> None:
         r = self.werte["raketen"]
@@ -3369,7 +3426,7 @@ class Kampfheli(Tragschrauber):
         self._rohr = 1 - self._rohr
         start = self.pos + pygame.Vector2(self.werte["raketen_ort"][seite]).rotate(self.winkel)
         richtung = self.winkel
-        ziel = getattr(self.fahrer, "ziel", None)
+        ziel = getattr(self.waffen_fuehrer, "ziel", None)
         if ziel is not None:
             weg = pygame.Vector2(ziel) - start
             if weg.length_squared() > 400.0:
@@ -3382,8 +3439,8 @@ class Kampfheli(Tragschrauber):
         zeit = max(0.08, weit / r["tempo"])
         self.einschlaege.append([zeit, zeit, p.x, p.y, 1])
         self.welt.klang("rakete", 0.8, start, self.ebene)
-        if hasattr(self.fahrer, "zaehlen"):
-            self.fahrer.zaehlen("schuesse", 1.0, "heli_raketen")
+        if hasattr(self.waffen_fuehrer, "zaehlen"):
+            self.waffen_fuehrer.zaehlen("schuesse", 1.0, "heli_raketen")
 
     def lenk_ziel(self, punkt):
         """Das Ziel einer Lenkrakete: ein fremdes Fahrzeug (oder ein Boss)
@@ -3416,14 +3473,14 @@ class Kampfheli(Tragschrauber):
         platz = self.LENK_REIHE[(int(d["magazin"]) - self.lenkraketen) % len(self.LENK_REIHE)]
         self.lenkraketen -= 1
         start = self.pos + pygame.Vector2(self.werte["lenk_ort"][platz]).rotate(self.winkel)
-        punkt = getattr(self.fahrer, "ziel", None)
+        punkt = getattr(self.waffen_fuehrer, "ziel", None)
         ziel = self.lenk_ziel(punkt)
         zp = pygame.Vector2(punkt) if punkt is not None else start + self.vorn * 400.0
         self.lenk_flug.append([start.x, start.y, float(self.hoehe), self.winkel, d["tempo"],
                                d["flugzeit"], ziel, zp.x, zp.y])
         self.welt.klang("rakete", 1.0, start, self.ebene)
-        if hasattr(self.fahrer, "zaehlen"):
-            self.fahrer.zaehlen("schuesse", 1.0, "lenkrakete")
+        if hasattr(self.waffen_fuehrer, "zaehlen"):
+            self.waffen_fuehrer.zaehlen("schuesse", 1.0, "lenkrakete")
 
     def _flug_zaehlen(self, dt: float) -> None:
         """Granaten und Raketen im Flug: angekommen -> `treffer_neu`. Die
@@ -3478,6 +3535,8 @@ class Kampfheli(Tragschrauber):
                 teile.append(("kampfheli_lenkrakete", self.winkel,
                               pygame.Vector2(self.werte["lenk_ort"][platz]).rotate(self.winkel)))
         teile.append((self.bild, self.winkel, pygame.Vector2(0, 0)))
+        if not self.kaputt and self.mit_schuetze:
+            teile.append((self._schuetzen_bild(), self.winkel, pygame.Vector2(0, 0)))
         for name, winkel, versatz in teile:
             s = bilder.gedreht(name, winkel)
             if dunkel is not None:

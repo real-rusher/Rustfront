@@ -317,6 +317,28 @@ def _kanzel(b, fahrer, rnd):
     b.linien((150, 152, 120), [(28.2, -4.8), (13.4, -5.0)], 0.25)
 
 
+def schuetze_zeichnen(fahrer) -> pygame.Surface:
+    """Der Schuetze vorn in der Kanzel (seit 0.34.188), als Auflage auf den
+    Rumpf: nur die Figur, schon unter der vorderen Scheibe getoent - so
+    liegt das Glas nicht doppelt ueber dem leeren Sitz."""
+    nackt = _Blatt(N, G)
+    _insasse(nackt, fahrer, 33.4, 0.0, arme=5)
+    figur = nackt.fertig(rand=False)
+    b = _Blatt(N, G)
+    _insasse(b, fahrer, 33.4, 0.0, arme=5)
+
+    def glas():
+        b.poly(GLAS + (150,), [(40.4, -2.2), (39.0, -3.8), (30.4, -4.4), (30.4, 4.4), (39.0, 3.8),
+                               (40.4, 2.2)])
+        b.poly((236, 246, 246, 110), [(38.6, -3.4), (37.0, -3.6), (33.4, -0.6), (35.0, -0.4)])
+    _halb_durch(b, glas)
+    mit = b.fertig(rand=False)
+    maske = pygame.mask.from_surface(figur, 1)
+    raus = pygame.Surface(mit.get_size(), pygame.SRCALPHA)
+    maske.to_surface(raus, setsurface=mit, unsetcolor=(0, 0, 0, 0))
+    return raus
+
+
 def _sensorkopf(b):
     """Die Nase: der drehbare Sensorkopf mit zwei Fenstern, darueber das
     Nachtsichtgeraet des Piloten."""
@@ -670,3 +692,18 @@ def _kh_team(kombi):
 
 for _kombi in K.TEAMS["kombi"]:
     platzhalter("kampfheli_%s_fahrer" % _kombi["name"].lower())(_kh_team(_kombi))
+
+
+@platzhalter("kampfheli_schuetze_fahrer")
+def _kampfheli_schuetze():
+    return schuetze_zeichnen(_NEUTRAL)
+
+
+def _kh_schuetze_team(kombi):
+    def z():
+        return schuetze_zeichnen(_kombi_fahrer(kombi))
+    return z
+
+
+for _kombi in K.TEAMS["kombi"]:
+    platzhalter("kampfheli_schuetze_%s_fahrer" % _kombi["name"].lower())(_kh_schuetze_team(_kombi))

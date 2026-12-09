@@ -1725,7 +1725,9 @@ SCHLACHT = dict(
     # Kurze Namen fuer die Tafel (der volle steht unten, wenn man waehlt).
     nachschub_kurz=dict(munition="MUNITION", medkit="SANITÄT", aufklaerung="DROHNE",
                         truppenkapsel="TRUPPENKAPSEL", napalm="NAPALM", bau_sandsack="SANDSACKWALL",
-                        bau_ausbessern="AUSBESSERN", bau_mg="MG-NEST"),
+                        bau_ausbessern="AUSBESSERN", bau_mg="MG-NEST",
+                        # Seit 0.34.188 kurz: daneben stehen fuenf Kaestchen (Besatzung).
+                        panzerwagen="PZ-WAGEN"),
     # FREISCHALTEN (seit 0.34.129, Regel der Runde): was man kaufen kann, kommt
     # in Stufen - nicht nach festen Minuten, sondern nach dem Spielverlauf,
     # damit es bei 5 wie bei 30 Minuten passt. Der Verlauf ist der Anteil der
@@ -1833,6 +1835,29 @@ SCHLACHT = dict(
     krad_aufsitzen_weite=360.0,   # in den Beiwagen eines Krads (seit 0.34.143)
     absetzen_vor=650.0,
     nach_absetzen_tempo=70.0,   # px/s
+    # Bots hinten auf einem Wagen, den ein Mensch faehrt oder niemand (seit
+    # 0.34.188, gewuenscht: "dass die Bots auch irgendwann an einer sinnvollen
+    # Stelle aussteigen"): sie steigen ab, wenn der Wagen `mitfahrer_stand` s
+    # steht, nachdem er gefahren ist (der Fahrer haelt zum Absetzen), wenn ein
+    # Gegner naeher als `absetzen_vor` ist und der Wagen langsamer als
+    # `mitfahrer_langsam` px/s, wenn `mitfahrer_warten` s niemand ans Steuer
+    # kommt - und spaetestens nach `mitfahrer_hoechstens` s beim naechsten
+    # Halt, auch bei einem Bot-Fahrer.
+    mitfahrer_stand=2.5,
+    mitfahrer_langsam=60.0,
+    mitfahrer_warten=30.0,
+    mitfahrer_hoechstens=120.0,
+    mitfahrer_fleck=40.0,        # px: weniger weit bewegt heisst "steht"
+    mitfahrer_bot_stand=8.0,     # ein Bot-Fahrer parkt nach der Fahrt so lange: absteigen
+    # Besatzung zum Fahrzeug (seit 0.34.188, gewuenscht: "Kaestchen zum
+    # Ankreuzen neben jedem Fahrzeug, wo man mit jedem Kaestchen einen Bot
+    # hinzufuegt"): je Platz (Fahrer + werte "plaetze") ein Kaestchen, jeder
+    # Bot kostet `preis` Punkte mehr. Es sind zusaetzliche Bots wie die
+    # Fallschirmjaeger (`verstaerkung`); je Seite hoechstens `faktor` mal
+    # Kaempfer je Seite davon (mindestens `mindestens`). Ein Luftfahrzeug mit
+    # Pilot kommt ohne Schirm: es sinkt aus `luft_hoehe` mit `luft_sinken` px/s
+    # auf seine Flughoehe und landet nicht.
+    besatzung=dict(preis=1, faktor=2.0, mindestens=5, luft_hoehe=460.0, luft_sinken=120.0),
 )
 
 # Auf Luftziele zielen (seit 0.34.135): liegt der Zeiger so viel ausserhalb
@@ -2870,6 +2895,15 @@ KAMPFHELI = dict(
                      # Lenkraketen fuer einen Panzer.
                      radius=36.0, schaden=110.0, fahrzeug=300.0, volltreffer=1.5,
                      nachladen_luft=12.0, nachladen_boden=1.5),
+    # Wie gross die Einschlaege aussehen (seit 0.34.188, effekte.rakete_einschlag;
+    # 1.0 = eine Rakete der Salve). Nur das Bild, nicht der Schaden.
+    einschlag_rakete=1.0,
+    einschlag_lenk=1.7,
+    # Der Schuetze (seit 0.34.188): ein zweiter Platz, der Kanone, Raketen und
+    # Lenkraketen fuehrt - der Pilot fliegt nur. Ist der Platz leer, schiesst
+    # der Pilot selbst. Steigt der Pilot aus, rutscht der Schuetze ans Steuer.
+    plaetze=1,
+    schuetze=True,
 )
 
 # Der Flakwagen (seit 0.34.114): ein Laster mit einem Vierling auf der
@@ -6723,6 +6757,9 @@ for _name in ("kampfheli", "kampfheli_fahrer", "kampfheli_wrack", "kampfheli_sch
     BILD_MASS[_name] = (224, 224)
 for _team in TEAMS["kombi"]:
     BILD_MASS["kampfheli_%s_fahrer" % _team["name"].lower()] = (224, 224)
+    # Der Schuetze vorn (seit 0.34.188): eine Auflage auf den Rumpf.
+    BILD_MASS["kampfheli_schuetze_%s_fahrer" % _team["name"].lower()] = (224, 224)
+BILD_MASS["kampfheli_schuetze_fahrer"] = (224, 224)
 for _i in range(6):
     BILD_MASS["kampfheli_rotor_%d" % _i] = (192, 192)
     BILD_MASS["kampfheli_rotor_schatten_%d" % _i] = (192, 192)

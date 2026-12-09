@@ -903,6 +903,92 @@ def einschlag(welt, pos, ebene: int, groesse: float = 1.0) -> None:
     welt.klang("einschlag", min(1.0, 0.6 + 0.3 * g), pygame.Vector2(x, y), ebene)
 
 
+def raketen_code(richtung: float, groesse: float) -> float:
+    """Richtung und Groesse eines Raketeneinschlags in einer Zahl (fuer
+    Welt.explosion und das Netz): Groesse in Zehnteln * 1000 + Richtung."""
+    return float(int(round(max(0.1, min(9.9, groesse)) * 10)) * 1000 + int(round(richtung)) % 360)
+
+
+def rakete_einschlag(welt, pos, ebene: int, code: float) -> None:
+    """Eine Rakete des Kampfhelis schlaegt ein (seit 0.34.188, gewuenscht:
+    "realistischer und hochwertiger"). Wie ein Sprengkopf auf Sandboden, in
+    Stufen und mit der Flugrichtung (`raketen_code`):
+
+    1. Detonation: ein weisser Kern, sofort ein grosser orangefarbener Schein.
+    2. Druckwelle: ein scharfer heller Ring, dahinter ein Staubring, der ueber
+       den Boden rollt.
+    3. Feuerball: kurz und flach, in Flugrichtung gezogen - er kuehlt in einer
+       halben Sekunde ueber Orange und Rot zu Rauch ab.
+    4. Erdfontaene: ein Kegel aus Sand und Brocken, nach vorn geworfen, der
+       in hohem Bogen zurueckfaellt.
+    5. Splitter und Glut: schnelle Funken in einem Faecher nach vorn, ein paar
+       glimmende Stuecke, die abprallen und liegen bleiben.
+    6. Rauch: ein dunkler Kern, der aufsteigt, aussen grauer Qualm, der mit
+       dem Wind treibt und lange steht; dazu tief liegender Staub.
+    7. Am Boden: ein Brandfleck in Flugrichtung und ein kleiner Krater."""
+    groesse = max(0.4, int(code) // 1000 / 10.0)
+    richtung = float(int(code) % 1000)
+    r = _rnd(pos, 21)
+    g = groesse
+    x, y = pos[0], pos[1]
+    vor = (math.cos(math.radians(richtung)), math.sin(math.radians(richtung)))
+    wind = (9.0, -2.0)
+    # 1. Detonation
+    blitz(welt, x, y, 4, ebene, int(46 * g), 0.06)
+    blitz(welt, x + vor[0] * 6 * g, y + vor[1] * 6 * g, 8, ebene, int(120 * g), 0.22)
+    if hasattr(welt, "lichtblitz"):
+        welt.lichtblitz(pygame.Vector2(x, y), ebene, 70.0 * g)
+    # 2. Druckwelle
+    ring(welt, x, y, ebene, 4, 64 * g, 0.22, (252, 246, 228), deckung=0.9)
+    ring(welt, x, y, ebene, 6, 46 * g, 0.7, (206, 182, 136), deckung=0.75)
+    # 3. Feuerball, in Flugrichtung gezogen
+    for i in range(int(5 * g) + 3):
+        d = r.uniform(-4.0, 14.0) * g
+        q = r.uniform(-7.0, 7.0) * g
+        fx = x + vor[0] * d - vor[1] * q
+        fy = y + vor[1] * d + vor[0] * q
+        feuer(welt, r, fx, fy, r.uniform(1, 7), ebene, 3 * g, r.uniform(7, 12) * g, r.uniform(0.28, 0.5),
+              vx=vor[0] * r.uniform(10, 50), vy=vor[1] * r.uniform(10, 40), vz=r.uniform(18, 60),
+              verzoegert=r.uniform(0.0, 0.06))
+    # 4. Erdfontaene: ein Kegel nach vorn oben, der zurueckfaellt
+    for i in range(int(9 * g) + 3):
+        w = math.radians(richtung + r.gauss(0.0, 38.0))
+        v = r.uniform(50, 150) * g
+        rauch(welt, r, x, y, 2, ebene, "erde" if i % 3 else "staub", 3, r.uniform(6, 11) * g,
+              r.uniform(1.1, 1.8), vx=math.cos(w) * v, vy=math.sin(w) * v * 0.8,
+              vz=r.uniform(90, 200) * g, g=230.0, zaeh=1.3, verzoegert=r.uniform(0.0, 0.05))
+    brockenwurf(welt, r, x, y, 3, ebene, int(10 * g) + 2, 190.0 * g, "erde", (1, 3), hoch=(0.6, 1.4),
+                liegen=3.5, glut=0)
+    brockenwurf(welt, r, x, y, 3, ebene, int(3 * g) + 1, 150.0 * g, "stein", (1, 2), hoch=(0.5, 1.1),
+                liegen=4.0, glut=0)
+    # 5. Splitter: Funken im Faecher nach vorn, dazu Glut
+    funken(welt, r, x, y, 3, ebene, int(16 * g) + 6, 560.0 * g, 0.32, (255, 236, 176),
+           richtung=richtung, streuung=200.0, hoch=0.35)
+    funken(welt, r, x, y, 3, ebene, int(8 * g) + 2, 300.0 * g, 0.5, (255, 168, 70), hoch=0.7)
+    brockenwurf(welt, r, x, y, 4, ebene, int(3 * g), 240.0 * g, "metall", (1, 2), hoch=(0.3, 0.9),
+                liegen=5.0, glut=int(7 * g) + 2)
+    # 6. Rauch: dunkler Kern, der steigt; grauer Qualm, der treibt; Staub unten
+    for i in range(int(5 * g) + 2):
+        h = r.uniform(0.0, 1.0)
+        rauch(welt, r, x + r.uniform(-5, 5) * g + vor[0] * 4 * g, y + r.uniform(-4, 4) * g, 4 + h * 10,
+              ebene, "schwarz", 3 * g, r.uniform(9, 14) * g, r.uniform(2.4, 3.6),
+              vx=wind[0] + r.uniform(-8, 8), vy=wind[1] + r.uniform(-6, 6), vz=r.uniform(26, 52) * (0.7 + h),
+              zaeh=1.2, verzoegert=0.12 + h * 0.2, dicht=1.5)
+    for i in range(int(6 * g) + 2):
+        rauch(welt, r, x + r.uniform(-10, 10) * g, y + r.uniform(-8, 8) * g, r.uniform(6, 16), ebene,
+              "grau", 4 * g, r.uniform(11, 17) * g, r.uniform(3.8, 5.6),
+              vx=wind[0] * 1.6 + r.uniform(-6, 6), vy=wind[1] + r.uniform(-5, 5), vz=r.uniform(10, 26),
+              zaeh=1.0, verzoegert=r.uniform(0.35, 0.8), deckung=0.8)
+    staubwand(welt, r, x, y, ebene, 14 * g, int(8 * g) + 4, "staub", 170.0 * g, (4, 8), 1.4)
+    # 7. Am Boden
+    welt.brand_dekal(pygame.Vector2(x + vor[0] * 3 * g, y + vor[1] * 3 * g), ebene,
+                     1 if g < 1.5 else 2, -richtung)
+    if hasattr(welt, "krater"):
+        welt.krater(pygame.Vector2(x, y), ebene, 5.0 * g, int(abs(x) * 7 + abs(y) * 13))
+    welt.ruckeln(3.2 * g, "explosion", pygame.Vector2(x, y), ebene)
+    welt.klang("einschlag", min(1.0, 0.55 + 0.25 * g), pygame.Vector2(x, y), ebene)
+
+
 def werfer_explosion(welt, pos, ebene: int, radius: float) -> None:
     """Der Werfer geht hoch - die groesste Explosion des Spiels. In Stufen:
     ein weisser Blitz ueber das ganze Bild; ein Feuerball aus vielen Ballen,
@@ -1603,6 +1689,8 @@ ARTEN = {
     "werfer_start": lambda w, p, e, r: raketenstart(w, p, e, r),       # r = Steilheit * 1000 + Richtung
     "werfer_gross": lambda w, p, e, r: werfer_explosion(w, p, e, r),   # r = Radius
     "einschlag": lambda w, p, e, r: einschlag(w, p, e, max(0.4, r)),   # r = Groesse
+    # Raketen des Kampfhelis (seit 0.34.188): r = raketen_code(Richtung, Groesse).
+    "rakete_einschlag": lambda w, p, e, r: rakete_einschlag(w, p, e, r),
     "bombe": lambda w, p, e, r: bombe(w, p, e),
     "bombe_los": lambda w, p, e, r: bombe_los(w, p, e, r),            # r = Hoehe
     "heli_treffer": lambda w, p, e, r: heli_treffer(w, p, e, r),      # r = Hoehe (seit 0.34.127)

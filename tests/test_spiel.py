@@ -25908,6 +25908,336 @@ pruef("Netz (Gastgeber + Gast): der Gast sieht den Kampfheli in der Luft, Leucht
       all(_gsah187.values()), str(_gsah187))
 _w187.verlassen(); _ga187.verlassen()
 
+print("\n-- 0.34.188: Raketen-Einschlag, Kampfheli zu zweit, Besatzung zum Nachschub")
+from dustfront import testmodus as _TM188, fahrzeug as _FZ188, effekte as _EF188, regeln as _R199
+from dustfront.font import SCHRIFT as _SCH188
+# Raketen-Einschlag: eigene Art, Richtung und Groesse im Code, gestaffelt und reicher als "klein".
+_tm188 = _TM188.Testmodus(app, karte="staubtal_offen")
+_wt188 = _tm188.welt
+_code188 = _EF188.raketen_code(-45.0, 1.7)
+pruef("Raketen-Einschlag: eigene Art fuers Netz, Richtung (0-359) und Groesse stecken im Code",
+      "rakete_einschlag" in _EF188.ARTEN and int(_code188) % 1000 == 315 and int(_code188) // 1000 == 17,
+      str(_code188))
+_boden188 = []
+_wt188.krater = lambda *a_, **k_: _boden188.append("krater")
+_wt188.brand_dekal = lambda *a_, **k_: _boden188.append("brand")
+_p188 = pygame.Vector2(_tm188.ich.pos)
+_vor188 = len(_wt188.effekte)
+_wt188.explosion(_p188, 0, 8.0, "klein")
+_klein188 = len(_wt188.effekte) - _vor188
+_vor188 = len(_wt188.effekte)
+_wt188.explosion(_p188, 0, _EF188.raketen_code(0.0, 1.0), "rakete_einschlag")
+_neu188 = _wt188.effekte[_vor188:]
+_arten188 = set(f_.art for f_ in _neu188)
+_erde188 = [f_ for f_ in _neu188 if f_.art == "rauch" and f_.palette in ("erde", "staub") and f_.g > 0.0]
+pruef("... viel reicher als die kleine Explosion: Blitz, Ring, Feuer, Rauch, Funken, Brocken",
+      len(_neu188) > 3 * max(1, _klein188) and {"blitz", "ring", "feuer", "rauch", "funke", "brocken"} <= _arten188,
+      "%d / %d %s" % (len(_neu188), _klein188, sorted(_arten188)))
+pruef("... die Erdfontaene fliegt in Flugrichtung (nach rechts) und faellt zurueck; dazu Krater und Brandfleck",
+      len(_erde188) >= 5 and sum(f_.vx for f_ in _erde188) > 0.0 and all(f_.vz > 0.0 for f_ in _erde188)
+      and "krater" in _boden188 and "brand" in _boden188, "%d, %s" % (len(_erde188), _boden188))
+del _wt188.krater, _wt188.brand_dekal
+_tm188.verlassen()
+# Pilot und Schuetze: der Fahrerplatz zuerst, der zweite wird Schuetze und fuehrt die Waffen.
+_tm188 = _TM188.Testmodus(app, karte="staubtal_offen")
+_e188 = _tm188.welt.ebene(0)
+_rnd188 = random.Random(188)
+for _ in range(40000):
+    _tx188 = _rnd188.randrange(60, _e188.breite - 80)
+    _ty188 = _rnd188.randrange(30, _e188.hoehe - 50)
+    if all(not K.KACHELN[_e188.kachel(_tx188 + x_, _ty188 + y_)]["fest"]
+           for x_ in range(50) for y_ in range(30)):
+        break
+_z188 = lambda x_, y_: pygame.Vector2((_tx188 + x_ + 0.5) * K.TILE, (_ty188 + y_ + 0.5) * K.TILE)
+_kh188 = _tm188.fahrzeug_setzen("kampfheli", _z188(10, 15), 0, {"winkel": 0})
+_pi188 = _tm188.puppe_setzen(_kh188.ausstiegsorte(9.0)[0], 0, {"team": 0}, name="PILOT")
+_sc188 = _tm188.puppe_setzen(_kh188.ausstiegsorte(9.0)[1], 0, {"team": 0}, name="SCHUETZE")
+def _e188(k_, **w_):
+    z_ = w_.get("ziel", _kh188.pos + _kh188.vorn * 300)
+    _tm188._anwenden(k_, {"will": list(w_.get("will", (0, 0))), "ziel": [z_.x, z_.y],
+                          "knoepfe": list(w_.get("knoepfe", ())), "feuert": w_.get("feuert", False),
+                          "zielt": w_.get("zielt", False)})
+_e188(_sc188, knoepfe=["nutzen"])
+_tm188.schritt(K.FIXED_DT)
+pruef("Kampfheli: wer zuerst einsteigt, sitzt am Steuer - auch der, der 'Schuetze' heissen soll",
+      _kh188.fahrer is _sc188 and _kh188.schuetze is None and _kh188.werte["plaetze"] == 1)
+_tm188._fahrzeug_loesen(_sc188)
+_sc188.pos.update(_kh188.ausstiegsorte(9.0)[1])
+_e188(_pi188, knoepfe=["nutzen"])
+_tm188.schritt(K.FIXED_DT)
+for _ in range(int(0.6 / K.FIXED_DT)):
+    _tm188.schritt(K.FIXED_DT)
+_e188(_sc188, knoepfe=["nutzen"])
+_tm188.schritt(K.FIXED_DT)
+pruef("... ist der Fahrerplatz besetzt, steigt der zweite als Schuetze ein (fuehrt die Waffen)",
+      _kh188.fahrer is _pi188 and _kh188.schuetze is _sc188 and _kh188.waffen_fuehrer is _sc188
+      and _sc188.mitfahrt is _kh188 and _kh188.mit_schuetze)
+# Abheben (Pilot gibt Gas); dann feuert nur der Schuetze.
+for _ in range(int(1.5 / K.FIXED_DT)):
+    _e188(_pi188, will=(0, -1)); _e188(_sc188)
+    _tm188.schritt(K.FIXED_DT)
+for _ in range(int(2.5 / K.FIXED_DT)):
+    _e188(_pi188); _e188(_sc188)
+    _tm188.schritt(K.FIXED_DT)
+_gurt188 = _kh188.gurt
+for _ in range(int(0.8 / K.FIXED_DT)):
+    _e188(_pi188, feuert=True); _e188(_sc188)
+    _tm188.schritt(K.FIXED_DT)
+pruef("... in der Luft: drueckt der Pilot den Abzug, schiesst nichts (die Waffen hat der Schuetze)",
+      _kh188.luft and _kh188.gurt == _gurt188, "luft %s, Gurt %d -> %d" % (_kh188.luft, _gurt188, _kh188.gurt))
+_seite188 = _kh188.pos + pygame.Vector2(260, 0).rotate(_kh188.winkel + 55)
+for _ in range(int(1.2 / K.FIXED_DT)):
+    _e188(_pi188); _e188(_sc188, feuert=True, ziel=_seite188)
+    _tm188.schritt(K.FIXED_DT)
+_rel188 = (_kh188.kanone_winkel - _kh188.winkel + 180) % 360 - 180
+pruef("... der Schuetze dreht die Kinnkanone auf seinen Zeiger und schiesst",
+      _kh188.gurt < _gurt188 and 40.0 < _rel188 < 65.0, "Gurt %d, %.0f Grad" % (_kh188.gurt, _rel188))
+_rak188 = _kh188.raketen
+_e188(_pi188); _e188(_sc188, zielt=True)
+_tm188.schritt(K.FIXED_DT)
+for _ in range(int(1.0 / K.FIXED_DT)):
+    _e188(_pi188); _e188(_sc188)
+    _tm188.schritt(K.FIXED_DT)
+pruef("... [RMB] des Schuetzen feuert die Raketen", _kh188.raketen < _rak188, "%d -> %d" % (_rak188, _kh188.raketen))
+_e188(_sc188, knoepfe=["nutzen"])
+_tm188.schritt(K.FIXED_DT)
+_e188(_pi188, knoepfe=["nutzen"])
+_tm188.schritt(K.FIXED_DT)
+_x188 = _tm188.puppe_setzen(_kh188.pos + pygame.Vector2(0, 30), 0, {"team": 0}, name="DRITTER")
+_e188(_x188, knoepfe=["nutzen"])
+_tm188.schritt(K.FIXED_DT)
+pruef("... in der Luft steigt der Schuetze nicht aus, und niemand steigt dazu",
+      _sc188.mitfahrt is _kh188 and _x188.mitfahrt is None and _x188.fahrzeug is None)
+_bild188 = pygame.Surface((K.GAME_W, K.GAME_H))
+_tm188.info = 1
+_tm188.zeichnen(_bild188, 1.0)
+_tm188.info = 0
+# Landen, Pilot steigt aus: der Schuetze rutscht ans Steuer.
+for _ in range(int(5.0 / K.FIXED_DT)):
+    if not _kh188.luft:
+        break
+    _e188(_pi188, knoepfe=["nutzen"] if not _kh188.landen else []); _e188(_sc188)
+    _tm188.schritt(K.FIXED_DT)
+for _ in range(int(0.6 / K.FIXED_DT)):
+    _tm188.schritt(K.FIXED_DT)
+_e188(_pi188, knoepfe=["nutzen"])
+_tm188.schritt(K.FIXED_DT)
+_tm188.schritt(K.FIXED_DT)
+pruef("... nach der Landung steigt der Pilot aus: der Schuetze wechselt von selbst ans Steuer",
+      not _kh188.luft and _pi188.fahrzeug is None and _kh188.fahrer is _sc188 and _sc188.mitfahrt is None
+      and _kh188.schuetze is None and _kh188.waffen_fuehrer is _sc188,
+      "luft %s fahrer %s" % (_kh188.luft, getattr(_kh188.fahrer, "name", None)))
+_tm188.verlassen()
+# Ein Bot als Schuetze: er schiesst auf einen Gegner unter dem Heli, fliegen tut der Pilot.
+_tm188 = _TM188.Testmodus(app, karte="staubtal_offen")
+_kh188 = _tm188.fahrzeug_setzen("kampfheli", _z188(10, 15), 0, {"winkel": 0})
+_pi188 = _tm188.puppe_setzen(_kh188.pos, 0, {"team": 0}, name="PILOT")
+_tm188._einsteigen(_pi188, _kh188)
+_kh188.luft = True
+_kh188.hoehe = K.KAMPFHELI["hoehe"]
+_bs188 = _tm188.bot_setzen(_kh188.pos, 0, {"team": 0, "hirn": "klassisch"})
+_bs188.darf_fahren = False
+_tm188._aufsitzen(_bs188, _kh188)
+_ziel188 = _tm188.puppe_setzen(_kh188.pos + pygame.Vector2(300, 0).rotate(_kh188.winkel + 40), 0,
+                               {"team": 1, "leben": 10.0}, name="ZIEL")
+_ziel188.unverwundbar = 1e9
+_tm188.welt._raster_bauen()
+_vor188 = (_kh188.gurt, _kh188.raketen)
+for _ in range(int(5.0 / K.FIXED_DT)):
+    _e188(_pi188)
+    _tm188.schritt(K.FIXED_DT)
+pruef("Bot als Schuetze: er schiesst auf den Gegner (Kanone oder Raketen), der Mensch fliegt nur",
+      (_kh188.gurt, _kh188.raketen) != _vor188 and _bs188.mitfahrt is _kh188,
+      "%s -> %s" % (_vor188, (_kh188.gurt, _kh188.raketen)))
+_tm188.info = 1
+_tm188.zeichnen(_bild188, 1.0)
+_tm188.info = 0
+_tm188.verlassen()
+# Bots hinten auf dem Panzerwagen eines Menschen: halten heisst absetzen.
+_tm188 = _TM188.Testmodus(app, karte="staubtal_offen")
+_pw188 = _tm188.fahrzeug_setzen("panzerwagen", _z188(8, 15), 0, {"winkel": 0})
+_fa188 = _tm188.puppe_setzen(_pw188.pos, 0, {"team": 0}, name="FAHRER")
+_tm188._einsteigen(_fa188, _pw188)
+_hinten188 = []
+for _i in range(3):
+    _b_ = _tm188.bot_setzen(_pw188.pos, 0, {"team": 0, "hirn": "goap" if _i % 2 else "klassisch"})
+    _b_.darf_fahren = False
+    _tm188._aufsitzen(_b_, _pw188)
+    _hinten188.append(_b_)
+for _ in range(int(4.0 / K.FIXED_DT)):
+    _e188(_fa188, will=(0, -1))
+    _tm188.schritt(K.FIXED_DT)
+_gefahren188 = _pw188.pos.distance_to(_z188(8, 15))
+_drauf188 = len(_pw188.mitfahrer)
+# Gas weg: er rollt aus. Wann steigen sie ab, und wie schnell ist der Wagen da noch?
+_ab188 = None
+for _i in range(int((K.SCHLACHT["mitfahrer_stand"] + 8.0) / K.FIXED_DT)):
+    _e188(_fa188)
+    _tm188.schritt(K.FIXED_DT)
+    if _ab188 is None and not _pw188.mitfahrer:
+        _ab188 = (_i * K.FIXED_DT, _pw188.geschw.length())
+pruef("Mitfahrer eines Menschen: waehrend er faehrt, bleiben sie drauf; haelt er an, steigen sie nach "
+      "mitfahrer_stand s ab (nicht aus voller Fahrt)",
+      _gefahren188 > 150.0 and _drauf188 == 3 and _ab188 is not None
+      and _ab188[0] >= K.SCHLACHT["mitfahrer_stand"] and _ab188[1] < K.SCHLACHT["mitfahrer_langsam"]
+      and all(k_.mitfahrt is None and k_.lebt for k_ in _hinten188),
+      "%.0f px, %d drauf, ab %s" % (_gefahren188, _drauf188, _ab188 and (round(_ab188[0], 1), round(_ab188[1]))))
+_tm188.verlassen()
+# Niemand am Steuer: nach `mitfahrer_warten` s steigen sie ab.
+_tm188 = _TM188.Testmodus(app, karte="staubtal_offen")
+_pw188 = _tm188.fahrzeug_setzen("panzerwagen", _z188(8, 15), 0, {"winkel": 0})
+_b188 = _tm188.bot_setzen(_pw188.pos, 0, {"team": 0, "hirn": "klassisch"})
+_b188.darf_fahren = False
+_tm188._aufsitzen(_b188, _pw188)
+for _ in range(int((K.SCHLACHT["mitfahrer_warten"] - 2.0) / K.FIXED_DT)):
+    _tm188.schritt(K.FIXED_DT)
+_noch188 = _b188.mitfahrt is _pw188
+for _ in range(int(3.0 / K.FIXED_DT)):
+    _tm188.schritt(K.FIXED_DT)
+pruef("... faehrt niemand, warten sie `mitfahrer_warten` s und steigen dann ab",
+      _noch188 and _b188.mitfahrt is None, str(_noch188))
+_tm188.verlassen()
+# Testmodus: ABWURF mit BOTS - ein Heli mit Pilot sinkt von oben auf Flughoehe und landet nicht.
+_tm188 = _TM188.Testmodus(app, karte="staubtal_offen")
+_eintrag188 = next(e_ for e_ in _tm188.eintraege if e_.name == "ABWURF: PANZERWAGEN")
+pruef("Testmodus: ABWURF eines Fahrzeugs hat die Einstellung BOTS (Besatzung)",
+      "bots" in _eintrag188.optionen and "bots" in _TM188.OPTIONEN
+      and "bots" in next(e_ for e_ in _tm188.eintraege if e_.name == "ABWURF: KAMPFHELI").optionen)
+_tm188.nachschub_setzen("panzerwagen", _z188(8, 15), {"team": 0, "bots": 5})
+_tm188.nachschub_setzen("kampfheli", _z188(30, 15), {"team": 0, "bots": 2})
+_heli188 = None
+_hoehen188 = []
+for _ in range(int(14.0 / K.FIXED_DT)):
+    _tm188.schritt(K.FIXED_DT)
+    if _heli188 is None:
+        _heli188 = next((b_ for b_ in _tm188.fahrzeuge if b_.art == "kampfheli"), None)
+        _schirm188 = any(a_.art == "kampfheli" for a_ in _tm188.abwuerfe)
+    if _heli188 is not None:
+        _hoehen188.append(_heli188.hoehe)
+_pw188 = next((b_ for b_ in _tm188.fahrzeuge if b_.art == "panzerwagen" and getattr(b_, "gekauft", False)), None)
+_crew188 = [k_ for k_ in _tm188.kaempfer.values() if getattr(k_, "besatzung", False)]
+pruef("... Panzerwagen mit 5 Bots: einer am Steuer, vier hinten drauf (zusaetzliche Bots)",
+      _pw188 is not None and getattr(_pw188.fahrer, "besatzung", False) and len(_pw188.mitfahrer) == 4
+      and all(getattr(k_, "verstaerkung", False) and k_.ist_bot for k_ in _crew188),
+      "%s %s" % (getattr(_pw188, "fahrer", None), len(getattr(_pw188, "mitfahrer", []))))
+pruef("... Kampfheli mit Pilot und Schuetze kommt ohne Schirm, hoch ueber der Kamera, und sinkt gleichmaessig",
+      _heli188 is not None and not _schirm188 and _hoehen188[0] >= K.SCHLACHT["besatzung"]["luft_hoehe"] - 5
+      and _hoehen188[0] > K.GAME_H * 0.6
+      and all(b_ <= a_ + 0.01 for a_, b_ in zip(_hoehen188, _hoehen188[1:]))
+      and getattr(_heli188.fahrer, "besatzung", False) and getattr(_heli188.schuetze, "besatzung", False),
+      "%s %s" % (_hoehen188[:1], _hoehen188[-1:]))
+_flug188 = K.KAMPFHELI["hoehe"] + K.KAMPFHELI["stufe_px"] * (_heli188.flugstufe - _heli188.ebene)
+pruef("... und bleibt auf Flughoehe in der Luft (landet nicht)",
+      _heli188.luft and not _heli188.landen and abs(_heli188.hoehe - _flug188) < 3.0 and _heli188.anflug == 0.0,
+      "%.0f / %.0f" % (_heli188.hoehe, _flug188))
+_tm188.info = 1
+_tm188.zeichnen(_bild188, 1.0)
+_tm188.info = 0
+_tm188.verlassen()
+# SCHLACHT ueber das Netz: Kaestchen, Preis, Grenze, Kauf vom Gast.
+_w188, _g188 = gefechtspaar("schlacht", karte="staubtal_offen")
+_w188._regeln_setzen(dict(_R199.vorgabe(), modus="schlacht", karte="staubtal_offen", schlacht_seite=4,
+                         freischalten="aus"))
+_w188._einstiegszonen_waehlen()
+_w188._fahrzeuge_neu_aufstellen()
+for _ in range(10):
+    _w188.schritt(K.NETZ["takt"]); _g188.schritt(K.NETZ["takt"])
+# Die Regeln kennt der Gast sonst aus der Lobby; hier wurden sie erst danach gesetzt.
+_g188.regelwerk = dict(_w188.regelwerk)
+pruef("Besatzung: je Platz ein Kaestchen (Panzerwagen 5, Krad 2, Kampfheli 2, Panzer 1), Kisten und Napalm keins",
+      [_w188.besatzung_plaetze(a_) for a_ in ("panzerwagen", "krad", "kampfheli", "panzer", "munition", "napalm")]
+      == [5, 2, 2, 1, 0, 0])
+pruef("... jeder Bot kostet einen Punkt mehr",
+      _w188.belohnung_preis("panzerwagen", 3) == dict((n_, c_) for n_, c_, _t in K.SCHLACHT["belohnungen"])["panzerwagen"] + 3
+      and K.SCHLACHT["besatzung"]["preis"] == 1)
+# Die Tafel: Kaestchen neben dem Fahrzeug, Klick fuellt bis dahin, A/D aendert.
+_namen188 = [n_ for n_, _c, _t in K.SCHLACHT["belohnungen"]]
+_ipw188 = _namen188.index("panzerwagen")
+_kr188 = _g188._kaestchen(_ipw188, False)
+_zeile188 = _g188._belohnung_zeile(_ipw188, False)
+pruef("Tafel: fuenf Kaestchen in der Zeile des Panzerwagens, rechts vor dem Preis, innerhalb der Zeile",
+      len(_kr188) == 5 and all(_zeile188.contains(r_) for r_ in _kr188)
+      and _kr188[0].x > _zeile188.x + 5 + _SCH188.breite(_g188._kurzname("panzerwagen", "DROPZONE: PANZERWAGEN")),
+      str(_kr188[:1]))
+_g188.belohnung_oeffnen()
+_g188.app.zu_spiel = lambda p_: p_
+_g188.belohnung_ereignis(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=_kr188[3].center))
+pruef("... ein Klick auf das vierte Kaestchen kreuzt vier an und waehlt den Panzerwagen",
+      _g188.besatzung_fuer("panzerwagen") == 4 and _g188.belohnung_wahl == _ipw188)
+_g188.belohnung_ereignis(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=_kr188[3].center))
+_g188.belohnung_ereignis(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_d, mod=0, unicode="d"))
+_g188.belohnung_ereignis(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_d, mod=0, unicode="d"))
+_g188.belohnung_ereignis(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_d, mod=0, unicode="d"))
+_g188.belohnung_ereignis(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_d, mod=0, unicode="d"))
+pruef("... ein Klick auf das letzte volle nimmt es weg; [D] fuegt zu, aber nie mehr als Plaetze",
+      _g188.besatzung_fuer("panzerwagen") == 5)
+_g188.belohnung_ereignis(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_a, mod=0, unicode="a"))
+pruef("... [A] nimmt einen weg", _g188.besatzung_fuer("panzerwagen") == 4)
+_g188.besatzung_aendern("panzerwagen", auf=5)
+_tb188 = pygame.Surface((K.GAME_W, K.GAME_H))
+_g188.ich.schlacht_punkte = 0
+_g188.belohnung_zeichnen(_tb188)
+# Kauf vom Gast: die Nachricht traegt die Bots, der Gastgeber zieht den vollen Preis ab.
+_gk188 = _w188.kaempfer.get(_g188.ich.nummer)
+_gk188.schlacht_punkte = _g188.ich.schlacht_punkte = 30
+_basis188 = _w188.schlacht_basis(_gk188.team)
+_mitte188 = _w188._schlacht_punkte()[2]
+_hin188 = (_mitte188 - _basis188).normalize()
+_gesendet188 = []
+_alt_senden188 = _g188.gast.senden
+_g188.gast.senden = lambda n_: (_gesendet188.append(dict(n_)), _alt_senden188(n_))
+_ort188 = None
+for _v in range(40):
+    _q188 = _basis188 + _hin188 * (500 + _v * 30) + pygame.Vector2(-_hin188.y, _hin188.x) * ((_v % 5) - 2) * 50
+    if not _w188.belohnung_pruefen(_gk188, "panzerwagen", _q188, besatzung=5):
+        _ort188 = _q188
+        break
+_g188.belohnung_wahl = _ipw188
+_ok188 = _ort188 is not None and _g188._belohnung_anfordern(_ort188)
+for _ in range(10):
+    _w188.schritt(K.NETZ["takt"]); _g188.schritt(K.NETZ["takt"])
+_zone188 = next((z_ for z_ in _w188.dropzonen if z_.einmalig and z_.art == "panzerwagen"), None)
+pruef("Netz: der Gast fordert mit 5 Bots an - die Nachricht sagt es, der Gastgeber zieht 6 + 5 Punkte ab",
+      _ok188 and any(n_.get("t") == "belohnung" and n_.get("bots") == 5 for n_ in _gesendet188)
+      and _zone188 is not None and _zone188.besatzung == 5
+      and _gk188.schlacht_punkte == 30 - _w188.belohnung_preis("panzerwagen", 5),
+      "%s %s %s %s" % (_ok188, _g188._sl_meldung, [n_ for n_ in _gesendet188 if n_.get("t") != "ein"],
+                       _gk188.schlacht_punkte))
+_g188.gast.senden = _alt_senden188
+pruef("... die Bots zaehlen schon, bevor er landet; mehr als die Grenze geht nicht",
+      _w188.besatzung_im_einsatz(_gk188.team) == 5
+      and _w188.belohnung_pruefen(_gk188, "panzerwagen", _ort188, gratis=True, besatzung=6) == "SO VIELE PLÄTZE HAT ER NICHT")
+_altgrenze188 = dict(K.SCHLACHT["besatzung"])
+K.SCHLACHT["besatzung"].update(mindestens=6, faktor=0.0)
+pruef("... (Grenze erreicht: HÖCHSTENS ... BOTS ALS BESATZUNG)",
+      _w188.belohnung_pruefen(_gk188, "krad", _ort188, gratis=True, besatzung=2) == "HÖCHSTENS 6 BOTS ALS BESATZUNG",
+      _w188.belohnung_pruefen(_gk188, "krad", _ort188, gratis=True, besatzung=2))
+K.SCHLACHT["besatzung"].clear(); K.SCHLACHT["besatzung"].update(_altgrenze188)
+for _ in range(int((K.SCHLACHT["abwurf"]["vorlauf_kauf"] + 14.0) / K.NETZ["takt"])):
+    _w188.schritt(K.NETZ["takt"]); _g188.schritt(K.NETZ["takt"])
+_pwn188 = next((b_ for b_ in _w188.fahrzeuge if b_.art == "panzerwagen" and getattr(b_, "gekauft", False)), None)
+_gpw188 = [b_ for b_ in _g188.fahrzeuge if b_.art == "panzerwagen" and getattr(b_, "besetzt_mit", 0) >= 4]
+pruef("... gelandet: der Panzerwagen ist voll (Fahrer + 4), der Gast sieht die Mitfahrer",
+      _pwn188 is not None and _pwn188.fahrer is not None and _pwn188.fahrer.team == _gk188.team
+      and len(_pwn188.mitfahrer) == 4 and bool(_gpw188),
+      "%s %s" % (_pwn188 and len(_pwn188.mitfahrer), len(_gpw188)))
+# Ein Kampfheli mit Besatzung: der Gast sieht ihn von hoch oben sinken.
+_gk188.schlacht_punkte = 40
+_ok188 = ""
+for _v in range(40):
+    _q188 = _basis188 + _hin188 * (300 + _v * 30) + pygame.Vector2(-_hin188.y, _hin188.x) * ((_v % 5) - 2) * 50
+    _ok188 = _w188.belohnung_kaufen(_gk188, "kampfheli", _q188, besatzung=2)
+    if not _ok188:
+        break
+_gh188 = []
+for _ in range(int((K.SCHLACHT["abwurf"]["vorlauf_kauf"] + 5.0) / K.NETZ["takt"])):
+    _w188.schritt(K.NETZ["takt"]); _g188.schritt(K.NETZ["takt"])
+    _gh188 += [b_.hoehe for b_ in _g188.fahrzeuge if b_.art == "kampfheli"]
+pruef("... Kampfheli mit Pilot und Schuetze: beim Gast von weit oben (ueber 200) herab, ohne Schirm",
+      not _ok188 and _gh188 and max(_gh188) > 200 and not any(a_.art == "kampfheli" for a_ in _w188.abwuerfe),
+      "%s %s" % (_ok188, max(_gh188) if _gh188 else None))
+_w188.verlassen(); _g188.verlassen()
+
 print()
 print("FEHLER:", fails or "keine")
 pygame.quit()

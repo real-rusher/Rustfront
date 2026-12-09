@@ -35,6 +35,7 @@ import pygame
 from . import ausruestung as ausruestung_modul
 from . import config as K
 from . import fahrzeug as fahrzeug_modul
+from . import effekte
 from . import kapsel as kapsel_modul
 from .font import SCHRIFT
 
@@ -364,7 +365,7 @@ class LuftTeil:
             if not getattr(b, "ist_kampfheli", False) or b.nur_bild:
                 continue
             treffer, b.treffer_neu = b.treffer_neu, []
-            von = b.fahrer
+            von = b.waffen_fuehrer          # der Schuetze, sonst der Pilot (seit 0.34.188)
             for x, y, art, richtung, ziel in treffer:
                 p = pygame.Vector2(x, y)
                 unten = self.welt.oberste_ebene(p)
@@ -376,7 +377,10 @@ class LuftTeil:
                                          "heli_kanone")
                 elif art == "rakete":
                     d = f["raketen"]
-                    self.welt.explosion(p, unten, d["radius"], "klein", von)
+                    # Seit 0.34.188 ein eigener Einschlag (effekte.rakete_einschlag):
+                    # Feuerball, Erdfontaene und Splitter in Flugrichtung, Rauch.
+                    self.welt.explosion(p, unten, effekte.raketen_code(richtung, f["einschlag_rakete"]),
+                                        "rakete_einschlag", von)
                     zerstoerung.explosion(self.welt, p, unten, "klein", von)
                     self.flaechenschaden(p, unten, d["radius"], d["schaden"], d["fahrzeug"], von,
                                          "heli_raketen")
@@ -393,6 +397,8 @@ class LuftTeil:
                                             "heli_treffer", von)
                         continue
                     self.welt.explosion(p, unten, d["radius"], "panzer", von)
+                    self.welt.explosion(p, unten, effekte.raketen_code(richtung, f["einschlag_lenk"]),
+                                        "rakete_einschlag", von)
                     zerstoerung.explosion(self.welt, p, unten, "panzer", von, richtung)
                     self.flaechenschaden(p, unten, d["radius"], d["schaden"], d["fahrzeug"], von,
                                          "lenkrakete", d["volltreffer"])
