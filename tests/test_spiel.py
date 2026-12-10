@@ -23113,7 +23113,9 @@ pruef("... und es wird heiss wie das Bug-MG", _m163.mg_hitze > 0.05 and _m163.mg
 _l163 = _m163.leben
 _neu163 = []
 _alt_dazu163 = _tm163.welt.dazu
-_tm163.welt.dazu = lambda w_: (_neu163.append(w_), _alt_dazu163(w_))[1]
+_turm163 = {}                  # Turmstellung beim Abschuss (danach dreht er weiter)
+_tm163.welt.dazu = lambda w_: (_neu163.append(w_), _turm163.setdefault(id(w_), _m163.aufbau),
+                               _alt_dazu163(w_))[2]
 for _i in range(int(1.2 / K.FIXED_DT)):
     _tm163._anwenden(_f163, {"will": [0, 0], "ziel": [_a163.pos.x, _a163.pos.y], "knoepfe": [], "zielt": True})
     _tm163.schritt(K.FIXED_DT)
@@ -23122,7 +23124,7 @@ _rk163 = [w_ for w_ in _neu163 if type(w_).__name__ == "Rakete"]
 pruef("RMB: eine Salve von sechs Raketen aus dem Kasten (die naechste erst nach dem Takt)",
       len(_rk163) == K.FAHRZEUG_WAFFEN["mech_raketen"]["salve"]
       and _m163.raketen == K.FAHRZEUG_WAFFEN["mech_raketen"]["magazin"] - len(_rk163), "%d Raketen" % len(_rk163))
-_quer163r = (_rk163[0].grund_winkel - _m163.aufbau) if _rk163 else 99.0
+_quer163r = ((_rk163[0].grund_winkel - _turm163[id(_rk163[0])] + 180.0) % 360.0 - 180.0) if _rk163 else 99.0
 pruef("... sie fliegen auf den Zeiger, und der eigene Mech nimmt keinen Schaden",
       abs(_quer163r) <= K.SCHREITER["raketen_schwenk"] + K.FAHRZEUG_WAFFEN["mech_raketen"]["streuung"] + 0.01
       and _m163.leben == _l163, "%.1f Grad, Leben %.0f -> %.0f" % (_quer163r, _l163, _m163.leben))
@@ -26486,7 +26488,7 @@ pruef("Einwegwerfer: mit gehaltener rechter Maustaste auf dem Bild des Helis ste
 _warn192 = []
 _alt_glut192 = _tm192.renderer.randglut
 _tm192.ich = _pi192
-_tm192.renderer.randglut = lambda z_, f_, a_: _warn192.append(tuple(f_))
+_tm192.renderer.randglut = lambda z_, f_, a_, *rest_: _warn192.append(tuple(f_))
 _tm192._erfassung_zeichnen(pygame.Surface((K.GAME_W, K.GAME_H)))
 pruef("... und der Pilot im erfassten Heli sieht die Warnung am Rand",
       tuple(K.ERFASSUNG["warnung"]) in _warn192, str(_warn192))
@@ -26549,6 +26551,231 @@ pruef("Netz: die Meldung traegt das erfasste Fahrzeug (eb = seine Kennung)",
       any(e_.get("eb") == _kh192.kennung for e_ in _m192.get("spieler", [])),
       str([e_.get("eb") for e_ in _m192.get("spieler", [])]))
 _tm192.verlassen()
+
+print("\n-- 0.34.193: erfasste Rakete schneller als jeder Heli, aber mit Haken zu umfliegen; Bots erfassen")
+from dustfront import testmodus as _TM193
+from dustfront.font import SCHRIFT as _SCH193
+_D193 = K.WAFFEN["einwegwerfer"]
+pruef("Einwegwerfer gelenkt: schneller als jeder Heli (davonfliegen geht nicht), ungelenkt wie bisher",
+      _D193["lenk_tempo"] > max(K.TRAGSCHRAUBER["flug_hoechst"], K.KAMPFHELI["flug_hoechst"])
+      and _D193["tempo"] == 360.0, "%s %s" % (_D193["lenk_tempo"], _D193["tempo"]))
+_tm193 = _TM193.Testmodus(app, karte="staubtal_offen")
+_e193 = _tm193.welt.ebene(0)
+_rnd193 = random.Random(193)
+for _ in range(40000):
+    _tx193 = _rnd193.randrange(40, _e193.breite - 90)
+    _ty193 = _rnd193.randrange(30, _e193.hoehe - 70)
+    if all(not K.KACHELN[_e193.kachel(_tx193 + x_, _ty193 + y_)]["fest"]
+           for x_ in range(0, 60, 2) for y_ in range(0, 44, 2)):
+        break
+_z193 = lambda x_, y_: pygame.Vector2((_tx193 + x_ + 0.5) * K.TILE, (_ty193 + y_ + 0.5) * K.TILE)
+# Ohne Mauern: sonst zerschellt die Rakete an einer, ueber die der Heli
+# hinwegfliegt, und das saehe wie Ausweichen aus. Gemessen wird nur das Manoever.
+for ty_ in range(1, _e193.hoehe - 1):
+    for tx_ in range(1, _e193.breite - 1):
+        _e193.setzen(tx_, ty_, K.BODEN)
+_ts193 = _tm193.fahrzeug_setzen("tragschrauber", pygame.Vector2(_e193.breite, _e193.hoehe) * K.TILE / 2, 0,
+                                {"winkel": 0})
+_pi193 = _tm193.puppe_setzen(_ts193.ausstiegsorte(9.0)[0], 0, {"team": 0}, name="PILOT")
+_sch193 = _tm193.puppe_setzen(_z193(2, 2), 0, {"team": 1}, name="SCHUETZE")
+_tm193._anwenden(_pi193, {"will": [0, 0], "ziel": [0, 0], "knoepfe": ["nutzen"]})
+_tm193.schritt(K.FIXED_DT)
+_start193 = None
+def _flug193(will_):
+    _tm193._anwenden(_pi193, {"will": list(will_), "ziel": [0, 0], "knoepfe": []})
+    _tm193.schritt(K.FIXED_DT)
+for _ in range(int(2.8 / K.FIXED_DT)):
+    _flug193((0, -1))
+_start193 = (pygame.Vector2(_ts193.pos), _ts193.winkel, _ts193.flug_v, _ts193.hoehe)
+_letzte193 = []                   # die letzte Rakete und ihre Hoehe, als sie ihn verlor
+def _anflug193(von_winkel, haken_ab, seite, weite=420.0):
+    """Rakete aus `weite` px auf den fliegenden Tragschrauber; bei `haken_ab` px
+    schlaegt der Pilot voll ein. True: getroffen."""
+    _ts193.pos.update(_start193[0]); _ts193.vorher.update(_start193[0])
+    _ts193.winkel, _ts193.flug_v = _start193[1], _start193[2]
+    _ts193.leben = 99999.0         # ein Treffer zerstoert ihn sonst, und die naechsten trafen ein Wrack
+    los = _ts193.pos + pygame.Vector2(weite, 0).rotate(von_winkel)
+    r = EN.Rakete(los, pygame.Vector2(1, 0).angle_to(_ts193.pos - los), _D193, 0, _sch193, _ts193, "einwegwerfer")
+    _tm193.welt.dazu(r)
+    tempo_ = r.tempo.length()
+    _letzte193[:] = [r, None]
+    hakt = False
+    for _ in range(int(13.0 / K.FIXED_DT)):
+        if haken_ab and not hakt and r.pos.distance_to(_ts193.pos) < haken_ab:
+            hakt = True
+        _flug193((seite, -1) if hakt else (0, -1))
+        if _letzte193[1] is None and r.ziel is None:
+            _letzte193[1] = r.luft_hub
+        if not r.lebt:
+            break
+    if r.lebt:
+        r.lebt = False
+    return _ts193.leben < 99999.0, tempo_
+_gerade193 = [_anflug193(w_, 0, 0) for w_ in (0, 90, 180, 270)]
+_vorn193 = {ab_: [_anflug193(0, ab_, sd_)[0] for sd_ in (1, -1)] for ab_ in (100, 420)}
+_seite193 = {sd_: _anflug193(90, 420, sd_)[0] for sd_ in (1, -1)}
+_hinten193 = [_anflug193(180, ab_, sd_)[0] for ab_ in (100, 210, 400) for sd_ in (1, -1)]
+_weit193 = _anflug193(180, 0, 0, 800.0)[0]
+_alle193 = [_anflug193(w_, ab_, sd_)[0] for w_ in (0, 90, 180, 270) for ab_ in (100, 210, 400) for sd_ in (1, -1)]
+pruef("Erfasste Rakete fliegt mit lenk_tempo", abs(_gerade193[0][1] - _D193["lenk_tempo"]) < 0.5,
+      "%.1f" % _gerade193[0][1])
+pruef("Tragschrauber fliegt geradeaus weiter: die erfasste Rakete holt ihn immer ein, auch von hinten",
+      all(t_ for t_, _v in _gerade193), str([t_ for t_, _v in _gerade193]))
+pruef("... auch von ganz hinten (800 px): davonfliegen geht nicht, sie brennt nicht vorher aus",
+      _weit193, str(_weit193))
+pruef("Von vorn: im rechten Moment hart abdrehen rettet, ein spaeter Haken (100 px) nicht",
+      not any(_vorn193[420]) and all(_vorn193[100]), str(_vorn193))
+_anflug193(0, 420, 1)
+pruef("... die Rakete verliert ihn dann fuer immer und fliegt oben weiter (faellt nicht auf den Boden)",
+      _letzte193[0].ziel is None and (_letzte193[1] or 0.0) > 20.0, str(_letzte193[1]))
+# Im Bild beim Gastgeber steigt die Rakete zum Heli hoch (luft_zeichnen) und
+# ist kurz vor ihm ganz oben: der Abstand im Bild ist der, nach dem sie trifft.
+_ts193.leben = 99999.0
+_rb193 = EN.Rakete(_ts193.pos + pygame.Vector2(420, 0), 180.0, _D193, 0, _sch193, _ts193, "einwegwerfer")
+_tm193.welt.dazu(_rb193)
+for _ in range(int(8.0 / K.FIXED_DT)):
+    _flug193((0, -1))
+    if not _rb193.lebt or _rb193.pos.distance_to(_ts193.pos) < 110:
+        break
+class _Spion193(pygame.Surface):
+    def blit(self, q_, ort_, *a_, **k_):
+        _orte193.append((pygame.Vector2(ort_) + pygame.Vector2(q_.get_size()) / 2))
+        return super().blit(q_, ort_, *a_, **k_)
+_orte193 = []
+_tm193.renderer.luft_zeichnen(_Spion193((K.GAME_W, K.GAME_H)), _tm193.welt, 0,
+                              _rb193.pos - pygame.Vector2(K.GAME_W, K.GAME_H) / 2, 1.0)
+_soll193 = pygame.Vector2(K.GAME_W, K.GAME_H) / 2 - pygame.Vector2(0, _ts193.hoehe)
+pruef("Gastgeber zeichnet die erfasste Rakete auf Heli-Hoehe (kurz vor ihm ganz oben)",
+      _rb193.lebt and any(o_.distance_to(_soll193) < 3.0 for o_ in _orte193),
+      "%s soll %s hub %.1f hoehe %.1f" % ([tuple(map(round, o_)) for o_ in _orte193], tuple(_soll193),
+                                         _rb193.luft_hub, _ts193.hoehe))
+_rb193.lebt = False
+pruef("Von der Seite: frueh zu ihr hin drehen rettet, von ihr weg nicht",
+      not _seite193[1] and _seite193[-1], str(_seite193))
+pruef("Von hinten und schon nah: kein Haken rettet", all(_hinten193), str(_hinten193))
+pruef("Recht schwer: mit Haken aus allen Richtungen entkommt er hoechstens jedes dritte Mal",
+      _alle193.count(False) <= len(_alle193) // 3, "%d von %d" % (_alle193.count(False), len(_alle193)))
+_tm193.verlassen()
+# Bots: nehmen den Einwegwerfer gegen einen Heli in der Luft, erfassen, schiessen erst dann.
+_tm193 = _TM193.Testmodus(app, karte="staubtal_offen")
+_kh193 = _tm193.fahrzeug_setzen("kampfheli", _z193(25, 8), 0, {"winkel": 0})
+_pk193 = _tm193.puppe_setzen(_kh193.ausstiegsorte(9.0)[0], 0, {"team": 0}, name="PILOT")
+_tm193._anwenden(_pk193, {"will": [0, 0], "ziel": [0, 0], "knoepfe": ["nutzen"]})
+_tm193.schritt(K.FIXED_DT)
+for i_ in range(int(2.2 / K.FIXED_DT)):
+    _tm193._anwenden(_pk193, {"will": [0, -1 if i_ < int(1.5 / K.FIXED_DT) else 0], "ziel": [0, 0], "knoepfe": []})
+    _tm193.schritt(K.FIXED_DT)
+_bot193 = _tm193.bot_setzen(_z193(25, 20), 0, {"team": 1, "waffe": "einwegwerfer"})
+_bot193.waffe = next(i_ for i_, w_ in enumerate(_bot193.waffen)
+                     if w_ != "einwegwerfer" and K.WAFFEN[w_].get("art") == "schuss")
+_v193 = _kh193.leben
+_beim_schuss193 = None
+_info193 = []
+for i_ in range(int(10.0 / K.FIXED_DT)):
+    _tm193._anwenden(_pk193, {"will": [0, 0], "ziel": [0, 0], "knoepfe": []})
+    _tm193.schritt(K.FIXED_DT)
+    if not _info193 and _bot193.erfasst is _kh193 and 0.2 < _bot193.erfassung < 1.0:
+        _alt_sch193 = _SCH193.zeichnen
+        _SCH193.zeichnen = lambda z_, t_, *a_, **k_: (_info193.append(t_), _alt_sch193(z_, t_, *a_, **k_))[1]
+        _tm193.info = 1
+        try:
+            _tm193._info_zeichnen(pygame.Surface((K.GAME_W, K.GAME_H)))
+        finally:
+            _SCH193.zeichnen = _alt_sch193
+            _tm193.info = 0
+    if _beim_schuss193 is None:
+        for w_ in _tm193.welt.wesen:
+            if isinstance(w_, EN.Rakete) and w_.von is _bot193:
+                _beim_schuss193 = w_.ziel is _kh193
+    if _kh193.leben < _v193:
+        break
+pruef("Bot mit Einwegwerfer gegen den schwebenden Kampfheli: nimmt ihn, erfasst, schiesst erst dann",
+      _beim_schuss193 is True, "%s %s" % (_beim_schuss193, _bot193.waffe_name))
+pruef("... und trifft ihn oben", _kh193.leben < _v193 and _kh193.in_der_luft, "%.0f" % _kh193.leben)
+pruef("Testmodus INFO (Taste 8): beim Erfassen steht ERFASST mit Prozent am Bot",
+      any("ERFASST" in str(t_) for t_ in _info193), str([t_ for t_ in _info193 if "ERF" in str(t_)][:3]))
+_tm193.verlassen()
+
+print("\n-- 0.34.193: Raketenwarnung nach Abstand, auch mehrere; Rauchfahne")
+_tm193 = _TM193.Testmodus(app, karte="staubtal_offen")
+_kw193 = _tm193.fahrzeug_setzen("kampfheli", _z193(25, 8), 0, {"winkel": 0})
+_pw193 = _tm193.puppe_setzen(_kw193.ausstiegsorte(9.0)[0], 0, {"team": 0}, name="PILOT")
+_tm193._anwenden(_pw193, {"will": [0, 0], "ziel": [0, 0], "knoepfe": ["nutzen"]})
+_tm193.schritt(K.FIXED_DT)
+_sw193 = _tm193.puppe_setzen(_z193(2, 2), 0, {"team": 1}, name="SCHUETZE")
+def _rakete193(weite_, winkel_):
+    los_ = _kw193.pos + pygame.Vector2(weite_, 0).rotate(winkel_)
+    r_ = EN.Rakete(los_, pygame.Vector2(1, 0).angle_to(_kw193.pos - los_), _D193, 0, _sw193, _kw193, "einwegwerfer")
+    _tm193.welt.dazu(r_)
+    return r_
+_r1_193 = _rakete193(700, 0)
+_r2_193 = _rakete193(400, 180)
+_tm193._anwenden(_pw193, {"will": [0, 0], "ziel": [0, 0], "knoepfe": []})
+_tm193.schritt(K.FIXED_DT)                      # jetzt sind sie in der Welt
+_soll193 = min(_r1_193.pos.distance_to(_kw193.pos), _r2_193.pos.distance_to(_kw193.pos))
+_nah193 = _tm193._raketen_nah(_pw193)
+pruef("Zwei Raketen auf den Heli: gezaehlt werden beide, es zaehlt die naechste (auch fuer den Piloten darin)",
+      _nah193[1] == 2 and _nah193[0] is not None and abs(_nah193[0] - _soll193) < 1.0,
+      "%s soll %.0f, Pilot im %s" % (_nah193, _soll193, getattr(_pw193.fahrzeug, "art", None)))
+_mw193 = next((e_ for e_ in _tm193._weltmeldung().get("spieler", []) if e_.get("rn") == 2), None)
+pruef("Netz: der Gast erfaehrt Abstand der naechsten (rw = Abstand + 1) und Anzahl (rn)",
+      _mw193 is not None and abs(_mw193["rw"] - (_soll193 + 1)) <= 1.5, str(_mw193 and (_mw193["rw"], _mw193["rn"])))
+def _warn193(weit_, zahl_, sekunden_=2.0):
+    """Spitze und Takt der Warnung, wenn sie eine Weile so steht."""
+    _tm193._warn_phase = 0.0
+    _tm193._warn_naehe = None
+    spitze_ = 0.0
+    for _ in range(int(sekunden_ * 120)):
+        _tm193._zeit += 1.0 / 120
+        spitze_ = max(spitze_, _tm193._raketen_warnung(weit_, zahl_))
+    return spitze_, _tm193._warn_takt
+_weit193, _mitte193, _knapp193 = _warn193(950, 1), _warn193(500, 1), _warn193(120, 1)
+pruef("Warnung: je naeher die Rakete, desto staerker und schneller (950 / 500 / 120 px)",
+      _weit193[0] < _mitte193[0] < _knapp193[0] and _weit193[1] < _mitte193[1] < _knapp193[1],
+      "%s %s %s" % (_weit193, _mitte193, _knapp193))
+_zwei193 = _warn193(500, 2)
+pruef("... zwei Raketen warnen staerker und schneller als eine", _zwei193[0] > _mitte193[0] and _zwei193[1] > _mitte193[1],
+      "%s %s" % (_zwei193, _mitte193))
+_warn193(150, 1, 0.5)                           # sie ist nah ...
+_spitzen193 = []
+for w_ in (150, 350, 600, 900):                 # ... und entfernt sich, ohne dass die Warnung neu anfaengt
+    spitze_ = 0.0
+    for _ in range(240):
+        _tm193._zeit += 1.0 / 120
+        spitze_ = max(spitze_, _tm193._raketen_warnung(w_, 1))
+    _spitzen193.append((round(spitze_, 2), round(_tm193._warn_takt, 1)))
+pruef("... entfernt sie sich, beruhigt sich die Warnung wieder (ohne Neustart, weich)",
+      all(a_[0] > b_[0] and a_[1] > b_[1] for a_, b_ in zip(_spitzen193, _spitzen193[1:])), str(_spitzen193))
+pruef("... keine Rakete: Ruhe", _tm193._raketen_warnung(None, 0) == 0.0)
+# Rauchfahne: je Rakete eine eigene, sie bleibt nach dem Einschlag stehen und verweht dann.
+_bild193 = pygame.Surface((K.GAME_W, K.GAME_H))
+_w0_193 = (_r1_193.weg, _r2_193.weg)
+for _ in range(20):
+    _tm193.schritt(K.FIXED_DT)
+    _tm193._zeit += K.FIXED_DT
+    _tm193._rauchspuren_zeichnen(_bild193, 1.0)
+_sp193 = _tm193._rauchspuren.spuren
+_flog193 = (_r1_193.weg - _w0_193[0], _r2_193.weg - _w0_193[1])
+pruef("Rauchfahne: jede der beiden Raketen zieht ihre eigene Spur, ohne Luecken (alle `abstand` px ein Punkt)",
+      _r1_193.kennung in _sp193 and _r2_193.kennung in _sp193
+      and all(len(_sp193[r_.kennung]) >= 0.8 * f_ / K.RAUCHSPUR["abstand"]
+              for r_, f_ in ((_r1_193, _flog193[0]), (_r2_193, _flog193[1]))),
+      "%s geflogen %s" % ({k_: len(v_) for k_, v_ in _sp193.items()}, _flog193))
+_bild193.fill((0, 0, 0))
+_tm193._rauchspuren.zeichnen(_bild193, _r2_193.pos - pygame.Vector2(K.GAME_W, K.GAME_H) / 2,
+                             _tm193._zeit, _r2_193.ebene)
+_hell193 = sum(1 for x_ in range(0, K.GAME_W, 4) for y_ in range(0, K.GAME_H, 4) if _bild193.get_at((x_, y_))[0] > 60)
+pruef("... und ist im Bild zu sehen", _hell193 > 5, str(_hell193))
+_r1_193.lebt = False; _r2_193.lebt = False
+for _ in range(30):
+    _tm193.schritt(K.FIXED_DT)
+    _tm193._zeit += K.FIXED_DT
+    _tm193._rauchspuren_zeichnen(_bild193, 1.0)
+pruef("... nach dem Einschlag steht sie noch", _r1_193.kennung in _sp193)
+_tm193._zeit += K.RAUCHSPUR["dauer"] + 0.1
+_tm193._rauchspuren_zeichnen(_bild193, 1.0)
+pruef("... und ist nach `dauer` Sekunden verweht", not _sp193, str(list(_sp193)))
+_tm193.verlassen()
 
 print()
 print("FEHLER:", fails or "keine")

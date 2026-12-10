@@ -1872,7 +1872,11 @@ SCHLACHT = dict(
 LUFT_ZIELEN = dict(
     volltreffer=6.0,          # so nah am Wagen (px) zaehlt ein Einschlag als Volltreffer (seit 0.34.138)
     fang_extra=12.0,
-    treffer_extra=14.0)       # ... und eine Kugel trifft es so viel ausserhalb noch (Streuung)
+    treffer_extra=14.0,       # ... und eine Kugel trifft es so viel ausserhalb noch (Streuung)
+    # Eine erfasste Rakete steigt im Bild zum Heli hoch und ist nach diesem
+    # Anteil des Wegs oben (seit 0.34.193): ab da zeigt das Bild den
+    # Abstand, nach dem sie trifft oder vorbeigeht.
+    rakete_oben=0.6)
 
 # Ein Fahrzeug von einem Bot der eigenen Seite uebernehmen (seit 0.34.134):
 # E am Wagen wirft ihn hinaus (nicht beim Flakwagen); steigt man aus, steigt er
@@ -3388,6 +3392,12 @@ BOTS = dict(
     # Kreis von `luft_fehler` mal dem Zielradius (nicht zu stark).
     luft_weite=560.0, luft_takt=0.3, luft_reaktion=0.4, luft_stoss=(0.6, 0.9),
     luft_fehler=2.2,
+    # Zielerfassung mit dem Einwegwerfer (seit 0.34.193): ein Bot haelt die
+    # rechte Maustaste wie ein Mensch und schiesst erst, wenn sie steht. Ein
+    # Fahrzeug am Boden nimmt er nach `erfassen_geduld` s auch ungelenkt; einen
+    # Heli in der Luft nie (ungelenkt trifft die Rakete ihn nicht). Auf Helis
+    # in der Luft nimmt er sie bis `erfassen_luft_weite` px.
+    erfassen_geduld=2.5, erfassen_luft_weite=620.0,
     # So lange (s) geht ein Bot gegen gesehene Fallschirmjaeger in Deckung,
     # nachdem er sie zuletzt sah (seit 0.34.100).
     springer_merken=4.0,
@@ -5946,8 +5956,32 @@ WAFFEN = {
         # quer wegfliegt, entkommt ihr. Gilt immer, auch ohne die Regel
         # MIT ZIELERFASSUNG (die gehoert zum Raketenwerfer auf der Karte).
         erfassen="fahrzeuge",
-        lenk_dreh=95.0,
-        lenk_ab=30.0,
+        # Seit 0.34.193 abgestimmt (gewuenscht: "ein Spieler soll das dodgen
+        # koennen, wenn er gezielt bestimmte Kurven macht, soll aber recht
+        # schwer sein"): gelenkt `lenk_tempo` statt `tempo`, schneller als
+        # jeder Heli - davonfliegen geht nicht, auch nicht von ganz hinten
+        # (deshalb fliegt sie gelenkt laenger, unten). Sie dreht so eng wie
+        # der Tragschrauber; entkommen kann er nur mit dem rechten Manoever
+        # (gemessen ohne Mauern, 8 Anflugrichtungen, 420 und 800 px, etwa
+        # jeder fuenfte Haken): von vorn im rechten Moment hart abdrehen,
+        # von der Seite frueh zu ihr hin, von hinten nur frueh wenden, solange
+        # sie noch weit weg ist. Geradeaus, schwebend, weg von ihr oder zu
+        # spaet trifft sie. Der Kampfheli ist dafuer zu traege.
+        lenk_tempo=340.0,
+        lenk_dreh=90.0,
+        lenk_ab=20.0,
+        # Die letzten so vielen Sekunden vor dem Einschlag fliegt sie
+        # geradeaus (in Zeit, nicht in px: von hinten kommt sie langsam
+        # naeher, eine Blindzone in px liesse dort jeden Kreis entkommen).
+        lenk_ab_zeit=0.2,
+        # Suchkopf: liegt das Ziel weiter als so viele Grad neben der
+        # Flugrichtung (sie ist vorbeigeflogen), verliert sie es fuer immer.
+        lenk_kegel=90.0,
+        # Gelenkt fliegt sie laenger und weiter (ungelenkt `flugzeit`,
+        # `reichweite`): sie ist nur 80 px/s schneller als der Tragschrauber
+        # und muss ihn ueber die ganze Erfassungsweite (900 px) einholen.
+        flugzeit_lenk=12.0,
+        reichweite_lenk=4200.0,
     ),
     "raketenbuendel": dict(
         art="rakete",
@@ -7592,6 +7626,40 @@ ERFASSUNG = dict(
     farbe_fest=(96, 232, 150),
     warnung=(236, 96, 62),        # Rand beim Erfassten
     warnung_scharf=(255, 64, 40),  # und wenn die Rakete fliegt
+    # Fliegt eine erfasste Rakete auf einen (seit 0.34.193, gewuenscht):
+    # der Rand pulst staerker und schneller, je naeher die naechste ist,
+    # und beruhigt sich, wenn sie sich entfernt. Zwischen `warn_weit` und
+    # `warn_nah` (px) geht es von der einen Stufe zur anderen.
+    warn_nah=90.0,
+    warn_weit=1000.0,
+    warn_takt_weit=0.9,           # Pulse je Sekunde, weit weg
+    warn_takt_nah=7.0,            # ... und kurz vor dem Einschlag
+    warn_takt_mehr=0.8,           # jede weitere Rakete legt so viel drauf
+    warn_staerke_weit=0.28,
+    warn_staerke_nah=0.95,
+    warn_staerke_mehr=0.08,       # ... und so viel an Staerke
+    warn_folgen=7.0,              # wie schnell die Anzeige der Naehe folgt (je s)
+    warn_breite=(42.0, 84.0),     # Breite des Rands (px), weit und nah
+    warn_deckung=(70.0, 170.0),   # Deckkraft des innersten Rahmens, weit und nah
+)
+
+# Rauchfahne hinter Raketen (seit 0.34.193, gewuenscht "wie in War Thunder"):
+# eine dichte, lange stehende Spur, die breiter wird, verblasst und
+# langsam verweht. Gastgeber und Gast bauen sie selbst aus den Raketen,
+# die sie sehen (rauchspur.py) - es geht nichts dafuer uebers Netz.
+RAUCHSPUR = dict(
+    abstand=5.0,              # alle so viele px ein Rauchpunkt
+    dauer=3.2,                # so lange steht ein Punkt (s)
+    r_start=2.0,              # Radius frisch hinter der Duese
+    r_ende=15.0,              # ... und am Ende
+    quellen=7.0,              # so weit quillt ein Punkt seitlich auf (px je Wurzel-Sekunde)
+    deckung=180,              # Alpha frisch
+    farbe_frisch=(236, 232, 222),
+    farbe_alt=(150, 148, 142),
+    glut=(255, 200, 120),     # der Schein direkt an der Duese
+    aufstieg=6.0,             # px/s, so treibt der Rauch nach oben
+    wind=(5.0, -2.0),         # px/s Drift
+    hoechstens=420,           # Punkte je Spur
 )
 
 RAUCH = dict(

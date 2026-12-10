@@ -412,7 +412,7 @@ class BotHirn(Taktik):
             will, ziel_punkt, feuern, zielt = self._beiwagen_kampf(dt, ein)
         else:
             will, ziel_punkt, feuern, zielt = self._entscheiden(dt, ein)
-            ziel_punkt, feuern = self._luft_abwehr(dt, ziel_punkt, feuern)
+            ziel_punkt, feuern = self._luft_abwehr(dt, ziel_punkt, feuern, ein)
         feuern, zielt = self._abzug(feuern, zielt)
         if springer is None and not beiwagen:
             will, feuern, zielt = self._anlegen(dt, will, feuern, zielt)
@@ -484,7 +484,33 @@ class BotHirn(Taktik):
             ein["knoepfe"] = [x for x in ein["knoepfe"] if x != "nutzen"]
         return ein
 
-    def _luft_abwehr(self, dt: float, ziel_punkt, feuern):
+    def _erfass_waffe(self):
+        """(Platz, Name) einer Waffe mit eigener Zielerfassung (`erfassen`,
+        der Einwegwerfer, seit 0.34.193), die noch geladen ist - sonst None."""
+        k = self.k
+        for i, name in enumerate(k.waffen):
+            if K.WAFFEN.get(name, {}).get("erfassen") and k.magazin.get(name, 0) > 0:
+                return i, name
+        return None
+
+    def _erfass_ziel(self):
+        """Das Fahrzeug, das er erfassen will (seit 0.34.193): sein Ziel, wenn
+        es ein Wagen ist oder in einem sitzt, sonst der Heli, auf den er in
+        der Luft haelt (_luft_abwehr)."""
+        z = self.ziel
+        if z is not None and getattr(z, "lebt", False):
+            if getattr(z, "ist_fahrzeug", False):
+                return z
+            if getattr(z, "im_fahrzeug", False):
+                wagen = getattr(z, "fahrzeug", None) or getattr(z, "mitfahrt", None)
+                if wagen is not None:
+                    return wagen
+        heli = getattr(self, "_luft_erfassen", None)
+        if heli is not None and heli.lebt and not getattr(heli, "kaputt", False):
+            return heli
+        return None
+
+    def _luft_abwehr(self, dt: float, ziel_punkt, feuern, ein=None):
         """Auf einen Tragschrauber oder eine Drohne schiessen (seit 0.34.138,
         gemeldet: "die Bots kriegen es nicht hin, Ziele in der Luft zu
         treffen"). Nur ohne Gegner am Boden im Blick, mit einer Schusswaffe,
@@ -492,22 +518,30 @@ class BotHirn(Taktik):
         wird ueber das Einrasten wie beim Menschen (luft.luft_zielen) - dort
         bekommt ein Bot seinen Zielfehler (K.BOTS luft_fehler)."""
         k, g = self.k, self.g
+        # Seit 0.34.193 auch mit dem Einwegwerfer: auf einen Heli nimmt er ihn
+        # und erfasst (_abzug), auch wenn er gerade ein Gewehr haelt.
+        einweg = self._erfass_waffe()
+        schuss = k._waffe_lesen().get("art") == "schuss"
         if (feuern or (self.ziel is not None and self.ziel_ok(self.ziel))
                 or not hasattr(g, "luft_ziele")
-                or k._waffe_lesen().get("art") != "schuss"):
+                or (not schuss and einweg is None)):
             self._luft_lz = None
+            self._luft_erfassen = None
             return ziel_punkt, feuern
         b = K.BOTS
         self._luft_such = getattr(self, "_luft_such", 0.0) - dt
         if self._luft_such <= 0.0:
             self._luft_such = b["luft_takt"]
-            reich = min(b["reichweite"].get(k.waffe_name, 300.0), b["luft_weite"])
-            beste, best_d = None, reich
+            reich_schuss = min(b["reichweite"].get(k.waffe_name, 300.0), b["luft_weite"]) if schuss else 0.0
+            beste, best_d = None, float("inf")
             for lz in g.luft_ziele():
                 if lz.nur_flak or not lz.lebt or not lz.fraktion or lz.fraktion == k.fraktion:
                     continue
+                reich = reich_schuss
+                if einweg is not None and lz.art == "fahrzeug":
+                    reich = max(reich, b["erfassen_luft_weite"])
                 d = k.pos.distance_to(lz.bild_pos)
-                if d < best_d:
+                if d < reich and d < best_d:
                     beste, best_d = lz, d
             if beste is not getattr(self, "_luft_lz", None):
                 self._luft_lz = beste
@@ -515,10 +549,21 @@ class BotHirn(Taktik):
                 self._luft_reaktion = self.rnd.uniform(*b["reaktion"]) + b["luft_reaktion"]
         lz = getattr(self, "_luft_lz", None)
         if lz is None or not lz.lebt:
+            self._luft_erfassen = None
             return ziel_punkt, feuern
         self._luft_seit = getattr(self, "_luft_seit", 0.0) + dt
         if self._luft_seit < getattr(self, "_luft_reaktion", 1.0):
             return pygame.Vector2(lz.bild_pos), False
+        if einweg is not None and lz.art == "fahrzeug":
+            # Den Einwegwerfer nehmen; _abzug haelt die Erfassung und schiesst
+            # erst, wenn sie steht.
+            self._luft_erfassen = lz.objekt
+            if k.waffe != einweg[0]:
+                if ein is not None and k.nachlade_rest <= 0.0:
+                    ein["waffe"] = einweg[0]
+                return pygame.Vector2(lz.bild_pos), False
+            return pygame.Vector2(lz.bild_pos), True
+        self._luft_erfassen = None
         stoss, pause = b["luft_stoss"]
         im_stoss = ((self._luft_seit - self._luft_reaktion) % (stoss + pause)) < stoss
         return pygame.Vector2(lz.bild_pos), bool(im_stoss and k.magazin.get(k.waffe_name, 0) > 0)
@@ -3268,7 +3313,39 @@ class BotHirn(Taktik):
             # Ebenso: halten, bis der Blitz von selbst springt.
             if k.ladung > 0.0 and z is not None and z.lebt:
                 feuern = True
+        if d.get("erfassen") and art == "rakete":
+            feuern, zielt = self._erfassen_abzug(feuern, zielt)
+        else:
+            self._erfassen_ab = None
         return feuern, zielt
+
+    def _erfassen_abzug(self, feuern: bool, zielt: bool):
+        """Der Einwegwerfer auf ein Fahrzeug (seit 0.34.193): rechte Maustaste
+        halten, bis die Erfassung steht (Kaempfer._erfassung_fuehren), dann
+        schiessen. Ein Wagen am Boden bekommt die Rakete nach
+        K.BOTS erfassen_geduld auch ungelenkt, ein Heli in der Luft nie -
+        dann laesst er los und faengt neu an. Gegen Figuren wie bisher."""
+        k = self.k
+        b = K.BOTS
+        wagen = self._erfass_ziel()
+        ab = getattr(self, "_erfassen_ab", None)
+        if wagen is None or (not feuern and ab is None):
+            self._erfassen_ab = None
+            return feuern, zielt
+        jetzt = self.g.welt.zeit
+        if ab is None:
+            ab = self._erfassen_ab = jetzt
+        luft = bool(getattr(wagen, "ist_heli", False) and getattr(wagen, "in_der_luft", False))
+        if k.erfasst is wagen and k.erfassung >= 1.0:
+            self._erfassen_ab = None
+            return True, True
+        if not luft and jetzt - ab >= b["erfassen_geduld"]:
+            self._erfassen_ab = None
+            return True, True
+        if luft and jetzt - ab >= 3.0 * b["erfassen_geduld"]:
+            self._erfassen_ab = None            # loslassen, gleich neu versuchen
+            return False, False
+        return False, True
 
     def traut_sich(self) -> bool:
         """Traut er sich, im Freien stehen zu bleiben und in Ruhe zu zielen

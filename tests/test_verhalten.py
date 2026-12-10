@@ -1970,6 +1970,56 @@ def panzerbuechse_schuetze():
           K.BOTS["wunschabstand"]["panzerbuechse"] <= K.BOTS["reichweite"]["panzerbuechse"])
 
 
+def einweg_erfassen():
+    """Gewuenscht (0.34.193): Bots nutzen die Zielerfassung des Einwegwerfers.
+    Je Seed ein Bot mit Einwegwerfer (in der Hand zuerst das Gewehr) unter
+    einem schwebenden Kampfheli, und einer vor einem Panzer mit Fahrer. Er
+    soll die Waffe nehmen, erfassen und erst dann schiessen - und treffen."""
+    print("\n-- Einwegwerfer: Bots erfassen Heli und Panzer, dann schiessen sie")
+    werte = []
+    for seed in SEEDS[:3]:
+        for art in ("kampfheli", "panzer"):
+            tm = neu(seed)
+            rnd = random.Random(seed)
+            tx, ty, v = W.flaeche(tm, rnd, 30, 16)
+            wagen = tm.fahrzeug_setzen(art, v(15, 3), 0, {"winkel": 0})
+            f = tm.puppe_setzen(wagen.ausstiegsorte(9.0)[0], 0, {"team": 1}, name="FAHRER")
+            tm._anwenden(f, {"will": [0, 0], "ziel": [0, 0], "knoepfe": ["nutzen"]})
+            laufen(tm, 0.3)
+            if art == "kampfheli":
+                for _ in range(int(1.5 / DT)):
+                    tm._anwenden(f, {"will": [0, -1], "ziel": [0, 0], "knoepfe": []})
+                    tm.schritt(DT)
+                for _ in range(int(0.6 / DT)):
+                    tm._anwenden(f, {"will": [0, 0], "ziel": [0, 0], "knoepfe": []})
+                    tm.schritt(DT)
+            wagen.leben = wagen.max_leben = 99999.0
+            bot = tm.bot_setzen(v(15, 13), 0, {"team": 0, "waffe": "einwegwerfer"})
+            bot.waffe = next(i for i, w in enumerate(bot.waffen)
+                             if w != "einwegwerfer" and K.WAFFEN[w].get("art") == "schuss")
+            st = {"erfasst_beim_schuss": None, "treffer": False}
+
+            def messen(st=st, bot=bot, wagen=wagen, f=f, art=art):
+                if art == "kampfheli":
+                    tm._anwenden(f, {"will": [0, 0], "ziel": [0, 0], "knoepfe": []})
+                if st["erfasst_beim_schuss"] is None and any(
+                        isinstance(w, ENT.Rakete) and w.von is bot for w in tm.welt.wesen):
+                    st["erfasst_beim_schuss"] = next(w.ziel for w in tm.welt.wesen
+                                                     if isinstance(w, ENT.Rakete) and w.von is bot) is wagen
+                if wagen.leben < 99999.0 - 50.0:
+                    st["treffer"] = True
+            laufen(tm, 12.0, messen)
+            werte.append((art, seed, st["erfasst_beim_schuss"], st["treffer"],
+                          getattr(wagen, "in_der_luft", False)))
+            tm.verlassen()
+    print("   ", werte)
+    pruef("Einwegwerfer: der Bot schiesst erst mit stehender Erfassung (%d Szenen)" % len(werte),
+          all(e_ is True for _a, _s, e_, _t, _l in werte), str(werte))
+    pruef("... und trifft - den Heli oben in der Luft, den Panzer am Boden",
+          all(t_ for _a, _s, _e, t_, _l in werte)
+          and all(l_ for a_, _s, _e, _t, l_ in werte if a_ == "kampfheli"), str(werte))
+
+
 # Einzeln: python tests/test_verhalten.py bergen abschnitte
 # ══════════════════════════════════════════════════════════════════
 # Armeen (seit 0.34.161, experimentell): armee.py, seele.py
@@ -2185,7 +2235,7 @@ def armee_menschen():
 TEILE = [nach_der_schlacht, kein_fehlfeuer, deckung_dicht, abschnitte, bergen, feuerschutz, mauern,
          planer, bergen_fluessig, drehen, keine_flucht, marsch, grosse_trupps, gefahren,
          panzer_bot, schreiter_bot, mechs_bot, durchs_loch, sniper_finden, sniper_anlegen, mg_niederhalten_weit, spuren, feuer_umweg, fahrzeug_bots, vorstoss, fallschirmjaeger, truppenkapsel, napalm, front, verteilung, ausweichen, kolonne,
-         krad_zu_zweit, panzerbuechse_schuetze, besatzung,
+         krad_zu_zweit, panzerbuechse_schuetze, besatzung, einweg_erfassen,
          armee_raeumen, armee_kolonne, armee_vip, armee_verteidigen, armee_menschen]
 #
 # Ohne Angabe laufen die Szenen seit 0.34.94 gleichzeitig, je eine in einem

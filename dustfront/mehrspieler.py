@@ -76,6 +76,7 @@ from .absprung import AbsprungTeil, im_absprung
 from .truppenkapsel import TruppenkapselTeil
 from .front_karte import FrontKarteTeil, WerferKarteTeil
 from .luft import LuftTeil
+from .rauchspur import Rauchspuren
 from .gastseite import GastTeil, WirtTeil
 from .spielerkosmetik import KosmetikTeil
 from . import klassen as klassen_modul
@@ -6658,8 +6659,11 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                        if getattr(k.erfasst, "ist_fahrzeug", False) else 0),
                 "es": round(k.erfassung, 2),
                 # Fliegt eine erfasste Rakete auf ihn oder seinen Wagen (seit
-                # 0.34.192)? Fuer die scharfe Warnung beim Gast.
-                "rw": 1 if self._rakete_auf(k) else 0,
+                # 0.34.192)? Fuer die scharfe Warnung beim Gast. Seit 0.34.193
+                # der Abstand der naechsten plus 1 (0: keine) und wie viele
+                # es sind - die Warnung richtet sich danach.
+                "rw": self._raketen_meldung(k)[0],
+                "rn": self._raketen_meldung(k)[1],
                 # Wem gerade aufgeholfen wird: der Gast braucht es fuer
                 # den blauen Schein am Rand, sonst weiss er nicht, warum
                 # seine Figur festhaengt.
@@ -7424,7 +7428,10 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             k.erfassung = float(eintrag.get("es", 0.0))
             k._erfasst_nummer = int(eintrag.get("ef", -1))
             k._erfasst_wagen = int(eintrag.get("eb", 0) or 0)
-            k._rakete_auf = bool(eintrag.get("rw", 0))
+            rw = int(eintrag.get("rw", 0) or 0)
+            k._rakete_auf = rw > 0
+            k._rakete_weit = float(rw - 1) if rw > 0 else None
+            k._raketen_zahl = int(eintrag.get("rn", 0) or 0)
         for nummer in list(self.kaempfer):
             if nummer not in gesehen:
                 self.kaempfer.pop(nummer, None)
@@ -8759,6 +8766,39 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             SCHRIFT.zeichnen(ziel, "> " + self._admin_zeile, 24, 21,
                              K.C_CREAM, 1)
 
+    def _raketen_bilder(self) -> set:
+        """Die Bildnamen aller Raketen (fuer die Rauchfahne beim Gast)."""
+        menge = self.__dict__.get("_raketen_bilder_menge")
+        if menge is None:
+            menge = {"flugrakete"}
+            for d in K.WAFFEN.values():
+                if d.get("art") == "rakete" and d.get("bild"):
+                    menge.add(d["bild"])
+            self._raketen_bilder_menge = menge
+        return menge
+
+    def _rauchspuren_zeichnen(self, ziel, misch: float) -> None:
+        """Die Rauchfahnen hinter den Raketen (seit 0.34.193, rauchspur.py).
+        Jede Seite baut sie aus den Raketen, die sie zeichnet: der
+        Gastgeber aus der Welt, der Gast aus den gemeldeten Fluegen."""
+        spuren = self.__dict__.get("_rauchspuren")
+        if spuren is None:
+            spuren = self._rauchspuren = Rauchspuren()
+        raketen = []
+        if self.ist_gastgeber:
+            for w in self.welt.wesen:
+                if isinstance(w, Rakete) and w.lebt and getattr(w, "flug", 0.0) <= 0.0:
+                    p = w.zeichenpos(misch)
+                    raketen.append((w.kennung, p.x, p.y - w.luft_hub, w.ebene))
+        else:
+            bilder = self._raketen_bilder()
+            for (x, y, _w, ebene, name, hoehe, kennung, vx, vy) in self._fremde_schuesse:
+                if kennung and kennung > 0 and hoehe <= 0 and name in bilder:
+                    x, y = self._gemischt(x, y, vx, vy, misch)
+                    raketen.append((kennung, x, y, ebene))   # schon mit der Hoehe
+        spuren.fuehren(self._zeit, raketen)
+        spuren.zeichnen(ziel, self.kamera.ecke, self._zeit, self.blick)
+
     def _drohnen_zeichnen(self, ziel, misch: float) -> None:
         """Alles, was hoch oben fliegt, ueber allen Ebenen (seit 0.34.96)."""
         ecke = self.kamera.ecke
@@ -8814,6 +8854,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             self.renderer.fahrzeug_aufbau_einzeln = None
         if gast:
             self._fremde_fallende(ziel, misch)
+        self._rauchspuren_zeichnen(ziel, misch)
         self._drohnen_zeichnen(ziel, misch)
         self._luftfahrzeuge_zeichnen(ziel, misch)
         self._raketen_zeichnen(ziel)
@@ -9488,30 +9529,92 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             if e_ziel is not None and any(e_ziel is m for m in meine):
                 erfasst_mich = max(erfasst_mich, getattr(k, "erfassung", 0.0))
         if self.ist_gastgeber:
-            fliegt = self._rakete_auf(ich)
+            weit, zahl = self._raketen_nah(ich)
         else:
-            fliegt = bool(getattr(ich, "_rakete_auf", False))
-        if fliegt:
-            # Die Rakete ist unterwegs. Anderer Ton, und er pulst.
-            puls = 0.55 + 0.45 * abs(math.sin(self._zeit * 9.0))
-            self.renderer.randglut(ziel, K.ERFASSUNG["warnung_scharf"], puls)
+            weit = getattr(ich, "_rakete_weit", None)
+            zahl = int(getattr(ich, "_raketen_zahl", 0) or (1 if weit is not None else 0))
+        staerke = self._raketen_warnung(weit, zahl)
+        if staerke > 0.0:
+            # Die Rakete ist unterwegs: anderer Ton, und er pulst - je naeher,
+            # desto staerker und schneller (seit 0.34.193).
+            n_ = self.__dict__.get("_warn_naehe", 0.0)
+            br, de = K.ERFASSUNG["warn_breite"], K.ERFASSUNG["warn_deckung"]
+            self.renderer.randglut(ziel, K.ERFASSUNG["warnung_scharf"], staerke,
+                                   br[0] + (br[1] - br[0]) * n_, de[0] + (de[1] - de[0]) * n_)
         elif erfasst_mich > 0.0:
             self.renderer.randglut(ziel, K.ERFASSUNG["warnung"],
                                    0.25 + 0.45 * erfasst_mich)
 
+    def _raketen_warnung(self, weit, zahl: int) -> float:
+        """Wie stark der Rand gerade glueht, wenn Raketen auf einen zufliegen
+        (seit 0.34.193, gewuenscht: "staerker und frequenter, wenn die Rakete
+        naeher kommt, entspannter, wenn sich die Entfernung vergroessert";
+        "auch mit mehreren"). Es zaehlt die naechste; jede weitere legt etwas
+        Takt und Staerke drauf. Die Naehe folgt weich (K.ERFASSUNG
+        warn_folgen), damit beim Gast nichts springt, wenn ein Paket kommt.
+        Der Takt laeuft als Phase weiter, damit ein schnellerer Takt den
+        Puls nicht ruckartig versetzt. 0.0: keine Rakete, dann ist Ruhe."""
+        e = K.ERFASSUNG
+        jetzt = self._zeit
+        dt = max(0.0, min(0.1, jetzt - self.__dict__.get("_warn_zeit", jetzt)))
+        self._warn_zeit = jetzt
+        if not zahl or weit is None:
+            self._warn_naehe = 0.0
+            self._warn_phase = 0.0
+            return 0.0
+        soll = max(0.0, min(1.0, (e["warn_weit"] - weit) / max(1.0, e["warn_weit"] - e["warn_nah"])))
+        alt = self.__dict__.get("_warn_naehe")
+        if alt is None or self.__dict__.get("_warn_phase", 0.0) == 0.0:
+            naehe = soll                    # die erste Meldung: gleich dort
+        else:
+            naehe = alt + (soll - alt) * min(1.0, e["warn_folgen"] * dt)
+        self._warn_naehe = naehe
+        mehr = max(0, zahl - 1)
+        takt = (e["warn_takt_weit"] + (e["warn_takt_nah"] - e["warn_takt_weit"]) * naehe ** 1.5
+                + e["warn_takt_mehr"] * mehr)
+        self._warn_phase = self.__dict__.get("_warn_phase", 0.0) + takt * dt * 2.0 * math.pi + 1e-6
+        puls = (0.5 + 0.5 * math.sin(self._warn_phase)) ** 2
+        grund = (e["warn_staerke_weit"] + (e["warn_staerke_nah"] - e["warn_staerke_weit"]) * naehe
+                 + e["warn_staerke_mehr"] * mehr)
+        tiefe = 0.35 + 0.45 * naehe         # nah: harte Schlaege, weit: sanftes Atmen
+        self._warn_takt = takt
+        return max(0.05, min(1.0, grund * (1.0 - tiefe + tiefe * puls)))
+
     def _rakete_auf(self, k) -> bool:
         """Fliegt eine erfasste Rakete auf `k` oder den Wagen, in dem er
-        sitzt (seit 0.34.192)? Beim Gastgeber, je Rechenschritt einmal
-        gesammelt; der Gast bekommt es als "rw" gemeldet."""
+        sitzt (seit 0.34.192)? Der Gast bekommt es als "rw" gemeldet."""
+        return self._raketen_nah(k)[1] > 0
+
+    def _raketen_nah(self, k):
+        """(Abstand der naechsten, Anzahl) der erfassten Raketen, die auf `k`
+        oder seinen Wagen fliegen (seit 0.34.193); (None, 0) fuer keine.
+        Beim Gastgeber je Rechenschritt einmal fuer alle gesammelt."""
         jetzt = self.welt.zeit
         merk = self.__dict__.get("_rz_merk")
         if merk is None or merk[0] != jetzt:
-            merk = self._rz_merk = (jetzt, {id(r.ziel) for r in self.welt.wesen
-                                            if isinstance(r, Rakete) and r.lebt and r.ziel is not None})
+            je = {}
+            for r in self.welt.wesen:
+                if isinstance(r, Rakete) and r.lebt and r.ziel is not None:
+                    je.setdefault(id(r.ziel), []).append(r.pos.distance_to(r.ziel.pos))
+            merk = self._rz_merk = (jetzt, je)
         if not merk[1]:
-            return False
-        return any(x is not None and id(x) in merk[1]
-                   for x in (k, getattr(k, "fahrzeug", None), getattr(k, "mitfahrt", None)))
+            return None, 0
+        weiten = []
+        gesehen = set()
+        for x in (k, getattr(k, "fahrzeug", None), getattr(k, "mitfahrt", None)):
+            if x is not None and id(x) not in gesehen:
+                gesehen.add(id(x))
+                weiten.extend(merk[1].get(id(x), ()))
+        if not weiten:
+            return None, 0
+        return min(weiten), len(weiten)
+
+    def _raketen_meldung(self, k):
+        """Fuer das Netz: ("rw", "rn") - Abstand+1 (0: keine) und Anzahl."""
+        weit, n = self._raketen_nah(k)
+        if not n:
+            return 0, 0
+        return int(min(60000.0, weit)) + 1, n
 
     def _markierungen_ablaufen(self, dt: float) -> None:
         """Was Drohne und Horchposten markiert haben, haelt nur eine Weile

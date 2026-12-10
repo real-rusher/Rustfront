@@ -65,7 +65,7 @@ from . import plattform
 from . import ui
 from .anzeige import Anzeige
 from . import art_figuren as figuren
-from .entities import Granate, Nagelfeld, Wesen, tod_zeigen
+from .entities import Granate, Nagelfeld, Rakete, Wesen, tod_zeigen
 from . import ausruestung as ausruestung_modul
 from . import fahrzeug as fahrzeug_modul
 from .fahrzeug import Buggy
@@ -3085,6 +3085,28 @@ class Testmodus(Gefecht):
                 b.ph_links, b.ph_rechts, b.schritte, b.info_text(), b.werte["name"]),
                 int(p.x), int(p.y) - int(b.huelle_radius) - 12, K.C_TEAL, 1, ausrichtung="mitte")
 
+    def _raketen_info(self, ziel) -> None:
+        """Erfasste Raketen (seit 0.34.193): eine Linie zu dem, den sie sucht,
+        mit dem Abstand - danach richten sich die Warnung am Rand und ihr
+        Takt. Eine, die ihn verloren hat, steht als VERLOREN da."""
+        kam = self.kamera
+        for r in self.welt.wesen:
+            if not isinstance(r, Rakete) or not r.lebt or r.ebene != self.blick:
+                continue
+            p = kam.zu_bild(r.pos - pygame.Vector2(0, r.luft_hub))
+            z = r.ziel
+            if z is None:
+                if getattr(r, "_luft_frei", 0.0) > 0.0:
+                    SCHRIFT.zeichnen(ziel, "VERLOREN", int(p.x), int(p.y) - 12, K.C_MUTED, 1,
+                                     ausrichtung="mitte")
+                continue
+            ort = pygame.Vector2(z.pos)
+            if getattr(z, "ist_heli", False) and getattr(z, "hoch_oben", False):
+                ort.y -= max(0.0, getattr(z, "hoehe", 0.0))
+            pygame.draw.line(ziel, K.ERFASSUNG["warnung_scharf"], p, kam.zu_bild(ort), 1)
+            SCHRIFT.zeichnen(ziel, "RAKETE %d PX" % int(r.pos.distance_to(z.pos)), int(p.x), int(p.y) - 12,
+                             K.ERFASSUNG["warnung_scharf"], 1, ausrichtung="mitte")
+
     def _info_zeichnen(self, ziel) -> None:
         """Was die KI gerade denkt: Linien zu Ziel, Flanke, Deckung und
         Sammelpunkt, darueber der Zustand."""
@@ -3101,6 +3123,7 @@ class Testmodus(Gefecht):
             self._front_info(ziel)
         self._schreiter_info(ziel)
         self._kampfheli_info(ziel)
+        self._raketen_info(ziel)
         for k in self._bots():
             if k.ebene != self.blick or not k.lebt or k.hirn is None:
                 continue
@@ -3186,6 +3209,16 @@ class Testmodus(Gefecht):
                 # sich traut, dafuer im Freien stehen zu bleiben.
                 zustand += " LEGT AN %d%%%s" % (int(k.fokus * 100),
                                                 " (TRAUT SICH)" if getattr(h, "_mutig_angelegt", False) else "")
+            if getattr(k, "erfasst", None) is not None and getattr(k, "erfassung", 0.0) > 0.0:
+                # Zielerfassung mit dem Einwegwerfer (seit 0.34.193): wie weit,
+                # und die Linie zum Fahrzeug (beim Heli zu seinem Bild oben).
+                ez_ = k.erfasst
+                zustand += " ERFASST %d%%" % int(k.erfassung * 100)
+                ort_ = pygame.Vector2(ez_.pos)
+                if getattr(ez_, "ist_heli", False) and getattr(ez_, "hoch_oben", False):
+                    ort_.y -= max(0.0, getattr(ez_, "hoehe", 0.0))
+                pygame.draw.line(ziel, K.ERFASSUNG["farbe_fest"] if k.erfassung >= 1.0 else K.ERFASSUNG["farbe"],
+                                 p, kam.zu_bild(ort_), 1)
             if gehirn is not None and gehirn.aktion is not None and gehirn.aktion.name in ("niederhalten", "peilfeuer"):
                 # Niederhalten auf Weite (seit 0.34.169): wie weit er reicht.
                 zustand += " BIS %d PX" % int(h.druck_reichweite())

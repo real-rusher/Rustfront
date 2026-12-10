@@ -1609,6 +1609,13 @@ class Rakete(Wesen):
         # Raketenbuendel), fuer die Statistik - und wie sie aussieht.
         self.waffe = waffe
         self.bild = daten.get("bild", "flugrakete")
+        # Gelenkt langsamer (seit 0.34.193, der Einwegwerfer `lenk_tempo`):
+        # einer erfassten Rakete soll man ausweichen koennen.
+        self.betrag = float(daten.get("lenk_tempo", daten["tempo"]) if ziel is not None else daten["tempo"])
+        self.reichweite = float(daten["reichweite"])
+        if ziel is not None and daten.get("flugzeit_lenk"):
+            self.rest = float(daten["flugzeit_lenk"])
+            self.reichweite = float(daten.get("reichweite_lenk", daten["reichweite"]))
         # Schlingern (das Raketenbuendel): die Richtung pendelt um die
         # Schussrichtung, jede Rakete mit eigenem Takt.
         self.grund_winkel = richtung
@@ -1616,9 +1623,12 @@ class Rakete(Wesen):
         # Wen sie sucht. None heisst: sie fliegt geradeaus.
         self.ziel = ziel
         self.quelle_fraktion = von.fraktion if von else "neutral"
-        self.tempo = pygame.Vector2(daten["tempo"], 0).rotate(richtung)
-        self._rauch_rest = 0.0
+        self.tempo = pygame.Vector2(self.betrag, 0).rotate(richtung)
         self._luft_weg = 0.0
+        # Hoehe, in der sie weiterfliegt, nachdem sie einen Heli in der Luft
+        # verloren hat (seit 0.34.193): dort oben bleibt sie, bis sie sich
+        # zerlegt - sonst fiele sie im Bild herunter und traefe am Boden.
+        self._luft_frei = 0.0
 
     def _luft_ziel(self):
         """Das erfasste Ziel, wenn es ein Heli in der Luft ist (seit 0.34.192,
@@ -1635,11 +1645,16 @@ class Rakete(Wesen):
     def luft_hub(self) -> float:
         """Im Bild steigt sie zur Hoehe des Helis, dem sie nachfliegt (wie
         Geschoss.luft_hub) - man sieht, dass sie in die Luft geht."""
+        if self._luft_frei > 0.0:
+            return self._luft_frei
         z = self._luft_ziel()
         if z is None or self._luft_weg <= 0.0:
             return 0.0
         rest = self.pos.distance_to(z.pos)
-        return max(0.0, z.hoehe) * max(0.0, min(1.0, 1.0 - rest / self._luft_weg))
+        # Nach 60 % des Wegs ist sie oben (K.LUFT_ZIELEN["rakete_oben"]): der
+        # Abstand im Bild ist dann der, nach dem sie trifft oder verfehlt.
+        anteil = (1.0 - rest / self._luft_weg) / K.LUFT_ZIELEN["rakete_oben"]
+        return max(0.0, z.hoehe) * max(0.0, min(1.0, anteil))
 
     def _luft_einschlag(self, z) -> None:
         """Am Heli dort oben: der Treffer wie am Boden (Hohlladung, Blech-
@@ -1655,16 +1670,27 @@ class Rakete(Wesen):
         abschuss_buchen(self.von, z, self.waffe, lebte)
         self.welt.explosion(pygame.Vector2(z.pos), z.ebene, float(max(0.0, z.hoehe)), "heli_treffer", self.von)
 
+    def _in_luft_zerlegen(self) -> None:
+        """Hat sie ihren Heli verloren, zerlegt sie sich dort oben - nur
+        der Anblick, am Boden richtet sie nichts an."""
+        self.lebt = False
+        self.welt.explosion(pygame.Vector2(self.pos), self.ebene, float(self._luft_frei), "heli_treffer", self.von)
+
     def schritt(self, dt: float) -> None:
         self.vorher.update(self.pos)
         self.rest -= dt
+        frei = self._luft_frei > 0.0
         if self.rest <= 0:
-            self.einschlag(None)
+            if frei:
+                self._in_luft_zerlegen()
+            else:
+                self.einschlag(None)
             return
         self._lenken(dt)
         self._schlingern(dt)
         luft = self._luft_ziel()
-        if luft is None:
+        frei = self._luft_frei > 0.0
+        if luft is None and not frei:
             self._ebene_wechseln()
         elif self._luft_weg <= 0.0:
             self._luft_weg = max(1.0, self.pos.distance_to(luft.pos))
@@ -1672,8 +1698,11 @@ class Rakete(Wesen):
         weg = self.tempo * dt
         strecke = weg.length()
         self.weg += strecke
-        if self.weg > self.daten["reichweite"]:
-            self.einschlag(None)
+        if self.weg > self.reichweite:
+            if frei:
+                self._in_luft_zerlegen()
+            else:
+                self.einschlag(None)
             return
         # In Stuecken, damit sie bei ihrem Tempo nichts durchfliegt.
         schritte = max(1, int(strecke / 6.0))
@@ -1692,6 +1721,12 @@ class Rakete(Wesen):
                     self.einschlag(None)
                     return
                 continue
+            if frei:
+                if self.welt.schuss_halt(self.pos, self.ebene, self.radius, True):
+                    self.pos -= teil
+                    self._in_luft_zerlegen()
+                    return
+                continue
             getroffen = self.welt.treffer(self.pos, self.radius, self.ebene,
                                           self.quelle_fraktion)
             if getroffen is not None and getroffen is not self.von:
@@ -1701,7 +1736,6 @@ class Rakete(Wesen):
                 self.pos -= teil
                 self.einschlag(None)
                 return
-        self._rauchfahne(dt)
 
     def _lenken(self, dt: float) -> None:
         """Auf das erfasste Ziel zudrehen - langsam."""
@@ -1709,13 +1743,34 @@ class Rakete(Wesen):
         if ziel is None or not getattr(ziel, "lebt", False):
             return
         ab = ziel.pos - self.pos
-        if ab.length() < self.daten["lenk_ab"]:
+        weit = ab.length()
+        if weit < self.daten["lenk_ab"]:
             return                      # so kurz vor dem Ziel wird nicht mehr
+        zeit = self.daten.get("lenk_ab_zeit")
+        if zeit and weit > 0.01 and dt > 0.0:
+            # Die letzten `lenk_ab_zeit` Sekunden vor dem Einschlag fliegt sie
+            # geradeaus (seit 0.34.193). In Zeit statt in Pixeln: kommt sie
+            # von vorn, ist das ein Stueck, von hinten fast nichts - ausweichen
+            # kann nur, wer ihr entgegenfliegt und im rechten Moment quer
+            # abbricht, nicht wer einfach immer kurvt.
+            ziel_v = (ziel.pos - getattr(ziel, "vorher", ziel.pos)) / dt
+            naehe = (self.tempo - ziel_v).dot(ab) / weit
+            if naehe > 0.0 and weit < naehe * zeit:
+                return
         soll = math.degrees(math.atan2(ab.y, ab.x))
         diff = (soll - self.winkel + 180) % 360 - 180
+        kegel = self.daten.get("lenk_kegel")
+        if kegel and abs(diff) > kegel:
+            # Vorbeigeflogen: der Suchkopf sieht das Ziel nicht mehr und
+            # verliert es fuer immer - sonst kehrte sie um und ein gelungenes
+            # Ausweichen braechte nichts.
+            if self._luft_ziel() is not None:
+                self._luft_frei = max(1.0, self.luft_hub)
+            self.ziel = None
+            return
         hoechstens = self.daten["lenk_dreh"] * dt
         self.winkel += max(-hoechstens, min(hoechstens, diff))
-        self.tempo = pygame.Vector2(self.daten["tempo"], 0).rotate(self.winkel)
+        self.tempo = pygame.Vector2(self.betrag, 0).rotate(self.winkel)
 
     def _schlingern(self, dt: float) -> None:
         """Unruhiger Flug (seit 0.34.62): die Richtung pendelt um die
@@ -1741,16 +1796,6 @@ class Rakete(Wesen):
         if not e.loch(int(self.pos.x // K.TILE), int(self.pos.y // K.TILE)):
             return
         self.ebene -= 1
-
-    def _rauchfahne(self, dt: float) -> None:
-        self._rauch_rest -= dt
-        if self._rauch_rest > 0:
-            return
-        self._rauch_rest = 0.022
-        hinten = self.pos - pygame.Vector2(9, 0).rotate(self.winkel)
-        self.welt.partikel.append(Partikel(
-            hinten, (RND.uniform(-12, 12), RND.uniform(-12, 12)),
-            RND.uniform(0.35, 0.7), K.C_MUTED, 1, "staub", 2.4, self.ebene))
 
     def einschlag(self, getroffen) -> None:
         """Sprengen. Eigenschaden ja, Mannschaftsschaden nein.

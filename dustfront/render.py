@@ -1539,6 +1539,13 @@ class Renderer:
                 continue
             if self.verdeckt(welt, index, wp, w.hoehe_bild):
                 continue
+            hub = getattr(w, "luft_hub", 0.0)
+            if hub:
+                # Auf dem Weg zu einem Heli in der Luft steigt sie im Bild zu
+                # ihm hoch (seit 0.34.193 auch hier; bis dahin nur beim Gast) -
+                # sonst flog sie unter ihm am Boden, ein Treffer sah weit weg
+                # aus und ein Vorbeiflug wie mitten durch ihn hindurch.
+                p = p - pygame.Vector2(0, hub)
             if w.spur is not None and w.tempo.length_squared() > 1:
                 r = w.tempo.normalize()
                 # Die Granate der Panzerkanone zieht eine dicke, lange Spur
@@ -3644,7 +3651,7 @@ class Renderer:
         s.fill((*farbe, d))
         ziel.blit(s, (0, 0))
 
-    def randglut(self, ziel, farbe, staerke: float) -> None:
+    def randglut(self, ziel, farbe, staerke: float, breite=None, deckung=None) -> None:
         """Farbe an den Bildraendern, die Mitte bleibt frei.
 
         Fuer Zustaende, die man die ganze Zeit sieht und trotzdem nicht im
@@ -3656,10 +3663,13 @@ class Renderer:
         if staerke <= 0.01:
             return
         s = pygame.Surface((K.GAME_W, K.GAME_H), pygame.SRCALPHA)
-        breit = int(K.GLUT["breite"] * staerke)
+        # `breite`, `deckung`: fuer eine staerkere Glut als sonst (seit
+        # 0.34.193 die Raketenwarnung, die kurz vor dem Einschlag kraeftiger wird).
+        breit = int((K.GLUT["breite"] if breite is None else breite) * staerke)
+        voll = K.GLUT["deckung"] if deckung is None else deckung
         stufen = max(1, K.GLUT["stufen"])
         for i in range(stufen):
-            d = int(K.GLUT["deckung"] * staerke * (1.0 - i / stufen))
+            d = int(min(255, voll * staerke * (1.0 - i / stufen)))
             if d <= 0:
                 continue
             dick = max(1, breit // stufen)
