@@ -4531,9 +4531,8 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
     def _schuetze_hinweis(self, ziel, b, ich, taste_e) -> None:
         """Was der Schuetze sieht (seit 0.34.188): seine Tasten und die Munition.
         Seit 0.34.189 unter dem Heli, wo er fliegt, nicht unter dem Schatten."""
-        p = self.kamera.zu_bild(b.pos)
-        if getattr(b, "hoch_oben", False):
-            p.y -= max(0.0, float(b.hoehe))
+        hub = max(0.0, float(b.hoehe)) if getattr(b, "hoch_oben", False) else 0.0
+        p = self.kamera.zu_bild(b.pos - pygame.Vector2(0, hub))
         y = int(p.y) + 40
         if b.kaputt:
             return
@@ -4588,8 +4587,11 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         hub = max(0.0, float(getattr(b, "hoehe", 0.0))) if getattr(b, "hoch_oben", False) else 0.0
         # Abzueglich der 12 Pixel, die `_namen_zeichnen` jedem im Wagen noch
         # dazugibt - sonst kaeme die Zeile doppelt.
-        oben = hub + halb * f["ueber"] + platz * f["zeile"] - 12.0
-        return self.kamera.zu_bild(b.pos) - pygame.Vector2(0, oben), getattr(b, "hoch_oben", False)
+        # Hoehe und Rumpf in Weltpixeln (wie luft.py zeichnet: mit dem Zoom
+        # kleiner), die Zeilen in Bildpixeln wie die Schrift - seit 0.34.191;
+        # vorher stand alles herausgezoomt zu hoch ueber dem Heli.
+        bild = self.kamera.zu_bild(b.pos - pygame.Vector2(0, hub + halb * f["ueber"]))
+        return bild - pygame.Vector2(0, platz * f["zeile"] - 12.0), getattr(b, "hoch_oben", False)
 
     def _ist_mitfahrer(self, k) -> bool:
         """Sitzt `k` hinten auf einem Panzerwagen (und faehrt nicht)?"""
@@ -4782,9 +4784,9 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         if ich.im_fahrzeug:
             wagen = self._mein_wagen()
             schwer = wagen is not None and getattr(wagen, "rechteckig", False)
-            p = self.kamera.zu_bild(ich.pos)
-            if getattr(wagen, "hoch_oben", False):
-                p.y -= max(0.0, float(wagen.hoehe))     # unter dem Heli, nicht dem Schatten (0.34.189)
+            # Unter dem Heli, nicht dem Schatten (0.34.189); die Hoehe in Weltpixeln.
+            hub = max(0.0, float(wagen.hoehe)) if getattr(wagen, "hoch_oben", False) else 0.0
+            p = self.kamera.zu_bild(ich.pos - pygame.Vector2(0, hub))
             unten = int(wagen.huelle_radius) + 8 if schwer else 30
             if schwer and wagen.art in ("panzer", "jagdpanzer") and not wagen.kaputt:
                 # Ob die Kanone geladen ist - die einzige Zahl, die man im
@@ -9727,8 +9729,8 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             if ((int(getattr(b, "ebene", 0)) == self.blick or oben) and not getattr(b, "kaputt", False)
                     and self.fahrzeug_fuer_mich_markiert(b)):
                 # Hoch oben ueber dem Heli, nicht ueber seinem Schatten (0.34.189)
-                m = self.kamera.zu_bild(b.pos) - pygame.Vector2(
-                    0, max(0.0, float(getattr(b, "hoehe", 0.0))) if oben else 0.0)
+                m = self.kamera.zu_bild(b.pos - pygame.Vector2(
+                    0, max(0.0, float(getattr(b, "hoehe", 0.0))) if oben else 0.0))
                 if 0 <= m.x <= K.GAME_W and 0 <= m.y <= K.GAME_H:
                     x, y = int(m.x), int(m.y) - 36
                     raute = [(x, y - 5), (x + 5, y), (x, y + 5), (x - 5, y)]

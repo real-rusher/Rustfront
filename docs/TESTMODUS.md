@@ -129,6 +129,7 @@ Testmodus). Diese Seite bekommt dazu eine Zeile:
 
 | Seit | Was im Testmodus dazukam |
 | --- | --- |
+| 0.34.191 | Kampfheli zu zweit, herausgezoomt (Mausrad): die Namen von Pilot und Schuetze bleiben knapp ueber dem Heli. Pruefung "bei Zoom 2" im Abschnitt 0.34.189 von `tests/test_spiel.py` |
 | 0.34.190 | Kampfheli zu zweit: der Schuetze sitzt ganz in der vorderen Kanzel, keine Schultern seitlich aus dem Rumpf (Pruefung "Kontur des Rumpfs" im Abschnitt 0.34.189 von `tests/test_spiel.py`) |
 | 0.34.189 | Kampfheli zu zweit (ICH als Pilot, Puppe als Schuetze): Namen von Pilot und Schuetze stehen ueber dem fliegenden Heli, der Schuetze eine Zeile hoeher, auch beim Blick auf eine andere Ebene. NACHSCHUB > ABWURF eines Fahrzeugs mit BOTS: der Wagen haengt schon besetzt am Schirm. Pruefungen im Abschnitt 0.34.189 von `tests/test_spiel.py` |
 | 0.34.188 | NACHSCHUB > ABWURF eines Fahrzeugs hat die Einstellung BOTS (0-5): so viele Bots sitzen beim Landen drin, der erste am Steuer; ABWURF: KAMPFHELI / TRAGSCHRAUBER mit BOTS sinkt ohne Schirm von oben auf Flughoehe. Kampfheli zu zweit: ICH als Pilot einsteigen, einen Bot oder eine Puppe als Schuetze dazu (E daneben). INFO-Ansicht (Taste 8): SCHUETZE (> ZIEL, rote Linie) im Heli, HINTEN n s STEHT n s fuer Bots auf dem Panzerwagen, (BESATZUNG) fuer gekaufte Bots. Der neue Raketen-Einschlag ist bei jeder Salve zu sehen. Pruefungen im Abschnitt 0.34.188 von `tests/test_spiel.py`, Szene `besatzung` in `tests/test_verhalten.py` |

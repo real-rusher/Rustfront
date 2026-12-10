@@ -26362,6 +26362,22 @@ finally:
 pruef("... und von jeder Ebene aus zu lesen, solange er hoch oben fliegt",
       any(t_ == "PILOT" for t_, _x, _y in _gemalt189), str(_gemalt189))
 _tm189.blick = _kh189.ebene
+# 0.34.191: herausgezoomt (Zoom 2) steht der Name noch gleich ueber dem Heli - die
+# Hoehe ist in Weltpixeln (das Bild des Helis wird mit dem Zoom kleiner).
+_tm189.kamera.zoom = 2.0
+_mitte191 = _tm189.kamera.zu_bild(_kh189.pos - pygame.Vector2(0, _kh189.hoehe)).y
+_gemalt189 = []
+_SCH189.zeichnen = lambda z_, text_, x_, y_, *a_, **k_: (_gemalt189.append((text_, x_, y_)),
+                                                         _alt_schrift189(z_, text_, x_, y_, *a_, **k_))
+try:
+    _tm189._namen_zeichnen(pygame.Surface((K.GAME_W, K.GAME_H)))
+finally:
+    del _SCH189.zeichnen
+_ny191 = dict((t_, y_) for t_, x_, y_ in _gemalt189)
+pruef("0.34.191: bei Zoom 2 steht PILOT knapp ueber dem gezeichneten Heli (nicht doppelt so hoch)",
+      "PILOT" in _ny191 and _mitte191 - 60 < _ny191["PILOT"] < _mitte191 and _ny191["SCHUETZE"] < _ny191["PILOT"],
+      "%s, Heli bei %.0f" % (_ny191, _mitte191))
+_tm189.kamera.zoom = 1.0
 _tm189.verlassen()
 # Besatzung am Schirm (Gastgeber): Bild mit Fahrer, auch fuer Wagen mit Turm.
 _tm189 = _TM189.Testmodus(app, karte="staubtal_offen")
