@@ -129,6 +129,7 @@ Testmodus). Diese Seite bekommt dazu eine Zeile:
 
 | Seit | Was im Testmodus dazukam |
 | --- | --- |
+| 0.34.192 | SPIELER, ICH mit WAFFE einwegwerfer, dazu ein KAMPFHELI (oder Tragschrauber) mit Pilot in der Luft: Zeiger auf das Bild des Helis, rechte Maustaste halten - der Ring zieht sich zusammen und wird gruen; dann schiessen, die Rakete steigt dem Heli nach. Als Pilot (Taste 3 auf den Piloten) sieht man die Warnung am Rand. Pruefungen im Abschnitt 0.34.192 von `tests/test_spiel.py` (auch Panzerbuechse und Flak auf den fliegenden Kampfheli) |
 | 0.34.191 | Kampfheli zu zweit, herausgezoomt (Mausrad): die Namen von Pilot und Schuetze bleiben knapp ueber dem Heli. Pruefung "bei Zoom 2" im Abschnitt 0.34.189 von `tests/test_spiel.py` |
 | 0.34.190 | Kampfheli zu zweit: der Schuetze sitzt ganz in der vorderen Kanzel, keine Schultern seitlich aus dem Rumpf (Pruefung "Kontur des Rumpfs" im Abschnitt 0.34.189 von `tests/test_spiel.py`) |
 | 0.34.189 | Kampfheli zu zweit (ICH als Pilot, Puppe als Schuetze): Namen von Pilot und Schuetze stehen ueber dem fliegenden Heli, der Schuetze eine Zeile hoeher, auch beim Blick auf eine andere Ebene. NACHSCHUB > ABWURF eines Fahrzeugs mit BOTS: der Wagen haengt schon besetzt am Schirm. Pruefungen im Abschnitt 0.34.189 von `tests/test_spiel.py` |

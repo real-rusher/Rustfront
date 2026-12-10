@@ -1529,7 +1529,10 @@ class Flakgranate(Geschoss):
             reich = F["luft_radius"] + lz.radius
             if weit <= reich:
                 anteil = 1.0 - F["luft_abfall"] * min(1.0, weit / reich)
-                lz.treffen(F["luft_schaden"] * anteil, self.von)
+                # Eigene Art "flak" (seit 0.34.192, K.PANZERUNG): die Wolke
+                # zerreisst auch gepanzerte Helis - als "kugel" brauchte der
+                # Kampfheli 21 Volltreffer.
+                lz.treffen(F["luft_schaden"] * anteil, self.von, "flak")
             # Am Boden unter dem Ziel, Radius = Hoehe: die Wolke steht dort, wo
             # man den Flieger sieht (effekte.flak).
             w.explosion(pygame.Vector2(self.pos), self.ebene, float(lz.versatz), "flak", self.von)

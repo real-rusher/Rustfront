@@ -3083,6 +3083,8 @@ FEUERBALL = dict(
 #   feuer           Molotow, brennender Boden - Blech brennt nicht
 #   nahkampf        Brecheisen, Krallen
 #   ramm            Rammen
+#   flak            die Wolke der Flakgranate an einem Luftziel (seit 0.34.192;
+#                   nur die Helis haben eine Zeile, sonst kommt alles an)
 #
 # Ohne Art (alte Aufrufe, Testmodus, Befehle) kommt alles an.
 # Was das eigene Fahrzeug trifft, wenn man selbst darin sitzt (seit 0.34.145,
@@ -3118,11 +3120,12 @@ PANZERUNG = {
                    feuer=1.0, nahkampf=0.6, ramm=1.0),
     # Der Tragschrauber: dünnes Blech.
     "tragschrauber": dict(kugel=1.0, panzerbrechend=1.2, spreng=1.5, hohlladung=1.5,
-                          feuer=1.2, nahkampf=0.8, ramm=1.0),
-    # Der KAMPFHELI (seit 0.34.187): gepanzerte Kanzel und Triebwerke - in der
-    # Luft trifft ihn alles als "kugel" (luft.py), auch die Flak.
+                          feuer=1.2, nahkampf=0.8, ramm=1.0, flak=1.0),
+    # Der KAMPFHELI (seit 0.34.187): gepanzerte Kanzel und Triebwerke. Seit
+    # 0.34.192 trifft ihn in der Luft jede Waffe mit ihrer Art (luft.py) - bis
+    # dahin alles als "kugel", und Panzerabwehr kam oben kaum an.
     "kampfheli": dict(kugel=0.4, panzerbrechend=0.9, spreng=0.8, hohlladung=1.1,
-                      feuer=0.5, nahkampf=0.2, ramm=0.6),
+                      feuer=0.5, nahkampf=0.2, ramm=0.6, flak=1.0),
     # Der Flakwagen: Laster mit Schild, etwas weniger Blech als der Panzerwagen.
     "flakwagen": dict(kugel=0.5, panzerbrechend=1.3, spreng=0.95, hohlladung=1.7,
                       feuer=0.35, nahkampf=0.2, ramm=0.7),
@@ -5935,6 +5938,16 @@ WAFFEN = {
         rueckstoss=90.0,
         huelsen=0,
         streuung=0.8,
+        # Zielerfassung (seit 0.34.192, gewuenscht: "Einwegwerfer kann auf
+        # Luftziele einrasten"): rechte Maustaste halten wie beim
+        # Raketenwerfer (K.ERFASSUNG), aber nur auf Fahrzeuge - am Boden und
+        # in der Luft. Eine erfasste Rakete fliegt einem Heli nach und trifft
+        # ihn dort oben; sie dreht traeger als die des Raketenwerfers, wer
+        # quer wegfliegt, entkommt ihr. Gilt immer, auch ohne die Regel
+        # MIT ZIELERFASSUNG (die gehoert zum Raketenwerfer auf der Karte).
+        erfassen="fahrzeuge",
+        lenk_dreh=95.0,
+        lenk_ab=30.0,
     ),
     "raketenbuendel": dict(
         art="rakete",

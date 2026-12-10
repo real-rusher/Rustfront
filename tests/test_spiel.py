@@ -26409,6 +26409,147 @@ pruef("... der Panzer mit Bot (Testmodus ABWURF, bots 1) faellt besetzt; die Mel
       "%s %s" % (_teams189, _meldung189.get("ab") if _meldung189 else None))
 _tm189.verlassen()
 
+print("\n-- 0.34.192: Luft-Treffer mit ihrer Art, Flak eigene Art, Einwegwerfer erfasst Fahrzeuge")
+from dustfront import testmodus as _TM192
+from dustfront.luft import LuftZiel as _LZ192
+_tm192 = _TM192.Testmodus(app, karte="staubtal_offen")
+_e192 = _tm192.welt.ebene(0)
+_rnd192 = random.Random(192)
+for _ in range(40000):
+    _tx192 = _rnd192.randrange(60, _e192.breite - 80)
+    _ty192 = _rnd192.randrange(30, _e192.hoehe - 50)
+    if all(not K.KACHELN[_e192.kachel(_tx192 + x_, _ty192 + y_)]["fest"]
+           for x_ in range(40) for y_ in range(30)):
+        break
+_z192 = lambda x_, y_: pygame.Vector2((_tx192 + x_ + 0.5) * K.TILE, (_ty192 + y_ + 0.5) * K.TILE)
+_kh192 = _tm192.fahrzeug_setzen("kampfheli", _z192(20, 8), 0, {"winkel": 0})
+_pi192 = _tm192.puppe_setzen(_kh192.ausstiegsorte(9.0)[0], 0, {"team": 0}, name="PILOT")
+def _ein192(k_, ziel_=None, **w_):
+    z_ = ziel_ if ziel_ is not None else _kh192.pos + _kh192.vorn * 300
+    _tm192._anwenden(k_, {"will": list(w_.get("will", (0, 0))), "ziel": [z_.x, z_.y],
+                          "knoepfe": list(w_.get("knoepfe", ())), "feuert": w_.get("feuert", False),
+                          "zielt": w_.get("zielt", False)})
+_ein192(_pi192, knoepfe=["nutzen"])
+_tm192.schritt(K.FIXED_DT)
+for _ in range(int(0.5 / K.FIXED_DT)):
+    _tm192.schritt(K.FIXED_DT)
+for _ in range(int(1.5 / K.FIXED_DT)):
+    _ein192(_pi192, will=(0, -1))
+    _tm192.schritt(K.FIXED_DT)
+for _ in range(int(0.8 / K.FIXED_DT)):
+    _ein192(_pi192)
+    _tm192.schritt(K.FIXED_DT)
+_lz192 = [z_ for z_ in _tm192.luft_ziele() if z_.objekt is _kh192]
+_sch192 = _tm192.puppe_setzen(_kh192.pos + pygame.Vector2(-40, 300), 0, {"team": 1}, name="SCHUETZE")
+pruef("Testaufbau: der Kampfheli fliegt und ist ein Luftziel", _kh192.in_der_luft and len(_lz192) == 1,
+      "%s %d" % (_kh192.in_der_luft, len(_lz192)))
+# 1. Die Panzerbuechse trifft ihn oben mit ihrem Blechschaden und ihrer Art.
+_v192 = _kh192.leben
+_tm192._waffe_geben(_sch192, "panzerbuechse")
+_bild192 = lambda: _kh192.pos - pygame.Vector2(0, _kh192.hoehe)
+for i_ in range(int(3.0 / K.FIXED_DT)):
+    _ein192(_pi192); _ein192(_sch192, _bild192(), feuert=(i_ == 2))
+    _tm192.schritt(K.FIXED_DT)
+    if _kh192.leben < _v192:
+        break
+_d192 = _v192 - _kh192.leben
+_soll192 = K.WAFFEN["panzerbuechse"]["fahrzeug_schaden"] * K.PANZERUNG["kampfheli"]["panzerbrechend"]
+pruef("Panzerbuechse auf den fliegenden Kampfheli: wie am Boden (Blechschaden x panzerbrechend), nicht als Kugel",
+      _soll192 * 0.7 <= _d192 <= _soll192 * 1.45 and _kh192.letzter_treffer[0] == "panzerbrechend",
+      "%.1f soll ~%.1f, %s" % (_d192, _soll192, _kh192.letzter_treffer))
+# 2. Die Flakwolke hat ihre eigene Art.
+_v192 = _kh192.leben
+_lz192 = [z_ for z_ in _tm192.luft_ziele() if z_.objekt is _kh192][0]
+_lz192.treffen(K.FLAK["luft_schaden"], _sch192, "flak")
+pruef("Flak: eigene Art, am Kampfheli voll (Faktor aus K.PANZERUNG, nicht 0,4 wie Kugeln)",
+      abs((_v192 - _kh192.leben) - K.FLAK["luft_schaden"] * K.PANZERUNG["kampfheli"]["flak"]) < 0.01
+      and _kh192.letzter_treffer[0] == "flak" and K.PANZERUNG["kampfheli"]["flak"] > K.PANZERUNG["kampfheli"]["kugel"],
+      "%.1f %s" % (_v192 - _kh192.leben, _kh192.letzter_treffer))
+from dustfront import fahrzeug as _F192
+_fg192 = _F192.Flakgranate(_kh192.pos + pygame.Vector2(0, 10), 0.0, dict(K.FAHRZEUG_WAFFEN["flak_kanone"]), 0, _sch192)
+_fg192.welt = _tm192.welt
+_fg192.luft_ziel = _lz192
+_v192 = _kh192.leben
+_fg192.pos.update(_kh192.pos)
+_fg192._zuenden()
+pruef("... auch die echte Flakgranate trifft mit Art flak", _kh192.letzter_treffer[0] == "flak" and _kh192.leben < _v192,
+      str(_kh192.letzter_treffer))
+_kh192.leben = _kh192.werte["leben"]
+# 3. Der Einwegwerfer erfasst den Heli (rechte Maustaste) und trifft ihn oben.
+_tm192._waffe_geben(_sch192, "einwegwerfer")
+for _ in range(int(1.2 / K.FIXED_DT)):
+    _ein192(_pi192); _ein192(_sch192, _bild192(), zielt=True)
+    _tm192.schritt(K.FIXED_DT)
+pruef("Einwegwerfer: mit gehaltener rechter Maustaste auf dem Bild des Helis steht die Erfassung",
+      _sch192.erfasst is _kh192 and _sch192.erfassung >= 1.0,
+      "%s %.2f" % (type(_sch192.erfasst).__name__, _sch192.erfassung))
+_warn192 = []
+_alt_glut192 = _tm192.renderer.randglut
+_tm192.ich = _pi192
+_tm192.renderer.randglut = lambda z_, f_, a_: _warn192.append(tuple(f_))
+_tm192._erfassung_zeichnen(pygame.Surface((K.GAME_W, K.GAME_H)))
+pruef("... und der Pilot im erfassten Heli sieht die Warnung am Rand",
+      tuple(K.ERFASSUNG["warnung"]) in _warn192, str(_warn192))
+_v192 = _kh192.leben
+_rak192 = None
+_scharf192 = False
+for i_ in range(int(5.0 / K.FIXED_DT)):
+    _ein192(_pi192); _ein192(_sch192, _bild192(), zielt=True, feuert=(i_ == 1))
+    _tm192.schritt(K.FIXED_DT)
+    for w_ in _tm192.welt.wesen:
+        if isinstance(w_, EN.Rakete) and w_.ziel is _kh192:
+            _rak192 = w_
+    if _rak192 is not None and _rak192.lebt and not _scharf192:
+        _warn192.clear()
+        _tm192._erfassung_zeichnen(pygame.Surface((K.GAME_W, K.GAME_H)))
+        _scharf192 = tuple(K.ERFASSUNG["warnung_scharf"]) in _warn192
+        _hub192 = _rak192.luft_hub
+    if _kh192.leben < _v192:
+        break
+_tm192.renderer.randglut = _alt_glut192
+_d192 = _v192 - _kh192.leben
+pruef("... die erfasste Rakete fliegt dem Heli nach und trifft ihn oben mit Hohlladung (zwei Treffer holen ihn herunter)",
+      _rak192 is not None and _kh192.letzter_treffer[0] == "hohlladung"
+      and _kh192.werte["leben"] / 2.0 <= _d192 < _kh192.werte["leben"],
+      "%.1f %s" % (_d192, _kh192.letzter_treffer))
+pruef("... solange sie fliegt, warnt es den Piloten scharf, und im Bild steigt sie zum Heli",
+      _scharf192 and _hub192 > 0.0, "%s %.1f" % (_scharf192, _hub192))
+# Ohne Erfassung trifft der Einwegwerfer den Heli in der Luft nicht.
+_kh192.leben = _kh192.werte["leben"]
+_tm192._waffe_geben(_sch192, "einwegwerfer")
+for _ in range(int(0.3 / K.FIXED_DT)):
+    _ein192(_pi192); _ein192(_sch192, _bild192())
+    _tm192.schritt(K.FIXED_DT)
+for i_ in range(int(5.0 / K.FIXED_DT)):
+    _ein192(_pi192); _ein192(_sch192, _bild192(), feuert=(i_ == 1))
+    _tm192.schritt(K.FIXED_DT)
+pruef("... ohne Erfassung fliegt die Rakete am Boden und trifft den Heli oben nicht",
+      _kh192.leben >= _kh192.werte["leben"] - 0.01, "%.1f" % _kh192.leben)
+# Leute erfasst der Einwegwerfer nicht, eigene Fahrzeuge auch nicht.
+_fuss192 = _tm192.puppe_setzen(_sch192.pos + pygame.Vector2(120, 0), 0, {"team": 0}, name="FUSS")
+_tm192._waffe_geben(_sch192, "einwegwerfer")
+_sch192.luft_ziel = None
+_sch192.winkel = pygame.Vector2(1, 0).angle_to(_fuss192.pos - _sch192.pos)
+pruef("... Figuren erfasst er nicht (nur Fahrzeuge) - der Raketenwerfer saehe dieselbe Figur",
+      _sch192._erfassungsziel(K.ERFASSUNG, "fahrzeuge") is not _fuss192
+      and _sch192._erfassungsziel(K.ERFASSUNG) is _fuss192, str(_sch192._erfassungsziel(K.ERFASSUNG)))
+_sch192.luft_ziel = None
+_eig192 = _tm192.puppe_setzen(_sch192.pos + pygame.Vector2(0, 40), 0, {"team": 1}, name="EIGEN")
+_pi192.fraktion, _alt_fr192 = _sch192.fraktion, _pi192.fraktion
+_sch192.winkel = math.degrees(math.atan2(*(reversed(list(_bild192() - _sch192.pos)))))
+_eigen_seite192 = _sch192._erfassungsziel(K.ERFASSUNG, "fahrzeuge")
+_pi192.fraktion = _alt_fr192
+pruef("... den Heli der eigenen Seite erfasst er nicht, den fremden schon",
+      _eigen_seite192 is not _kh192 and _sch192._erfassungsziel(K.ERFASSUNG, "fahrzeuge") is _kh192,
+      str(_eigen_seite192))
+# Der Gast erfaehrt das erfasste Fahrzeug ("eb") und die fliegende Rakete ("rw").
+_sch192.erfasst, _sch192.erfassung = _kh192, 1.0
+_m192 = _tm192._weltmeldung()
+pruef("Netz: die Meldung traegt das erfasste Fahrzeug (eb = seine Kennung)",
+      any(e_.get("eb") == _kh192.kennung for e_ in _m192.get("spieler", [])),
+      str([e_.get("eb") for e_ in _m192.get("spieler", [])]))
+_tm192.verlassen()
+
 print()
 print("FEHLER:", fails or "keine")
 pygame.quit()

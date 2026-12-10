@@ -600,8 +600,13 @@ class Geschoss(Wesen):
                 ziel = None            # am Boden trifft sie nichts, sie geht darueber
                 if lz.lebt and self.pos.distance_to(lz.jetzt) <= lz.radius + K.LUFT_ZIELEN["treffer_extra"]:
                     self.lebt = False
+                    # Mit Art und Blechschaden (seit 0.34.192): die Panzerbuechse
+                    # trifft einen Heli in der Luft wie am Boden.
+                    herkunft = None
+                    if self.tempo.length_squared() > 0.001:
+                        herkunft = self.pos - pygame.Vector2(self.tempo).normalize() * 40.0
                     lz.treffen(self.schaden_jetzt() * (daten_faktor(self) if self.flak else 1.0),
-                               self.von)
+                               self.von, self.schadensart, self.fahrzeug_wert, herkunft)
                     return
             else:
                 ziel = self.welt.treffer(self.pos, self.radius, self.ebene,
@@ -1613,6 +1618,42 @@ class Rakete(Wesen):
         self.quelle_fraktion = von.fraktion if von else "neutral"
         self.tempo = pygame.Vector2(daten["tempo"], 0).rotate(richtung)
         self._rauch_rest = 0.0
+        self._luft_weg = 0.0
+
+    def _luft_ziel(self):
+        """Das erfasste Ziel, wenn es ein Heli in der Luft ist (seit 0.34.192,
+        der Einwegwerfer): dann fliegt sie ihm nach, ueber alles am Boden
+        hinweg, und trifft ihn dort oben. Landet er, ist er wieder ein
+        Ziel am Boden."""
+        z = self.ziel
+        if (z is None or not getattr(z, "ist_heli", False) or not getattr(z, "in_der_luft", False)
+                or getattr(z, "kaputt", False) or not getattr(z, "lebt", False)):
+            return None
+        return z
+
+    @property
+    def luft_hub(self) -> float:
+        """Im Bild steigt sie zur Hoehe des Helis, dem sie nachfliegt (wie
+        Geschoss.luft_hub) - man sieht, dass sie in die Luft geht."""
+        z = self._luft_ziel()
+        if z is None or self._luft_weg <= 0.0:
+            return 0.0
+        rest = self.pos.distance_to(z.pos)
+        return max(0.0, z.hoehe) * max(0.0, min(1.0, 1.0 - rest / self._luft_weg))
+
+    def _luft_einschlag(self, z) -> None:
+        """Am Heli dort oben: der Treffer wie am Boden (Hohlladung, Blech-
+        schaden, die Seite, von der sie kommt), die Explosion in seiner Hoehe."""
+        self.lebt = False
+        d = self.daten
+        herkunft = None
+        if self.tempo.length_squared() > 1.0:
+            herkunft = self.pos - pygame.Vector2(self.tempo).normalize() * 40.0
+        lebte = z.lebt
+        schaden_an(z, d["schaden"], None, self.von, d.get("schadensart", "hohlladung"), herkunft,
+                   fahrzeug_menge=d.get("fahrzeug_schaden"))
+        abschuss_buchen(self.von, z, self.waffe, lebte)
+        self.welt.explosion(pygame.Vector2(z.pos), z.ebene, float(max(0.0, z.hoehe)), "heli_treffer", self.von)
 
     def schritt(self, dt: float) -> None:
         self.vorher.update(self.pos)
@@ -1622,7 +1663,11 @@ class Rakete(Wesen):
             return
         self._lenken(dt)
         self._schlingern(dt)
-        self._ebene_wechseln()
+        luft = self._luft_ziel()
+        if luft is None:
+            self._ebene_wechseln()
+        elif self._luft_weg <= 0.0:
+            self._luft_weg = max(1.0, self.pos.distance_to(luft.pos))
 
         weg = self.tempo * dt
         strecke = weg.length()
@@ -1635,6 +1680,18 @@ class Rakete(Wesen):
         teil = weg / schritte
         for _ in range(schritte):
             self.pos += teil
+            if luft is not None:
+                # Auf dem Weg nach oben: Koerper und niedrige Deckung laesst
+                # sie unter sich, eine Mauer haelt sie auf (wie die Kugel auf
+                # ein Luftziel, luft.py).
+                if self.pos.distance_to(luft.pos) <= luft.werte["luft_radius"] + K.LUFT_ZIELEN["treffer_extra"]:
+                    self._luft_einschlag(luft)
+                    return
+                if self.welt.schuss_halt(self.pos, self.ebene, self.radius, True):
+                    self.pos -= teil
+                    self.einschlag(None)
+                    return
+                continue
             getroffen = self.welt.treffer(self.pos, self.radius, self.ebene,
                                           self.quelle_fraktion)
             if getroffen is not None and getroffen is not self.von:
@@ -2641,11 +2698,14 @@ class Spieler(Wesen):
         an jedem Pfosten ab, und das waere nur aergerlich.
         """
         e = K.ERFASSUNG
-        if not self.rpg or not d.get("lenk_dreh") or not self.lenkbar:
+        # Der Raketenwerfer nach der Regel des Gastgebers; eine Waffe mit
+        # eigener Erfassung (`erfassen`, seit 0.34.192 der Einwegwerfer) immer.
+        darf = (self.rpg and self.lenkbar) or bool(d.get("erfassen"))
+        if not darf or not d.get("lenk_dreh"):
             self.erfasst = None
             self.erfassung = 0.0
             return
-        kandidat = self._erfassungsziel(e) if self.zielt else None
+        kandidat = self._erfassungsziel(e, d.get("erfassen")) if self.zielt else None
         if kandidat is not None:
             if kandidat is not self.erfasst and self.erfassung < 1.0:
                 self.erfasst = kandidat
@@ -2670,8 +2730,13 @@ class Spieler(Wesen):
             # Noch nicht fertig und schon verloren: sie faellt zurueck.
             self.erfassung = max(0.0, self.erfassung - dt / max(0.05, e["dauer"]))
 
-    def _erfassungsziel(self, e: dict):
-        """Wen der Zeiger gerade meint. None, wenn niemanden."""
+    def _erfassungsziel(self, e: dict, nur=None):
+        """Wen der Zeiger gerade meint. None, wenn niemanden.
+
+        `nur="fahrzeuge"` (der Einwegwerfer, seit 0.34.192): nur fremde
+        Fahrzeuge, auch Helis in der Luft - die erfasst man an ihrem Bild
+        oben (wohin der Zeiger zeigt), von jeder Ebene aus und ohne
+        Sichtpruefung am Boden: am Himmel steht keine Mauer davor."""
         w = self.welt
         if w is None:
             return None
@@ -2679,9 +2744,37 @@ class Spieler(Wesen):
         for ziel in w.wesen:
             if ziel is self or not getattr(ziel, "lebt", False):
                 continue
-            if not getattr(ziel, "trefferbar", False) or getattr(ziel, "kaputt", False):
+            luft = bool(getattr(ziel, "ist_heli", False) and getattr(ziel, "in_der_luft", False))
+            wagen = getattr(ziel, "ist_fahrzeug", False)
+            if nur == "fahrzeuge" and (not wagen or getattr(ziel, "nur_bild", False)):
                 continue
-            if ziel.fraktion == self.fraktion:
+            if wagen and (nur == "fahrzeuge" or luft):
+                # Ein Wagen hat keine Fraktion ("neutral"): seine Seite sagt
+                # der Fahrer oder die Basis, aus der er kam.
+                if ziel is getattr(self, "fahrzeug", None) or ziel is getattr(self, "mitfahrt", None):
+                    continue
+                from .fahrzeug import seite_von
+                if seite_von(ziel) == self.fraktion:
+                    continue
+            if getattr(ziel, "kaputt", False) or not (getattr(ziel, "trefferbar", False) or luft):
+                continue
+            if getattr(ziel, "fraktion", None) == self.fraktion:
+                continue
+            if luft:
+                ab = ziel.pos - pygame.Vector2(0, max(0.0, ziel.hoehe)) - self.pos
+                weite = ab.length()
+                if weite > e["weite"] or weite < 1.0:
+                    continue
+                lz = getattr(self, "luft_ziel", None)
+                if lz is not None and lz.objekt is ziel:
+                    # Der Zeiger liegt auf seinem Bild (luft.luft_zielen): genau
+                    # er. Die Figur selbst schaut dann auf den Vorhalt am Boden.
+                    delta = 0.0
+                else:
+                    richtung = math.degrees(math.atan2(ab.y, ab.x))
+                    delta = abs((richtung - self.winkel + 180) % 360 - 180)
+                if delta < bester_winkel:
+                    bestes, bester_winkel = ziel, delta
                 continue
             ab = ziel.pos - self.pos
             weite = ab.length()

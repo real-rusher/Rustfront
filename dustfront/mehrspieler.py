@@ -6652,7 +6652,14 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                 "rp": k.rpg,
                 "ef": -1 if k.erfasst is None else getattr(k.erfasst,
                                                            "nummer", -1),
+                # Ein erfasstes Fahrzeug (seit 0.34.192, der Einwegwerfer):
+                # seine Netzkennung, 0 fuer keines.
+                "eb": (getattr(k.erfasst, "kennung", 0)
+                       if getattr(k.erfasst, "ist_fahrzeug", False) else 0),
                 "es": round(k.erfassung, 2),
+                # Fliegt eine erfasste Rakete auf ihn oder seinen Wagen (seit
+                # 0.34.192)? Fuer die scharfe Warnung beim Gast.
+                "rw": 1 if self._rakete_auf(k) else 0,
                 # Wem gerade aufgeholfen wird: der Gast braucht es fuer
                 # den blauen Schein am Rand, sonst weiss er nicht, warum
                 # seine Figur festhaengt.
@@ -6776,6 +6783,11 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                 flug.append([round(w.pos.x, 1), round(w.pos.y, 1),
                              round(w.winkel, 1), w.ebene, name,
                              round(getattr(w, "flug", 0.0), 1), w.kennung])
+                hub = getattr(w, "luft_hub", 0.0)
+                if hub:
+                    # Wie hoch sie im Bild steht (seit 0.34.192): die erfasste
+                    # Rakete des Einwegwerfers steigt zum Heli hinauf.
+                    flug[-1].append(round(hub, 1))
         # Die Kennung muss mit. Ohne sie kann der Gast eine Wolke, die er
         # schon hat, nicht von einer neuen unterscheiden - und baut sie
         # deshalb bei jedem Paket neu (siehe _welt_uebernehmen).
@@ -7411,6 +7423,8 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                 k.waffe = 0
             k.erfassung = float(eintrag.get("es", 0.0))
             k._erfasst_nummer = int(eintrag.get("ef", -1))
+            k._erfasst_wagen = int(eintrag.get("eb", 0) or 0)
+            k._rakete_auf = bool(eintrag.get("rw", 0))
         for nummer in list(self.kaempfer):
             if nummer not in gesehen:
                 self.kaempfer.pop(nummer, None)
@@ -7421,6 +7435,13 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         # Der Renderer laeuft ueber welt.wesen: beim Gast wird die Liste
         # gesetzt statt simuliert.
         self._fahrzeuge_uebernehmen(meldung.get("fahrzeuge", []))
+        wagen_nach_kennung = None
+        for k in self.kaempfer.values():
+            kennung = getattr(k, "_erfasst_wagen", 0)
+            if kennung:
+                if wagen_nach_kennung is None:
+                    wagen_nach_kennung = {getattr(b, "netz_kennung", 0): b for b in self.fahrzeuge}
+                k.erfasst = wagen_nach_kennung.get(kennung)
         self.welt.wesen = ([k for k in self.kaempfer.values() if k.lebt]
                            + list(self.fahrzeuge))
         self.welt.neue = []
@@ -7514,6 +7535,8 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                 # Aeltere Gastgeber schicken keine Kennung. Dann gibt es
                 # eben keine Zwischenlage, aber alles andere geht weiter.
                 kennung = int(e[6]) if len(e) > 6 else 0
+                # Hoch zum Heli (seit 0.34.192): im Bild um so viel hoeher.
+                y -= max(0.0, min(2000.0, float(e[7]))) if len(e) > 7 else 0.0
             except (TypeError, ValueError):
                 continue
             alt = vorher.get(kennung) if kennung else None
@@ -9433,7 +9456,11 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             # Der Kreis zieht sich zusammen, waehrend die Erfassung laeuft.
             r = int(e["ring_gross"]
                     + (e["ring_klein"] - e["ring_gross"]) * min(1.0, stand))
-            p = self.kamera.zu_bild(opfer.pos)
+            ort = pygame.Vector2(opfer.pos)
+            if getattr(opfer, "ist_heli", False) and getattr(opfer, "hoch_oben", False):
+                # Ein Heli in der Luft (seit 0.34.192): der Ring um sein Bild.
+                ort.y -= max(0.0, getattr(opfer, "hoehe", 0.0))
+            p = self.kamera.zu_bild(ort)
             if 0 <= p.x <= K.GAME_W and 0 <= p.y <= K.GAME_H:
                 pygame.draw.circle(ziel, farbe, (int(p.x), int(p.y)), r, 1)
                 if fest:
@@ -9449,14 +9476,21 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                                          (ex, ey - dy * 4), 1)
 
         # 2. Ob mich jemand erfasst - und ob schon geschossen wurde.
+        # Seit 0.34.192 auch, wenn man im erfassten Fahrzeug sitzt (der
+        # Einwegwerfer erfasst Fahrzeuge und Helis): dann warnt es Fahrer,
+        # Schuetzen und Mitfahrer.
+        meine = [ich, self._mein_wagen(), self._luft_sitz(ich)[0]]
         erfasst_mich = 0.0
         for k in self.kaempfer.values():
             if k is ich:
                 continue
-            if getattr(k, "erfasst", None) is ich:
+            e_ziel = getattr(k, "erfasst", None)
+            if e_ziel is not None and any(e_ziel is m for m in meine):
                 erfasst_mich = max(erfasst_mich, getattr(k, "erfassung", 0.0))
-        fliegt = any(getattr(r, "ziel", None) is ich
-                     for r in self.welt.wesen if isinstance(r, Rakete))
+        if self.ist_gastgeber:
+            fliegt = self._rakete_auf(ich)
+        else:
+            fliegt = bool(getattr(ich, "_rakete_auf", False))
         if fliegt:
             # Die Rakete ist unterwegs. Anderer Ton, und er pulst.
             puls = 0.55 + 0.45 * abs(math.sin(self._zeit * 9.0))
@@ -9464,6 +9498,20 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         elif erfasst_mich > 0.0:
             self.renderer.randglut(ziel, K.ERFASSUNG["warnung"],
                                    0.25 + 0.45 * erfasst_mich)
+
+    def _rakete_auf(self, k) -> bool:
+        """Fliegt eine erfasste Rakete auf `k` oder den Wagen, in dem er
+        sitzt (seit 0.34.192)? Beim Gastgeber, je Rechenschritt einmal
+        gesammelt; der Gast bekommt es als "rw" gemeldet."""
+        jetzt = self.welt.zeit
+        merk = self.__dict__.get("_rz_merk")
+        if merk is None or merk[0] != jetzt:
+            merk = self._rz_merk = (jetzt, {id(r.ziel) for r in self.welt.wesen
+                                            if isinstance(r, Rakete) and r.lebt and r.ziel is not None})
+        if not merk[1]:
+            return False
+        return any(x is not None and id(x) in merk[1]
+                   for x in (k, getattr(k, "fahrzeug", None), getattr(k, "mitfahrt", None)))
 
     def _markierungen_ablaufen(self, dt: float) -> None:
         """Was Drohne und Horchposten markiert haben, haelt nur eine Weile

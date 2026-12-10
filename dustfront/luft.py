@@ -77,7 +77,13 @@ class LuftZiel:
     def lebt(self) -> bool:
         return bool(getattr(self.objekt, "lebt", True))
 
-    def treffen(self, menge: float, von) -> None:
+    def treffen(self, menge: float, von, art=None, fahrzeug_menge=None, herkunft=None) -> None:
+        """Seit 0.34.192 mit Schadensart, Blechschaden und Herkunft: ein
+        Fahrzeug in der Luft nimmt sie wie am Boden (K.PANZERUNG). Alles
+        andere in der Luft (Schirme, Springer, Drohnen) kennt keine Art."""
+        if self.art == "fahrzeug":
+            self._treffen(self, float(menge), von, art, fahrzeug_menge, herkunft)
+            return
         self._treffen(self, float(menge), von)
 
 
@@ -269,9 +275,17 @@ class LuftTeil:
     def _drohne_treffer(self, lz, menge: float, von) -> None:
         lz.objekt.schaden(menge, None, von)
 
-    def _fahrzeug_luft_treffer(self, lz, menge: float, von) -> None:
-        b = lz.objekt
-        b.schaden(menge, None, von, art="kugel", herkunft=getattr(von, "pos", None))
+    def _fahrzeug_luft_treffer(self, lz, menge: float, von, art=None, fahrzeug_menge=None,
+                               herkunft=None) -> None:
+        """Ein Treffer an einem Heli in der Luft. Bis 0.34.191 zaehlte hier
+        alles als "kugel" mit dem Schaden an Figuren - die Panzerbuechse
+        machte dem Kampfheli in der Luft 38 statt 212 (gemeldet, gewuenscht:
+        "Luft-Treffer behalten ihre Art"). Jetzt wie am Boden: die Art der
+        Waffe, ihr Blechschaden, die Seite, von der sie kommt."""
+        from .entities import schaden_an
+        if herkunft is None:
+            herkunft = getattr(von, "pos", None)
+        schaden_an(lz.objekt, menge, None, von, art or "kugel", herkunft, fahrzeug_menge)
 
     # ---- Flaechenschaden (Bomben, Raketen) -----------------------------------
     def flaechenschaden(self, p, ebene: int, radius: float, schaden: float, fahrzeug: float,
