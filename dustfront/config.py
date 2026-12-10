@@ -7639,6 +7639,13 @@ ERFASSUNG = dict(
     warn_staerke_nah=0.95,
     warn_staerke_mehr=0.08,       # ... und so viel an Staerke
     warn_folgen=7.0,              # wie schnell die Anzeige der Naehe folgt (je s)
+    # Ist keine Rakete mehr unterwegs (vorbei, Ziel verloren, eingeschlagen),
+    # klingt die Warnung ab statt auszugehen (seit 0.34.194, gewuenscht:
+    # "nicht sofort weg, sondern erstmal weniger werden"): in `warn_abklang`
+    # Sekunden auf null, der Puls wird dabei mit `warn_abklang_takt` (je s)
+    # ruhiger.
+    warn_abklang=3.0,
+    warn_abklang_takt=0.6,
     warn_breite=(42.0, 84.0),     # Breite des Rands (px), weit und nah
     warn_deckung=(70.0, 170.0),   # Deckkraft des innersten Rahmens, weit und nah
 )

@@ -26746,7 +26746,27 @@ for w_ in (150, 350, 600, 900):                 # ... und entfernt sich, ohne da
     _spitzen193.append((round(spitze_, 2), round(_tm193._warn_takt, 1)))
 pruef("... entfernt sie sich, beruhigt sich die Warnung wieder (ohne Neustart, weich)",
       all(a_[0] > b_[0] and a_[1] > b_[1] for a_, b_ in zip(_spitzen193, _spitzen193[1:])), str(_spitzen193))
-pruef("... keine Rakete: Ruhe", _tm193._raketen_warnung(None, 0) == 0.0)
+# Seit 0.34.194: ist die Rakete weg, klingt die Warnung ab, statt auszugehen.
+_warn193(150, 1, 1.0)
+_abkl194 = []
+for _s194 in range(4):                          # je 0,5 s: die Spitze im Abschnitt
+    spitze_ = 0.0
+    for _ in range(60):
+        _tm193._zeit += 1.0 / 120
+        spitze_ = max(spitze_, _tm193._raketen_warnung(None, 0))
+    _abkl194.append(round(spitze_, 2))
+pruef("Rakete vorbei: die Warnung ist nicht sofort weg, sondern wird erst weniger (je 0,5 s)",
+      _abkl194[0] > 0.3 and all(a_ > b_ for a_, b_ in zip(_abkl194, _abkl194[1:])) and _abkl194[-1] > 0.0,
+      str(_abkl194))
+for _ in range(int(K.ERFASSUNG["warn_abklang"] * 120)):
+    _tm193._zeit += 1.0 / 120
+    _tm193._raketen_warnung(None, 0)
+pruef("... und nach warn_abklang Sekunden ist Ruhe", _tm193._raketen_warnung(None, 0) == 0.0)
+_warn193(400, 1, 0.5)
+_tm193._zeit += 0.5
+_tm193._raketen_warnung(None, 0)
+pruef("... kommt waehrend des Abklingens eine neue Rakete, warnt es wieder voll",
+      _warn193(400, 1, 1.0)[0] >= _mitte193[0] * 0.9)
 # Rauchfahne: je Rakete eine eigene, sie bleibt nach dem Einschlag stehen und verweht dann.
 _bild193 = pygame.Surface((K.GAME_W, K.GAME_H))
 _w0_193 = (_r1_193.weg, _r2_193.weg)

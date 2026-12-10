@@ -9553,23 +9553,38 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         Takt und Staerke drauf. Die Naehe folgt weich (K.ERFASSUNG
         warn_folgen), damit beim Gast nichts springt, wenn ein Paket kommt.
         Der Takt laeuft als Phase weiter, damit ein schnellerer Takt den
-        Puls nicht ruckartig versetzt. 0.0: keine Rakete, dann ist Ruhe."""
+        Puls nicht ruckartig versetzt. Ist keine Rakete mehr unterwegs,
+        klingt sie in K.ERFASSUNG warn_abklang Sekunden aus (seit 0.34.194),
+        danach 0.0 - Ruhe."""
         e = K.ERFASSUNG
         jetzt = self._zeit
         dt = max(0.0, min(0.1, jetzt - self.__dict__.get("_warn_zeit", jetzt)))
         self._warn_zeit = jetzt
-        if not zahl or weit is None:
-            self._warn_naehe = 0.0
-            self._warn_phase = 0.0
-            return 0.0
-        soll = max(0.0, min(1.0, (e["warn_weit"] - weit) / max(1.0, e["warn_weit"] - e["warn_nah"])))
         alt = self.__dict__.get("_warn_naehe")
-        if alt is None or self.__dict__.get("_warn_phase", 0.0) == 0.0:
-            naehe = soll                    # die erste Meldung: gleich dort
+        if not zahl or weit is None:
+            # Abklingen: Lautstaerke (rest) faellt gleichmaessig, der Puls
+            # wird langsamer; wer gerade knapp entkommen ist, soll das noch
+            # nachzittern sehen, statt dass der Rand schlagartig weg ist.
+            rest = self.__dict__.get("_warn_rest", 0.0) - dt / max(0.01, e["warn_abklang"])
+            if rest <= 0.0 or alt is None or self.__dict__.get("_warn_phase", 0.0) == 0.0:
+                self._warn_naehe = 0.0
+                self._warn_phase = 0.0
+                self._warn_rest = 0.0
+                return 0.0
+            self._warn_rest = rest
+            naehe = alt * max(0.0, 1.0 - e["warn_abklang_takt"] * dt)
+            mehr = self.__dict__.get("_warn_mehr", 0) if rest > 0.5 else 0
         else:
-            naehe = alt + (soll - alt) * min(1.0, e["warn_folgen"] * dt)
+            self._warn_rest = 1.0
+            soll = max(0.0, min(1.0, (e["warn_weit"] - weit) / max(1.0, e["warn_weit"] - e["warn_nah"])))
+            if alt is None or self.__dict__.get("_warn_phase", 0.0) == 0.0:
+                naehe = soll                # die erste Meldung: gleich dort
+            else:
+                naehe = alt + (soll - alt) * min(1.0, e["warn_folgen"] * dt)
+            mehr = max(0, zahl - 1)
+            self._warn_mehr = mehr
         self._warn_naehe = naehe
-        mehr = max(0, zahl - 1)
+        rest = self._warn_rest
         takt = (e["warn_takt_weit"] + (e["warn_takt_nah"] - e["warn_takt_weit"]) * naehe ** 1.5
                 + e["warn_takt_mehr"] * mehr)
         self._warn_phase = self.__dict__.get("_warn_phase", 0.0) + takt * dt * 2.0 * math.pi + 1e-6
@@ -9578,7 +9593,9 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                  + e["warn_staerke_mehr"] * mehr)
         tiefe = 0.35 + 0.45 * naehe         # nah: harte Schlaege, weit: sanftes Atmen
         self._warn_takt = takt
-        return max(0.05, min(1.0, grund * (1.0 - tiefe + tiefe * puls)))
+        # Beim Abklingen (rest < 1) gleichmaessig ausblenden; zusammen mit
+        # der sinkenden Naehe wird es zuerst deutlich weniger, dann sanft aus.
+        return max(0.05 * rest, min(1.0, grund * (1.0 - tiefe + tiefe * puls)) * rest)
 
     def _rakete_auf(self, k) -> bool:
         """Fliegt eine erfasste Rakete auf `k` oder den Wagen, in dem er
