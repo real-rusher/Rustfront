@@ -155,6 +155,6 @@ Seit 0.34.179 haben alle sechs die Regel SCHWIERIGKEIT (`stufen=True` in `K.MODI
 | EVAKUIERUNG | spielbar seit 0.34.174 (evakuierung.py, jede Karte, Tests, Testmodus). Offen: Video, Feinschliff nach echten Runden |
 | KONVOI | spielbar seit 0.34.176 (konvoi.py, jede Karte - die Route kommt aus dem Fahrwegenetz, Tests, Testmodus). Offen: eigene Passkarte |
 | STURMLANDUNG | Absprung wie HD2 (fallen, lenken, treffen) seit 0.34.182; spielbar seit 0.34.178 (sturmlandung.py, jede Karte, Tests, Testmodus). Bots schiessen (ungenau) auf Masten seit 0.34.179 |
-| MECHKÖNIG | spielbar seit 0.34.175 (mechkoenig.py, jede Karte, Tests, Testmodus). Bots holen sich den Mech seit 0.34.181 |
+| MECHKÖNIG | spielbar seit 0.34.175 (mechkoenig.py, jede Karte, Tests, Testmodus). Bots holen sich den Mech seit 0.34.181; seit 0.34.195 fahren Bots im Wagen zum Mech und steigen dort um (`mk_umsteigen`) |
 | BEUTEZUG | spielbar seit 0.34.177 (beutezug.py, jede Karte, Tests, Testmodus) |
 | ÜBERFALL | spielbar seit 0.34.195 (ueberfall.py, kolonne.py, Karte HEERSTRASSE, Tests, Testmodus, fünf Szenen in test_verhalten.py). Offen: Video, Feinschliff der Balance nach echten Runden |

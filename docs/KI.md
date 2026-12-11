@@ -1684,5 +1684,11 @@ und gedeckt wird, entscheidet weiter jedes Hirn selbst (GOAP).
   zurueck. Steckt ein Bot-Fahrer immer wieder an derselben Stelle fest,
   steigen Mitfahrer hinten ab (`mitfahrer_steckt`) - auch ausserhalb von
   SCHLACHT, wo sonst niemand sie absetzt.
+* **Einsteigen** (fuer alle Bots): E nimmt den Wagen, zu dem der Bot ging
+  (`bot_wagen`, `Gefecht._freier_buggy`), nicht den naechsten. In
+  MECHKOENIG faehrt ein Bot am Steuer eines anderen Wagens zum freien Mech
+  und steigt daneben um (`mk_umsteigen`) - vorher fuhren Bots im Buggy
+  ziellos herum, und stand der eben verlassene Buggy naeher, stieg er dort
+  ein und gleich wieder aus.
 * Gerechnet nur beim Gastgeber. Szenen: `ueberfall_*` in
   `tests/test_verhalten.py`.
