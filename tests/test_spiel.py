@@ -27485,6 +27485,56 @@ pruef("Niemand mehr in der Lage: MARSCH, und das Vorbei ist vergessen",
       _r197g[0] == "marsch" and _k197.vorbei_seit is None, str(_r197g))
 _tm197.verlassen()
 
+print("\n-- 0.34.197: die kleine Hoellenkapsel bremst das Spiel nicht mehr")
+# Gemeldet: waehrend die kleine Hoellenkapsel faellt, unter einem Bild je
+# Sekunde und das Spiel in Zeitlupe. Sie dreht sich im Fall, und jedes neue
+# Bild des Zylinders kostete ~250 ms (jeder Punkt jeder Scheibe gerechnet).
+from dustfront import art_kapsel as _AK197
+import math as _m197
+
+
+def _zyl_alt197(d_, hoch_, team_, licht_, winkel_):
+    """Der Zylinder wie bis 0.34.196: jede Scheibe ganz gemalt."""
+    n_ = d_ + 4
+    n_ += 1 - n_ % 2
+    f_ = pygame.Surface((n_, n_ + hoch_), pygame.SRCALPHA)
+    m_, r_ = n_ // 2, d_ / 2.0
+    for i_ in range(hoch_):
+        cy_ = m_ + hoch_ - i_
+        for y_ in range(-int(r_) - 1, int(r_) + 2):
+            for x_ in range(-int(r_) - 1, int(r_) + 2):
+                if x_ * x_ + y_ * y_ <= r_ * r_:
+                    f_.set_at((m_ + x_, cy_ + y_), _AK197._wand_farbe(i_, hoch_, x_, r_, team_, winkel_))
+    for i_ in range(hoch_):
+        for sx_ in (-1, 1):
+            x_ = int(round(r_ * sx_ * 0.98))
+            if 0 <= m_ + x_ < n_:
+                f_.set_at((m_ + x_, m_ + hoch_ - i_), _AK197.KANTE)
+    for x_ in range(-int(r_), int(r_) + 1):
+        y_ = int(_m197.sqrt(max(0.0, r_ * r_ - x_ * x_)))
+        f_.set_at((m_ + x_, min(n_ + hoch_ - 1, m_ + hoch_ + y_)), _AK197.KANTE)
+    dk_ = _AK197.hoellenkapsel(d_, team_, licht_, winkel_)
+    f_.blit(dk_, (m_ - dk_.get_width() // 2, m_ - dk_.get_height() // 2))
+    return f_
+
+
+_d197, _h197 = 26, int(K.ABSPRUNG["hoehe"])
+_gleich197 = all(pygame.image.tobytes(_AK197._zylinder_roh(_d197, _h197, t_, l_, w_), "RGBA")
+                 == pygame.image.tobytes(_zyl_alt197(_d197, _h197, t_, l_, w_), "RGBA")
+                 for t_ in (0, 1) for l_ in (True, False) for w_ in (0.0, 24.0, 66.0))
+pruef("0.34.197: die Kapsel sieht Punkt fuer Punkt aus wie vorher (nur verdeckte Punkte fallen weg)", _gleich197)
+_AK197._MERK.clear()
+_t197 = time.perf_counter()
+for w_ in range(0, 360, 6):
+    _AK197.zylinder(_d197, _h197, 0, True, float(w_))
+_dauer197 = time.perf_counter() - _t197
+pruef("... alle 60 Drehstufen sind zusammen schnell gebaut (vorher je ~0,25 s, zusammen ~15 s)",
+      _dauer197 < 3.0, "%.2f s" % _dauer197)
+_wand197 = sum(1 for k_ in _AK197._MERK if k_[0] == "wand")
+_AK197.zylinder(_d197, _h197, 0, False, 0.0)
+pruef("... das blinkende Licht baut die Wand nicht neu (sie ist eigens gemerkt)",
+      sum(1 for k_ in _AK197._MERK if k_[0] == "wand") == _wand197 == 60, str(_wand197))
+
 print()
 print("FEHLER:", fails or "keine")
 pygame.quit()

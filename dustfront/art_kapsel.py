@@ -660,6 +660,20 @@ def hoellenkapsel_teil(d: int, team: int, k: int, winkel: float = 0.0, kipp: flo
 # dem Band der Seite, die Fugen der vier Teile. So bleibt sie auch in der
 # Bildmitte (die eigene Kapsel) ein Zylinder und keine Scheibe.
 
+_ZUFALL: dict = {}
+
+
+def _zufall(saat: int) -> float:
+    """random.Random(saat).random(), gemerkt (seit 0.34.197): je Punkt der
+    Wand einen Zufall neu anzulegen kostete das meiste beim Bauen."""
+    z = _ZUFALL.get(saat)
+    if z is None:
+        if len(_ZUFALL) > 50000:
+            _ZUFALL.clear()
+        z = _ZUFALL[saat] = random.Random(saat).random()
+    return z
+
+
 def _wand_farbe(i: int, hoch: int, x: float, r: float, team: int, winkel: float) -> tuple:
     """Die Farbe der Wand in Zeile `i` (0 unten) an der Stelle `x` (vom
     Mittelpunkt, -r..r) der vorderen Haelfte. Seit 0.34.183 mit Einzelheiten
@@ -675,7 +689,6 @@ def _wand_farbe(i: int, hoch: int, x: float, r: float, team: int, winkel: float)
     q = (a - winkel) % 90.0                         # Stelle im Teil (0..90)
     oben = hoch - 1 - i                              # Zeilen von oben
     stahl = _misch(STAHL, ANLAUF, 0.3 * (1.0 - i / float(max(1, hoch))))
-    rnd = random.Random(int(a * 7) * 131 + i * 17 + team)
     if i <= 1:
         farbe = _misch(RUSS, STAHL_DUNKEL, 0.3 * i)
     elif i <= 3:
@@ -701,10 +714,10 @@ def _wand_farbe(i: int, hoch: int, x: float, r: float, team: int, winkel: float)
                 farbe = INNEN_GITTER                     # Lueftungsgitter
             else:
                 farbe = _hell(stahl, 0.88)
-        if rnd.random() < 0.08:
+        if _zufall(int(a * 7) * 131 + i * 17 + team) < 0.08:
             farbe = _misch(farbe, STAHL_LICHT, 0.5)      # Kratzer
     # Russ, der vom Fuss hochgezogen ist (Streifen je Spalte).
-    if i < hoch * 0.6 and random.Random(int(a * 3) + team).random() < 0.18:
+    if i < hoch * 0.6 and _zufall(int(a * 3) + team) < 0.18:
         farbe = _misch(farbe, RUSS, 0.45 * (1.0 - i / (hoch * 0.6)))
     # Die Fugen zwischen den vier Teilen.
     for k in range(4):
@@ -714,42 +727,67 @@ def _wand_farbe(i: int, hoch: int, x: float, r: float, team: int, winkel: float)
     return _hell(farbe, hell)
 
 
-def _zylinder_roh(d: int, hoch: int, team: int, licht: bool, winkel: float, teil=None) -> pygame.Surface:
-    """Der ganze Zylinder: Breite d+4, Hoehe d+4+hoch; der Fuss mittig unten.
-    `teil`: nur das Viertel `teil` (Wand und Deckel) - ein abgesprengtes Teil."""
+def _im_teil(dx, dy, winkel: float, teil) -> bool:
+    if teil is None:
+        return True
+    w = (math.degrees(math.atan2(dy, dx)) - winkel) % 360.0
+    return 90.0 * teil <= w < 90.0 * teil + 90.0
+
+
+def _wand_punkte(r: float, winkel: float, teil):
+    """Welche Punkte einer Scheibe sichtbar bleiben: (alle, nur der vordere
+    Rand). Den Rest deckt die naechste Scheibe eine Zeile hoeher (seit
+    0.34.197 nicht mehr gerechnet - das Bild ist dasselbe)."""
+    alle, rand = [], []
+    for y in range(-int(r) - 1, int(r) + 2):
+        for x in range(-int(r) - 1, int(r) + 2):
+            if x * x + y * y > r * r or not _im_teil(x, y, winkel, teil):
+                continue
+            alle.append((x, y))
+            if not (x * x + (y + 1) * (y + 1) <= r * r and _im_teil(x, y + 1, winkel, teil)):
+                rand.append((x, y))
+    return alle, rand
+
+
+def _wand_roh(d: int, hoch: int, team: int, winkel: float, teil=None) -> pygame.Surface:
+    """Die Wand mit ihrem Umriss, ohne Deckel. Seit 0.34.197 eigens gemerkt:
+    das Licht auf dem Deckel blinkt, die Wand bleibt dieselbe - vorher wurde
+    sie fuer jedes Blinken neu gebaut. Vorher kostete jedes neue Bild der
+    Kapsel ~250 ms, und die kleine Kapsel dreht sich im Fall durch 120 Bilder:
+    das Spiel lief beim Absprung mit unter einem Bild je Sekunde und in
+    Zeitlupe (gemeldet)."""
     n = d + 4
     n += 1 - n % 2
     f = pygame.Surface((n, n + hoch), pygame.SRCALPHA)
     m = n // 2
     r = d / 2.0
-
-    def im_teil(dx, dy):
-        if teil is None:
-            return True
-        w = (math.degrees(math.atan2(dy, dx)) - winkel) % 360.0
-        return 90.0 * teil <= w < 90.0 * teil + 90.0
-
     # Die Wand: je Hoehe eine Scheibe, von unten nach oben; von jeder bleibt
     # der vordere Rand sichtbar, die naechste deckt den Rest.
+    alle, rand = _wand_punkte(r, winkel, teil)
     for i in range(hoch):
         cy = m + hoch - i
-        for y in range(-int(r) - 1, int(r) + 2):
-            for x in range(-int(r) - 1, int(r) + 2):
-                if x * x + y * y > r * r or not im_teil(x, y):
-                    continue
-                f.set_at((m + x, cy + y), _wand_farbe(i, hoch, x, r, team, winkel))
+        for (x, y) in (alle if i == hoch - 1 else rand):
+            f.set_at((m + x, cy + y), _wand_farbe(i, hoch, x, r, team, winkel))
     # Umriss der Wand: die Seitenkanten dunkel.
     for i in range(hoch):
         cy = m + hoch - i
         for sx in (-1, 1):
             x = int(round(r * sx * 0.98))
-            if im_teil(x, 0) and 0 <= m + x < n:
+            if _im_teil(x, 0, winkel, teil) and 0 <= m + x < n:
                 f.set_at((m + x, cy), KANTE)
     unten = m + hoch
     for x in range(-int(r), int(r) + 1):
         y = int(math.sqrt(max(0.0, r * r - x * x)))
-        if im_teil(x, y):
+        if _im_teil(x, y, winkel, teil):
             f.set_at((m + x, min(n + hoch - 1, unten + y)), KANTE)
+    return f
+
+
+def _zylinder_roh(d: int, hoch: int, team: int, licht: bool, winkel: float, teil=None) -> pygame.Surface:
+    """Der ganze Zylinder: Breite d+4, Hoehe d+4+hoch; der Fuss mittig unten.
+    `teil`: nur das Viertel `teil` (Wand und Deckel) - ein abgesprengtes Teil."""
+    f = _merk(("wand", d, hoch, team, winkel, teil), lambda: _wand_roh(d, hoch, team, winkel, teil)).copy()
+    m = f.get_width() // 2
     # Der Deckel.
     deckel = hoellenkapsel(d, team, licht, winkel)
     if teil is not None:
@@ -757,7 +795,7 @@ def _zylinder_roh(d: int, hoch: int, team: int, licht: bool, winkel: float, teil
         dm = deckel.get_width() // 2
         for y in range(deckel.get_height()):
             for x in range(deckel.get_width()):
-                if not im_teil(x - dm, y - dm):
+                if not _im_teil(x - dm, y - dm, winkel, teil):
                     deckel.set_at((x, y), (0, 0, 0, 0))
     f.blit(deckel, (m - deckel.get_width() // 2, m - deckel.get_height() // 2))
     return f
