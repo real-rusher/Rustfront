@@ -437,6 +437,7 @@ class Kolonne:
                 self._auftraege(jetzt)
             self._ziele_pruefen(jetzt)
             self._warten_pruefen(jetzt)
+            self._plaetze_tauschen()
             for gl in self.glieder:
                 if gl.trupp is not None and gl.lebt():
                     self._trupp_befehlen(gl)
@@ -594,6 +595,7 @@ class Kolonne:
             self._form_ansagen(neu, grund)
             if neu != "igel":
                 self.igel = None
+                self._igel_anker = None
         elif neu == alt:
             self.form_grund = grund
 
@@ -880,6 +882,27 @@ class Kolonne:
         gl.versatz, mitte.versatz = mitte.versatz, gl.versatz
         self.melden("%s GETROFFEN - IN DIE MITTE" % gl.ziel_name)
 
+    def _plaetze_tauschen(self) -> None:
+        """Fliessend: zwei Wagen, die auf der Strasse verkehrt herum fahren
+        (der hintere ist am vorderen vorbei), tauschen die Plaetze. Gesehen:
+        der Stabsfunk ueberholte beim Anfahren den Flakwagen; der hing dann
+        hinter ihm und zwischen den Trupps, kam nie an seinen Platz, und die
+        Kolonne wartete auf ihn. Spitze, Nachhut und Hubschrauber bleiben,
+        wo sie sind (die Reihenfolge Spitze - Ziele - Nachhut haelt)."""
+        if self.form in ("igel", "verfolgung", "depot", "raeumen"):
+            return
+        wagen = sorted((gl for gl in self.glieder
+                        if gl.lebt() and gl.fahrzeug is not None and gl.trupp is None
+                        and gl.rolle not in ("spitze", "nachhut", "luft") and gl.auftrag == "marsch"
+                        and gl.s > 0.0 and gl.quer_ab < 130.0 and not gl.fahrer_feind()),
+                       key=lambda x: x.versatz)
+        for vorn, hinten in zip(wagen, wagen[1:]):
+            if hinten.s - vorn.s > KO["tauschen_ab"]:
+                vorn.versatz, hinten.versatz = hinten.versatz, vorn.versatz
+                vorn.warten_seit = hinten.warten_seit = None
+                self.melden("%s VOR %s" % (hinten.name(), vorn.name()))
+                return                  # einer je Takt: die Plaetze springen sonst
+
     def _warten_pruefen(self, jetzt: float) -> None:
         """Wer weit hinter seinem Platz ist, haelt die Spitze an - ein
         Zielwagen immer, die anderen eine Weile. Danach faehrt sie ohne ihn
@@ -1148,9 +1171,11 @@ class Kolonne:
         if feind is None or not gl_ziel.fahrer_feind():
             self.__dict__["_entern_seit"] = 0.0
             return
-        weite = b.radius + KO["entern_weite"]
+        # Am Blech gemessen, nicht an der Mitte (ein langer Wagen: wer am Heck
+        # steht, ist von der Mitte 90 px weg).
         nah = abs(b.fahrt) < KO["entern_tempo"] and any(
-            m.pos.distance_to(b.pos) < weite for x in self.glieder if x.trupp is not None for m in x.trupp.lebende())
+            b.beruehrt(m.pos, m.radius + KO["entern_weite"])
+            for x in self.glieder if x.trupp is not None for m in x.trupp.lebende())
         if not nah:
             self.__dict__["_entern_seit"] = 0.0
             return
@@ -1316,7 +1341,7 @@ class Kolonne:
         """Im Igel: die Ziele bleiben, wo sie sind (eng beieinander), die
         Wagen im inneren Ring, die Trupps im aeusseren - mehr zur Seite, von
         der der Feind kommt."""
-        mitte = self.mitte()
+        mitte = self._igel_mitte()
         if mitte is None:
             return None
         if self.igel is None or self.igel["mitte"].distance_to(mitte) > 140.0:
@@ -1326,6 +1351,39 @@ class Kolonne:
         if p is None:
             return None
         return p
+
+    def _igel_mitte(self):
+        """Wo der Igel steht: bei dem Zielwagen, zu dem die anderen den
+        kuerzesten Weg haben - wer dafuer wenden muss, zaehlt `igel_wenden`
+        px mehr. Fast immer der vorderste: ein schwerer Wagen wendet schlecht
+        (gesehen: ein Munitionstross wendete mit der Nase in eine Hauswand,
+        ein anderer in einen engen Feldweg, und beide standen dort, bis der
+        Igel vorbei war - auch bei 800 px zurueck). Einmal gewaehlt, bleibt
+        es dieser Wagen,
+        solange er lebt - der Igel springt nicht hin und her. Einmal je
+        halben Takt gerechnet."""
+        jetzt = self.g.welt.zeit
+        merk = self.__dict__.get("_igel_mitte_merk")
+        if merk is not None and jetzt - merk[0] < KO["takt"] * 0.5:
+            return merk[1]
+        ziele = [gl for gl in self.glieder if gl.ist_ziel and gl.lebt() and not gl.durch
+                 and not gl.fahrer_feind() and gl.ort() is not None]
+        anker = self.__dict__.get("_igel_anker")
+        if anker not in ziele:
+            anker = None
+        if anker is None and ziele:
+            s_von = dict((gl, self.weg.projektion(gl.ort())[0]) for gl in ziele)
+            def kosten(gl):
+                s0 = s_von[gl]
+                return max(abs(s - s0) + (KO["igel_wenden"] if s > s0 else 0.0) for s in s_von.values())
+            anker = min(ziele, key=lambda gl: (kosten(gl), -s_von[gl]))
+        self._igel_anker = anker
+        if anker is not None:
+            mitte = pygame.Vector2(anker.ort())
+        else:
+            mitte = self.mitte()
+        self._igel_mitte_merk = (jetzt, mitte)
+        return mitte
 
     def _igel_verteilen(self) -> None:
         mitte = self.igel["mitte"]
@@ -1406,11 +1464,22 @@ class Kolonne:
         n = max(1, len(leute))
         if gl.auftrag == "verfolgung" and gl.auftrag_ort is not None and self.enterer is gl \
                 and self.verfolgung is not None:
-            # Rings um den gekaperten Wagen, dicht genug zum Entern.
-            ort = pygame.Vector2(self.verfolgung.fahrzeug.pos)
-            r = self.verfolgung.fahrzeug.radius + KO["entern_weite"] * 0.5
-            plaetze = [(ort + pygame.Vector2(r, 0).rotate(360.0 * i / n), ort) for i in range(n)]
-            t.auftrag = dict(art="halten", ort=ort, ebene=0, wichtig=True, plaetze=plaetze, tempo=None)
+            # Rings um den gekaperten Wagen, dicht am Blech (nicht um seine
+            # Mitte: beim langen Munitionstross lagen diese Plaetze im Wagen,
+            # und die Leute blieben 100 px davor stehen).
+            b = self.verfolgung.fahrzeug
+            ort = pygame.Vector2(b.pos)
+            plaetze = []
+            for i in range(n):
+                d = pygame.Vector2(1, 0).rotate(360.0 * i / n + b.winkel)
+                p = ort + d * b.radius
+                for _k in range(30):
+                    if not b.beruehrt(p, KO["entern_weite"] * 0.4):
+                        break
+                    p = p + d * 6.0
+                plaetze.append((p, ort))
+            t.auftrag = dict(art="halten", ort=ort, ebene=0, wichtig=True, plaetze=plaetze, tempo=None,
+                             plaetze_im_kampf=True)
             return
         if gl.auftrag in ("stoss", "jagd", "verfolgung") and gl.auftrag_ort is not None:
             t.auftrag = dict(art="angriff", ort=pygame.Vector2(gl.auftrag_ort), ebene=0, wichtig=False)
@@ -1472,6 +1541,20 @@ class Kolonne:
         gl = b.kolonne
         platz = gl.platz if gl.platz is not None else pygame.Vector2(b.pos)
         eilig = KO["tempo_eilig"] + KO["aufholen"]
+        if self.form == "igel" and self.igel is not None and gl.auftrag == "marsch":
+            # Weit hinter dem Igel: auf der Strasse aufschliessen, erst nahe
+            # am Igel frei zum Platz. Ueber das Wegenetz nahm der Raketenwerfer
+            # sonst einen Umweg querfeldein und blieb dort haengen. (Wer davor
+            # steht, auf der Strasse wenden lassen war schlechter: er stand
+            # dabei der Kolonne im Weg.)
+            s, ab = self.weg.projektion(b.pos, gl.s if gl.s > 0 else -1.0, 6)
+            if ab > 150.0:
+                s, ab = self.weg.projektion(b.pos)
+            s_igel = self.weg.projektion(self.igel["mitte"])[0]
+            if ab < KO["igel_strasse_quer"] and s < s_igel - KO["igel_strasse"]:
+                gl.s, gl.quer_ab = s, ab
+                p, r = self.weg.punkt(min(self.weg.laenge, s + 120.0))
+                return dict(ort=p, tempo=eilig, halten=False, blick=None, frei=False)
         if gl.auftrag in ("stoss", "jagd", "verfolgung") or self.form in ("igel", "depot") \
                 or gl.s_platz > self.weg.laenge:
             d = b.pos.distance_to(platz)

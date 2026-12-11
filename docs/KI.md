@@ -1649,3 +1649,28 @@ wenige, spaet, wenn die Schlacht kippt.
 * Detailstufen fuer mehr als 100 (Schritt 9): heute rund 1,3-fache
   Echtzeit bei 100 Bots im Gefecht auf diesem Rechner.
 * Die Seele ueber Runden hinweg (Kampagne): Erinnerungen, Ansehen, Raenge.
+\n
+## Nachtrag 0.34.195: die Kolonne in UEBERFALL (kolonne.py)
+
+Ueber Trupps und Fahrern steht eine **Kolonnenfuehrung** (`Kolonne`): sie
+haelt ein Lagebild (Sicht, Treffer, Einschlaege ohne Schuetzen, Flieger,
+Sperren, gekaperte Wagen), waehlt eine **Form** (MARSCH, KONTAKT, HALT,
+IGEL, SPERRE/UMWEG/RAEUMEN, AUFGELOCKERT, SPUR HALTEN, VERFOLGUNG,
+DURCHBRUCH) und gibt jedem Glied einen Platz auf der Route. Wie geschossen
+und gedeckt wird, entscheidet weiter jedes Hirn selbst (GOAP).
+
+* **Fliessend**: Dehnung, Breite und Schirm gleiten zum Soll; Wagen, die am
+  Vordermann vorbei sind, tauschen die Plaetze (`tauschen_ab`); wer zu lange
+  nicht vom Fleck kommt, sucht eine Weile ueber das Wegenetz (`stau_zeit`).
+* **Die Hauptziele im Hinterkopf**: die Spitze wartet auf zurueckgefallene
+  Zielwagen, jeder Auftrag (Gegenstoss, Jagd) haengt an einer Leine, im
+  IGEL stehen die Ziele beim vordersten Zielwagen (keiner muss wenden),
+  Zielwagen haben Vorfahrt vor den eigenen Wagen und schieben eigene Leute
+  beiseite. Einen gekaperten Zielwagen schiesst die Kolonne nicht kaputt -
+  der naechste Trupp stellt sich ans Blech und entert ihn.
+* **Fahren** (`bots._kolonne_fahren`): auf der Route direkt auf einen Punkt
+  voraus, mit Abstand zum Vordermann; abseits ueber das Wegenetz. Beim
+  Wenden waehlt ein Wagen die Seite mit Platz, den laengeren Bogen nur, wenn
+  zur Zielseite hoechstens halb so viel Platz ist (`_wende_seite`).
+* Gerechnet nur beim Gastgeber. Szenen: `ueberfall_*` in
+  `tests/test_verhalten.py`.

@@ -2168,6 +2168,13 @@ def ueberfall_sperre_falle():
         def messen(kol=kol, st=st):
             st["formen"].add(kol.form)
         laufen(tm, 40.0, messen)
+        # Eine ganze Kolonne ist lang: die Ziele fahren weit hinter dem Kopf.
+        # Bis zu 20 s mehr, bis das erste Ziel die Sperre hinter sich hat.
+        for _ in range(10):
+            ziele_s = [kol.weg.projektion(gl.ort())[0] for gl in kol.ziele() if gl.lebt()]
+            if ziele_s and max(ziele_s) > s_sperre:
+                break
+            laufen(tm, 2.0, messen)
         ziele_s = [kol.weg.projektion(gl.ort())[0] for gl in kol.ziele() if gl.lebt()]
         weg = kol.weg_name
         pruef("Seed %d: die Sperre (%s) wird erkannt und geraeumt oder umfahren" % (seed, text),
@@ -2273,7 +2280,12 @@ def ueberfall_luft_igel():
               form == "aufgelockert" and weiter > 250.0, "%s %.0f px in 8 s" % (form, weiter))
         pruef("Seed %d: ... die Flak (und wer sonst kann) holt den Heli herunter" % seed,
               heli.kaputt or heli.leben < heli.max_leben * 0.5, "%.0f / %.0f" % (heli.leben, heli.max_leben))
-        # Umstellt: von vier Seiten je drei
+        tm.verlassen()
+        # Umstellt, von vier Seiten je drei - eine neue Kolonne im Marsch: nach
+        # dem Heli steht sie noch AUSEINANDER (Ziele bis 2300 px voneinander),
+        # das ist ein anderer Fall als der Igel.
+        tm, kol = _uf_neu(seed)
+        laufen(tm, 20.0)
         p, r, q = _uf_quer(kol, kol.mitte())
         m = kol.mitte()
         rote = _uf_rote(tm, [m + d + r * (j * 30.0) for d in (r * 460.0, q * 400.0, -q * 400.0, -r * 460.0)
@@ -2284,11 +2296,20 @@ def ueberfall_luft_igel():
         vorher = weite()
         laufen(tm, 1.5)
         igel = kol.form
-        laufen(tm, 7.0)
+        # Am engsten, solange der Igel steht: die Ziele liegen in der Reihe bis
+        # 2000 px auseinander, und der Igel endet, sobald die Roten tot sind
+        # (danach fahren sie wieder in Reihe).
         eng = weite()
+        dauer = 1.5
+        for _i in range(20):
+            laufen(tm, 0.5)
+            if kol.form != "igel":
+                break
+            dauer += 0.5
+            eng = min(eng, weite())
         tm.verlassen()
         pruef("Seed %d: von allen Seiten - IGEL, die Ziele ruecken zusammen (in die Mitte)" % seed,
-              igel == "igel" and eng < vorher * 0.6, "%s, %.0f -> %.0f px" % (igel, vorher, eng))
+              igel == "igel" and eng < vorher * 0.6, "%s, %.0f -> %.0f px (Igel %.1f s)" % (igel, vorher, eng, dauer))
 
 
 ARMEE_SEEDS = (11, 12, 13)

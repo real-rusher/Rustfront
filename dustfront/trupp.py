@@ -388,9 +388,13 @@ class Trupp:
             self._bogen(leute)
             return
         f = self.front
-        if f is None and self.auftrag.get("plaetze"):
+        if self.auftrag.get("plaetze") and (f is None or self.auftrag.get("plaetze_im_kampf")):
             # Plaetze aus einem Auftrag der Armee (seit 0.34.161, armee.py):
             # Lager, Posten, Abschnitt, Ring um den VIP, Platz in der Kolonne.
+            # Mit Kontakt sonst die Kampflinie - ausser der Auftrag will die
+            # Plaetze auch im Kampf (seit 0.34.195: Entern eines gekaperten
+            # Wagens; der Kaperer im Wagen ist Kontakt, und die Leute blieben
+            # in ihrer Linie 150 px vor ihm stehen).
             self._plaetze_beziehen(leute)
             return
         if f is None:

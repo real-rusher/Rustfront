@@ -239,6 +239,9 @@ def _gefahr_moeglich(w) -> bool:
 # UEBERFALL (seit 0.34.195): so viel Platz (px, Rand zu Rand) laesst ein Wagen
 # der Kolonne vor sich, sonst wartet er (bots._kolonne_fahren).
 KO_ABSTAND = K.KOLONNE["abstand_halten"]
+KO_PLATZ_NAH = K.KOLONNE["platz_nah"]
+KO_TEMPO = K.KOLONNE["tempo"]
+KO_VORFAHRT = ("igel", "aufgelockert", "durchbruch", "depot")
 
 class BotHirn(Taktik):
     """Was ein Bot denkt. Liefert je Schritt eine Eingabemeldung. Funk und
@@ -2226,8 +2229,49 @@ class BotHirn(Taktik):
         if abs(ab) >= b.werte.get("stick_zurueck", 150.0) and gesamt <= f["wenden_ab"]:
             return b.stick_steuern(weg.normalize())   # kurz: rueckwaerts ist richtig
         if abs(ab) >= b.werte.get("stick_wenden", 110.0):
-            return 0.7, (1.0 if ab > 0 else -1.0)      # wenden, vorwaerts
+            return 0.7, self._wende_seite(b, ab)        # wenden, vorwaerts
+        if abs(ab) >= f["wenden_scharf"]:
+            seite = self._wende_seite(b, ab)
+            if seite * ab < 0.0:
+                return 0.7, seite                       # andersherum: dort ist Platz
         return 1.0, lenk
+
+    def _wende_seite(self, b, ab: float) -> float:
+        """Zu welcher Seite er vorwaerts wendet (+1/-1): zu der, zu der das
+        Ziel liegt - ausser dort ist neben der Nase kein Platz und auf der
+        anderen schon. Die Seite haelt er `wenden_halten` s (beim Drehen
+        wechselt `ab` sonst durch 180 Grad und er pendelte)."""
+        f = K.BOTS["fahren"]
+        jetzt = self.g.welt.zeit
+        merk = b.__dict__.get("_wende")
+        if merk is not None and jetzt - merk[1] < f["wenden_halten"]:
+            return merk[0]
+        seite = 1.0 if ab > 0 else -1.0
+        weite = f["wenden_pruef"]
+
+        def frei(s_):
+            # Wie viel Platz auf der Seite ist: dicht abgetastet (nicht
+            # _spur_frei mit drei Punkten - eine Tuer in einer Hauswand galt
+            # sonst als freie Bahn), gezaehlt statt ja/nein (stehen auf beiden
+            # Seiten Wagen, zaehlt, wo weniger steht).
+            n = 0
+            for w in (30.0, 60.0, 90.0, 120.0):
+                r = pygame.Vector2(1, 0).rotate(b.winkel + s_ * w)
+                for d in (0.4, 0.7, 1.0):
+                    if b.passt(b.pos + r * (weite * d), b.winkel + s_ * w):
+                        n += 1
+            return n
+        # Andersherum ist der laengere Bogen (bei 135 Grad zum Ziel 225):
+        # nur, wenn zur Zielseite hoechstens halb so viel Platz ist - oder
+        # das Ziel fast genau hinten liegt. Gesehen: ein Raketenwerfer neben
+        # der Strasse wendete weg von der Kolonne (dort standen Wagen, weiter
+        # hinten war Wiese), fuhr eine Schleife durchs Feld und hing an einem
+        # Sandsack, waehrend die anderen sich im Igel sammelten.
+        hin, weg = frei(seite), frei(-seite)
+        if weg > hin and (abs(ab) > 160.0 or hin * 2 <= weg):
+            seite = -seite
+        b._wende = (seite, jetzt)
+        return seite
 
     def _kolonne(self, b, soll: float, weite: float, laenge: float):
         """Faehrt ein besetzter Wagen vor ihm auf seiner Spur? ("folgen",
@@ -2240,10 +2284,21 @@ class BotHirn(Taktik):
         quer = pygame.Vector2(-richtung.y, richtung.x)
         halb = float(b.werte.get("halb", b.werte.get("kreis", 16.0)))
         bester = None
+        # UEBERFALL (seit 0.34.195): ein Zielwagen der Kolonne hat in Eile
+        # (Igel, Flieger, Durchbruch, Depot) Vorfahrt - er stellt sich nicht
+        # hinter die eigenen langsamen Wagen (Mechs), sondern faehrt vorbei.
+        # Gesehen: der Raketenwerfer hing im Igel 1500 px hinten hinter dem
+        # Glutstampfer.
+        mein = b.__dict__.get("kolonne")
+        vorrang = mein is not None and mein.ist_ziel and mein.kolonne.form in KO_VORFAHRT
         for o in getattr(self.g, "fahrzeuge", ()):
             if (o is b or o.fahrer is None or o.kaputt or o.ebene != b.ebene
                     or getattr(o, "in_der_luft", False) or getattr(o, "nur_bild", False)):
                 continue
+            if vorrang:
+                ogl = o.__dict__.get("kolonne")
+                if ogl is not None and ogl.kolonne is mein.kolonne and not ogl.ist_ziel:
+                    continue
             rel = o.pos - b.pos
             vor = rel.dot(richtung)
             o_halb = float(o.werte.get("halb", o.werte.get("kreis", 16.0)))
@@ -2615,10 +2670,14 @@ class BotHirn(Taktik):
         self._fahr_zurueck = max(0.0, getattr(self, "_fahr_zurueck", 0.0) - dt)
         # Auch wer nur dreht (Panzer auf der Stelle) und dabei mit der Wanne
         # an einer Wand haengt, steckt fest.
+        # Die Drehung zaehlt erst ab `steckt_drehung` Grad: mit der Nase an
+        # einer Kiste lenkte ein Raketenwerfer abwechselnd links und rechts,
+        # wackelte dabei um 6 Grad hin und her - und galt 15 s lang nie als
+        # fest (UEBERFALL, 0.34.195).
         anker = getattr(self, "_fahr_anker", None)
         if abs(gas) > 0.1 or abs(lenk) > 0.3:
             if (anker is None or b.pos.distance_to(anker[0]) > 12.0
-                    or abs(_winkel_diff(anker[1], b.winkel)) > 6.0):
+                    or abs(_winkel_diff(anker[1], b.winkel)) > f["steckt_drehung"]):
                 self._fahr_anker = (pygame.Vector2(b.pos), b.winkel)
                 self._fahr_steckt = 0.0
             else:
@@ -2698,6 +2757,23 @@ class BotHirn(Taktik):
         bremsen."""
         auftrag = kol.fahrauftrag(b)
         ort = pygame.Vector2(auftrag["ort"])
+        if not auftrag["frei"] and not auftrag["halten"]:
+            # Stau-Waechter: weit hinter dem Platz und seit `stau_zeit` s nicht
+            # vom Fleck - eine Weile ueber das Wegenetz. Gesehen: ein Flakwagen
+            # hing nach dem Raeumen einer Sperre an einem Baum neben der
+            # Strasse, dann wartete er auf einen Mech, der neben ihm stand; die
+            # Wagen hinter ihm warteten auf ihn, und die Kolonne kroch.
+            jetzt = self.g.welt.zeit
+            gl = b.kolonne
+            anker = self.__dict__.get("_kol_anker")
+            if (anker is None or b.pos.distance_to(anker[0]) > 24.0
+                    or gl.s_platz - gl.s < KO_PLATZ_NAH * 2.0):
+                self._kol_anker = (pygame.Vector2(b.pos), jetzt)
+            elif jetzt - anker[1] > K.KOLONNE["stau_zeit"]:
+                self._kol_frei_bis = jetzt + K.KOLONNE["stau_frei"]
+                self._kol_anker = (pygame.Vector2(b.pos), jetzt)
+            if jetzt < self.__dict__.get("_kol_frei_bis", -1.0):
+                auftrag = dict(auftrag, frei=True)
         if auftrag["halten"]:
             blick = auftrag.get("blick")
             if blick is not None and abs(b.fahrt) < 12.0:
@@ -2715,6 +2791,18 @@ class BotHirn(Taktik):
             wp = ort
             vor, wer, wen = self._kolonne_vordermann(b, wp)
             jetzt = self.g.welt.zeit
+            mann_gas = 1.0
+            gl = b.kolonne
+            if wer == "mann" and (kol.tempo > KO_TEMPO + 1.0
+                                  or (gl.ist_ziel and kol.form in KO_VORFAHRT)):
+                # Eilig (Flieger, Durchbruch) oder ein Ziel auf dem Weg in den
+                # Igel: nicht hinter den eigenen Leuten warten - der Wagen
+                # schiebt sie beiseite, ohne Schaden (fahrzeug.figur_hinaus).
+                # Gesehen: unter dem Heli hielt der Munitionstross alle paar
+                # Sekunden hinter einem Mann, der seinem Trupp hinterherlief;
+                # im Igel stand der Raketenwerfer 10 s hinter dem Trupp, der
+                # seinen Ring auf der Strasse bezog.
+                wer, vor, mann_gas = None, None, 0.7
             if wer == "mann" and vor < KO_ABSTAND:
                 # Ein eigener Mann zu Fuss: kurz warten, dann seitlich an ihm
                 # vorbei - er steht vielleicht auf seinem Platz. Die Wartezeit
@@ -2743,6 +2831,16 @@ class BotHirn(Taktik):
             # Um alles andere (ein fremder Wagen, ein Wrack auf der Strasse)
             # weicht er aus wie sonst auch (_lenken, _frei_richtung).
             gas, lenk = self._lenken(b, wp)
+            gas = min(gas, mann_gas)
+            ki = b.__dict__.get("_kolonne_info")
+            if ki is not None and ki[0] == "folgen" and jetzt - ki[2] < 0.6 and gas < 0.35:
+                # Hinter einem eigenen Wagen angestellt (_kolonne, wenig Gas):
+                # das ist kein Feststecken. Sonst setzte er zurueck, kam als
+                # schwerer Wagen nicht wieder in Fahrt, galt wieder als fest
+                # und so fort (gesehen: der Munitionstross 15 s vor und zurueck,
+                # die Kolonne wartete auf ihn).
+                self._fahr_steckt = 0.0
+                self._fahr_anker = None
         tempo = float(auftrag["tempo"])
         zu_schnell = b.fahrt - tempo
         if gas > 0.0:
@@ -2775,11 +2873,15 @@ class BotHirn(Taktik):
         halb = float(b.werte.get("halb", b.werte.get("kreis", 16.0)))
         laenge = float(b.werte.get("vorn", b.werte.get("achse", 0.0) + b.werte.get("kreis", 16.0)))
         bester = None
+        mein = b.__dict__.get("kolonne")
+        vorrang = mein is not None and mein.ist_ziel and mein.kolonne.form in KO_VORFAHRT
         for o in getattr(self.g, "fahrzeuge", ()):
             ogl = o.__dict__.get("kolonne")
             if (o is b or o.kaputt or o.ebene != b.ebene or getattr(o, "in_der_luft", False)
                     or getattr(o, "nur_bild", False) or ogl is None or ogl.team != self.k.team):
                 continue
+            if vorrang and not ogl.ist_ziel:
+                continue                  # Vorfahrt (siehe _kolonne): vorbei statt warten
             rel = o.pos - b.pos
             vor = rel.dot(richtung)
             if vor <= 0.0 or vor > 220.0:

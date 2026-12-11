@@ -1596,6 +1596,15 @@ KOLONNE = dict(
     entern_tempo=30.0,
     entern_dauer=2.0,
     verfolgung_weite=1100.0,   # weiter weg von der Kolonne: sie gibt ihn auf und zieht mit den anderen Zielen weiter
+    # Stau-Waechter: ein Wagen weit hinter seinem Platz, der `stau_zeit` s
+    # nicht vom Fleck kommt (an einem Baum, hinter einem stehenden Mech),
+    # sucht `stau_frei` s lang den Weg selbst ueber das Wegenetz.
+    stau_zeit=5.0,
+    stau_frei=6.0,
+    igel_wenden=2500.0,        # so viel Weg zaehlt das Wenden, wenn der Igel hinter einem Ziel steht
+    igel_strasse=320.0,        # weiter hinten (Route) als der Igel: auf der Strasse aufschliessen
+    igel_strasse_quer=300.0,   # ... wenn er hoechstens so weit neben der Strasse steht
+    tauschen_ab=60.0,          # so weit (px auf der Route) ist ein Wagen am Vordermann vorbei: sie tauschen die Plaetze
 )
 
 # Absprung in der Hoellenkapsel (seit 0.34.182, absprung.py): wie in Helldivers 2
@@ -3885,6 +3894,7 @@ BOTS = dict(
         nah_rueckwaerts=70.0,     # naeher liegt ein Wegpunkt hinter ihm: rueckwaerts hin
         mg_winkel=10.0,
         steckt_nach=1.2,      # so lange ohne Fahrt, dann setzt er zurueck
+        steckt_drehung=15.0,  # Grad: wer weniger dreht (hin und her wackelt), kommt nicht vom Fleck
         zurueck=1.0,          # so lange
         raus_unter=0.15,      # unter so viel Leben ueberlegt er, auszusteigen (seit 0.34.135 nicht immer):
         wrack_bleiben=0.35,   # ... so oft bleibt er drin bis zum Schluss
@@ -3903,6 +3913,15 @@ BOTS = dict(
         # Liegt das Ziel hinter ihm und weiter weg als das, wendet er
         # vorwaerts, statt die ganze Strecke rueckwaerts zu fahren.
         wenden_ab=140.0,
+        # Wenden zur freien Seite (seit 0.34.195): ist auf der Seite, zu der er
+        # einschlagen will, schraeg und quer voraus auf `wenden_pruef` px (etwa
+        # ein Wendekreis) kein Platz, die andere aber frei, wendet er
+        # andersherum - und bleibt
+        # `wenden_halten` s bei der Seite (gesehen: ein Munitionstross wendete
+        # mit der Nase in eine Hauswand und kam nicht mehr los).
+        # Auch bei einer scharfen Kurve ab `wenden_scharf` Grad (dort schwenkte
+        # die Nase sonst in die Wand).
+        wenden_pruef=150.0, wenden_halten=2.5, wenden_scharf=75.0,
         panzer_drehen_ab=35.0,    # so schief: der Panzer dreht erst (fast) auf der Stelle
         panzer_drehen_gas=0.3,    # ... und rollt dabei so langsam mit
         # Die Kanone ist explosiv: feuern, wenn der Einschlag so nah am Ziel

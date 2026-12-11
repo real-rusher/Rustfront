@@ -26940,6 +26940,58 @@ pruef("Feind von drei Seiten: IGEL (die Ziele in die Mitte, alle im Ring)",
       len(_rot195) == 3 and _kol195._form_wunsch(w195.welt.zeit)[0] == "igel",
       str(_kol195._form_wunsch(w195.welt.zeit)))
 _kol195.lage.clear()
+# Der Igel steht beim vordersten Zielwagen: ein schwerer Wagen wendet schlecht
+# (gesehen: Munitionstross mit der Nase in einer Hauswand, in einem Feldweg).
+_kol195._igel_anker = None
+_kol195._igel_mitte_merk = None
+_mitte_igel195 = _kol195._igel_mitte()
+_vorn195 = max((gl_ for gl_ in _ziele195 if gl_.lebt()), key=lambda gl_: _kol195.weg.projektion(gl_.ort())[0])
+pruef("IGEL: die Mitte ist der vorderste Zielwagen (keiner muss dafuer wenden)",
+      _kol195._igel_anker is _vorn195 and _mitte_igel195.distance_to(_vorn195.ort()) < 1.0,
+      "%s / %s" % (_kol195._igel_anker and _kol195._igel_anker.name(), _vorn195.name()))
+_kol195._igel_anker = None
+_kol195._igel_mitte_merk = None
+# Einen Zielwagen (auch gekapert) schiesst die eigene Kolonne nicht kaputt, ROT schon
+_zw195 = _ziele195[0].fahrzeug
+_l195 = _zw195.leben
+_zw195.schaden(80.0, None, _eigen195, art="kugel")
+_l2_195 = _zw195.leben
+_zw195.schaden(80.0, None, _rot195[0], art="kugel")
+pruef("Ein Schuss der eigenen Kolonne auf ihren Zielwagen schadet nicht, einer von ROT schon",
+      _l2_195 == _l195 and _zw195.leben < _l195, "%.0f -> %.0f -> %.0f" % (_l195, _l2_195, _zw195.leben))
+_zw195.leben = _zw195.max_leben
+# Entern: ein Trupp mit Plaetzen "auch im Kampf" bezieht sie trotz Kontakt
+# (sonst blieb er in seiner Kampflinie 150 px vor dem gekaperten Wagen stehen).
+_tg195 = [gl_ for gl_ in _kol195.glieder if gl_.trupp is not None and gl_.trupp.lebende()][0]
+_t195 = _tg195.trupp
+_leute195 = _t195.lebende()
+_auftrag_alt195 = _t195.auftrag
+_front_alt195 = _t195.front
+_ring195 = [(_zw195.pos + pygame.Vector2(70.0, 0).rotate(i_ * 360.0 / len(_leute195)), _zw195.pos)
+            for i_ in range(len(_leute195))]
+_t195.front = dict(freund=pygame.Vector2(_zw195.pos), feind=_zw195.pos + pygame.Vector2(300, 0),
+                   richtung=pygame.Vector2(1, 0), quer=pygame.Vector2(0, 1), linie=_zw195.pos + pygame.Vector2(150, 0),
+                   breite=200.0, ebene=0)
+_t195.auftrag = dict(art="halten", ort=pygame.Vector2(_zw195.pos), ebene=0, wichtig=True, plaetze=_ring195,
+                     tempo=None, plaetze_im_kampf=True)
+_t195._stellungen(_leute195)
+_auf_ring195 = all(any(_t195.stellungen.get(m_.nummer, pygame.Vector2(-9e9, 0)).distance_to(p_) < 1.0
+                       for p_, _b in _ring195) for m_ in _leute195)
+_t195.auftrag = dict(_t195.auftrag, plaetze_im_kampf=False)
+_t195._stellungen(_leute195)
+_linie195 = not all(any(_t195.stellungen.get(m_.nummer, pygame.Vector2(-9e9, 0)).distance_to(p_) < 1.0
+                        for p_, _b in _ring195) for m_ in _leute195)
+_t195.auftrag, _t195.front = _auftrag_alt195, _front_alt195
+pruef("Trupp mit Plaetzen IM KAMPF (Entern): jeder auf seinem Platz am Wagen, trotz Kontakt (ohne: die Kampflinie)",
+      _auf_ring195 and _linie195, "%s %s" % (_auf_ring195, _linie195))
+# Entern am Blech gemessen: beim langen Munitionstross steht man am Heck weit
+# von der Mitte, aber dicht am Wagen.
+_mt195 = [gl_.fahrzeug for gl_ in _ziele195 if gl_.fahrzeug.art == "trosswagen"][0]
+_heck195 = _mt195.pos - _mt195.vorn * (_mt195.werte["achse"] + _mt195.radius + 20.0)
+pruef("Am Heck des Munitionstross: weit von seiner Mitte, aber nah genug am Blech zum Entern",
+      _heck195.distance_to(_mt195.pos) > _mt195.radius + _KO195.KO["entern_weite"]
+      and _mt195.beruehrt(_heck195, 12.0 + _KO195.KO["entern_weite"]),
+      "%.0f px von der Mitte" % _heck195.distance_to(_mt195.pos))
 # Der Fuehrer faellt: eine Weile fuehrungslos, dann uebernimmt der Naechste
 _f195 = _kol195.fuehrer
 _wagen_f195 = _f195.fahrzeug

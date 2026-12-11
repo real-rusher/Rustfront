@@ -101,6 +101,48 @@ trägt ein, was fertig ist (Version, Tests, Testmodus).
   Erscheint ein Boss, bekommt die Seite, die ihn erlegt, eine Höllenkapsel mit
   einem Mech. Punkte für Abschüsse und Bosse.
 
+### 7. ÜBERFALL – Koop gegen eine Kolonne (seit 0.34.195)
+
+Gewünscht: *"ein neuer Modus, Überfall, wo man auf einer neuen, sehr
+diversen und vielseitigen Karte eine Kolonne überfallen muss, die mit vielen
+Bots und Fahrzeugen (alle sollen vertreten sein und laufende Bots) sich in
+einer Formation bewegt. Man muss bestimmte Fahrzeuge von denen zerstören und
+hat dafür pro Spieler sehr viele Punkte zur Verfügung. Respawns sind begrenzt
+und passieren nur an bestimmten Stationen auf der Map."*
+
+* **Karte HEERSTRASSE** (`karten/heerstrasse.txt`, erzeugt mit
+  `werkzeug_heerstrasse.py`, 360 x 150 Kacheln): eine Straße von West nach
+  Ost durch Dorf, Wald, Furt, Steinbruch, Moor, Gutshof und Burgruine, zwei
+  Umgehungen (falls die Straße gesperrt ist), das Depot im Osten und neun
+  **Stationen** von ROT (Hochsitz, Mühle, Steinbruch, Fährhaus, ...).
+* **ROT** sind alle Menschen (und KI-Verbündete nach der Regel
+  KI-UNTERSTÜTZUNG). **BLAU** ist nur die Kolonne: Krad und Buggy als
+  Spitze, Panzer, Schreiter, Panzerwagen, Flakwagen, Spulenwagen, die Mechs
+  Brecher, Glutstampfer und Bollwerk, Jagdpanzer, Kampfheli und
+  Tragschrauber in der Luft, dazu fünf Trupps zu Fuß (Vorhut, zwei Flanken,
+  Reserve, Nachhut) – Aufstellung in `K.KOLONNE["aufstellung"]`.
+* **Ziele**: MUNITIONSTROSS, STABSFUNK und RAKETENWERFER (`K.UEBERFALL
+  ["ziele"]`, 1,8-mal so viel Leben). Auf dem Boden, am Bildrand, auf Karte
+  und Minikarte markiert. Alle drei zerstört: ROT gewinnt. Erreicht eines
+  das Depot und ist keines mehr unterwegs, oder hat ROT keine Leben mehr,
+  oder ist die Zeit um (30 min): BLAU gewinnt.
+* **Punkte**: jeder startet mit vielen Nachschubpunkten (Regel STARTPUNKTE,
+  Vorgabe 150) und alles ist frei. Ein Ziel zerstört: 20 für jeden von ROT,
+  10 mehr für den Schützen.
+* **Wiedereinstieg** nur an Stationen und nur so oft, wie die Regel
+  WIEDEREINSTIEG sagt (Vorgabe 6). Eine Station, der die Kolonne näher als
+  650 px ist, ist gesperrt.
+* **Die Kolonne** (`dustfront/kolonne.py`) fährt in Formation und passt sie
+  fließend an: MARSCH, KONTAKT (Schirm zur Seite des Feindes, weiterziehen),
+  HALT (Feind voraus), IGEL (von mehreren Seiten: die Ziele in die Mitte,
+  alle im Ring), SPERRE/UMWEG/RÄUMEN (Straße gesperrt), AUFGELOCKERT
+  (Artillerie oder Flieger: auseinander und schneller), SPUR HALTEN (Minen),
+  VERFOLGUNG (ein Zielwagen gekapert: der nächste Trupp entert ihn),
+  DURCHBRUCH (zu wenig übrig: Vollgas zum Depot). Daneben Gegenstoß der
+  Reserve, Jagd auf Schützen auf Distanz, Ersatzfahrer, ein neuer
+  Kolonnenführer, wenn der alte fällt. Jeder Auftrag an einer Leine: die
+  Hauptziele sind die Zielwagen.
+
 ## Stand
 
 Seit 0.34.181 fuellen MECHKOENIG, KONVOI, BEUTEZUG und STURMLANDUNG nach Vorgabe mit 8 Bots auf (`bots_vorgabe`); STELLUNG hat kuerzere Bauzeiten, und die Wellen tauchen vor der Festung auf (`anmarsch`) und ziehen zum Kommandostand (`stellung_ziel`).
@@ -115,3 +157,4 @@ Seit 0.34.179 haben alle sechs die Regel SCHWIERIGKEIT (`stufen=True` in `K.MODI
 | STURMLANDUNG | Absprung wie HD2 (fallen, lenken, treffen) seit 0.34.182; spielbar seit 0.34.178 (sturmlandung.py, jede Karte, Tests, Testmodus). Bots schiessen (ungenau) auf Masten seit 0.34.179 |
 | MECHKÖNIG | spielbar seit 0.34.175 (mechkoenig.py, jede Karte, Tests, Testmodus). Bots holen sich den Mech seit 0.34.181 |
 | BEUTEZUG | spielbar seit 0.34.177 (beutezug.py, jede Karte, Tests, Testmodus) |
+| ÜBERFALL | spielbar seit 0.34.195 (ueberfall.py, kolonne.py, Karte HEERSTRASSE, Tests, Testmodus, fünf Szenen in test_verhalten.py). Offen: Video, Feinschliff der Balance nach echten Runden |
