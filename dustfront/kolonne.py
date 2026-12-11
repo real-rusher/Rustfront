@@ -241,6 +241,8 @@ class Kolonne:
         self.einschlaege: list = []   # [Ort, Zeit, Art] - "fern", "luft", "falle"
         self.minen_bis = -1e9
         self.feuer_bis = -1e9
+        self.letzter_treffer = -1e9   # wann zuletzt einer der Kolonne getroffen wurde
+        self.vorbei_seit = None       # seit wann sie am schwachen Feind vorn vorbeifaehrt
         self.fern_treffer: dict = {}  # Schuetze -> [Zeiten]
         self.jagd = None              # dict(wer, glied, seit)
         self.stoss = None             # dict(ort, glieder, seit)
@@ -486,6 +488,7 @@ class Kolonne:
                 if von is not None and jetzt - z <= 1.5 and self._feind(von):
                     if self._treffer_merk.get(m.nummer) != z:
                         self._treffer_merk[m.nummer] = z
+                        self.letzter_treffer = max(self.__dict__.get("letzter_treffer", -1e9), z)
                         neu.setdefault(von, (pygame.Vector2(von.pos), z))
                         if von.pos.distance_to(m.pos) > KO["fern_ab"]:
                             self.fern_treffer.setdefault(von, []).append(z)
@@ -641,10 +644,35 @@ class Kolonne:
             return "minen", "SPRENGFALLE"
         if nah:
             vorn = [e for _w, e, _d in nah if self._vor_dem_kopf(e["ort"])]
-            if vorn:
+            if vorn and not self._vorbei_ziehen(jetzt, vorn):
                 return "halt", "FEIND VORAUS"
-            return "kontakt", self._richtung_text(nah)
+            if not vorn:
+                self.vorbei_seit = None
+            # "VORBEI" steht dann im Funk und in der INFO-Ansicht: man sieht,
+            # dass sie den Feind vorn kennt und trotzdem faehrt
+            return "kontakt", ("VORBEI, " if vorn else "") + self._richtung_text(nah)
+        self.vorbei_seit = None
         return "marsch", ""
+
+    def _vorbei_ziehen(self, jetzt: float, vorn) -> bool:
+        """Am schwachen Feind vorn vorbei, statt zu warten (seit 0.34.197,
+        gesehen: 20 s HALT, weil sich der letzte Mann des Hinterhalts in einem
+        Haus hielt, das von der Strasse kaum einer sah). Ist vorn nicht mehr
+        als KO halt_schwach (ein Mann) und trifft er seit halt_ruhe Sekunden
+        keinen, faehrt die Kolonne nach halt_hoechstens Sekunden HALT mit dem
+        Schirm zu ihm weiter (KONTAKT). Trifft er wieder, haelt sie wieder."""
+        treffer = self.__dict__.get("letzter_treffer", -1e9)
+        seit = self.__dict__.get("vorbei_seit")
+        if sum(e["gewicht"] for e in vorn) > KO["halt_schwach"] or (seit is not None and treffer > seit):
+            self.vorbei_seit = None
+            return False
+        if seit is not None:
+            return True
+        if (self.form == "halt" and jetzt - self.form_seit >= KO["halt_hoechstens"]
+                and jetzt - treffer >= KO["halt_ruhe"]):
+            self.vorbei_seit = jetzt
+            return True
+        return False
 
     def _vor_dem_kopf(self, ort) -> bool:
         """Steht der Feind vorn auf dem Weg (nicht neben der Reihe)?"""

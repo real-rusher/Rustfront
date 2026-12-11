@@ -27408,6 +27408,68 @@ pruef("... jedes Fahrzeug liefert seine Module ohne Fehler (Werfer: Salve und Au
       str(_aus196))
 _t196.verlassen()
 
+print("\n-- 0.34.197: Die Kolonne zieht am einzelnen Feind vorn vorbei, statt im HALT zu warten")
+# Gesehen (test_verhalten, Hinterhalt Seed 72): der letzte Mann des Hinterhalts
+# hielt sich in einem Haus, das von der Strasse kaum einer sah - die Kolonne
+# stand 20 s im HALT, statt mit dem Schirm zu ihm weiterzufahren.
+_KK197 = K.KOLONNE
+_tm197 = _TM59.Testmodus(app, karte="heerstrasse")
+_e197 = _tm197._eintrag("ÜBERFALL: KOLONNE")
+_tm197._sp_werte.setdefault(_e197.name, {})["umfang"] = _TM59.OPTIONEN["umfang"][1]().index("klein")
+_tm197._sp_werte[_e197.name]["team"] = 1
+_tm197._bot_rnd.seed(197)
+_tm197.spawnen(_e197, pos=pygame.Vector2(_tm197.uf_strasse()[0]) if hasattr(_tm197, "uf_strasse")
+               else pygame.Vector2(400, 400), ebene=0)
+_k197 = _tm197.__dict__.get("uf_test_kolonne")
+for _ in range(int(6.0 / K.FIXED_DT)):
+    _tm197.schritt(K.FIXED_DT)
+_j197 = _tm197.welt.zeit
+
+
+def _vorn197(n_, jetzt_):
+    """n_ Mann zu Fuss, 300 px vor dem Kopf auf dem Weg - nur in der Lage der Kolonne."""
+    p_, _r = _k197.weg.punkt(_k197.kopf + 300.0)
+    return dict((object(), dict(ort=pygame.Vector2(p_) + pygame.Vector2(30 * i_, 0), zeit=jetzt_, art="fuss",
+                                gewicht=_KK197["gewicht"]["fuss"])) for i_ in range(n_))
+
+
+def _halt197(n_, halt_seit_, treffer_vor_, jetzt_=None):
+    """Die Kolonne steht seit halt_seit_ s im HALT, der letzte Treffer war vor
+    treffer_vor_ s - welche Form will sie?"""
+    jetzt_ = _j197 if jetzt_ is None else jetzt_
+    _k197.form, _k197.form_seit = "halt", jetzt_ - halt_seit_
+    _k197.letzter_treffer, _k197.vorbei_seit = jetzt_ - treffer_vor_, None
+    _k197.lage = _vorn197(n_, jetzt_)
+    _k197.einschlaege = []
+    _k197.feuer_bis = _k197.minen_bis = -1.0
+    return _k197._form_wunsch(jetzt_)
+
+
+_hh197, _ru197 = _KK197["halt_hoechstens"], _KK197["halt_ruhe"]
+_r197 = _halt197(1, _hh197 + 1.0, _ru197 + 1.0)
+pruef("Ein Mann vorn, %.0f s HALT, seit %.0f s kein Treffer: KONTAKT - sie faehrt mit dem Schirm vorbei (Funk: VORBEI)"
+      % (_hh197 + 1.0, _ru197 + 1.0), _r197[0] == "kontakt" and _r197[1].startswith("VORBEI"), str(_r197))
+_k197.form, _k197.form_seit = "kontakt", _j197
+_r197b = _k197._form_wunsch(_j197 + 1.0)
+pruef("... und bleibt dabei, solange er nicht trifft (nicht hin und her zwischen HALT und KONTAKT)",
+      _r197b[0] == "kontakt", str(_r197b))
+_k197.letzter_treffer = _j197 + 1.5
+_r197c = _k197._form_wunsch(_j197 + 2.0)
+pruef("... trifft er wieder, haelt sie wieder (HALT)", _r197c == ("halt", "FEIND VORAUS")
+      and _k197.vorbei_seit is None, str(_r197c))
+_r197d = _halt197(1, _hh197 - 1.0, _ru197 + 1.0)
+pruef("Erst %.0f s HALT: sie wartet noch (HALT)" % (_hh197 - 1.0), _r197d[0] == "halt", str(_r197d))
+_r197e = _halt197(1, _hh197 + 5.0, _ru197 - 1.0)
+pruef("Der Mann hat eben noch getroffen: sie wartet (HALT)", _r197e[0] == "halt", str(_r197e))
+_r197f = _halt197(2, _hh197 + 30.0, 60.0)
+pruef("Zwei Mann vorn: auch nach langem HALT kein Vorbeifahren", _r197f[0] == "halt", str(_r197f))
+_k197.lage = {}
+_k197.form, _k197.vorbei_seit = "kontakt", _j197
+_r197g = _k197._form_wunsch(_j197)
+pruef("Niemand mehr in der Lage: MARSCH, und das Vorbei ist vergessen",
+      _r197g[0] == "marsch" and _k197.vorbei_seit is None, str(_r197g))
+_tm197.verlassen()
+
 print()
 print("FEHLER:", fails or "keine")
 pygame.quit()

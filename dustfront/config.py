@@ -1566,6 +1566,11 @@ KOLONNE = dict(
     igel_druck=1.6,            # ... oder so viel mehr Gegner(-gewicht) als eigene Leute in der Naehe
     igel_raus=6.0,             # so lange ohne Grund dafuer, dann geht es weiter (s)
     form_halten=3.0,           # so lange haelt eine Form mindestens (ausser im Notfall)
+    # Vorbei statt warten (seit 0.34.197): ist vorn nur noch ein schwacher Feind
+    # (Gewicht bis halt_schwach, also ein Mann zu Fuss; zwei halten sie weiter
+    # an) und trifft er seit halt_ruhe s keinen, faehrt die Kolonne nach
+    # halt_hoechstens s HALT unter Schirm an ihm vorbei.
+    halt_hoechstens=6.0, halt_ruhe=3.0, halt_schwach=1.5,
     igel_ring=(170.0, 270.0),  # Fahrzeuge, Leute: so weit um die Ziele im Igel
     igel_ziele=62.0,           # ... und die Ziele selbst so weit um die Mitte (im Dreieck)
     dehnung_feuer=1.7,         # unter Artillerie oder aus der Luft: so weit auseinander

@@ -1690,5 +1690,12 @@ und gedeckt wird, entscheidet weiter jedes Hirn selbst (GOAP).
   und steigt daneben um (`mk_umsteigen`) - vorher fuhren Bots im Buggy
   ziellos herum, und stand der eben verlassene Buggy naeher, stieg er dort
   ein und gleich wieder aus.
+* **Vorbei statt warten** (seit 0.34.197): steht vorn nur noch ein Mann zu
+  Fuss (Gewicht bis `halt_schwach`) und trifft er seit `halt_ruhe` s keinen,
+  faehrt die Kolonne nach `halt_hoechstens` s HALT mit dem Schirm zu ihm
+  weiter (KONTAKT, Funk "VORBEI, ..."); trifft er wieder, haelt sie wieder
+  (`_vorbei_ziehen`). Zwei Mann halten sie weiter an. Gesehen: 20 s HALT,
+  weil sich der letzte Mann des Hinterhalts in einem Haus hielt, das von der
+  Strasse kaum einer sah.
 * Gerechnet nur beim Gastgeber. Szenen: `ueberfall_*` in
   `tests/test_verhalten.py`.
