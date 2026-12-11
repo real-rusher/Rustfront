@@ -25793,13 +25793,18 @@ _g187 = _tm187.puppe_setzen(_kh187.pos + pygame.Vector2(260, 0).rotate(_kh187.wi
 _tm187.welt._raster_bauen()
 _gurt187 = _kh187.gurt
 _l187 = _g187.leben
+# Der Zeiger bleibt, wo der Gegner stand (seit 0.34.197): faellt er, fliegt er
+# ein Stueck - wie weit, hing vom Stand der Pruefungen davor ab (im vollen
+# Lauf 50 bis 75 Grad), und ein Zeiger, der dem Koerper folgte, lag dann
+# ausserhalb von "gut 50 Grad".
+_zeiger187 = pygame.Vector2(_g187.pos)
 for _ in range(int(1.6 / K.FIXED_DT)):
-    _ein187(ziel_=_g187.pos, feuert_=_g187.lebt and not getattr(_g187, "am_boden", False))
+    _ein187(ziel_=_zeiger187, feuert_=_g187.lebt and not getattr(_g187, "am_boden", False))
 _rel187 = (_kh187.kanone_winkel - _kh187.winkel + 180) % 360 - 180
-# Gegen die wirkliche Richtung zum Ziel (seit 0.34.189): der Heli treibt nach dem
-# Rueckwaertsflug noch etwas, dann steht das Ziel nicht mehr genau bei 50 Grad.
+# Gegen die wirkliche Richtung zum Zeiger (seit 0.34.189): der Heli treibt nach dem
+# Rueckwaertsflug noch etwas, dann steht der Zeiger nicht mehr genau bei 50 Grad.
 _dreh187 = _kh187.pos + pygame.Vector2(_kh187.werte["kanone_ort"]).rotate(_kh187.winkel)
-_soll187 = (pygame.Vector2(1, 0).angle_to(_g187.pos - _dreh187) - _kh187.winkel + 180) % 360 - 180
+_soll187 = (pygame.Vector2(1, 0).angle_to(_zeiger187 - _dreh187) - _kh187.winkel + 180) % 360 - 180
 pruef("Kanone: der Kinnturm dreht zum Zeiger (gut 50 Grad neben der Nase, auf wenige Grad genau)",
       35.0 < _soll187 < 75.0 and abs(_rel187 - _soll187) < 6.0, "%.0f, Ziel bei %.0f" % (_rel187, _soll187))
 pruef("... sie schiesst (Gurt kleiner) und trifft den Gegner am Boden",
@@ -26707,6 +26712,11 @@ _bot193.waffe = next(i_ for i_, w_ in enumerate(_bot193.waffen)
                      if w_ != "einwegwerfer" and K.WAFFEN[w_].get("art") == "schuss")
 _v193 = _kh193.leben
 _beim_schuss193 = None
+# Gemessen wird bis zum Einschlag der Rakete (seit 0.34.197): vorher endete die
+# Schleife beim ersten Schaden - traf der Bot zuerst mit dem Gewehr (je nach
+# Zufall), schoss er die Rakete nie mehr ab, und die Pruefung war rot.
+_rak193 = None
+_vor_rak193 = None
 _info193 = []
 for i_ in range(int(10.0 / K.FIXED_DT)):
     _tm193._anwenden(_pk193, {"will": [0, 0], "ziel": [0, 0], "knoepfe": []})
@@ -26724,11 +26734,16 @@ for i_ in range(int(10.0 / K.FIXED_DT)):
         for w_ in _tm193.welt.wesen:
             if isinstance(w_, EN.Rakete) and w_.von is _bot193:
                 _beim_schuss193 = w_.ziel is _kh193
-    if _kh193.leben < _v193:
+                _rak193, _vor_rak193 = w_, _kh193.leben
+    if _rak193 is not None and _rak193 not in _tm193.welt.wesen:
+        for _ in range(int(0.25 / K.FIXED_DT)):     # der Knall wirkt ggf. ein Bild spaeter
+            _tm193._anwenden(_pk193, {"will": [0, 0], "ziel": [0, 0], "knoepfe": []})
+            _tm193.schritt(K.FIXED_DT)
         break
 pruef("Bot mit Einwegwerfer gegen den schwebenden Kampfheli: nimmt ihn, erfasst, schiesst erst dann",
       _beim_schuss193 is True, "%s %s" % (_beim_schuss193, _bot193.waffe_name))
-pruef("... und trifft ihn oben", _kh193.leben < _v193 and _kh193.in_der_luft, "%.0f" % _kh193.leben)
+pruef("... und trifft ihn oben", _vor_rak193 is not None and _kh193.leben < _vor_rak193 and _kh193.in_der_luft,
+      "%.0f -> %.0f" % (_vor_rak193 or 0.0, _kh193.leben))
 pruef("Testmodus INFO (Taste 8): beim Erfassen steht ERFASST mit Prozent am Bot",
       any("ERFASST" in str(t_) for t_ in _info193), str([t_ for t_ in _info193 if "ERF" in str(t_)][:3]))
 _tm193.verlassen()
