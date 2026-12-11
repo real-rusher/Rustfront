@@ -664,7 +664,7 @@ _ZUFALL: dict = {}
 
 
 def _zufall(saat: int) -> float:
-    """random.Random(saat).random(), gemerkt (seit 0.34.197): je Punkt der
+    """random.Random(saat).random(), gemerkt (seit 0.34.198): je Punkt der
     Wand einen Zufall neu anzulegen kostete das meiste beim Bauen."""
     z = _ZUFALL.get(saat)
     if z is None:
@@ -737,7 +737,7 @@ def _im_teil(dx, dy, winkel: float, teil) -> bool:
 def _wand_punkte(r: float, winkel: float, teil):
     """Welche Punkte einer Scheibe sichtbar bleiben: (alle, nur der vordere
     Rand). Den Rest deckt die naechste Scheibe eine Zeile hoeher (seit
-    0.34.197 nicht mehr gerechnet - das Bild ist dasselbe)."""
+    0.34.198 nicht mehr gerechnet - das Bild ist dasselbe)."""
     alle, rand = [], []
     for y in range(-int(r) - 1, int(r) + 2):
         for x in range(-int(r) - 1, int(r) + 2):
@@ -750,7 +750,7 @@ def _wand_punkte(r: float, winkel: float, teil):
 
 
 def _wand_roh(d: int, hoch: int, team: int, winkel: float, teil=None) -> pygame.Surface:
-    """Die Wand mit ihrem Umriss, ohne Deckel. Seit 0.34.197 eigens gemerkt:
+    """Die Wand mit ihrem Umriss, ohne Deckel. Seit 0.34.198 eigens gemerkt:
     das Licht auf dem Deckel blinkt, die Wand bleibt dieselbe - vorher wurde
     sie fuer jedes Blinken neu gebaut. Vorher kostete jedes neue Bild der
     Kapsel ~250 ms, und die kleine Kapsel dreht sich im Fall durch 120 Bilder:
