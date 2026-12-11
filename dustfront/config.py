@@ -1438,6 +1438,7 @@ MECHKOENIG = dict(
     arten=("schreiter", "glutstampfer", "brecher", "bollwerk"),
     mitte_anteil=0.32,         # er landet hoechstens so weit (Anteil der kuerzeren Kartenseite) von der Mitte
     weg_vom_letzten=500.0,     # ... und nicht naeher an der Stelle des letzten (px)
+    umsteigen=220.0,           # so nah am freien Mech steigt ein Bot aus seinem Wagen und nimmt den Mech (px, seit 0.34.195)
 )
 
 # KONVOI (seit 0.34.176, konvoi.py).

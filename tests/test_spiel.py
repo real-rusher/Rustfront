@@ -27114,6 +27114,49 @@ pruef("... KOLONNE WEG nimmt Wagen und Leute heraus",
       "uf_test_kolonne" not in _tm195.__dict__ and not any(b_ in _tm195.fahrzeuge for b_ in _wagen195)
       and not any(getattr(k_, "uf_kolonne", False) for k_ in _tm195.kaempfer.values()), _text195)
 _tm195.verlassen()
+# MECHKOENIG: ein Bot am Steuer eines anderen Wagens faehrt zum freien Mech
+# und steigt daneben um (gesehen: Bots fuhren den Buggy, den sie zu
+# Rundenbeginn nahmen, ziellos herum, und nach 90 s stand es noch 0:0).
+w195m, g195m = _paar59("mechkoenig", karte="staubtal", regeln={"bots": 0})
+w195m._regeln_setzen(dict(_R199.vorgabe(), modus="mechkoenig", karte="staubtal"))
+w195m.ich.unverwundbar = 1e9
+for _ in range(int(30.0 / K.FIXED_DT)):
+    w195m.schritt(K.FIXED_DT)
+    if w195m.mk_mech is not None:
+        break
+_m195m = w195m.mk_mech
+_bk195m = None
+if _m195m is not None:
+    _st195m = w195m._freie_stelle(_m195m.pos + pygame.Vector2(560, 0), 34.0, 400.0)
+    _bg195m = _FZ195.neu("buggy", _st195m, 0, 180.0)
+    w195m.welt.dazu(_bg195m)
+    w195m.fahrzeuge.append(_bg195m)
+    _bk195m = w195m.bot_ans_steuer(_bg195m, w195m.ich.team)
+_ohne195m = _mit195m = False
+if _bk195m is not None:
+    _bg195m.pos.update(_m195m.pos + pygame.Vector2(120, 0))
+    _ohne195m = not w195m.mk_umsteigen(_bk195m, _bg195m)     # bot_ans_steuer: darf nicht fahren
+    _bk195m.darf_fahren = True          # in MECHKOENIG darf jeder Bot (bots._bot_dazu)
+    _mit195m = w195m.mk_umsteigen(_bk195m, _bg195m)
+    _bg195m.pos.update(_st195m)
+_mz195m = w195m.mk_bot_ziel(_bk195m) if _bk195m is not None else None
+pruef("MECHKÖNIG: ein Bot am Steuer eines Buggys faehrt zum Mech (vorher: kein Ziel, er fuhr irgendwohin)",
+      _mz195m is not None and _mz195m[0].distance_to(_m195m.pos) < 1.0, str(_mz195m))
+pruef("... neben dem freien Mech steigt er um, weit weg nicht - und nur, wenn er fahren darf (sonst stuende er davor)",
+      _bk195m is not None and _mit195m and _ohne195m and not w195m.mk_umsteigen(_bk195m, _bg195m)
+      and _bg195m.pos.distance_to(_m195m.pos) > K.MECHKOENIG["umsteigen"])
+_im195m = None
+for _i in range(int(40.0 / K.FIXED_DT)):
+    w195m.schritt(K.FIXED_DT)
+    if _m195m is not None and _m195m.fahrer is _bk195m:
+        _im195m = _i * K.FIXED_DT
+        break
+pruef("... er faehrt hin, steigt aus und sitzt nach unter 30 s im Mech (E nimmt den Wagen, zu dem er ging - nicht den naeheren Buggy, aus dem er kam)",
+      _im195m is not None and _im195m < 30.0, str(_im195m))
+pruef("... sitzt einer im Mech, steigt keiner mehr um",
+      _m195m is not None and not w195m.mk_umsteigen(_bk195m, _m195m)
+      and not w195m.mk_umsteigen(_bk195m, _bg195m))
+w195m.verlassen(); g195m.verlassen()
 
 print()
 print("FEHLER:", fails or "keine")

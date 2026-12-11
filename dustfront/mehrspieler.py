@@ -3749,6 +3749,10 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                 or k.fahrzeug is not None):
             return None
         bester, abstand = None, 1e18
+        # Ein Bot nimmt den Wagen, zu dem er ging (bots._zum_fahrzeug, seit
+        # 0.34.195): neben dem Mech stand der Buggy, aus dem er eben
+        # ausgestiegen war, naeher - er stieg dort ein und gleich wieder aus.
+        gewollt = k.__dict__.get("bot_wagen") if k.ist_bot else None
         for b in self.fahrzeuge:
             if b.ebene != k.ebene or b.nur_bild or not b.lebt or b.kaputt:
                 continue
@@ -3761,8 +3765,11 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             d = b.pos.distance_squared_to(k.pos)
             # Jede Art hat ihre Reichweite: an einen Panzer kommt man nicht
             # so nah heran wie an einen Buggy (seit 0.34.59).
-            if d <= b.werte["einsteigen"] ** 2 and d < abstand:
-                bester, abstand = b, d
+            if d <= b.werte["einsteigen"] ** 2:
+                if b is gewollt:
+                    return b
+                if d < abstand:
+                    bester, abstand = b, d
         return bester
 
     @staticmethod

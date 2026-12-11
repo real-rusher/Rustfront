@@ -2036,6 +2036,7 @@ class BotHirn(Taktik):
                 k.__dict__.pop("kolonne_ersatz", None)
                 k.darf_fahren = False
                 return None
+            k.bot_wagen = ersatz             # E nimmt diesen (Gefecht._freier_buggy)
             if ersatz.pos.distance_to(k.pos) <= ersatz.werte["einsteigen"] - 3.0:
                 ein["knoepfe"].append("nutzen")
                 return ein
@@ -2068,6 +2069,7 @@ class BotHirn(Taktik):
             if (weite > f["einstieg_trotz_feind"]
                     or k.pos.distance_to(self.ziel.pos) < f["einstieg_feind_nah"]):
                 return None
+        k.bot_wagen = bester                 # E nimmt diesen, nicht den naechsten (seit 0.34.195)
         if weite <= bester.werte["einsteigen"] - 3.0:
             ein["knoepfe"].append("nutzen")
             return ein
@@ -2539,6 +2541,12 @@ class BotHirn(Taktik):
                 if wahl[1] == "fliehen":
                     self._flucht_bis = self.g.welt.zeit + f["wrack_flucht_zeit"]
                 return ein
+        umsteigen = getattr(self.g, "mk_umsteigen", None)
+        if umsteigen is not None and umsteigen(k, b):
+            # MECHKOENIG (seit 0.34.195): neben dem freien Mech aus dem Wagen -
+            # _zum_fahrzeug nimmt dann den Mech.
+            ein["knoepfe"].append("nutzen")
+            return ein
         z = self.ziel if self.ziel is not None and self.ziel_ok(self.ziel) else None
         # Funk aus dem Fahrzeug (seit 0.34.96): wenn etwas passiert - ein
         # neuer Gegner, ein Treffer am Blech. Nur dann funkt das Geraet.

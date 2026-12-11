@@ -102,8 +102,12 @@ class MechkoenigTeil:
         ist er frei oder faehrt ihn das andere Team; faehrt ihn das eigene, in
         seine Naehe (Geleit); ist keiner da, zur Stelle, an der er landet."""
         b = self.__dict__.get("mk_mech")
-        if k.fahrzeug is not None:
+        if k.fahrzeug is not None and (k.fahrzeug is b or getattr(k.fahrzeug, "ist_mech", False)):
             return None
+        # Seit 0.34.195 auch am Steuer eines anderen Wagens: zum Mech, und
+        # daneben steigt er um (mk_umsteigen). Sonst fuhren die Bots, die zu
+        # Rundenbeginn einen Buggy nahmen, ziellos ueber die Karte, und zu Fuss
+        # kam keiner rechtzeitig hin - es stand oft lange 0:0.
         if b is not None and not getattr(b, "kaputt", False):
             fahrer = getattr(b, "fahrer", None)
             if fahrer is not None and getattr(fahrer, "team", -1) == k.team:
@@ -115,6 +119,17 @@ class MechkoenigTeil:
             return pygame.Vector2(zone.pos), 0
         e = self.welt.ebene(0)
         return pygame.Vector2(e.pixel_breite / 2, e.pixel_hoehe / 2), 0
+
+    def mk_umsteigen(self, k, b) -> bool:
+        """Ein Bot am Steuer eines anderen Wagens steigt neben dem freien Mech
+        aus (seit 0.34.195) - danach nimmt er den Mech (bots._zum_fahrzeug zieht
+        ihn jedem Buggy vor, FAHRZEUG_VORZUG)."""
+        if not self.mechkoenig or b is None or not getattr(k, "darf_fahren", False):
+            return False                # wer nicht fahren darf, stuende sonst nur davor
+        m = self.__dict__.get("mk_mech")
+        if m is None or m is b or getattr(m, "kaputt", False) or getattr(m, "fahrer", None) is not None:
+            return False
+        return b.pos.distance_to(m.pos) <= MK["umsteigen"]
 
     def mk_ziel(self) -> int:
         return int(self.ende_wert) if self.ende_art == "abschuesse" and self.ende_wert else int(MK["ziel"])
