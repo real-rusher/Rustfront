@@ -15693,7 +15693,7 @@ pruef("Standardfigur im Stil der Skins: Teamfarben bleiben, Neon-Markierung und 
 _tm.verlassen()
 _tm = _TM177.Testmodus(app, karte="staubtal")
 _tm.rnd.seed(177)
-_tm.nachschub_an = True
+_tm.rand_nachschub = True          # seit 0.34.199 eigene Einstellung
 _n177 = K.TESTMODUS["nachschub"]
 _neu177 = []
 _alt177 = set(id(k_) for k_ in _tm._bots())
@@ -15709,7 +15709,7 @@ pruef("NACHSCHUB AM KARTENRAND: neue Bots fuer beide Seiten, Seite 0 im Westen, 
       len(_neu177) >= 5 and {t_ for t_, _x in _neu177} == {0, 1}
       and all((x_ <= _rand177 + 1) if t_ == 0 else (x_ >= _e177.breite - _rand177 - 1)
               for t_, x_ in _neu177), str(_neu177)[:200])
-_tm.nachschub_an = False
+_tm.rand_nachschub = False
 _vorher177 = len(_tm._bots())
 for _ in range(int(120 * _n177["takt"] * 2)):
     _tm.schritt(K.FIXED_DT)

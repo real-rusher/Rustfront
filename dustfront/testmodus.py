@@ -734,7 +734,16 @@ class Testmodus(Gefecht):
         self.karte_allwissend = bool(z.get("karte_allwissend", False))
         # Nachschub am Kartenrand (seit 0.34.77): solange an, kommen in einer
         # Schlacht immer neue Bots vom Rand (K.TESTMODUS["nachschub"]).
-        self.nachschub_an = bool(z.get("nachschub_an", False))
+        # Seit 0.34.199 eine eigene Einstellung, aus, bis man sie ausdruecklich
+        # anmacht (gewuenscht) - und unter neuem Namen gemerkt, damit ein
+        # frueher gemerktes AN nicht mitkommt. Vorher war es dieselbe wie
+        # `nachschub_an`: jeder Abwurf aus dem Spawner schaltete den Rand mit
+        # an, und wer ihn ausschaltete, hielt auch alle Abwuerfe, Kapseln und
+        # Dropzonen an - deren Bots verschwanden.
+        self.rand_nachschub = bool(z.get("rand_nachschub", False))
+        # Abwuerfe, Kapseln, Dropzonen und Drohnen aus dem Spawner (schlacht.py)
+        # laufen im Testmodus immer.
+        self.nachschub_an = True
         self._nachschub_rest = 0.0
         # Was ENTF mit dem tut, was am Zeiger liegt (seit 0.34.33): loeschen
         # (verschwindet, keine Leiche) oder toeten (stirbt wie im Spiel).
@@ -1108,7 +1117,7 @@ class Testmodus(Gefecht):
         wenigsten - bis K.TESTMODUS["nachschub"]["hoechstens"] Bots. Seite 0
         kommt von Westen, Seite 1 von Osten. Gemeldet: "einstellen, ob im
         Testmodus durchgehend in Schlachten neue Bots am Rand spawnen"."""
-        if not self.nachschub_an:
+        if not self.rand_nachschub:
             return
         n = K.TESTMODUS["nachschub"]
         self._nachschub_rest -= dt
@@ -1704,7 +1713,6 @@ class Testmodus(Gefecht):
         Punkte und ohne Pruefung, ob es dort erlaubt waere - nur der Abwurf
         sucht sich wie immer eine freie Landestelle."""
         from .schlacht import Dropzone, Ueberflug
-        self.nachschub_an = True
         team = max(0, int(w.get("team", 0)))
         pos = pygame.Vector2(pos)
         if was == "aufklaerung":
@@ -2502,7 +2510,7 @@ class Testmodus(Gefecht):
             ("karte_alles", "MINIKARTE ALLWISSEND", "AN" if self.karte_allwissend else "AUS"),
             ("nachschub", "NACHSCHUB AM KARTENRAND",
              "AN - BIS %d BOTS" % K.TESTMODUS["nachschub"]["hoechstens"]
-             if self.nachschub_an else "AUS"),
+             if self.rand_nachschub else "AUS"),
             ("entf", "ENTF-TASTE", "TÖTET" if self.entf_toetet else "LÖSCHT"),
             ("verwundete", "VERWUNDETE BOTS (LIEGEN, BERGEN)", "AN" if self.verwundete else "AUS"),
             ("sprint", "BOTS SPRINTEN", "AN" if self.bot_sprint else "AUS"),
@@ -2549,7 +2557,7 @@ class Testmodus(Gefecht):
                     blend_beobachter=self.blend_beobachter,
                     ruckeln_beobachter=self.ruckeln_beobachter, sauber=self.sauber,
                     wie_runde=self.wie_runde, karte_allwissend=self.karte_allwissend,
-                    nachschub_an=self.nachschub_an,
+                    rand_nachschub=self.rand_nachschub,
                     entf_toetet=self.entf_toetet, verwundete=self.verwundete,
                     bot_sprint=self.bot_sprint, fernglas=self.fernglas, nebel=self.nebel, bot_fliehen=self.bot_fliehen,
                     bot_uebermut=self.bot_uebermut, bildrate_nr=self.bildrate_nr,
@@ -2831,7 +2839,7 @@ class Testmodus(Gefecht):
         elif schluessel == "karte_alles":
             self.karte_allwissend = not self.karte_allwissend
         elif schluessel == "nachschub":
-            self.nachschub_an = not self.nachschub_an
+            self.rand_nachschub = not self.rand_nachschub
             self._nachschub_rest = 0.0
         elif schluessel == "entf":
             self.entf_toetet = not self.entf_toetet
