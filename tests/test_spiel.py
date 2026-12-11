@@ -26220,14 +26220,22 @@ pruef("... (Grenze erreicht: HÖCHSTENS ... BOTS ALS BESATZUNG)",
       _w188.belohnung_pruefen(_gk188, "krad", _ort188, gratis=True, besatzung=2) == "HÖCHSTENS 6 BOTS ALS BESATZUNG",
       _w188.belohnung_pruefen(_gk188, "krad", _ort188, gratis=True, besatzung=2))
 K.SCHLACHT["besatzung"].clear(); K.SCHLACHT["besatzung"].update(_altgrenze188)
+# Gemessen bei der Landung, nicht erst 14 s danach: trifft der Wagen vorher
+# auf Gegner, setzt der Bot-Fahrer in SCHLACHT seine Leute ab (gewollt,
+# bots._absetzen_pruefen) - dann sass beim Nachsehen keiner mehr drin
+# (gesehen 0.34.195, mit dem Code von 0.34.194 bei demselben Seed genauso).
+_voll188 = None
+_gpw188 = []
 for _ in range(int((K.SCHLACHT["abwurf"]["vorlauf_kauf"] + 14.0) / K.NETZ["takt"])):
     _w188.schritt(K.NETZ["takt"]); _g188.schritt(K.NETZ["takt"])
-_pwn188 = next((b_ for b_ in _w188.fahrzeuge if b_.art == "panzerwagen" and getattr(b_, "gekauft", False)), None)
-_gpw188 = [b_ for b_ in _g188.fahrzeuge if b_.art == "panzerwagen" and getattr(b_, "besetzt_mit", 0) >= 4]
+    _pwn188 = next((b_ for b_ in _w188.fahrzeuge if b_.art == "panzerwagen" and getattr(b_, "gekauft", False)), None)
+    if _pwn188 is not None and _voll188 is None:
+        _voll188 = (_pwn188.fahrer is not None and _pwn188.fahrer.team == _gk188.team, len(_pwn188.mitfahrer))
+    if _pwn188 is not None and len(_pwn188.mitfahrer) == 4 and not _gpw188:
+        _gpw188 = [b_ for b_ in _g188.fahrzeuge if b_.art == "panzerwagen" and getattr(b_, "besetzt_mit", 0) >= 4]
 pruef("... gelandet: der Panzerwagen ist voll (Fahrer + 4), der Gast sieht die Mitfahrer",
-      _pwn188 is not None and _pwn188.fahrer is not None and _pwn188.fahrer.team == _gk188.team
-      and len(_pwn188.mitfahrer) == 4 and bool(_gpw188),
-      "%s %s" % (_pwn188 and len(_pwn188.mitfahrer), len(_gpw188)))
+      _voll188 is not None and _voll188[0] and _voll188[1] == 4 and bool(_gpw188),
+      "%s %s" % (_voll188, len(_gpw188)))
 # Ein Kampfheli mit Besatzung: der Gast sieht ihn von hoch oben sinken.
 _gk188.schlacht_punkte = 40
 _ok188 = ""
