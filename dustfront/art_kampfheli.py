@@ -40,8 +40,9 @@ import pygame
 
 from . import config as K
 from .art_fahrzeuge import GROESSE, _SS, _Blatt, _kombi_fahrer, _staub
-from .art_neue_fahrzeuge import (GLAS_DK, TS_DK, TS_HELL, TS_LACK, _NEUTRAL, _halb_durch,
-                                 _insasse, _umriss_schatten)
+from .art_neue_fahrzeuge import (GLAS_DK, ROTOR_STELLUNGEN, ROTOR_STUFEN, TS_DK, TS_HELL, TS_LACK,
+                                 _NEUTRAL, _halb_durch, _insasse, _rotor_lage, _umriss_schatten,
+                                 rotor_malen)
 from .core import platzhalter
 
 G = GROESSE
@@ -531,50 +532,24 @@ def lenkrakete_zeichnen() -> pygame.Surface:
     return b.fertig()
 
 
-def rotor_zeichnen(winkel: float = 20.0, still: bool = False) -> pygame.Surface:
-    """Der Hauptrotor: vier Blaetter, verwischt zu einer blassen Scheibe, mit
-    der Radarkuppel auf dem Mast. 192 x 192, Drehpunkt in der Mitte. `still`:
-    stehend, ohne Wischer (niemand drin)."""
+def rotor_zeichnen(winkel: float = 20.0, still: bool = False, stufe: int = 2) -> pygame.Surface:
+    """Der Hauptrotor: vier Blaetter (art_neue_fahrzeuge.rotor_malen, je
+    Drehzahl unscharf), mit der Radarkuppel auf dem Mast. 192 x 192,
+    Drehpunkt in der Mitte. `still`: stehend (niemand drin)."""
     n = N_ROTOR
-    radius = 47.0
     b = _Blatt(n, G)
-    m = n / 2 * _SS
-    if not still:
-        s = pygame.Surface(b.s.get_size(), pygame.SRCALPHA)
-        pygame.draw.circle(s, (210, 200, 180, 22), (m, m), b.d(radius))
-        pygame.draw.circle(s, (60, 54, 48, 30), (m, m), b.d(radius), max(1, round(b.d(0.7))))
-        pygame.draw.circle(s, (214, 178, 72, 18), (m, m), b.d(radius - 1.6), max(1, round(b.d(2.6))))
-        b.s.blit(s, (0, 0))
-    # Der Wischer: viele feine Nachbilder, die schnell blasser werden - mit
-    # wenigen groben sah er aus wie ein Kamm.
-    stufen = ((0, 225),) if still else ((0, 220),) + tuple((-2.5 * i, int(96 * 0.8 ** i))
-                                                           for i in range(1, 11))
-    for k, (dw, deck) in enumerate(stufen):
-        for basis in (0, 90, 180, 270):
-            a = math.radians(winkel + dw + basis)
-            ca, sa = math.cos(a), math.sin(a)
-            lage = pygame.Surface(b.s.get_size(), pygame.SRCALPHA)
-            p0 = (m + ca * b.d(3.0), m + sa * b.d(3.0))
-            p1 = (m + ca * b.d(radius - 0.6), m + sa * b.d(radius - 0.6))
-            nx, ny = -sa, ca
-            br0, br1 = b.d(1.7), b.d(1.3)
-            poly = [(p0[0] + nx * br0, p0[1] + ny * br0), (p1[0] + nx * br1, p1[1] + ny * br1),
-                    (p1[0] - nx * br1, p1[1] - ny * br1), (p0[0] - nx * br0, p0[1] - ny * br0)]
-            pygame.draw.polygon(lage, (40, 40, 34, deck), poly)
-            if k == 0:
-                # Vorderkante hell, Spitze gelb
-                pygame.draw.line(lage, (150, 146, 138, 235),
-                                 (p0[0] - nx * br0 * 0.6, p0[1] - ny * br0 * 0.6),
-                                 (p1[0] - nx * br1 * 0.6, p1[1] - ny * br1 * 0.6),
-                                 max(1, round(b.d(0.5))))
-                tip0 = (m + ca * b.d(radius - 4.4), m + sa * b.d(radius - 4.4))
-                pygame.draw.line(lage, (214, 178, 72, 245), tip0, p1, max(1, round(b.d(2.4))))
-            b.s.blit(lage, (0, 0))
-    # Nabe mit vier Armen, darauf die Radarkuppel (Licht immer von oben links)
+    rotor_malen(b, 4, 47.0, winkel, 0 if still else stufe, sehne=3.2, wurzel=5.4)
+    # Der Rotorkopf: Taumelscheibe, Blattanschluesse mit Steuerstangen, darauf
+    # die Radarkuppel (Licht immer von oben links)
+    b.kreis((30, 28, 26), (0, 0), 5.4)
+    b.kreis((92, 90, 82), (0, 0), 4.8)
     for basis in (0, 90, 180, 270):
         a = math.radians(winkel + basis)
-        p = (math.cos(a) * 4.6, math.sin(a) * 4.6)
-        b.rohr((0, 0), p, 1.6, (120, 116, 108), (30, 28, 26))
+        p = (math.cos(a) * 5.6, math.sin(a) * 5.6)
+        b.rohr((0, 0), p, 1.8, (124, 120, 112), (30, 28, 26))
+        q = math.radians(winkel + basis + 24.0)
+        b.linie((60, 58, 54), (math.cos(q) * 2.4, math.sin(q) * 2.4),
+                (math.cos(q) * 4.8, math.sin(q) * 4.8), 0.5)
     b.kreis((24, 24, 20), (0, 0), 3.2)
     b.kreis((96, 98, 78), (0, 0), 2.7)
     b.kreis((132, 134, 104), (-0.7, -0.7), 1.6)
@@ -680,19 +655,22 @@ def _kampfheli_rotor_still():
 
 def _rotor_stufe(i: int):
     def z():
-        return rotor_zeichnen(i * 15.0)
+        w, stufe = _rotor_lage(i, 4)
+        return rotor_zeichnen(w, stufe=stufe)
     return z
 
 
 def _rotor_schatten_stufe(i: int):
     def z():
-        return _umriss_schatten(rotor_zeichnen(i * 15.0), 70)
+        w, stufe = _rotor_lage(i, 4)
+        return _umriss_schatten(rotor_zeichnen(w, stufe=stufe), 70)
     return z
 
 
-# Vier Blaetter: nach 90 Grad sieht er wieder gleich aus - sechs Stellungen
-# zu je 15 Grad reichen fuer eine ganze Drehung.
-for _i in range(6):
+# Vier Blaetter: nach 90 Grad sieht er wieder gleich aus - je Drehzahlstufe
+# ROTOR_STELLUNGEN Stellungen ueber diese 90 Grad (seit 0.34.196; vorher sechs
+# zu je 15 Grad, immer voll verwischt).
+for _i in range(ROTOR_STUFEN * ROTOR_STELLUNGEN):
     platzhalter("kampfheli_rotor_%d" % _i)(_rotor_stufe(_i))
     platzhalter("kampfheli_rotor_schatten_%d" % _i)(_rotor_schatten_stufe(_i))
 

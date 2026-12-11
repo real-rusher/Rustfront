@@ -4391,9 +4391,18 @@ ga._fahrhinweis_rest = 2.0
 _h69 = pygame.Surface((K.GAME_W, K.GAME_H)); _h69.fill((0, 0, 0))
 ga.kamera.pos.update(ga.ich.pos); ga.kamera.zoom = 1.0
 ga._fahrzeug_hinweis(_h69)
-pruef("Im Wagen steht kurz, wie man faehrt und aussteigt",
-      any(_h69.get_at((x_, y_))[:3] != (0, 0, 0)
-          for x_ in range(0, K.GAME_W, 3) for y_ in range(0, K.GAME_H, 3)))
+# Seit 0.34.196 (gewuenscht: kein Text mehr unter dem Fahrzeug) steht die
+# Fahrhilfe kurz unten in der Leiste (anzeige.py), am Wagen nichts.
+pruef("Im Wagen steht kurz, wie man faehrt und aussteigt (seit 0.34.196 unten, nicht am Wagen)",
+      "AUSSTEIGEN" in ga.fahrhilfe_text()
+      and all(_h69.get_at((x_, y_))[:3] == (0, 0, 0)
+              for x_ in range(0, K.GAME_W, 3) for y_ in range(0, K.GAME_H, 3)), ga.fahrhilfe_text())
+_h69.fill((0, 0, 0))
+ga.hud._fahrhilfe(_h69)
+pruef("... die Anzeige zeichnet sie unten", any(_h69.get_at((x_, K.GAME_H - 20))[:3] != (0, 0, 0)
+                                                for x_ in range(0, K.GAME_W, 2)))
+ga._fahrhinweis_rest = 0.0
+pruef("... und nach der Zeit ist sie weg", ga.fahrhilfe_text() == "")
 
 # Aussteigen mit E: daneben, nicht im Wagen.
 fahrer69.treppe_rest = 0.0
@@ -23229,16 +23238,28 @@ pruef("... an die Gaeste geht der Ruf mit der Seite des Rufenden (Feld 6)",
 for _w164 in (_feind164, _freund164):
     _tm164.loeschen(_w164)
 
-print("\n-- 0.34.164: Testmodus - nur ein ICH, Taste 3 nimmt die Figur von eben")
+print("\n-- 0.34.164: Testmodus - nur ein ICH; seit 0.34.196 verschwindet es mit dem Beobachter")
 _ich164 = _tm164.ich_setzen(_z164(2, 3), 0, {"team": 1})
 _tm164.aufgeben(_ich164)
 for _i in range(10):
     _tm164.schritt(K.FIXED_DT)
 _tm164.am_zeiger = lambda: None
-_tm164.taste("3"); _tm164.taste("3")
-pruef("Beobachter und wieder Taste 3 (Zeiger auf nichts): dieselbe Figur, im selben Team",
-      _tm164.ich is _ich164 and _tm164.ich.team == 1
-      and sum(1 for k_ in _tm164.kaempfer.values() if k_.name == "ICH") == 1)
+_tm164.taste("3")
+pruef("0.34.196: Taste 3 zum Beobachter, waehrend das ICH am Boden liegt: das ICH ist weg "
+      "(gemeldet: es stand wieder auf und kaempfte als Bot)",
+      _tm164.beobachter and not any(k_.name == "ICH" for k_ in _tm164.kaempfer.values())
+      and not any(w_ is _ich164 for w_ in _tm164.welt.wesen))
+for _i in range(int(6.0 / K.FIXED_DT)):
+    _tm164.schritt(K.FIXED_DT)
+pruef("... und kommt auch nach dem Wiedereinstieg nicht zurueck",
+      not any(k_.name == "ICH" for k_ in _tm164.kaempfer.values()) and _tm164.beobachter)
+_tm164._zeiger_welt = pygame.Vector2(_z164(6, 3))
+_tm164.taste("3")
+pruef("Wieder Taste 3 (Zeiger auf nichts): ein neues ICH am Zeiger, im Team von eben",
+      _tm164.ich is not _ich164 and not _tm164.beobachter and _tm164.ich.team == 1
+      and _tm164.ich.pos.distance_to(_z164(6, 3)) < 40.0
+      and sum(1 for k_ in _tm164.kaempfer.values() if k_.name == "ICH") == 1,
+      "%s %s" % (_tm164.ich.team, _tm164.ich.pos))
 _ich2_164 = _tm164.ich_setzen(_z164(2, 3), 0, {"team": 1})
 pruef("SPIELER, ICH ein zweites Mal: das alte ICH verschwindet (kein zweites ohne Steuerung)",
       sum(1 for k_ in _tm164.kaempfer.values() if k_.name == "ICH") == 1
@@ -26107,9 +26128,11 @@ _tm188.verlassen()
 # Testmodus: ABWURF mit BOTS - ein Heli mit Pilot sinkt von oben auf Flughoehe und landet nicht.
 _tm188 = _TM188.Testmodus(app, karte="staubtal_offen")
 _eintrag188 = next(e_ for e_ in _tm188.eintraege if e_.name == "ABWURF: PANZERWAGEN")
+# Seit 0.34.196 je Fahrzeug eine eigene Einstellung bis zu seinen Plaetzen
+# (gewuenscht); "bots" gilt in nachschub_setzen weiter fuer alle.
 pruef("Testmodus: ABWURF eines Fahrzeugs hat die Einstellung BOTS (Besatzung)",
-      "bots" in _eintrag188.optionen and "bots" in _TM188.OPTIONEN
-      and "bots" in next(e_ for e_ in _tm188.eintraege if e_.name == "ABWURF: KAMPFHELI").optionen)
+      "bots_panzerwagen" in _eintrag188.optionen and "bots_panzerwagen" in _TM188.OPTIONEN
+      and "bots_kampfheli" in next(e_ for e_ in _tm188.eintraege if e_.name == "ABWURF: KAMPFHELI").optionen)
 _tm188.nachschub_setzen("panzerwagen", _z188(8, 15), {"team": 0, "bots": 5})
 _tm188.nachschub_setzen("kampfheli", _z188(30, 15), {"team": 0, "bots": 2})
 _heli188 = None
@@ -27157,6 +27180,221 @@ pruef("... sitzt einer im Mech, steigt keiner mehr um",
       _m195m is not None and not w195m.mk_umsteigen(_bk195m, _m195m)
       and not w195m.mk_umsteigen(_bk195m, _bg195m))
 w195m.verlassen(); g195m.verlassen()
+
+print("\n-- 0.34.196: Fliegende Einheiten, Testmodus-Besatzung, Rotoren, Konsole im Fahrzeug")
+# 0.34.196: fliegende Einheiten - Bots treffen sie (sie zielen auf das Bild in
+# der Hoehe, nicht auf den Schatten), Helis stossen zusammen, Tragschrauber
+# jagen wieder, Werfer bauen im Testmodus auf, Bot-Besatzung je Fahrzeug,
+# Rotoren in 36 Bildern, und die Konsole im Fahrzeug statt Text am Wagen.
+from dustfront import bots as _B196
+from dustfront import fahrzeug_konsole as _FK196
+from dustfront import entities as _EN196
+
+
+def _tm196(seed_):
+    tm_ = _TM59.Testmodus(app, karte="staubtal_offen")
+    random.seed(seed_); _EN196.RND.seed(seed_); tm_._bot_rnd.seed(seed_)
+    e_ = tm_.welt.ebene(0)
+    for ty_ in range(1, e_.hoehe - 1):
+        for tx_ in range(1, e_.breite - 1):
+            e_.setzen(tx_, ty_, K.BODEN)
+    tm_.welt._raster_bauen()
+    return tm_, pygame.Vector2(e_.breite, e_.hoehe) * K.TILE / 2
+
+
+def _lauf196(tm_, sek_, jede_=None):
+    for i_ in range(int(sek_ / K.FIXED_DT)):
+        tm_.schritt(K.FIXED_DT)
+        if jede_ is not None and jede_(i_):
+            return True
+    return False
+
+
+# -- Zu Fuss auf den Kampfheli: Zielpunkt ist sein Bild in der Hoehe --
+_t196, _m196 = _tm196(4)
+_t196.nachschub_setzen("kampfheli", _m196 + pygame.Vector2(300, -150), {"team": 1, "bots_kampfheli": 1})
+_lauf196(_t196, 5.0)
+_h196 = next((b_ for b_ in _t196.fahrzeuge if b_.art == "kampfheli"), None)
+pruef("0.34.196: der Kampfheli des Testmodus ist nach 5 s in der Luft",
+      _h196 is not None and _h196.in_der_luft and _h196.hoehe > 20.0,
+      str(_h196 and (_h196.in_der_luft, _h196.hoehe)))
+_bild196 = _B196.luft_bild(_h196) if _h196 is not None else None
+pruef("... luft_punkt: wer auf ihn zielt, zielt auf sein Bild (um die Hoehe hoeher), nicht auf den Schatten",
+      _bild196 is not None and _B196.luft_punkt(pygame.Vector2(_h196.pos), _h196) == _bild196
+      and _bild196.y < _h196.pos.y - 10.0, str(_bild196))
+_weit196 = pygame.Vector2(_h196.pos) + pygame.Vector2(300, 0)
+pruef("... ein Punkt weit daneben bleibt, wo er ist",
+      _B196.luft_punkt(_weit196, _h196) == _weit196)
+_fuss196 = [_t196.bot_setzen(_h196.pos + pygame.Vector2(-250 + i_ * 30, 200), 0, {"team": 0, "waffe": w_})
+            for i_, w_ in enumerate(("sturm", "lmg", "repetierer", "scharf", "sturm", "schrot"))]
+for k_ in _fuss196:
+    k_.leben = k_.max_leben = 5000
+_vor196 = _h196.leben
+_lauf196(_t196, 8.0)
+pruef("... sechs Bots zu Fuss schiessen ihn in 8 s an (vorher trafen sie Fliegendes so gut wie nie)",
+      _vor196 - max(0.0, _h196.leben) > 150.0 or _h196.kaputt,
+      "%.0f -> %.0f" % (_vor196, _h196.leben))
+_t196.verlassen()
+
+# -- Zwei Helis stossen zusammen statt durcheinander zu fliegen --
+_t196, _m196 = _tm196(3)
+_t196.nachschub_setzen("kampfheli", _m196 + pygame.Vector2(-250, 0), {"team": 0, "bots_kampfheli": 1})
+_t196.nachschub_setzen("kampfheli", _m196 + pygame.Vector2(250, 0), {"team": 0, "bots_kampfheli": 1})
+_lauf196(_t196, 5.0)
+_hs196 = [b_ for b_ in _t196.fahrzeuge if getattr(b_, "ist_heli", False) and b_.in_der_luft]
+pruef("0.34.196: zwei Kampfhelis in der Luft", len(_hs196) == 2, str(len(_hs196)))
+if len(_hs196) == 2:
+    _a196, _b196 = _hs196
+    _t196.ki_stopp = True
+    _a196.pos.update(_m196 + pygame.Vector2(-100, 0)); _b196.pos.update(_m196 + pygame.Vector2(100, 0))
+    _a196.winkel, _b196.winkel = 0.0, 180.0
+    _la196, _lb196 = _a196.leben, _b196.leben
+    _min196 = [9999.0]
+    for _ in range(240):
+        _a196.flug_v = _b196.flug_v = 200.0
+        _t196.schritt(K.FIXED_DT)
+        _min196[0] = min(_min196[0], _a196.pos.distance_to(_b196.pos))
+    _soll196 = (_a196.werte["luft_radius"] + _b196.werte["luft_radius"]) * K.LUFT_STOSS["anteil"]
+    pruef("... frontal aufeinander zu: sie kommen sich nicht naeher als ihre Kreise (vorher flogen sie durcheinander)",
+          _min196[0] > _soll196 - 4.0, "%.0f < %.0f" % (_min196[0], _soll196))
+    pruef("... und schnell zusammengestossen nehmen beide Schaden, auch von der eigenen Seite",
+          _a196.leben < _la196 and _b196.leben < _lb196,
+          "%.0f/%.0f %.0f/%.0f" % (_a196.leben, _la196, _b196.leben, _lb196))
+_t196.verlassen()
+
+# -- Der Tragschrauber jagt wieder (vorher kreiste er nur um den Kampfheli) --
+_jagd196 = []
+for _s196 in (2, 5):
+    _t196, _m196 = _tm196(_s196)
+    _t196.nachschub_setzen("kampfheli", _m196, {"team": 1, "bots_kampfheli": 2})
+    _t196.nachschub_setzen("tragschrauber", _m196 + pygame.Vector2(-200, 300), {"team": 1, "bots_tragschrauber": 1})
+    _fd196 = [_t196.bot_setzen(_m196 + pygame.Vector2(700 + i_ * 40, -300 + i_ * 30), 0,
+                               {"team": 0, "waffe": "sturm"}) for i_ in range(4)]
+    for k_ in _fd196:
+        k_.leben = k_.max_leben = 3000
+    _st196 = {"nah": 9999.0, "bombe": False}
+
+    def _jede196(i_):
+        ts_ = next((b_ for b_ in _t196.fahrzeuge if b_.art == "tragschrauber"), None)
+        if ts_ is None or ts_.kaputt:
+            return False
+        _st196["nah"] = min(_st196["nah"], min(f_.pos.distance_to(ts_.pos) for f_ in _fd196))
+        if ts_.bomben < int(ts_.werte["bomben"]) or getattr(ts_, "bomben_fall", None):
+            _st196["bombe"] = True
+        return _st196["bombe"]
+    _lauf196(_t196, 20.0, _jede196)
+    _jagd196.append((_st196["nah"], _st196["bombe"]))
+    _t196.verlassen()
+pruef("0.34.196: der Tragschrauber-Bot fliegt zu den Gegnern und wirft eine Bombe (zwei Seeds)",
+      all(nah_ < 250.0 and bombe_ for nah_, bombe_ in _jagd196), str(_jagd196))
+
+# -- Der Werfer baut im Testmodus auf, wo er steht, und schiesst --
+_t196, _m196 = _tm196(2)
+_t196.nachschub_setzen("werfer", _m196 + pygame.Vector2(-500, 0), {"team": 0, "bots_werfer": 1})
+_fw196 = [_t196.bot_setzen(_m196 + pygame.Vector2(400 + i_ * 40, i_ * 30), 0, {"team": 1, "waffe": "sturm"})
+          for i_ in range(4)]
+for k_ in _fw196:
+    k_.leben = k_.max_leben = 3000
+_sp196 = _t196.bot_setzen(_m196 + pygame.Vector2(150, 0), 0, {"team": 0, "waffe": "sturm"})
+_sp196.leben = _sp196.max_leben = 5000
+_wst196 = {"phase": 0, "salve": False}
+
+
+def _wjede196(i_):
+    wf_ = next((b_ for b_ in _t196.fahrzeuge if b_.art == "werfer"), None)
+    if wf_ is None:
+        return False
+    _wst196["phase"] = max(_wst196["phase"], wf_.phase)
+    if wf_.einschlaege or (wf_.rohre & 63) != 63:
+        _wst196["salve"] = True
+    return _wst196["salve"]
+_lauf196(_t196, 20.0, _wjede196)
+pruef("0.34.196: der Werfer-Bot im Testmodus baut auf (ohne Basis: wo er steht) und schiesst eine Salve",
+      _wst196["phase"] >= 2 and _wst196["salve"], str(_wst196))
+_t196.verlassen()
+
+# -- Bots je Fahrzeug: nur so viele, wie es Plaetze hat --
+from dustfront.schlacht import SchlachtTeil as _ST196
+_falsch196 = []
+for _art196 in _FZ59.ARTEN:
+    _o196 = _TM59.OPTIONEN.get("bots_" + _art196)
+    _w196 = _o196[1]() if _o196 is not None else None
+    if _w196 is None or max(_w196) != _ST196.besatzung_plaetze(_art196) or min(_w196) != 0:
+        _falsch196.append((_art196, _w196))
+pruef("0.34.196: im Spawner hat jedes Fahrzeug eine eigene Einstellung BOTS, bis zu seinen Plaetzen (auch der Flakwagen)",
+      not _falsch196 and "bots_flakwagen" in _TM59.OPTIONEN, str(_falsch196))
+pruef("... Panzerwagen bis 5, Kampfheli bis 2 (Pilot und Schuetze), Flakwagen 1",
+      max(_TM59.OPTIONEN["bots_panzerwagen"][1]()) == 5 and max(_TM59.OPTIONEN["bots_kampfheli"][1]()) == 2
+      and max(_TM59.OPTIONEN["bots_flakwagen"][1]()) == 1)
+_t196, _m196 = _tm196(1)
+_t196.nachschub_setzen("kampfheli", _m196, {"team": 0, "bots_kampfheli": 2})
+_lauf196(_t196, 4.0)
+_kh196 = next((b_ for b_ in _t196.fahrzeuge if b_.art == "kampfheli"), None)
+pruef("... mit 2 kommt der Kampfheli mit Pilot und Schuetze",
+      _kh196 is not None and _kh196.fahrer is not None and _kh196.schuetze is not None)
+_t196.verlassen()
+
+# -- Rotoren: 36 Bilder, drei Stufen der Unschaerfe --
+from dustfront.art_neue_fahrzeuge import rotor_bild_nr as _rbn196, ROTOR_STELLUNGEN as _RS196, ROTOR_STUFEN as _RST196
+pruef("0.34.196: die Rotoren haben 36 Bilder (12 Stellungen x 3 Stufen), fuer beide Helis und ihre Schatten",
+      _RS196 * _RST196 == 36
+      and all(("%s_%d" % (n_, i_)) in K.BILD_MASS for n_ in ("rotor", "rotor_schatten", "kampfheli_rotor",
+                                                               "kampfheli_rotor_schatten") for i_ in range(36))
+      and sorted({_rbn196(s_, w_) for s_ in range(3) for w_ in range(12)}) == list(range(36)))
+
+# -- Die Konsole im Fahrzeug --
+_t196, _m196 = _tm196(1)
+_ich196 = _t196.ich_setzen(_m196, 0, {"team": 0})
+_kf196 = _t196.fahrzeug_setzen("kampfheli", _m196 + pygame.Vector2(40, 0), 0, {"winkel": 0})
+_lauf196(_t196, 0.2)
+_ich196.pos.update(_kf196.pos)
+_t196._einsteigen(_ich196, _kf196)
+_lauf196(_t196, 0.6)
+pruef("0.34.196: Konsole - der Kampfheli hat Gurt, Raketen und Lenkraketen (Maus links, rechts, F)",
+      [(m_.art, m_.taste) for m_ in _FK196.module(_kf196, False)]
+      == [("gurt", "lmb"), ("rohre", "rmb"), ("lenk", "f")])
+_kf196.raketen = 5
+_ms196 = _FK196.module(_kf196, False)
+pruef("... die Zahl ist die echte, und was nachlaedt, hat einen Ladestand",
+      _ms196[1].jetzt == 5 and _ms196[1].laden is not None and 0.0 <= _ms196[1].laden <= 1.0)
+pruef("... beim Gast ohne Uhr: ein Lauflicht (-1) statt eines Balkens",
+      _FK196.module(_kf196, True)[1].laden == -1.0)
+_hot196 = []
+_alt_hot196 = _t196.hud._hotbar
+_t196.hud._hotbar = lambda z_, i_: _hot196.append(1)
+_bk196 = pygame.Surface((K.GAME_W, K.GAME_H)); _bk196.fill((0, 0, 0))
+_t196.hud.zeichnen(_bk196)
+_lauf196(_t196, 0.5)
+_bk196.fill((0, 0, 0))
+_t196.hud.zeichnen(_bk196)
+_t196.hud._hotbar = _alt_hot196
+_rechts196 = sum(1 for x_ in range(K.GAME_W - 96, K.GAME_W - 6, 2) for y_ in range(60, K.GAME_H - 60, 2)
+                 if _bk196.get_at((x_, y_))[:3] != (0, 0, 0))
+_links196 = sum(1 for x_ in range(6, 78, 2) for y_ in range(86, 160, 2) if _bk196.get_at((x_, y_))[:3] != (0, 0, 0))
+pruef("... am Steuer: rechts die Waffen, links der Zustand - und keine Hotbar",
+      _rechts196 > 200 and _links196 > 200 and not _hot196, "%d %d %s" % (_rechts196, _links196, _hot196))
+_txt196 = []
+from dustfront import mehrspieler as _MS196
+_alt_s196 = _MS196.SCHRIFT.zeichnen
+_MS196.SCHRIFT.zeichnen = lambda z_, t_, *a_, **k_: (_txt196.append(t_), _alt_s196(z_, t_, *a_, **k_))[1]
+try:
+    _t196._fahrzeug_hinweis(pygame.Surface((K.GAME_W, K.GAME_H)))
+finally:
+    _MS196.SCHRIFT.zeichnen = _alt_s196
+pruef("... und unter dem Heli steht kein Text mehr (keine Tasten, keine Munition)", not _txt196, str(_txt196))
+_aus196 = []
+for _art196 in _FZ59.ARTEN:
+    try:
+        _w196 = _FZ59.neu(_art196, _m196 + pygame.Vector2(0, 400), 0, 0.0)
+        _w196.welt = _t196.welt
+        _aus196.append((_art196, [m_.art for m_ in _FK196.module(_w196, False, _t196.fahrzeuge)]))
+    except Exception as x_:
+        _aus196.append((_art196, "FEHLER %r" % x_))
+pruef("... jedes Fahrzeug liefert seine Module ohne Fehler (Werfer: Salve und Aufbau, Panzer: Kanone und MG)",
+      not any(isinstance(m_, str) for _a, m_ in _aus196)
+      and dict(_aus196)["werfer"] == ["werfer", "betrieb"] and dict(_aus196)["panzer"][0] == "granate",
+      str(_aus196))
+_t196.verlassen()
 
 print()
 print("FEHLER:", fails or "keine")

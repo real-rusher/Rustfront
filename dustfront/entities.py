@@ -598,7 +598,7 @@ class Geschoss(Wesen):
             lz = self.luft_ziel
             if lz is not None:
                 ziel = None            # am Boden trifft sie nichts, sie geht darueber
-                if lz.lebt and self.pos.distance_to(lz.jetzt) <= lz.radius + K.LUFT_ZIELEN["treffer_extra"]:
+                if lz.lebt and lz.trifft(self.pos, K.LUFT_ZIELEN["treffer_extra"]):
                     self.lebt = False
                     # Mit Art und Blechschaden (seit 0.34.192): die Panzerbuechse
                     # trifft einen Heli in der Luft wie am Boden.
@@ -1716,7 +1716,7 @@ class Rakete(Wesen):
                 # Auf dem Weg nach oben: Koerper und niedrige Deckung laesst
                 # sie unter sich, eine Mauer haelt sie auf (wie die Kugel auf
                 # ein Luftziel, luft.py).
-                if self.pos.distance_to(luft.pos) <= luft.werte["luft_radius"] + K.LUFT_ZIELEN["treffer_extra"]:
+                if luft.luft_abstand(self.pos) <= K.LUFT_ZIELEN["treffer_extra"]:
                     self._luft_einschlag(luft)
                     return
                 if self.welt.schuss_halt(self.pos, self.ebene, self.radius, True):

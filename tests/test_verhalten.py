@@ -2519,12 +2519,73 @@ def armee_menschen():
     pruef("PERFEKT: keine Seele, nichts davon", all(not z_ for z_, _v in werte["perfekt"]))
 
 
+def luft_beschuss():
+    """Seit 0.34.196 (gemeldet: "fuer Bots scheinbar unmoeglich, auf fliegende
+    Einheiten zu schiessen"): Bots zu Fuss zielen auf das Bild des Helis in
+    der Hoehe, nicht auf seinen Schatten - und treffen ihn."""
+    print("\n-- Bots zu Fuss gegen einen fliegenden Kampfheli")
+    for seed in (61, 62, 63):
+        tm = neu(seed)
+        tx, ty, v = W.flaeche(tm, random.Random(seed), 30, 16)
+        tm.nachschub_setzen("kampfheli", v(22, 4), {"team": 1, "bots_kampfheli": 1})
+        laufen(tm, 5.0)
+        heli = next((b for b in tm.fahrzeuge if b.art == "kampfheli"), None)
+        if heli is None or not heli.in_der_luft:
+            pruef("Seed %d: der Kampfheli fliegt" % seed, False)
+            tm.verlassen()
+            continue
+        # Ueber die Flaeche gesetzt (er schwebt nach dem Start, wohin er will)
+        # und die Bots ein paar Schritte daneben.
+        heli.pos.update(v(20, 4))
+        heli.vorher.update(heli.pos)
+        fuss = [tm.bot_setzen(v(8 + i * 2, 12), 0, {"team": 0, "waffe": w})
+                for i, w in enumerate(("sturm", "lmg", "repetierer", "scharf", "sturm"))]
+        for k in fuss:
+            k.leben = k.max_leben = 5000
+        vorher = heli.leben
+        laufen(tm, 10.0)
+        tm.verlassen()
+        pruef("Seed %d: fuenf Bots zu Fuss setzen dem Heli in 10 s zu" % seed,
+              heli.kaputt or vorher - heli.leben > 100.0,
+              "Leben %.0f -> %.0f" % (vorher, heli.leben))
+
+
+def tragschrauber_jagd():
+    """Seit 0.34.196 (gemeldet: die Tragschrauber "fliegen die ganze Zeit
+    Kreise um den grossen Kampfheli"): der Bot im Tragschrauber sucht sich
+    Gegner am Boden, fliegt hin und wirft seine Bomben."""
+    print("\n-- Der Tragschrauber-Bot jagt Gegner am Boden")
+    for seed in (64, 65, 66):
+        tm = neu(seed)
+        tx, ty, v = W.flaeche(tm, random.Random(seed), 30, 16)
+        tm.nachschub_setzen("kampfheli", v(4, 4), {"team": 1, "bots_kampfheli": 2})
+        tm.nachschub_setzen("tragschrauber", v(4, 12), {"team": 1, "bots_tragschrauber": 1})
+        feinde = [tm.bot_setzen(v(24 + i, 6 + i * 2), 0, {"team": 0, "waffe": "sturm"}) for i in range(4)]
+        for k in feinde:
+            k.leben = k.max_leben = 3000
+        zahl = {"nah": 9999.0, "bombe": False}
+
+        def messen(tm=tm, feinde=feinde, zahl=zahl):
+            ts = next((b for b in tm.fahrzeuge if b.art == "tragschrauber"), None)
+            if ts is None or ts.kaputt:
+                return
+            zahl["nah"] = min(zahl["nah"], min(f.pos.distance_to(ts.pos) for f in feinde))
+            if ts.bomben < int(ts.werte["bomben"]) or getattr(ts, "bomben_fall", None):
+                zahl["bombe"] = True
+        laufen(tm, 25.0, messen)
+        tm.verlassen()
+        pruef("Seed %d: er fliegt zu den Gegnern und wirft eine Bombe" % seed,
+              zahl["nah"] < 250.0 and zahl["bombe"], "naechster Abstand %.0f, Bombe %s" % (
+                  zahl["nah"], zahl["bombe"]))
+
+
 TEILE = [nach_der_schlacht, kein_fehlfeuer, deckung_dicht, abschnitte, bergen, feuerschutz, mauern,
          planer, bergen_fluessig, drehen, keine_flucht, marsch, grosse_trupps, gefahren,
          panzer_bot, schreiter_bot, mechs_bot, durchs_loch, sniper_finden, sniper_anlegen, mg_niederhalten_weit, spuren, feuer_umweg, fahrzeug_bots, vorstoss, fallschirmjaeger, truppenkapsel, napalm, front, verteilung, ausweichen, kolonne,
          krad_zu_zweit, panzerbuechse_schuetze, besatzung, einweg_erfassen,
          armee_raeumen, armee_kolonne, armee_vip, armee_verteidigen, armee_menschen,
-         ueberfall_marsch, ueberfall_hinterhalt, ueberfall_sperre_falle, ueberfall_kapern, ueberfall_luft_igel]
+         ueberfall_marsch, ueberfall_hinterhalt, ueberfall_sperre_falle, ueberfall_kapern, ueberfall_luft_igel,
+         luft_beschuss, tragschrauber_jagd]
 #
 # Ohne Angabe laufen die Szenen seit 0.34.94 gleichzeitig, je eine in einem
 # eigenen Prozess, so viele wie Kerne da sind (hoechstens TEILE). Jede

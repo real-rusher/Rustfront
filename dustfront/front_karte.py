@@ -372,7 +372,12 @@ class WerferKarteTeil:
 
     @staticmethod
     def werfer_karte_rect() -> pygame.Rect:
-        return pygame.Rect(150, 40, 474, 292)
+        # Seit 0.34.196 zwischen den beiden Spalten der Konsole (links der
+        # Zustand, rechts die Salve) und ueber Karte und Faehigkeit unten links.
+        f = K.KONSOLE
+        links = 6 + f["links_breite"] + 30
+        rechts = K.GAME_W - 6 - f["rechts_breite"] - 6
+        return pygame.Rect(links, 40, rechts - links, 276)
 
     def _werfer_masse(self):
         e = self.welt.ebene(0)
@@ -476,7 +481,10 @@ class WerferKarteTeil:
         dunkel = pygame.Surface(leiste.size, pygame.SRCALPHA)
         dunkel.fill((8, 6, 4, 200))
         ziel.blit(dunkel, leiste.topleft)
-        SCHRIFT.zeichnen(ziel, "TÜRKIS: ZIELZONEN", leiste.x + 4, leiste.y + 3, (120, 240, 220), 1)
-        SCHRIFT.zeichnen(ziel, "ORANGE: REICHWEITE", leiste.x + 120, leiste.y + 3, (236, 128, 40), 1)
-        SCHRIFT.zeichnen(ziel, "ROT: ENTDECKTE GEGNER   RECHTS: ABBAUEN", leiste.right - 4, leiste.y + 3,
-                         K.C_MUTED, 1, ausrichtung="rechts")
+        # Die Legende in einer Reihe, jedes Stueck hinter dem vorigen (vorher
+        # an festen Stellen - auf der schmaleren Karte lagen sie uebereinander).
+        x = leiste.x + 4
+        for text, farbe in (("TÜRKIS: ZIELZONEN", (120, 240, 220)), ("ORANGE: REICHWEITE", (236, 128, 40)),
+                            ("ROT: GEGNER", K.C_RED), ("RECHTS: ABBAUEN", K.C_MUTED)):
+            SCHRIFT.zeichnen(ziel, text, x, leiste.y + 3, farbe, 1)
+            x += SCHRIFT.breite(text, 1) + 10

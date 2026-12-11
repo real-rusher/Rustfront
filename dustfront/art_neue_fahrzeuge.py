@@ -928,36 +928,101 @@ def tragschrauber_zeichnen(fahrer=None) -> pygame.Surface:
     return b.fertig()
 
 
-def rotor_zeichnen(winkel: float = 25.0) -> pygame.Surface:
-    """Der Rotor: zwei Blaetter, verwischt zu einer blassen Scheibe. 192 x 192,
-    Drehpunkt in der Mitte."""
+# Rotoren (seit 0.34.196, gewuenscht: "die Rotorblades von den ganzen Helis
+# ein bisschen realistischer"): Blaetter mit Form - Blattwurzel, helle
+# Vorderkante, gepfeilte Spitze mit Farbkappe - und je Drehzahl eine Stufe
+# Bewegungsunschaerfe. Je Stufe ROTOR_STELLUNGEN Bilder ueber eine
+# Symmetrie-Periode (360 / Blaetter Grad); luft.py waehlt Stufe und Stellung
+# aus Drehzahl und Winkel des Rotors (Anlauf, Auslauf).
+ROTOR_STELLUNGEN = 12
+ROTOR_STUFEN = 3
+# (Spur in Grad, Deckung der Spur vorn, Deckung des Blatts) je Stufe und
+# Blattzahl: 0 steht oder dreht langsam, 1 mittel, 2 voll - dann sieht man
+# fast nur noch die Scheibe, die Spitzen ziehen einen Ring.
+_ROTOR_UNSCHAERFE = {
+    2: ((0.0, 0, 255), (40.0, 150, 220), (130.0, 64, 120)),
+    4: ((0.0, 0, 255), (30.0, 150, 220), (76.0, 70, 130)),
+}
+
+
+def rotor_malen(b, blaetter: int, radius: float, winkel: float, stufe: int, sehne: float,
+                wurzel: float, kappe=(214, 178, 72)) -> None:
+    """Die Blaetter eines Rotors auf `b` (_Blatt, Mitte = Mast). Masse in
+    Entwurfspixeln; `winkel` in Grad, er dreht im Uhrzeigersinn (der Winkel
+    waechst) - die Vorderkante liegt in Drehrichtung, die Spur dahinter."""
+    m = b.n / 2 * _SS
+    spur, spur_deck, blatt_deck = _ROTOR_UNSCHAERFE.get(blaetter, _ROTOR_UNSCHAERFE[4])[stufe]
+    c = sehne
+
+    def punkt(r, q, a):
+        # r entlang des Blatts, q quer dazu (+ = Vorderkante)
+        return (m + (math.cos(a) * r - math.sin(a) * q) * _SS * b.g,
+                m + (math.sin(a) * r + math.cos(a) * q) * _SS * b.g)
+
+    if stufe == 2:
+        # Die Scheibe und der Ring, den die Farbkappen der Spitzen ziehen.
+        s = pygame.Surface(b.s.get_size(), pygame.SRCALPHA)
+        pygame.draw.circle(s, (200, 192, 172, 20), (m, m), b.d(radius))
+        pygame.draw.circle(s, (40, 38, 34, 26), (m, m), b.d(radius), max(1, round(b.d(0.6))))
+        pygame.draw.circle(s, kappe + (70,), (m, m), b.d(radius - 2.6), max(1, round(b.d(1.3))))
+        pygame.draw.circle(s, (30, 30, 28, 22), (m, m), b.d(wurzel + 7.0))
+        b.s.blit(s, (0, 0))
+    for nr in range(blaetter):
+        a = math.radians(winkel + nr * 360.0 / blaetter)
+        lage = pygame.Surface(b.s.get_size(), pygame.SRCALPHA)
+        if spur > 0.0:
+            # Die Spur hinter dem Blatt: viele schmale Keile, nach hinten
+            # blasser. Innen schmaler als aussen - dort ist das Blatt langsamer.
+            schritte = max(6, int(spur / 2.0))
+            for j in range(schritte):
+                t = j / schritte
+                deck = int(spur_deck * (1.0 - t) ** 1.7)
+                if deck <= 2:
+                    break
+                a0 = a - math.radians(spur * t)
+                a1 = a - math.radians(spur * (j + 1) / schritte)
+                innen = wurzel + 2.0 + (radius - wurzel) * 0.35 * t
+                keil = [punkt(innen, 0.0, a0), punkt(radius - 0.4, 0.0, a0),
+                        punkt(radius - 0.4, 0.0, a1), punkt(innen, 0.0, a1)]
+                pygame.draw.polygon(lage, (34, 34, 30, deck), keil)
+                kap = [punkt(radius - 4.0, 0.0, a0), punkt(radius - 2.6, 0.0, a0),
+                       punkt(radius - 2.6, 0.0, a1), punkt(radius - 4.0, 0.0, a1)]
+                pygame.draw.polygon(lage, kappe + (min(255, deck + 20),), kap)
+        # Das Blatt: Wurzel schmal, Spitze nach hinten gepfeilt.
+        r0, r1, rs = wurzel, wurzel + 3.0, radius - 2.2
+        umriss = [(r0, 0.32 * c), (r1, 0.5 * c), (rs, 0.5 * c), (radius - 0.3, 0.18 * c),
+                  (radius, -0.12 * c), (radius - 0.5, -0.5 * c), (r1, -0.5 * c), (r0, -0.32 * c)]
+        pygame.draw.polygon(lage, (44, 44, 40, blatt_deck), [punkt(r, q, a) for r, q in umriss])
+        # Helle Vorderkante (Erosionsschutz), dunkle Hinterkante
+        pygame.draw.polygon(lage, (128, 126, 116, blatt_deck),
+                            [punkt(r1, 0.5 * c, a), punkt(rs, 0.5 * c, a),
+                             punkt(rs, 0.26 * c, a), punkt(r1, 0.26 * c, a)])
+        pygame.draw.polygon(lage, (24, 24, 22, blatt_deck),
+                            [punkt(r1, -0.5 * c, a), punkt(radius - 0.5, -0.5 * c, a),
+                             punkt(radius - 0.5, -0.36 * c, a), punkt(r1, -0.36 * c, a)])
+        # Die Farbkappe an der Spitze
+        pygame.draw.polygon(lage, kappe + (blatt_deck,),
+                            [punkt(radius - 4.0, 0.5 * c, a), punkt(radius - 2.6, 0.5 * c, a),
+                             punkt(radius - 2.6, -0.5 * c, a), punkt(radius - 4.0, -0.5 * c, a)])
+        # Die Blatthalterung an der Nabe (Metall)
+        pygame.draw.polygon(lage, (110, 108, 100, 255),
+                            [punkt(wurzel - 2.4, 0.42 * c, a), punkt(r0 + 0.6, 0.42 * c, a),
+                             punkt(r0 + 0.6, -0.42 * c, a), punkt(wurzel - 2.4, -0.42 * c, a)])
+        b.s.blit(lage, (0, 0))
+
+
+def rotor_zeichnen(winkel: float = 25.0, stufe: int = 2) -> pygame.Surface:
+    """Der Rotor des Tragschraubers: zwei Blaetter an einer Wippnabe. 192 x
+    192, Drehpunkt in der Mitte."""
     n = 192
-    radius = 31.0
     b = _Blatt(n, G)
-    s = pygame.Surface(b.s.get_size(), pygame.SRCALPHA)
-    m = n / 2 * _SS
-    pygame.draw.circle(s, (210, 200, 180, 26), (m, m), b.d(radius))
-    pygame.draw.circle(s, (60, 54, 48, 34), (m, m), b.d(radius), max(1, round(b.d(0.7))))
-    b.s.blit(s, (0, 0))
-    for k, (dw, deck) in enumerate(((0, 215), (-9, 110), (-18, 60), (-27, 30))):
-        for basis in (0, 180):
-            a = math.radians(winkel + dw + basis)
-            ca, sa = math.cos(a), math.sin(a)
-            lage = pygame.Surface(b.s.get_size(), pygame.SRCALPHA)
-            p0 = (m + ca * b.d(2.0), m + sa * b.d(2.0))
-            p1 = (m + ca * b.d(radius - 0.6), m + sa * b.d(radius - 0.6))
-            nx, ny = -sa, ca
-            br0, br1 = b.d(1.5), b.d(1.0)
-            poly = [(p0[0] + nx * br0, p0[1] + ny * br0), (p1[0] + nx * br1, p1[1] + ny * br1),
-                    (p1[0] - nx * br1, p1[1] - ny * br1), (p0[0] - nx * br0, p0[1] - ny * br0)]
-            pygame.draw.polygon(lage, (44, 40, 36, deck), poly)
-            if k == 0:
-                pygame.draw.line(lage, (150, 146, 138, 235), p0, p1, max(1, round(b.d(0.5))))
-                tip0 = (m + ca * b.d(radius - 4), m + sa * b.d(radius - 4))
-                pygame.draw.line(lage, (214, 178, 72, 240), tip0, p1, max(1, round(b.d(1.6))))
-            b.s.blit(lage, (0, 0))
+    rotor_malen(b, 2, 31.0, winkel, stufe, sehne=2.3, wurzel=3.2)
+    a = math.radians(winkel)
+    v = (math.cos(a) * 3.4, math.sin(a) * 3.4)
+    b.rohr((-v[0], -v[1]), v, 1.8, (124, 120, 112), (30, 28, 26))     # die Wippe
     b.kreis((30, 28, 26), (0, 0), 2.2)
     b.kreis((150, 146, 138), (0, 0), 1.4)
+    b.kreis((196, 192, 182), (-0.4, -0.4), 0.6)
     return pygame.transform.smoothscale(b.s, (n, n))
 
 
@@ -991,25 +1056,32 @@ def _tragschrauber_schatten():
     return _umriss_schatten(tragschrauber_zeichnen(None), 112)
 
 
+def rotor_bild_nr(stufe: int, stellung: int) -> int:
+    """Die Nummer des Rotorbilds (`rotor_N`, `kampfheli_rotor_N`)."""
+    return stufe * ROTOR_STELLUNGEN + stellung
+
+
+def _rotor_lage(i: int, blaetter: int):
+    """(Winkel, Stufe) des Rotorbilds Nummer `i`."""
+    return (i % ROTOR_STELLUNGEN) * (360.0 / blaetter / ROTOR_STELLUNGEN), i // ROTOR_STELLUNGEN
+
+
 def _rotor_schatten_stufe(i: int):
     def z():
-        return _umriss_schatten(rotor_zeichnen(i * 30.0), 70)
+        return _umriss_schatten(rotor_zeichnen(*_rotor_lage(i, 2)), 70)
     return z
-
-
-for _i in range(6):
-    platzhalter("rotor_schatten_%d" % _i)(_rotor_schatten_stufe(_i))
 
 
 def _rotor_stufe(i: int):
     def z():
-        return rotor_zeichnen(i * 30.0)
+        return rotor_zeichnen(*_rotor_lage(i, 2))
     return z
 
 
-# Der Rotor dreht sich in sechs Stellungen (Tragschrauber-Schicht in luft.py).
-for _i in range(6):
+# Der Rotor in Stufen und Stellungen (Tragschrauber-Schicht in luft.py).
+for _i in range(ROTOR_STUFEN * ROTOR_STELLUNGEN):
     platzhalter("rotor_%d" % _i)(_rotor_stufe(_i))
+    platzhalter("rotor_schatten_%d" % _i)(_rotor_schatten_stufe(_i))
 
 
 def _ts_team(kombi):

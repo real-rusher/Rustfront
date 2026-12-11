@@ -210,13 +210,24 @@ OPTIONEN = {
     "armee_radius": ("RADIUS", lambda: [200, 350, 550, 800, 1200], lambda v: "%d PX" % v),
     "wachsamkeit": ("WACHSAMKEIT", lambda: [0, 1, 2, 3], lambda v: K.ARMEE["wach_namen"][v]),
     "front_art": ("FRONT", lambda: ["halten", "angriff"], lambda v: "HALTEN" if v == "halten" else "ANGRIFF"),
-    # Gekaufte Besatzung (seit 0.34.188): so viele Bots sitzen schon drin, der
-    # erste am Steuer (mehr, als der Wagen Plaetze hat, werden es nicht).
-    "bots": ("BOTS", lambda: [0, 1, 2, 3, 4, 5], lambda v: "KEINE" if not v else "%d" % v),
     "stirnband": ("STIRNBAND", lambda: [""] + [K.bild_kennung(n) for n, _f in K.STIRNBAND_FARBEN],
                   lambda v: "VORGABE" if not v else
                   next(n for n, _f in K.STIRNBAND_FARBEN if K.bild_kennung(n) == v)),
 }
+# Gekaufte Besatzung (seit 0.34.188): so viele Bots sitzen schon drin, der
+# erste am Steuer. Je Fahrzeug (seit 0.34.196, gemeldet: "beim Flakwagen kann
+# man gar nicht einstellen, wie viele Bots damit droppen, bei den anderen 5"):
+# nur so viele, wie der Wagen im Spiel Plaetze hat (SchlachtTeil.besatzung_plaetze).
+def _besatzung_werte(art: str) -> list:
+    from .schlacht import SchlachtTeil
+    return list(range(0, SchlachtTeil.besatzung_plaetze(art) + 1))
+
+
+for _art_f in fahrzeug_modul.ARTEN:
+    OPTIONEN["bots_" + _art_f] = (
+        "BOTS", (lambda a=_art_f: _besatzung_werte(a)),
+        (lambda v: "KEINE" if not v else ("%d (AM STEUER)" % v if v == 1 else "%d" % v)))
+
 # Je Tier eine eigene Farbwahl: jedes hat andere Farben.
 for _art_t, _tier in K.TIERE.items():
     OPTIONEN["farbe_" + _art_t] = (
@@ -435,29 +446,29 @@ def eintraege() -> list:
                 lambda t, p, e, w: t.nachschub_setzen("munition", p, w), mehrfach=False),
         Eintrag("ABWURF: MEDKITS", "NACHSCHUB", ("team",),
                 lambda t, p, e, w: t.nachschub_setzen("medkit", p, w), mehrfach=False),
-        Eintrag("ABWURF: BUGGY", "NACHSCHUB", ("team", "bots"),
+        Eintrag("ABWURF: BUGGY", "NACHSCHUB", ("team", "bots_buggy"),
                 lambda t, p, e, w: t.nachschub_setzen("buggy", p, w), mehrfach=False),
-        Eintrag("ABWURF: KRAD", "NACHSCHUB", ("team", "bots"),
+        Eintrag("ABWURF: KRAD", "NACHSCHUB", ("team", "bots_krad"),
                 lambda t, p, e, w: t.nachschub_setzen("krad", p, w), mehrfach=False),
-        Eintrag("ABWURF: JAGDPANZER", "NACHSCHUB", ("team", "bots"),
+        Eintrag("ABWURF: JAGDPANZER", "NACHSCHUB", ("team", "bots_jagdpanzer"),
                 lambda t, p, e, w: t.nachschub_setzen("jagdpanzer", p, w), mehrfach=False),
-        Eintrag("ABWURF: SCHREITER", "NACHSCHUB", ("team", "bots"),
+        Eintrag("ABWURF: SCHREITER", "NACHSCHUB", ("team", "bots_schreiter"),
                 lambda t, p, e, w: t.nachschub_setzen("schreiter", p, w), mehrfach=False),
-        Eintrag("ABWURF: TRAGSCHRAUBER", "NACHSCHUB", ("team", "bots"),
+        Eintrag("ABWURF: TRAGSCHRAUBER", "NACHSCHUB", ("team", "bots_tragschrauber"),
                 lambda t, p, e, w: t.nachschub_setzen("tragschrauber", p, w), mehrfach=False),
-        Eintrag("ABWURF: KAMPFHELI", "NACHSCHUB", ("team", "bots"),
+        Eintrag("ABWURF: KAMPFHELI", "NACHSCHUB", ("team", "bots_kampfheli"),
                 lambda t, p, e, w: t.nachschub_setzen("kampfheli", p, w), mehrfach=False),
-        Eintrag("ABWURF: FLAKWAGEN", "NACHSCHUB", ("team",),
+        Eintrag("ABWURF: FLAKWAGEN", "NACHSCHUB", ("team", "bots_flakwagen"),
                 lambda t, p, e, w: t.nachschub_setzen("flakwagen", p, w), mehrfach=False),
-        Eintrag("ABWURF: WERFER", "NACHSCHUB", ("team", "bots"),
+        Eintrag("ABWURF: WERFER", "NACHSCHUB", ("team", "bots_werfer"),
                 lambda t, p, e, w: t.nachschub_setzen("werfer", p, w), mehrfach=False),
-        Eintrag("ABWURF: FUNKWAGEN", "NACHSCHUB", ("team", "bots"),
+        Eintrag("ABWURF: FUNKWAGEN", "NACHSCHUB", ("team", "bots_funkwagen"),
                 lambda t, p, e, w: t.nachschub_setzen("funkwagen", p, w), mehrfach=False),
-        Eintrag("ABWURF: SPULENWAGEN", "NACHSCHUB", ("team", "bots"),
+        Eintrag("ABWURF: SPULENWAGEN", "NACHSCHUB", ("team", "bots_spulenwagen"),
                 lambda t, p, e, w: t.nachschub_setzen("spulenwagen", p, w), mehrfach=False),
-        Eintrag("ABWURF: PANZERWAGEN", "NACHSCHUB", ("team", "bots"),
+        Eintrag("ABWURF: PANZERWAGEN", "NACHSCHUB", ("team", "bots_panzerwagen"),
                 lambda t, p, e, w: t.nachschub_setzen("panzerwagen", p, w), mehrfach=False),
-        Eintrag("ABWURF: PANZER", "NACHSCHUB", ("team", "bots"),
+        Eintrag("ABWURF: PANZER", "NACHSCHUB", ("team", "bots_panzer"),
                 lambda t, p, e, w: t.nachschub_setzen("panzer", p, w), mehrfach=False),
         Eintrag("AUFKLÄRUNGSDROHNE", "NACHSCHUB", ("team",),
                 lambda t, p, e, w: t.nachschub_setzen("aufklaerung", p, w), mehrfach=False),
@@ -1195,6 +1206,17 @@ class Testmodus(Gefecht):
                 hirn.neues_leben()
             self._geist.pos.update(k.pos)
             self._geist.ebene = k.ebene
+            if k is self.__dict__.get("_ich_figur"):
+                # Das ICH verschwindet mit dem Beobachter (seit 0.34.196,
+                # gewuenscht: "wenn man den Beobachter verlaesst, waehrend man
+                # tot ist, respawnt das Ich trotzdem und kaempft dann als
+                # Bot"). Taste 3 setzt es neu am Zeiger, im selben Team.
+                self._ich_team = k.team
+                self._fahrzeug_loesen(k)
+                self.loeschen(k)
+                self._ich_figur = None
+                if self.__dict__.get("_letzte_figur") is k:
+                    self._letzte_figur = None
         self.ich = self._geist
         self.meine_nummer = self._geist.nummer
         self.beobachter = True
@@ -1705,7 +1727,9 @@ class Testmodus(Gefecht):
         zone = Dropzone(pos, team, was, 0.0, einmalig=True)
         zone.rest = 1.0
         # Besatzung (seit 0.34.188): ein Heli mit Pilot kommt dann von oben.
-        zone.besatzung = max(0, min(self.besatzung_plaetze(was), int(w.get("bots", 0) or 0)))
+        # Je Fahrzeug eine eigene Einstellung (bots_<art>, seit 0.34.196).
+        bots = w.get("bots_" + was, w.get("bots", 0))
+        zone.besatzung = max(0, min(self.besatzung_plaetze(was), int(bots or 0)))
         self.dropzonen.append(zone)
         return zone
 
@@ -1919,20 +1943,17 @@ class Testmodus(Gefecht):
                 letzte = self.__dict__.get("_letzte_figur")
                 if isinstance(w, Kaempfer):
                     self.uebernehmen(w)
-                elif letzte is not None and any(x is letzte for x in self.kaempfer.values()):
-                    # Wieder die Figur von eben (seit 0.34.164) - mit ihrem Team,
-                    # auch wenn sie gerade auf den Wiedereinstieg wartet. Vorher kam
-                    # ein neues ICH mit den Vorgaben des Spawners dazu (gemeldet:
-                    # "vom roten Team auf das Standardteam zurueckgesetzt", und das
-                    # alte stand ohne Steuerung herum).
-                    self.uebernehmen(letzte)
                 else:
+                    # Ein neues ICH am Zeiger (seit 0.34.196; vorher holte Taste 3
+                    # die Figur von eben zurueck, wo sie stand). Im Team der
+                    # Figur von eben (seit 0.34.164, gemeldet: "vom roten Team
+                    # auf das Standardteam zurueckgesetzt").
+                    team = self.__dict__.get("_ich_team")
+                    if team is None and letzte is not None:
+                        team = letzte.team
                     neu = self.spawnen(self._eintrag("SPIELER, ICH"))
-                    if letzte is not None and neu and neu[0].team != letzte.team:
-                        # Die alte Figur ist weg (WIEDEREINSTIEG AUS): die neue
-                        # bleibt in ihrem Team.
-                        self._figur_einstellen(neu[0], letzte.team,
-                                               neu[0].max_leben / K.SPIELER["leben"])
+                    if team is not None and neu and neu[0].team != team:
+                        self._figur_einstellen(neu[0], team, neu[0].max_leben / K.SPIELER["leben"])
         elif name == "num_auf":
             self._num_auf = not self._num_auf
         elif name == "num":
