@@ -2681,8 +2681,15 @@ class BotHirn(Taktik):
         # einer Kiste lenkte ein Raketenwerfer abwechselnd links und rechts,
         # wackelte dabei um 6 Grad hin und her - und galt 15 s lang nie als
         # fest (UEBERFALL, 0.34.195).
+        # Waehrend er zuruecksetzt, zaehlt nichts (seit 0.34.195): kam er dabei
+        # keine 12 px weit, lief die Zeit weiter, und beim Wiederanfahren war
+        # er schon nach einer Sekunde wieder "fest" - ein Flakwagen der
+        # Kolonne setzte so 10 s lang auf freier Strasse vor und zurueck.
         anker = getattr(self, "_fahr_anker", None)
-        if abs(gas) > 0.1 or abs(lenk) > 0.3:
+        if self._fahr_zurueck > 0.0:
+            self._fahr_anker = None
+            self._fahr_steckt = 0.0
+        elif abs(gas) > 0.1 or abs(lenk) > 0.3:
             if (anker is None or b.pos.distance_to(anker[0]) > 12.0
                     or abs(_winkel_diff(anker[1], b.winkel)) > f["steckt_drehung"]):
                 self._fahr_anker = (pygame.Vector2(b.pos), b.winkel)
@@ -3165,7 +3172,8 @@ class BotHirn(Taktik):
         selbst ab, wo es Sinn hat: der Wagen haelt eine Weile, ein Gegner ist
         nah und der Wagen langsam, es faehrt niemand - und spaetestens nach
         `mitfahrer_hoechstens` s beim naechsten Halt (K.SCHLACHT). Parkt der
-        Bot-Fahrer `mitfahrer_bot_stand` s, steigen sie auch ab."""
+        Bot-Fahrer `mitfahrer_bot_stand` s oder steckt er immer wieder an
+        derselben Stelle fest, steigen sie auch ab."""
         k = self.k
         b = k.mitfahrt
         s = K.SCHLACHT
@@ -3198,7 +3206,17 @@ class BotHirn(Taktik):
             # Und wer selbst einen Gegner nah sieht, waehrend der Wagen kaum
             # faehrt, wartet nicht auf ihn (ausserhalb der SCHLACHT setzt der
             # Bot gar nicht ab: _absetzen_pruefen).
-            raus = (feind_nah or (dauer >= s["mitfahrer_hoechstens"] and tempo < s["mitfahrer_langsam"])
+            # Steckt er immer wieder an derselben Stelle fest (_am_steuer,
+            # `_fahr_versuch`), kommt der Wagen nicht weiter: zu Fuss. Er setzt
+            # dabei jedesmal ein Stueck zurueck und galt so nie als geparkt
+            # (gesehen, seit 0.34.195: ein Panzerwagen hing 20 s mit der Nase an
+            # einer Mauer, 240 px vor den Gegnern, die vier sassen hinten drauf).
+            hirn = getattr(fahrer, "hirn", None)
+            versuch = getattr(hirn, "_fahr_versuch", None)
+            steckt = (versuch is not None and versuch[1] >= s["mitfahrer_steckt"]
+                      and b.pos.distance_to(versuch[0]) < 90.0)
+            raus = (feind_nah or steckt
+                    or (dauer >= s["mitfahrer_hoechstens"] and tempo < s["mitfahrer_langsam"])
                     or (merk[4] and merk[2] >= s["mitfahrer_bot_stand"]))
         elif fahrer is None:
             # Niemand faehrt: warten, ob einer kommt - ausser es wird gekaempft.

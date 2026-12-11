@@ -1674,5 +1674,11 @@ und gedeckt wird, entscheidet weiter jedes Hirn selbst (GOAP).
   zur Zielseite hoechstens halb so viel Platz ist (`_wende_seite`). Die
   Seite haelt er nur, solange das Ziel fast hinter ihm liegt oder er bewusst
   andersherum wendet - sonst ueberstimmte sie das Ausweichen.
+* **Feststecken** (fuer alle Bot-Fahrer): waehrend er zuruecksetzt, zaehlt
+  die Zeit nicht als "fest" - kam er dabei keine 12 px weit, galt er sonst
+  gleich nach dem Anfahren wieder als fest und setzte endlos vor und
+  zurueck. Steckt ein Bot-Fahrer immer wieder an derselben Stelle fest,
+  steigen Mitfahrer hinten ab (`mitfahrer_steckt`) - auch ausserhalb von
+  SCHLACHT, wo sonst niemand sie absetzt.
 * Gerechnet nur beim Gastgeber. Szenen: `ueberfall_*` in
   `tests/test_verhalten.py`.

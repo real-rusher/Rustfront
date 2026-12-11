@@ -1989,6 +1989,7 @@ SCHLACHT = dict(
     mitfahrer_hoechstens=120.0,
     mitfahrer_fleck=40.0,        # px: weniger weit bewegt heisst "steht"
     mitfahrer_bot_stand=8.0,     # ein Bot-Fahrer parkt nach der Fahrt so lange: absteigen
+    mitfahrer_steckt=1,          # ... oder steckt so oft (ab 0) an derselben Stelle fest (seit 0.34.195)
     # Besatzung zum Fahrzeug (seit 0.34.188, gewuenscht: "Kaestchen zum
     # Ankreuzen neben jedem Fahrzeug, wo man mit jedem Kaestchen einen Bot
     # hinzufuegt"): je Platz (Fahrer + werte "plaetze") ein Kaestchen, jeder
