@@ -2240,13 +2240,19 @@ class BotHirn(Taktik):
         """Zu welcher Seite er vorwaerts wendet (+1/-1): zu der, zu der das
         Ziel liegt - ausser dort ist neben der Nase kein Platz und auf der
         anderen schon. Die Seite haelt er `wenden_halten` s (beim Drehen
-        wechselt `ab` sonst durch 180 Grad und er pendelte)."""
+        wechselt `ab` sonst durch 180 Grad und er pendelte) - aber nur,
+        solange das Ziel fast hinter ihm liegt oder er bewusst andersherum
+        wendet. Liegt es klar auf der anderen Seite, entscheidet er neu:
+        sonst ueberstimmte die alte Seite das Ausweichen (_frei_richtung),
+        und ein Buggy, der sein Ziel umkreiste, lenkte 2 s lang in einen
+        Panzerwagen hinein, der neben ihm hielt."""
         f = K.BOTS["fahren"]
         jetzt = self.g.welt.zeit
         merk = b.__dict__.get("_wende")
-        if merk is not None and jetzt - merk[1] < f["wenden_halten"]:
-            return merk[0]
         seite = 1.0 if ab > 0 else -1.0
+        if (merk is not None and jetzt - merk[1] < f["wenden_halten"]
+                and (merk[0] == seite or merk[2] or abs(ab) > f["wenden_halten_ab"])):
+            return merk[0]
         weite = f["wenden_pruef"]
 
         def frei(s_):
@@ -2268,9 +2274,10 @@ class BotHirn(Taktik):
         # hinten war Wiese), fuhr eine Schleife durchs Feld und hing an einem
         # Sandsack, waehrend die anderen sich im Igel sammelten.
         hin, weg = frei(seite), frei(-seite)
-        if weg > hin and (abs(ab) > 160.0 or hin * 2 <= weg):
+        gegen = weg > hin and (abs(ab) > 160.0 or hin * 2 <= weg)
+        if gegen:
             seite = -seite
-        b._wende = (seite, jetzt)
+        b._wende = (seite, jetzt, gegen)
         return seite
 
     def _kolonne(self, b, soll: float, weite: float, laenge: float):

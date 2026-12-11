@@ -1671,6 +1671,8 @@ und gedeckt wird, entscheidet weiter jedes Hirn selbst (GOAP).
 * **Fahren** (`bots._kolonne_fahren`): auf der Route direkt auf einen Punkt
   voraus, mit Abstand zum Vordermann; abseits ueber das Wegenetz. Beim
   Wenden waehlt ein Wagen die Seite mit Platz, den laengeren Bogen nur, wenn
-  zur Zielseite hoechstens halb so viel Platz ist (`_wende_seite`).
+  zur Zielseite hoechstens halb so viel Platz ist (`_wende_seite`). Die
+  Seite haelt er nur, solange das Ziel fast hinter ihm liegt oder er bewusst
+  andersherum wendet - sonst ueberstimmte sie das Ausweichen.
 * Gerechnet nur beim Gastgeber. Szenen: `ueberfall_*` in
   `tests/test_verhalten.py`.

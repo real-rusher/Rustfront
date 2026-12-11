@@ -567,6 +567,16 @@ class Welt:
     # dort mit genau derselben Funktion nachgespielt. Auseinanderlaufen
     # kann das nicht mehr - es ist derselbe Code.
 
+    def knall_urheber(self, von) -> None:
+        """Wer die eben gemeldete Explosion ausgeloest hat - nur fuer
+        `explosion_log` (UEBERFALL, seit 0.34.195: eigene Granate oder
+        Sprengfalle?). Nicht als `von` an explosion(): das ginge an das Gehoer
+        der Bots (mehrspieler._explosion_melden), und die hoerten dann bei
+        jeder Granate den Werfer - ihr Verhalten aenderte sich ueberall."""
+        log = self.__dict__.get("explosion_log")
+        if log and log[-1][4] is None and log[-1][5] == self.zeit:
+            log[-1] = log[-1][:4] + (von,) + log[-1][5:]
+
     def explosion(self, pos, ebene: int, radius: float,
                   art: str = "spreng", von=None) -> None:
         """Wie eine Wurfwaffe aussieht und klingt, wenn sie wirkt.

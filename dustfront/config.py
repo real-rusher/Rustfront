@@ -3922,6 +3922,10 @@ BOTS = dict(
         # Auch bei einer scharfen Kurve ab `wenden_scharf` Grad (dort schwenkte
         # die Nase sonst in die Wand).
         wenden_pruef=150.0, wenden_halten=2.5, wenden_scharf=75.0,
+        # Gehalten wird die Seite nur, solange das Ziel weiter als das hinter
+        # ihm liegt (dort springt `ab` beim Drehen durch 180 Grad) - liegt es
+        # klar auf der anderen Seite, entscheidet er neu (seit 0.34.195).
+        wenden_halten_ab=135.0,
         panzer_drehen_ab=35.0,    # so schief: der Panzer dreht erst (fast) auf der Stelle
         panzer_drehen_gas=0.3,    # ... und rollt dabei so langsam mit
         # Die Kanone ist explosiv: feuern, wenn der Einschlag so nah am Ziel
