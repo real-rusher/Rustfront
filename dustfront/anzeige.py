@@ -49,6 +49,7 @@ import pygame
 
 from . import config as K
 from . import ui
+from .fahrzeug_konsole import Konsole
 from .font import SCHRIFT
 from .minikarte import Minikarte
 
@@ -102,6 +103,7 @@ class Anzeige:
     def __init__(self, gefecht) -> None:
         self.g = gefecht
         self.minikarte = Minikarte()
+        self.konsole = Konsole()       # im Fahrzeug an den Raendern (seit 0.34.196)
         self._karte_unten = 0          # Unterkante der Minikarte, 0: keine
 
     # ---- Ganz ----------------------------------------------------------
@@ -126,13 +128,60 @@ class Anzeige:
             else:
                 self._panzerung(ziel, ich, mitte, radius)
                 self._faehigkeit_rund(ziel, ich)
-                self._hotbar(ziel, ich)
-                self._extra_felder(ziel, ich)
+                wagen, platz = self.konsole_wagen(ich)
+                if wagen is None:
+                    self.konsole.zeichnen(ziel, g, None, 0, g.welt.zeit)
+                    self._hotbar(ziel, ich)
+                    self._extra_felder(ziel, ich)
+                else:
+                    # Am Steuer oder als Schuetze: statt Hotbar und Text am
+                    # Wagen die Konsole an den Raendern (seit 0.34.196).
+                    self.konsole.zeichnen(ziel, g, wagen, platz, g.welt.zeit)
                 self._munition(ziel, ich)
+                self._fahrhilfe(ziel)
         if self.tafel_zeigen():
             self._tafel(ziel)
         if g.hinweis:
             self.hinweis(ziel, g.hinweis)
+
+    def konsole_wagen(self, ich):
+        """Das Fahrzeug, dessen Konsole man sieht, und der Platz darin (0 am
+        Steuer, 1 Schuetze im Kampfheli) - oder (None, 0): zu Fuss und hinten
+        aufgesessen gilt die Hotbar, man schiesst ja mit der eigenen Waffe."""
+        g = self.g
+        if not getattr(ich, "im_fahrzeug", False) or not hasattr(g, "_mein_wagen"):
+            return None, 0
+        heli, platz = g._luft_sitz(ich)
+        if heli is not None:
+            return heli, platz
+        if g._ist_mitfahrer(ich):
+            return None, 0
+        return g._mein_wagen(), 0
+
+    def _fahrhilfe(self, ziel) -> None:
+        """Die Fahrhilfe nach dem Einsteigen (seit 0.34.196 hier unten statt
+        unter dem Wagen): eine Zeile, die zum Schluss ausblendet. Steht die
+        Hotbar da (hinten aufgesessen), darueber."""
+        g = self.g
+        text = g.fahrhilfe_text() if hasattr(g, "fahrhilfe_text") else ""
+        if not text:
+            return
+        rest = float(getattr(g, "_fahrhinweis_rest", 0.0))
+        deckung = max(0.0, min(1.0, rest / K.KONSOLE["hilfe_aus"]))
+        wagen, _platz = self.konsole_wagen(g.ich)
+        y = H - 20 if wagen is not None else HINWEIS_Y + 12
+        breite = SCHRIFT.breite(text, 1) + 14
+        # Rechts neben Karte und Faehigkeit (unten links), so mittig es geht.
+        links = LINKS.right + 4
+        x = max(W // 2 - breite // 2, min(links, W - 4 - breite))
+        r = pygame.Rect(x, y - 4, breite, 15)
+        flaeche = pygame.Surface(r.size, pygame.SRCALPHA)
+        ui.kasten(flaeche, flaeche.get_rect(), K.C_MUTED_DK, KASTEN, 3)
+        SCHRIFT.zeichnen(flaeche, text, breite // 2, 4, K.C_CREAM, 1, ausrichtung="mitte",
+                         schatten=SCHATTEN)
+        if deckung < 1.0:
+            flaeche.fill((255, 255, 255, int(255 * deckung)), special_flags=pygame.BLEND_RGBA_MULT)
+        ziel.blit(flaeche, r.topleft)
 
     def tafel_zeigen(self) -> bool:
         """Die Tafel mit dem Punktestand, solange TAB gehalten wird (die

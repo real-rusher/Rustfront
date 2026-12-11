@@ -424,6 +424,15 @@ class BotHirn(Taktik):
         if springer is None and not beiwagen:
             will, feuern, zielt = self._anlegen(dt, will, feuern, zielt)
             ziel_punkt = self._vorhalt(ziel_punkt)
+        # Sitzt sein Ziel in einem fliegenden Heli: auf dessen Bild zielen
+        # (seit 0.34.196) - dort rastet das Ziel ein (luft.luft_zielen). Die
+        # Mauerpruefung unten gilt dann dem Weg zum Boden darunter: dort
+        # entlang fliegt die Kugel.
+        wand_punkt = None
+        zb = self.ziel
+        bild = luft_punkt(ziel_punkt, zb)
+        if bild is not ziel_punkt:
+            ziel_punkt, wand_punkt = bild, pygame.Vector2(zb.pos)
         # Seit 0.34.70: steht er in Feuer, Gas oder am Rand einer Falle,
         # geht er zuerst dort heraus - schiessen darf er dabei weiter.
         self.gefahr_rest -= dt
@@ -476,7 +485,8 @@ class BotHirn(Taktik):
             feuern = False
         ein["ziel"] = [round(maus.x, 1), round(maus.y, 1)]
         if (feuern and k._waffe_lesen().get("art") == "schuss"
-                and self.g.welt.deckung(k.pos, pygame.Vector2(ein["ziel"]), k.ebene) == "wand"):
+                and self.g.welt.deckung(k.pos, wand_punkt if wand_punkt is not None
+                                        else pygame.Vector2(ein["ziel"]), k.ebene) == "wand"):
             # Nie in eine Mauer (seit 0.34.54, gemeldet: "Bots versuchen oft
             # durch Mauern zu schiessen") - sie haelt jede Kugel auf, und
             # dahinter sieht er nichts. In eine Kiste ("hindernis") darf er
@@ -1200,9 +1210,17 @@ class BotHirn(Taktik):
         zielt = False
         name = k.waffe_name
         reich = self.reichweite_jetzt(name)
-        winkel_fehler = abs(_winkel_diff(self.blick, _winkel_zu(k.pos, ziel_punkt)))
-        erlaubt = math.degrees(math.atan2(ziel_radius + 8.0,
-                                          max(1.0, abstand))) + 3.0
+        schau = luft_punkt(ziel_punkt, z)
+        winkel_fehler = abs(_winkel_diff(self.blick, _winkel_zu(k.pos, schau)))
+        if schau is not ziel_punkt:
+            # In der Luft: das Bild ist naeher oder weiter als der Boden, und
+            # der Rumpf ist so breit wie der Heli.
+            heli = luft_heli(z)
+            ziel_radius = max(ziel_radius, heli.werte.get("luft_radius", ziel_radius))
+            abstand_bild = max(1.0, k.pos.distance_to(schau))
+        else:
+            abstand_bild = max(1.0, abstand)
+        erlaubt = math.degrees(math.atan2(ziel_radius + 8.0, abstand_bild)) + 3.0
         bereit = (sichtbar and self.reaktion_rest <= 0.0 and abstand <= reich
                   and k.nachlade_rest <= 0)
         if druck:
@@ -2968,7 +2986,12 @@ class BotHirn(Taktik):
         if st is None or st[2] is not b or jetzt >= st[1]:
             ort = self._stellung_ort(b)
             if ort is None:
-                return 0.0, 0.0, pygame.Vector2(0, 0)
+                # Ohne Basis und Front (Testmodus, seit 0.34.196): die
+                # Stellung ist, wo er steht. Vorher stand er dort nur und
+                # baute nie auf (gemeldet: "die Werfer werden im Testmodus
+                # von Bots gar nicht benutzt").
+                ort = pygame.Vector2(st[0]) if st is not None and st[2] is b else pygame.Vector2(b.pos)
+                self._fz_stellung = st = (ort, jetzt + 30.0, b)
             # Nur umziehen, wenn sich die Front wirklich verschoben hat - ein
             # Aufbau kostet Sekunden, und jeder Umzug macht ihn wehrlos.
             if st is not None and st[2] is b and st[0].distance_to(ort) < 900.0:
@@ -3102,7 +3125,9 @@ class BotHirn(Taktik):
             gas = 1.0 if dist > kb["abstand"][1] else (-1.0 if dist < kb["abstand"][0] else 0.0)
             ein["gl"] = [gas, round(max(-1.0, min(1.0, diff / 20.0)), 2)]
             ein["will"] = [round(b.vorn.x, 2), round(b.vorn.y, 2)]
-            ein["ziel"] = [round(ort.x, 1), round(ort.y, 1)]
+            bild = luft_bild(z)
+            zp = bild if bild is not None else ort
+            ein["ziel"] = [round(zp.x, 1), round(zp.y, 1)]
             if b.schuetze is None:
                 self._heli_waffen(b, ein, z)          # allein: er schiesst selbst
             return ein
@@ -3144,13 +3169,24 @@ class BotHirn(Taktik):
         weg = ort - b.pos
         dist = weg.length()
         diff = _winkel_diff(b.winkel, math.degrees(math.atan2(weg.y, weg.x)))
-        ein["ziel"] = [round(ort.x, 1), round(ort.y, 1)]
-        if any(x.lebt and x.team == k.team and x is not k and x.pos.distance_to(ort) <= kb["freunde_abstand"]
-               for x in g.kaempfer.values()):
+        # Ein Gegner in der Luft (seit 0.34.196): auf sein Bild zielen, dann
+        # rastet das Ziel ein und die Schuesse fliegen zu ihm hoch
+        # (fahrzeug.Kampfheli._luft_auf). Eigene Leute am Boden darunter
+        # sind dann nicht in Gefahr.
+        bild = luft_bild(z)
+        zp = bild if bild is not None else ort
+        ein["ziel"] = [round(zp.x, 1), round(zp.y, 1)]
+        if bild is None and any(x.lebt and x.team == k.team and x is not k
+                                and x.pos.distance_to(ort) <= kb["freunde_abstand"]
+                                for x in g.kaempfer.values()):
             return
         kd, rd = f["kanone"], f["raketen"]
         ein["feuert"] = dist <= kd["reichweite"] and abs(diff) <= kd["bogen"] - 10.0
-        fahrzeug = getattr(z, "ist_fahrzeug", False)
+        # Sitzt er in einem Wagen, gilt der Wagen (seit 0.34.196): vorher nahm
+        # der Bot nie Lenkraketen, weil sein Ziel der Fahrer war, nicht das Blech.
+        wagen = z if getattr(z, "ist_fahrzeug", False) else (
+            getattr(z, "fahrzeug", None) or getattr(z, "mitfahrt", None))
+        fahrzeug = wagen is not None and getattr(wagen, "ist_fahrzeug", False) and not getattr(wagen, "kaputt", False)
         ein["zielt"] = (b.raketen > 0 and abs(diff) <= rd["bogen"]
                         and rd["min_weite"] <= dist <= rd["reichweite"] * 0.9
                         and (fahrzeug or dist >= kb["raketen_ab"]))
@@ -3282,6 +3318,17 @@ class BotHirn(Taktik):
         else:
             ziel = self.__dict__.get("_flug_ziel")
             kgl = b.__dict__.get("kolonne")
+            beute = self._schrauber_beute(b) if b.bomben > 0 else None
+            if beute is not None:
+                # Ein Anflug: geradewegs auf die Stelle, wo der Gegner gleich
+                # ist, mit Vollgas - darueber faellt die Bombe, dahinter
+                # wendet er von selbst. Der alte Flugplan gilt danach neu.
+                self.__dict__.pop("_flug_ziel", None)
+                weg = beute - b.pos
+                soll = math.degrees(math.atan2(weg.y, weg.x))
+                ein["gl"] = [1.0, round(max(-1.0, min(1.0, _winkel_diff(b.winkel, soll) / 25.0)), 2)]
+                ein["will"] = [round(b.vorn.x, 2), round(b.vorn.y, 2)]
+                return self._schrauber_bomben(b, ein, heim)
             if kgl is not None and kgl.team == k.team:
                 # UEBERFALL (seit 0.34.195): ueber der Kolonne, ihr Platz kommt oft neu.
                 if ziel is None or jetzt >= self.__dict__.get("_flug_neu", 0.0):
@@ -3306,7 +3353,54 @@ class BotHirn(Taktik):
         gas = 1.0 if weg.length() > 600.0 else 0.0
         ein["gl"] = [round(gas, 2), round(lenk, 2)]
         ein["will"] = [round(b.vorn.x, 2), round(b.vorn.y, 2)]
-        # Bomben: ein Gegner (oder fremdes Fahrzeug) dort, wo sie aufschlaegt.
+        return self._schrauber_bomben(b, ein, heim)
+
+    def _schrauber_beute(self, b):
+        """Wohin der Tragschrauber-Bot gerade einen Anflug macht (seit
+        0.34.196): der naechste Gegner am Boden (Figur oder Fahrzeug mit
+        Fahrer) in K.TRAGSCHRAUBER bot_jagd, mit Vorhalt - sonst None. Alle
+        bot_jagd_takt Sekunden neu gewaehlt; dazwischen gilt der alte."""
+        f = b.werte
+        g = self.g
+        k = self.k
+        jetzt = g.welt.zeit
+        wahl = self.__dict__.get("_beute")
+        if wahl is None or jetzt >= self.__dict__.get("_beute_neu", 0.0):
+            from .fahrzeug import seite_von
+            eigen = seite_von(b)
+            bester = None
+            for x in g.kaempfer.values():
+                if (not x.lebt or not (0 <= x.team < 2) or x.team == k.team or int(x.ebene) != 0
+                        or luft_bild(x) is not None or getattr(x, "ki_unsichtbar", False)):
+                    continue
+                d = x.pos.distance_to(b.pos)
+                if d <= f["bot_jagd"] and (bester is None or d < bester[0]):
+                    bester = (d, x)
+            for x in getattr(g, "fahrzeuge", ()):
+                if (x is b or x.kaputt or x.nur_bild or x.fahrer is None or seite_von(x) == eigen
+                        or getattr(x, "in_der_luft", False) or getattr(x, "luft", False)):
+                    continue
+                d = x.pos.distance_to(b.pos)
+                if d <= f["bot_jagd"] and (bester is None or d < bester[0]):
+                    bester = (d, x)
+            wahl = self._beute = None if bester is None else bester[1]
+            self._beute_neu = jetzt + f["bot_jagd_takt"]
+        if wahl is None:
+            return None
+        lebt = (not wahl.kaputt) if hasattr(wahl, "kaputt") else wahl.lebt
+        if not lebt:
+            self._beute = None
+            return None
+        # Figuren fuehren ihr Tempo als `tempo`, Fahrzeuge als `geschw`.
+        v = getattr(wahl, "geschw", None) if hasattr(wahl, "kaputt") else getattr(wahl, "tempo", None)
+        v = pygame.Vector2(v) if v is not None else pygame.Vector2()
+        return pygame.Vector2(wahl.pos) + v * f["bot_vorhalt"]
+
+    def _schrauber_bomben(self, b, ein: dict, heim: bool) -> dict:
+        """Bomben: ein Gegner (oder fremdes Fahrzeug) dort, wo sie aufschlaegt."""
+        k = self.k
+        g = self.g
+        f = b.werte
         bo = f["bombe"]
         abwurf = b.pos + pygame.Vector2(bo["abwurf"]).rotate(b.winkel) + b.vorn * (b.flug_v * bo["fall"] * bo["schwung"])
         treffer = [x.pos for x in g.kaempfer.values()
@@ -3750,6 +3844,41 @@ class BotHirn(Taktik):
         else:
             self.stockt_rest -= dt
         return will
+
+
+def luft_bild(w):
+    """Wo man `w` im Bild sieht, wenn er in der Luft ist (seit 0.34.196):
+    ein fliegender Heli oder wer in einem sitzt - sonst None. Auf diesen
+    Punkt muss ein Schuetze zielen, damit sein Ziel einrastet
+    (luft.luft_zielen); auf den Boden darunter gingen alle Schuesse ins
+    Leere (gemeldet: "fuer Bots ist es scheinbar unmoeglich, auf fliegende
+    Einheiten zu schiessen")."""
+    heli = luft_heli(w)
+    if heli is None:
+        return None
+    return pygame.Vector2(heli.pos.x, heli.pos.y - max(0.0, heli.hoehe))
+
+
+def luft_heli(w):
+    """Der fliegende Heli, der `w` ist oder in dem `w` sitzt - sonst None."""
+    heli = w if getattr(w, "ist_heli", False) else (
+        getattr(w, "fahrzeug", None) or getattr(w, "mitfahrt", None))
+    if (heli is None or not getattr(heli, "ist_heli", False) or not getattr(heli, "in_der_luft", False)
+            or getattr(heli, "kaputt", False)):
+        return None
+    return heli
+
+
+def luft_punkt(punkt, z):
+    """Der Punkt, auf den das Fadenkreuz wirklich geht: liegt `punkt` bei
+    einem Ziel in der Luft, dessen Bild - sonst `punkt` selbst. Die
+    Pruefung "ist das Fadenkreuz nah genug" muss denselben Punkt nehmen,
+    sonst schien er dem Bot nie ausgerichtet (gemessen 0.34.196: zwei von
+    960 Bildern feuerte ein Gewehr auf den Heli)."""
+    if punkt is None or z is None or pygame.Vector2(punkt).distance_to(z.pos) >= 90.0:
+        return punkt
+    bild = luft_bild(z)
+    return punkt if bild is None else bild
 
 
 def schwebt(w) -> bool:

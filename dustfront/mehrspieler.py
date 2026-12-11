@@ -4472,15 +4472,29 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             anteil = b.leben_anteil
             if b.kaputt or anteil >= 0.999 or b.ebene != self.blick:
                 continue
-            p = self.kamera.zu_bild(b.pos)
+            # Ein Heli in der Luft (seit 0.34.196): ueber seinem Bild, nicht
+            # ueber dem Boden darunter (gemeldet: Balken und Antenne standen
+            # beim Schatten).
+            hub = self._luft_hub(b)
+            p = self.kamera.zu_bild(b.pos - pygame.Vector2(0, hub))
             if not (-40 < p.x < K.GAME_W + 40 and -40 < p.y < K.GAME_H + 40):
                 continue
             breite = b.werte.get("balken_breite", K.FAHRZEUG["balken_breite"])
             hoch = 24 if not getattr(b, "rechteckig", False) else int(b.huelle_radius) + 4
+            if getattr(b, "ist_heli", False):
+                hoch = int(b.werte.get("balken_hoch", hoch))
             x, y = int(p.x - breite / 2), int(p.y - hoch)
             pygame.draw.rect(ziel, (12, 9, 7), (x - 1, y - 1, breite + 2, 5))
             farbe = K.C_AMBER if anteil > 0.35 else K.C_RED
             pygame.draw.rect(ziel, farbe, (x, y, max(1, int(breite * anteil)), 3))
+
+    @staticmethod
+    def _luft_hub(b) -> float:
+        """Wie weit ueber seinem Ort am Boden ein Fahrzeug im Bild steht:
+        die Hoehe eines Helis in der Luft, sonst 0 (seit 0.34.196)."""
+        if getattr(b, "ist_heli", False) and getattr(b, "hoch_oben", False):
+            return max(0.0, float(getattr(b, "hoehe", 0.0)))
+        return 0.0
 
     @property
     def funk_an(self) -> bool:
@@ -4511,7 +4525,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             lang = (werte.get("vorn", 22.0) - werte.get("hinten", -22.0)) / 2.0
             halb = werte.get("halb", 12.0)
             punkt = b.pos + pygame.Vector2(f["antenne"][0] * lang, f["antenne"][1] * halb).rotate(b.winkel)
-            p = self.kamera.zu_bild(punkt)
+            p = self.kamera.zu_bild(punkt - pygame.Vector2(0, self._luft_hub(b)))
             if not (-30 < p.x < K.GAME_W + 30 and -30 < p.y < K.GAME_H + 30):
                 continue
             x, y = int(p.x), int(p.y)
@@ -4541,22 +4555,40 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                 return b
         return None
 
-    def _schuetze_hinweis(self, ziel, b, ich, taste_e) -> None:
-        """Was der Schuetze sieht (seit 0.34.188): seine Tasten und die Munition.
-        Seit 0.34.189 unter dem Heli, wo er fliegt, nicht unter dem Schatten."""
-        hub = max(0.0, float(b.hoehe)) if getattr(b, "hoch_oben", False) else 0.0
-        p = self.kamera.zu_bild(b.pos - pygame.Vector2(0, hub))
-        y = int(p.y) + 40
-        if b.kaputt:
-            return
-        SCHRIFT.zeichnen(ziel, "SCHÜTZE  " + b.munition_text(), int(p.x), y, K.C_AMBER, 1,
-                         ausrichtung="mitte")
-        y += 10
-        if getattr(b, "luft", False):
-            text = "[MAUS] KANONE DREHEN  [LMB] KANONE  [RMB] RAKETEN  [F] LENKRAKETE"
-        else:
-            text = "IM FLUG: [LMB] KANONE  [RMB] RAKETEN  [F] LENKRAKETE   [%s] AUSSTEIGEN" % taste_e
-        SCHRIFT.zeichnen(ziel, text, int(p.x), y, K.C_CREAM, 1, ausrichtung="mitte")
+    def fahrhilfe_text(self) -> str:
+        """Die Fahrhilfe: welche Taste im Fahrzeug was tut - seit 0.34.196 nur
+        noch die ersten Sekunden nach dem Einsteigen (`_fahrhinweis_rest`)
+        und unten in der Mitte (anzeige.py), nicht mehr dauernd unter dem
+        Wagen. Leer, wenn nichts zu sagen ist."""
+        ich = self.ich
+        if (ich is None or not ich.lebt or ich.am_boden or self.vorbei
+                or not ich.im_fahrzeug or self._fahrhinweis_rest <= 0.0):
+            return ""
+        t = self._tastenname
+        taste_e = t("nutzen")
+        lenken = "[%s/%s] FAHREN  [%s/%s] LENKEN" % (t("vor"), t("zurueck"), t("links"), t("rechts"))
+        if self._ist_mitfahrer(ich):
+            if self._mein_heli_als_schuetze(ich) is not None:
+                return "[MAUS] KANONE DREHEN  [LMB] KANONE  [RMB] RAKETEN  [F] LENKRAKETE  [%s] AUSSTEIGEN" % taste_e
+            return "AUFGESESSEN  [%s] ABSTEIGEN" % taste_e
+        wagen = self._mein_wagen()
+        if wagen is None:
+            return ""
+        if getattr(wagen, "ist_kampfheli", False):
+            return "[%s/%s] VOR/ZURÜCK  [%s/%s] DREHEN  [UMSCHALT/%s] HÖHE  [%s] LANDEN / AUSSTEIGEN" % (
+                t("vor"), t("zurueck"), t("links"), t("rechts"), t("nachladen"), taste_e)
+        if wagen.art == "tragschrauber":
+            return "[%s/%s] GAS  [%s/%s] KURVE  [RMB/%s] HÖHE  [%s] LANDEN / AUSSTEIGEN" % (
+                t("vor"), t("zurueck"), t("links"), t("rechts"), t("nachladen"), taste_e)
+        if getattr(wagen, "rechteckig", False):
+            return "[%s/%s] FAHREN  [%s/%s] DREHEN  [MAUS] ZIELEN  [%s] AUSSTEIGEN" % (
+                t("vor"), t("zurueck"), t("links"), t("rechts"), taste_e)
+        if wagen.art == "funkwagen":
+            return "%s  [R] PEILEN/STÖREN  [%s] AUSSTEIGEN" % (lenken, taste_e)
+        if wagen.art in ("werfer", "spulenwagen", "trosswagen"):
+            return "%s  [%s] AUSSTEIGEN" % (lenken, taste_e)
+        return "[%s/%s] GAS  [%s/%s] LENKEN  [%s] HANDBREMSE  [%s] AUSSTEIGEN" % (
+            t("vor"), t("zurueck"), t("links"), t("rechts"), t("dash"), taste_e)
 
     def _luft_sitz(self, k):
         """Das Luftfahrzeug (Tragschrauber, Kampfheli), in dem `k` sitzt, und
@@ -4716,24 +4748,6 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             neu.append(b)
         self.fahrzeuge = neu
 
-    def _mg_hitze_zeigen(self, ziel, wagen, x: int, y: int, unten: int) -> int:
-        """Die Hitze des Fahrzeug-MGs unter dem Wagen (seit 0.34.154): ein
-        schmaler Balken, ab der Haelfte gelb, kurz vor heiss rot; heiss ein
-        Text mit der Zeit, bis es wieder schiesst. Kalt: nichts."""
-        hitze = float(getattr(wagen, "mg_hitze", 0.0))
-        heiss = float(getattr(wagen, "mg_heiss", 0.0))
-        if heiss > 0.0:
-            SCHRIFT.zeichnen(ziel, "MG ÜBERHITZT %.1f" % heiss, x, y, K.C_RED, 1,
-                             ausrichtung="mitte")
-            return unten + 10
-        if hitze < 0.05:
-            return unten
-        breite = 34
-        farbe = K.C_RED if hitze >= 0.8 else (K.C_AMBER if hitze >= 0.5 else K.C_CREAM)
-        pygame.draw.rect(ziel, (12, 9, 7), (x - breite // 2 - 1, y, breite + 2, 4))
-        pygame.draw.rect(ziel, farbe, (x - breite // 2, y + 1, max(1, int(breite * hitze)), 2))
-        return unten + 7
-
     def _fahrhinweis_fuehren(self, dt: float) -> None:
         """Nach dem Einsteigen steht kurz, wie man faehrt und aussteigt."""
         drin = self.ich is not None and self.ich.im_fahrzeug
@@ -4784,204 +4798,12 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         if ich is None or not ich.lebt or ich.am_boden or self.vorbei:
             return
         taste_e = self._tastenname("nutzen")
-        if ich.im_fahrzeug and self._ist_mitfahrer(ich):
-            heli = self._mein_heli_als_schuetze(ich)
-            if heli is not None:
-                self._schuetze_hinweis(ziel, heli, ich, taste_e)
-                return
-            # Hinten aufgesessen (seit 0.34.95): nur wie man herunterkommt.
-            p = self.kamera.zu_bild(ich.pos)
-            SCHRIFT.zeichnen(ziel, "AUFGESESSEN  [%s] ABSTEIGEN" % taste_e, int(p.x),
-                             int(p.y) + 40, K.C_CREAM, 1, ausrichtung="mitte")
-            return
         if ich.im_fahrzeug:
-            wagen = self._mein_wagen()
-            schwer = wagen is not None and getattr(wagen, "rechteckig", False)
-            # Unter dem Heli, nicht dem Schatten (0.34.189); die Hoehe in Weltpixeln.
-            hub = max(0.0, float(wagen.hoehe)) if getattr(wagen, "hoch_oben", False) else 0.0
-            p = self.kamera.zu_bild(ich.pos - pygame.Vector2(0, hub))
-            unten = int(wagen.huelle_radius) + 8 if schwer else 30
-            if schwer and wagen.art in ("panzer", "jagdpanzer") and not wagen.kaputt:
-                # Ob die Kanone geladen ist - die einzige Zahl, die man im
-                # Panzer wirklich braucht (seit 0.34.59).
-                rest = wagen.takt.get("kanone", 0.0)
-                text = "KANONE BEREIT" if rest <= 0.0 else "KANONE LÄDT %.1f" % rest
-                SCHRIFT.zeichnen(ziel, text, int(p.x), int(p.y) + unten,
-                                 K.C_AMBER if rest <= 0.0 else K.C_MUTED, 1,
-                                 ausrichtung="mitte")
-                unten += 10
-            if schwer and getattr(wagen, "ist_mech", False) and not wagen.kaputt:
-                # Die Munition des Mechs (seit 0.34.163 der Raketenkasten, seit
-                # 0.34.169 je Mech eigen: Schreiter.munition_text).
-                text, bereit = wagen.munition_text()
-                SCHRIFT.zeichnen(ziel, text, int(p.x), int(p.y) + unten,
-                                 K.C_AMBER if bereit else K.C_MUTED, 1,
-                                 ausrichtung="mitte")
-                unten += 10
-            if (wagen is not None and not wagen.kaputt and getattr(wagen, "mg_waffe", None)
-                    and K.FAHRZEUG_WAFFEN.get(wagen.mg_waffe, {}).get("hitze")):
-                unten = self._mg_hitze_zeigen(ziel, wagen, int(p.x), int(p.y) + unten, unten)
-            if wagen is not None and wagen.art == "tragschrauber" and not wagen.kaputt:
-                farbe = K.C_AMBER
-                if not wagen.luft:
-                    txt = "FAHREN: AB %d PX/S HEBT ER AB" % int(wagen.werte["abheben"])
-                elif wagen.landen:
-                    txt = "LANDET - PLATZ NOETIG"
-                elif getattr(wagen, "zu_tief", 0.0) > 0.0:
-                    # Gegen eine hoehere Tafel (seit 0.34.147).
-                    txt = "ZU TIEF - [RMB] STEIGEN"
-                    farbe = K.C_RED
-                else:
-                    txt = "[E] LANDEN  [LMB] BOMBE"
-                SCHRIFT.zeichnen(ziel, txt, int(p.x), int(p.y) + unten, farbe, 1,
-                                 ausrichtung="mitte")
-                unten += 10
-                if wagen.luft and len(self.welt.ebenen) > 1:
-                    # Die Flughoehe in Ebenen (seit 0.34.147).
-                    stufe = int(getattr(wagen, "flugstufe", wagen.ebene))
-                    txt = "HÖHE: EBENE %d / %d  [RMB] STEIGEN  [%s] SINKEN" % (
-                        stufe, len(self.welt.ebenen) - 1, self._tastenname("nachladen"))
-                    SCHRIFT.zeichnen(ziel, txt, int(p.x), int(p.y) + unten, K.C_CREAM, 1,
-                                     ausrichtung="mitte")
-                    unten += 10
-                # Die Bomben und wann die naechste fertig ist (seit 0.34.138,
-                # gemeldet: "zeigt nicht wirklich an, wann seine Bomben
-                # nachgeladen sind"): ein Kaestchen je Bombe, das ladende fuellt sich.
-                voll = int(wagen.werte["bomben"])
-                rest = max(0.0, getattr(wagen, "_bomben_rest", 0.0))
-                dauer = float(wagen.werte["bomben_nachladen_luft"] if wagen.luft
-                              else wagen.werte["bomben_nachladen"])
-                breite = voll * 9 - 2
-                x0 = int(p.x) - breite // 2
-                for i in range(voll):
-                    kasten = pygame.Rect(x0 + i * 9, int(p.y) + unten, 7, 5)
-                    pygame.draw.rect(ziel, (20, 14, 10), kasten.inflate(2, 2))
-                    if i < wagen.bomben:
-                        pygame.draw.rect(ziel, K.C_AMBER, kasten)
-                    elif i == wagen.bomben and rest > 0.0:
-                        teil = max(0.0, min(1.0, 1.0 - rest / max(0.1, dauer)))
-                        pygame.draw.rect(ziel, K.C_MUTED_DK, kasten)
-                        pygame.draw.rect(ziel, K.C_TEAL, (kasten.x, kasten.y, int(7 * teil), 5))
-                    else:
-                        pygame.draw.rect(ziel, K.C_MUTED_DK, kasten)
-                if wagen.bomben < voll and rest > 0.0:
-                    SCHRIFT.zeichnen(ziel, "NÄCHSTE %.0f S" % math.ceil(rest), x0 + breite + 5,
-                                     int(p.y) + unten, K.C_TEAL, 1)
-                unten += 9
-            if wagen is not None and getattr(wagen, "ist_kampfheli", False) and not wagen.kaputt:
-                # Der Kampfheli (seit 0.34.187): Flugzustand, Hoehe und die drei Waffen.
-                farbe = K.C_AMBER
-                if not wagen.luft:
-                    txt = "FAHREN: AB %d PX/S HEBT ER AB" % int(wagen.werte["abheben"])
-                elif wagen.landen:
-                    txt = "LANDET - PLATZ NOETIG"
-                elif getattr(wagen, "zu_tief", 0.0) > 0.0:
-                    txt = "ZU TIEF - [UMSCHALT] STEIGEN"
-                    farbe = K.C_RED
-                else:
-                    txt = "[LMB] KANONE  [RMB] RAKETEN  [F] LENKRAKETE  [E] LANDEN"
-                SCHRIFT.zeichnen(ziel, txt, int(p.x), int(p.y) + unten, farbe, 1,
-                                 ausrichtung="mitte")
-                unten += 10
-                if wagen.luft and len(self.welt.ebenen) > 1:
-                    stufe = int(getattr(wagen, "flugstufe", wagen.ebene))
-                    txt = "HÖHE: EBENE %d / %d  [UMSCHALT] STEIGEN  [%s] SINKEN" % (
-                        stufe, len(self.welt.ebenen) - 1, self._tastenname("nachladen"))
-                    SCHRIFT.zeichnen(ziel, txt, int(p.x), int(p.y) + unten, K.C_CREAM, 1,
-                                     ausrichtung="mitte")
-                    unten += 10
-                SCHRIFT.zeichnen(ziel, wagen.munition_text(), int(p.x), int(p.y) + unten,
-                                 K.C_CREAM, 1, ausrichtung="mitte")
-                unten += 10
-            if wagen is not None and wagen.art == "trosswagen" and not wagen.kaputt:
-                # Abschleppen (seit 0.34.138): immer sagen, was die rechte
-                # Maustaste gerade tut - "so etwas sollte klar sein".
-                if getattr(wagen, "anhang", None) is not None:
-                    txt = "[RMB] ABKOPPELN: %s" % wagen.anhang.werte.get("name", "").upper()
-                else:
-                    kand = wagen.anhang_kandidat(self.fahrzeuge)
-                    txt = ("[RMB] ANHÄNGEN: %s" % kand.werte.get("name", kand.art.upper())
-                           if kand is not None else "ZIEHEN: LEEREN WAGEN HINTEN HINSTELLEN, DANN [RMB]")
-                SCHRIFT.zeichnen(ziel, txt, int(p.x), int(p.y) + unten,
-                                 K.C_AMBER if "[RMB]" in txt else K.C_MUTED, 1, ausrichtung="mitte")
-                unten += 10
-            if wagen is not None and wagen.art == "werfer" and not wagen.kaputt:
-                if wagen.phase == 0:
-                    txt = "WERFER [RMB]: AUFBAUEN"
-                elif wagen.phase == 1:
-                    txt = "BAUT AUF %.1f" % wagen.phase_rest
-                elif not wagen.bereit:
-                    txt = ("SALVE UNTERWEGS" if wagen.einschlaege
-                           else "LÄDT %d/6" % bin(wagen.rohre).count("1"))
-                else:
-                    txt = ("SALVE [LMB]  [RMB] ABBAUEN", "ZU NAH", "ZU WEIT",
-                           "KEIN GÜLTIGES ZIEL")[wagen.ziel_grund]
-                SCHRIFT.zeichnen(ziel, txt, int(p.x), int(p.y) + unten,
-                                 K.C_AMBER if wagen.bereit and wagen.ziel_grund == 0 else K.C_MUTED, 1,
-                                 ausrichtung="mitte")
-                unten += 10
-            if wagen is not None and wagen.art == "funkwagen" and not wagen.kaputt:
-                texte = ("MAST [RMB]: AUFBAUEN", "MAST BAUT AUF %.1f",
-                         "PEILEN  [R] STÖREN  [RMB] ABBAUEN", "")
-                txt = ("STÖREN  [R] PEILEN  [RMB] ABBAUEN" if wagen.phase == 2 and wagen.modus == 1
-                       else texte[wagen.phase])
-                if "%" in txt:
-                    txt = txt % wagen.phase_rest
-                SCHRIFT.zeichnen(ziel, txt, int(p.x), int(p.y) + unten,
-                                 K.C_AMBER if wagen.phase != 1 else K.C_MUTED, 1,
-                                 ausrichtung="mitte")
-                unten += 10
-            if wagen is not None and wagen.art == "spulenwagen" and not wagen.kaputt:
-                # Was das Feld gerade tut (seit 0.34.110).
-                texte = ("FELD [RMB]: BEREIT", "FELD BAUT AUF %.1f", "FELD AKTIV %.1f  [RMB] AUS",
-                         "SPULE LÄDT %.0f")
-                txt = texte[wagen.phase]
-                if "%" in txt:
-                    txt = txt % wagen.phase_rest
-                SCHRIFT.zeichnen(ziel, txt, int(p.x), int(p.y) + unten,
-                                 K.C_AMBER if wagen.phase in (0, 2) else K.C_MUTED, 1,
-                                 ausrichtung="mitte")
-                unten += 10
-            if self._fahrhinweis_rest <= 0.0:
-                return
-            if schwer:
-                text = "[%s/%s] FAHREN  [%s/%s] DREHEN  [MAUS] ZIELEN  %s  [%s] AUSSTEIGEN" % (
-                    self._tastenname("vor"), self._tastenname("zurueck"),
-                    self._tastenname("links"), self._tastenname("rechts"),
-                    ("[LMB] KANONE  [RMB] MG" if wagen.art == "panzer"
-                     else "[LMB] KANONE  [RMB] ZIELFERNROHR" if wagen.art == "jagdpanzer"
-                     else wagen.steuer_hilfe() if getattr(wagen, "ist_mech", False)
-                     else "[LMB] MG"),
-                    taste_e)
-            elif wagen is not None and getattr(wagen, "ist_kampfheli", False):
-                text = "[%s/%s] VOR/ZURÜCK  [%s/%s] DREHEN  [LMB] KANONE  [RMB] RAKETEN  [F] LENKRAKETE  [UMSCHALT/%s] HÖHE  [%s] LANDEN / AUSSTEIGEN" % (
-                    self._tastenname("vor"), self._tastenname("zurueck"),
-                    self._tastenname("links"), self._tastenname("rechts"),
-                    self._tastenname("nachladen"), taste_e)
-            elif wagen is not None and wagen.art == "tragschrauber":
-                text = "[%s/%s] GAS  [%s/%s] KURVE  [LMB] BOMBE  [RMB/%s] HÖHE  [%s] LANDEN / AUSSTEIGEN" % (
-                    self._tastenname("vor"), self._tastenname("zurueck"),
-                    self._tastenname("links"), self._tastenname("rechts"),
-                    self._tastenname("nachladen"), taste_e)
-            elif wagen is not None and wagen.art == "werfer":
-                text = "[%s/%s] FAHREN  [%s/%s] LENKEN  [RMB] AUFBAUEN  [LMB] SALVE  [%s] AUSSTEIGEN" % (
-                    self._tastenname("vor"), self._tastenname("zurueck"),
-                    self._tastenname("links"), self._tastenname("rechts"), taste_e)
-            elif wagen is not None and wagen.art == "funkwagen":
-                text = "[%s/%s] FAHREN  [%s/%s] LENKEN  [RMB] MAST  [R] BETRIEBSART  [%s] AUSSTEIGEN" % (
-                    self._tastenname("vor"), self._tastenname("zurueck"),
-                    self._tastenname("links"), self._tastenname("rechts"), taste_e)
-            elif wagen is not None and wagen.art == "spulenwagen":
-                text = "[%s/%s] FAHREN  [%s/%s] LENKEN  [LMB] BLITZ  [RMB] FELD  [%s] AUSSTEIGEN" % (
-                    self._tastenname("vor"), self._tastenname("zurueck"),
-                    self._tastenname("links"), self._tastenname("rechts"), taste_e)
-            else:
-                text = "[%s/%s] GAS  [%s/%s] LENKEN  [%s] HANDBREMSE  [%s] AUSSTEIGEN" % (
-                    self._tastenname("vor"), self._tastenname("zurueck"),
-                    self._tastenname("links"), self._tastenname("rechts"),
-                    self._tastenname("dash"), taste_e)
-            SCHRIFT.zeichnen(ziel, text, int(p.x), int(p.y) + unten, K.C_CREAM, 1,
-                             ausrichtung="mitte")
+            # Seit 0.34.196 steht im Fahrzeug nichts mehr am Wagen (gewuenscht:
+            # "nicht mehr da einfach drunter schreiben die ganze Zeit, was
+            # welcher Input macht"). Munition und Zustand zeigt die Konsole an
+            # den Raendern (fahrzeug_konsole.py), die Fahrhilfe steht nach dem
+            # Einsteigen kurz unten in der Mitte (anzeige.py, fahrhilfe_text).
             return
         if ich.flug > 0 or ich.ebene != self.blick:
             return
@@ -5189,6 +5011,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         self.sold_schritt(dt)                 # Punkte fuer alle (seit 0.34.138)
         self.tragschrauber_schritt(dt)
         self.kampfheli_schritt(dt)            # seit 0.34.187
+        self.luft_stoss_schritt(dt)           # seit 0.34.196: Helis stossen aneinander
         if not self.schlacht and self.__dict__.get("nachschub_an"):
             # Testmodus (seit 0.34.100): Abwuerfe, Drohnen und Fallschirmjaeger
             # aus dem Spawner, ohne SCHLACHT.

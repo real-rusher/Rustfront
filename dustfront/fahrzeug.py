@@ -2934,6 +2934,21 @@ class Tragschrauber(Buggy):
     def in_der_luft(self) -> bool:
         return self.luft and self.hoehe > 10.0 and not self.kaputt
 
+    def luft_abstand(self, p, pos=None) -> float:
+        """Wie weit `p` (am Boden) vom Rumpf weg ist, als waere er dort, wo
+        er in der Luft steht (0: darin). Seit 0.34.196 ein langer Rumpf
+        (K luft_rumpf: hinten, vorn, halbe Breite), der sich mit ihm dreht -
+        vorher ein Kreis, der beim Kampfheli das Heck nicht traf und
+        seitlich weit ueber ihn hinausging (gemeldet: "Probleme mit der
+        Hitbox von flying units")."""
+        mitte = self.pos if pos is None else pos
+        rumpf = self.werte.get("luft_rumpf")
+        if not rumpf:
+            return max(0.0, mitte.distance_to(p) - self.werte["luft_radius"])
+        rel = (pygame.Vector2(p) - mitte).rotate(-self.winkel)
+        x = max(rumpf[0], min(rumpf[1], rel.x))
+        return max(0.0, math.hypot(rel.x - x, rel.y) - rumpf[2])
+
     def passt(self, pos, winkel=None) -> bool:
         if self.luft:
             return True
@@ -3251,7 +3266,11 @@ class Kampfheli(Tragschrauber):
         self.raketen = int(w["raketen"]["magazin"])
         self.lenkraketen = int(w["lenkraketen"]["magazin"])
         self.lenk_wunsch = False               # [F] gedrueckt (Gefecht._fahren setzt es)
-        self.einschlaege: list = []            # [Rest, Gesamt, x, y, Art 0 Kanone / 1 Rakete]
+        # [Rest, Gesamt, x, y, Art 0 Kanone / 1 Rakete, Hoehe am Ziel, Luftziel]
+        # Hoehe und Luftziel seit 0.34.196: auf einen Heli in der Luft fliegt
+        # der Schuss zu seiner Hoehe und trifft ihn dort (vorher schlug alles
+        # am Boden unter ihm ein, gemeldet).
+        self.einschlaege: list = []
         self.lenk_flug: list = []              # [x, y, Hoehe, Winkel, Tempo, Rest, Ziel, zx, zy]
         self.treffer_neu: list = []            # [x, y, Art, Richtung, Ziel] fuer das Gefecht
         self._uhr = dict(kanone=0.0, raketen=0.0, lenk=0.0, gurt=0.0, rak_laden=0.0,
@@ -3398,6 +3417,15 @@ class Kampfheli(Tragschrauber):
             u["lenk"] = w["lenkraketen"]["takt"]
             self._lenkrakete_ab()
 
+    def _luft_auf(self) -> list:
+        """[Hoehe, Luftziel] fuer einen Schuss (seit 0.34.196): zielt der
+        Schuetze auf einen Heli in der Luft (luft.luft_zielen hat sein Ziel
+        eingerastet), fliegt der Schuss zu dessen Hoehe; sonst zum Boden."""
+        lz = getattr(self.waffen_fuehrer, "luft_ziel", None)
+        if lz is not None and lz.lebt and lz.objekt is not self:
+            return [float(lz.versatz), lz]
+        return [0.0, None]
+
     def _zielweite(self, von, richtung: float, weite_min: float, weite_max: float) -> float:
         """So weit, wie der Zeiger in dieser Richtung liegt (projiziert)."""
         ziel = getattr(self.waffen_fuehrer, "ziel", None)
@@ -3419,7 +3447,7 @@ class Kampfheli(Tragschrauber):
         p = m + pygame.Vector2(weit, 0).rotate(a) + pygame.Vector2(RND.gauss(0.0, streu * 0.5),
                                                                    RND.gauss(0.0, streu * 0.5))
         zeit = max(0.04, p.distance_to(m) / d["tempo"])
-        self.einschlaege.append([zeit, zeit, p.x, p.y, 0])
+        self.einschlaege.append([zeit, zeit, p.x, p.y, 0] + self._luft_auf())
         self.muendung_rest = 0.05
         self.welt.klang(d["klang"], d["laut"], m, self.ebene)
         if hasattr(self.waffen_fuehrer, "zaehlen"):
@@ -3447,7 +3475,7 @@ class Kampfheli(Tragschrauber):
         weit *= 1.0 + RND.uniform(-r["weite_streuung"], r["weite_streuung"])
         p = start + pygame.Vector2(weit, 0).rotate(richtung)
         zeit = max(0.08, weit / r["tempo"])
-        self.einschlaege.append([zeit, zeit, p.x, p.y, 1])
+        self.einschlaege.append([zeit, zeit, p.x, p.y, 1] + self._luft_auf())
         self.welt.klang("rakete", 0.8, start, self.ebene)
         if hasattr(self.waffen_fuehrer, "zaehlen"):
             self.waffen_fuehrer.zaehlen("schuesse", 1.0, "heli_raketen")
@@ -3484,7 +3512,13 @@ class Kampfheli(Tragschrauber):
         self.lenkraketen -= 1
         start = self.pos + pygame.Vector2(self.werte["lenk_ort"][platz]).rotate(self.winkel)
         punkt = getattr(self.waffen_fuehrer, "ziel", None)
-        ziel = self.lenk_ziel(punkt)
+        lz = getattr(self.waffen_fuehrer, "luft_ziel", None)
+        if lz is not None and lz.art == "fahrzeug" and lz.lebt and lz.objekt is not self:
+            # Eingerastet auf einen Heli in der Luft (seit 0.34.196): sein Ziel
+            # steht dann auf dem Vorhalt am Boden, nicht auf seinem Bild.
+            ziel = lz.objekt
+        else:
+            ziel = self.lenk_ziel(punkt)
         zp = pygame.Vector2(punkt) if punkt is not None else start + self.vorn * 400.0
         self.lenk_flug.append([start.x, start.y, float(self.hoehe), self.winkel, d["tempo"],
                                d["flugzeit"], ziel, zp.x, zp.y])
@@ -3501,7 +3535,16 @@ class Kampfheli(Tragschrauber):
             if e[0] <= 0.0:
                 self.einschlaege.remove(e)
                 flug = math.degrees(math.atan2(e[3] - self.pos.y, e[2] - self.pos.x))
-                self.treffer_neu.append([e[2], e[3], "kanone" if e[4] == 0 else "rakete", flug, None])
+                art = "kanone" if e[4] == 0 else "rakete"
+                lz = e[6] if len(e) > 6 else None
+                if lz is not None:
+                    # Auf ein Luftziel: dort oben, wo der Schuss ankommt - trifft
+                    # er es (wie eine Kugel: K.LUFT_ZIELEN treffer_extra), dann
+                    # das Ziel, sonst platzt er in der Luft daneben.
+                    nah = lz.lebt and lz.trifft(pygame.Vector2(e[2], e[3]), K.LUFT_ZIELEN["treffer_extra"])
+                    self.treffer_neu.append([e[2], e[3], art + "_luft", flug, lz if nah else None, e[5]])
+                    continue
+                self.treffer_neu.append([e[2], e[3], art, flug, None])
         d = self.werte["lenkraketen"]
         for f in list(self.lenk_flug):
             ziel = f[6]
@@ -3586,7 +3629,8 @@ class Kampfheli(Tragschrauber):
     def netz_extra(self):
         return [int(self.luft), int(self.hoehe), self.flugstufe, int(self.zu_tief > 0.0),
                 int(round(self.kanone_winkel)), self.gurt, self.raketen, self.lenkraketen,
-                [[round(e[0], 2), round(e[1], 2), int(e[2]), int(e[3]), int(e[4])]
+                [[round(e[0], 2), round(e[1], 2), int(e[2]), int(e[3]), int(e[4]),
+                  int(e[5]) if len(e) > 5 else 0]
                  for e in self.einschlaege[-12:]],
                 [[int(f[0]), int(f[1]), int(f[2]), int(f[3])] for f in self.lenk_flug[:4]],
                 int(self.muendung_rest > 0.0)]
@@ -3601,7 +3645,8 @@ class Kampfheli(Tragschrauber):
             self.gurt = max(0, min(999, int(wert[5])))
             self.raketen = max(0, min(99, int(wert[6])))
             self.lenkraketen = max(0, min(9, int(wert[7])))
-            self.einschlaege = [[float(e[0]), max(0.01, float(e[1])), float(e[2]), float(e[3]), int(e[4])]
+            self.einschlaege = [[float(e[0]), max(0.01, float(e[1])), float(e[2]), float(e[3]), int(e[4]),
+                                 max(0.0, min(300.0, float(e[5]))) if len(e) > 5 else 0.0]
                                 for e in wert[8][:12]]
             self.lenk_flug = [[float(f[0]), float(f[1]), float(f[2]), float(f[3]), 0.0, 1.0, None, 0.0, 0.0]
                               for f in wert[9][:4]]

@@ -77,6 +77,17 @@ class LuftZiel:
     def lebt(self) -> bool:
         return bool(getattr(self.objekt, "lebt", True))
 
+    def trifft(self, p, extra: float, jetzt: bool = True) -> bool:
+        """Liegt `p` (ein Ort am Boden) hoechstens `extra` vom Ziel weg? Ein
+        Heli mit seinem langen Rumpf (fahrzeug.Tragschrauber.luft_abstand,
+        seit 0.34.196), alles andere als Kreis. `jetzt`: wo es jetzt ist,
+        sonst wo es beim Sammeln war."""
+        ort = self.jetzt if jetzt else self.pos
+        mass = getattr(self.objekt, "luft_abstand", None)
+        if mass is not None:
+            return mass(p, ort) <= extra
+        return pygame.Vector2(p).distance_to(ort) <= self.radius + extra
+
     def treffen(self, menge: float, von, art=None, fahrzeug_menge=None, herkunft=None) -> None:
         """Seit 0.34.192 mit Schadensart, Blechschaden und Herkunft: ein
         Fahrzeug in der Luft nimmt sie wie am Boden (K.PANZERUNG). Alles
@@ -143,7 +154,7 @@ class LuftTeil:
             if getattr(b, "ist_heli", False) and getattr(b, "luft", False) and not b.kaputt:
                 if b is getattr(ich, "fahrzeug", None) or fahrzeug_modul.seite_von(b) == ich.fraktion:
                     continue
-                kandidaten.append((pygame.Vector2(b.pos.x, b.pos.y - b.hoehe), b.werte["luft_radius"]))
+                kandidaten.append((pygame.Vector2(b.pos.x, b.pos.y - b.hoehe), b.werte["luft_radius"], b))
         for w in self.welt.wesen:
             if (getattr(w, "hoch_oben", False) and w.lebt and isinstance(w, ausruestung_modul.Drohne)
                     and getattr(w, "fraktion", "") != ich.fraktion):
@@ -155,8 +166,13 @@ class LuftTeil:
                 hoch = max(0.0, getattr(ab, "hoehe", 0.0)) * S["abwurf"]["bild_hub"]
                 kandidaten.append((pygame.Vector2(ab.pos.x, ab.pos.y - hoch), 26.0))
         fang = K.LUFT_ZIELEN["fang_extra"]
-        for ort, r in kandidaten:
-            if ort.distance_to(welt_maus) <= r + fang:
+        for eintrag in kandidaten:
+            ort, r = eintrag[0], eintrag[1]
+            heli = eintrag[2] if len(eintrag) > 2 else None
+            # Ein Heli mit seinem Rumpf (seit 0.34.196), wie luft_zielen.
+            drauf = (heli.luft_abstand(welt_maus + pygame.Vector2(0, heli.hoehe)) <= fang
+                     if heli is not None else ort.distance_to(welt_maus) <= r + fang)
+            if drauf:
                 z = self.kamera.zoom
                 m = self.kamera.zu_bild(ort)
                 g = int((r + 6) / z) + 3
@@ -186,7 +202,7 @@ class LuftTeil:
                 continue
             if lz.objekt is getattr(k, "fahrzeug", None):
                 continue
-            if lz.bild_pos.distance_to(ziel) <= lz.radius + K.LUFT_ZIELEN["fang_extra"]:
+            if lz.trifft(pygame.Vector2(ziel) + pygame.Vector2(0, lz.versatz), K.LUFT_ZIELEN["fang_extra"], False):
                 k.luft_ziel = lz
                 # Seit 0.34.135 haelt jeder vor, nicht nur die Flak (gemeldet:
                 # "das Schiessen auf den Heli geht noch gar nicht ausser von
@@ -209,9 +225,14 @@ class LuftTeil:
         fliegender Tragschrauber waere sonst nicht zu treffen. Ohne Eigengeschwindigkeit
         (Schirme, Abwuerfe) gilt der Ort selbst."""
         v = getattr(lz.objekt, "geschw", None)
-        fz = getattr(k, "fahrzeug", None)
+        fz = getattr(k, "fahrzeug", None) or getattr(k, "mitfahrt", None)
         mitte = fz.aufbau_mitte() if hasattr(fz, "aufbau_mitte") else k.pos
-        if getattr(fz, "flak", False):
+        if getattr(fz, "ist_kampfheli", False):
+            # Die Kanone des Kampfhelis (seit 0.34.196; vorher galt fuer den
+            # Schuetzen das Tempo der Waffe in seiner Hand).
+            mitte = fz.kanone_mitte()
+            tempo = fz.werte["kanone"]["tempo"]
+        elif getattr(fz, "flak", False):
             tempo = K.FAHRZEUG_WAFFEN["flak_kanone"]["tempo"]
         elif fz is not None:
             tempo = K.FAHRZEUG_WAFFEN.get("ring_mg", {}).get("tempo", 900.0)
@@ -380,9 +401,13 @@ class LuftTeil:
                 continue
             treffer, b.treffer_neu = b.treffer_neu, []
             von = b.waffen_fuehrer          # der Schuetze, sonst der Pilot (seit 0.34.188)
-            for x, y, art, richtung, ziel in treffer:
+            for eintrag in treffer:
+                x, y, art, richtung, ziel = eintrag[:5]
                 p = pygame.Vector2(x, y)
                 unten = self.welt.oberste_ebene(p)
+                if art in ("kanone_luft", "rakete_luft"):
+                    self._heli_schuss_luft(b, p, art, ziel, eintrag[5] if len(eintrag) > 5 else 0.0, von)
+                    continue
                 if art == "kanone":
                     d = f["kanone"]
                     self.welt.explosion(p, unten, richtung, "jagd_einschlag", von)
@@ -421,6 +446,75 @@ class LuftTeil:
                 if b._aufkl_rest <= 0.0:
                     b._aufkl_rest = b.werte["aufklaerung_takt"]
                     self._tragschrauber_aufklaeren(b)
+
+    def luft_stoss_schritt(self, dt: float) -> None:
+        """Fliegende Helis stossen aneinander (seit 0.34.196, K.LUFT_STOSS):
+        vorher flogen sie durcheinander hindurch. Auseinanderschieben, der
+        leichtere weiter; wer schnell zusammenprallt, nimmt Schaden."""
+        f = K.LUFT_STOSS
+        helis = [b for b in self.fahrzeuge
+                 if getattr(b, "ist_heli", False) and not b.nur_bild and not b.kaputt and b.in_der_luft]
+        for i, a in enumerate(helis):
+            for b in helis[i + 1:]:
+                ra = a.werte["luft_radius"] * f["anteil"]
+                rb = b.werte["luft_radius"] * f["anteil"]
+                n = b.pos - a.pos
+                d = n.length()
+                if d >= ra + rb:
+                    continue
+                n = n / d if d > 0.01 else pygame.Vector2(1, 0).rotate(a.winkel + 90.0)
+                ma = f["masse"].get(a.art, 1.0)
+                mb = f["masse"].get(b.art, 1.0)
+                tief = ra + rb - d
+                a.pos -= n * (tief * mb / (ma + mb))
+                b.pos += n * (tief * ma / (ma + mb))
+                for x in (a, b):
+                    e = self.welt.ebene(x.ebene)
+                    x.pos.x = max(8.0, min(e.pixel_breite - 8.0, x.pos.x))
+                    x.pos.y = max(8.0, min(e.pixel_hoehe - 8.0, x.pos.y))
+                zu = (a.geschw - b.geschw).dot(n)         # > 0: sie fliegen aufeinander zu
+                if zu <= 0.0:
+                    continue
+                for x in (a, b):
+                    x.flug_v *= 1.0 - f["bremse"]
+                if zu <= f["schaden_ab"] or self.welt.zeit < a.__dict__.get("_stoss_bis", 0.0):
+                    continue
+                a._stoss_bis = b._stoss_bis = self.welt.zeit + f["pause"]
+                menge = (zu - f["schaden_ab"]) * f["schaden_je"]
+                mitte = a.pos + n * ra
+                hoehe = (a.hoehe + b.hoehe) * 0.5
+                self.welt.explosion(mitte, a.ebene, hoehe, "flak", None)
+                self.welt.klang("rammen", min(1.0, 0.5 + zu / 300.0), mitte, a.ebene)
+                from .entities import abschuss_buchen
+                from .fahrzeug import seite_von
+                feinde = seite_von(a) != seite_von(b)
+                for x, gegen in ((a, b), (b, a)):
+                    # Ein Zusammenstoss trifft auch die eigenen Leute: dann
+                    # ohne Verursacher, sonst hielte der Freundschutz
+                    # (Fahrzeug.freund_drin) ihn auf.
+                    von = gegen.fahrer if feinde else None
+                    lebte = x.lebt
+                    x.schaden(menge, None, von, herkunft=pygame.Vector2(gegen.pos))
+                    abschuss_buchen(von, x, "rammen", lebte)
+
+    def _heli_schuss_luft(self, b, p, art: str, lz, hoehe: float, von) -> None:
+        """Kanone oder Rakete des Kampfhelis auf ein Luftziel (seit 0.34.196,
+        gemeldet: "2 Helis, die gegeneinander kaempfen, schiessen auf 2 Punkte,
+        die jeweils weit unter dem anderen Heli sind"). Getroffen: Schaden wie
+        am Boden ein Volltreffer (Hohlladung, Blechschaden). Daneben: der
+        Zuender platzt in der Luft - am Boden darunter passiert nichts."""
+        from .entities import abschuss_buchen
+        d = K.KAMPFHELI["kanone" if art == "kanone_luft" else "raketen"]
+        if lz is not None and lz.lebt:
+            lebte = lz.lebt
+            f = K.LUFT_ZIELEN["heli_waffen"]
+            lz.treffen(d["schaden"] * f, von, "hohlladung", d["fahrzeug"] * f, pygame.Vector2(b.pos))
+            abschuss_buchen(von, lz.objekt, "heli_kanone" if art == "kanone_luft" else "heli_raketen", lebte)
+            ort = pygame.Vector2(lz.jetzt)
+            self.welt.explosion(ort, lz.objekt.ebene if hasattr(lz.objekt, "ebene") else b.ebene,
+                                float(lz.versatz), "heli_treffer" if art == "rakete_luft" else "flak", von)
+            return
+        self.welt.explosion(p, b.ebene, float(hoehe), "flak", von)
 
     def _tragschrauber_aufklaeren(self, b) -> None:
         """Alles Gegnerische unter dem Tragschrauber ist fuer die Seite markiert."""
@@ -571,7 +665,6 @@ class LuftTeil:
         ist), und in der Luft der ganze Wagen ueber allem - mit Schatten."""
         ecke = self.kamera.ecke
         r = self.renderer
-        t = self.welt.zeit
         for b in self.fahrzeuge:
             # Ein Wrack nur, solange es noch faellt (seit 0.34.127); am Boden
             # zeichnet es der Renderer wie jedes Wrack.
@@ -585,7 +678,7 @@ class LuftTeil:
                 continue
             h = max(0.0, b.hoehe)
             besetzt = (b.fahrer is not None or getattr(b, "besetzt", False)) and not b.kaputt
-            st = int(t * 40.0) % 6
+            st = self._rotor_bild(b, h, besetzt)
             if getattr(b, "ist_kampfheli", False):
                 self._kampfheli_zeichnen(ziel, b, p, h, st, besetzt, ecke)
                 continue
@@ -603,11 +696,39 @@ class LuftTeil:
                                                       int(rotor_boden.y + versatz.y))))
                 s = r.bilder.gedreht(b.bild, b.winkel)
                 ziel.blit(s, s.get_rect(center=(int(p.x), int(p.y - h))))
-            if (h > 2.0 or besetzt) and not b.kaputt:     # das Wrack hat keinen Rotor mehr
+            if not b.kaputt:     # das Wrack hat keinen Rotor mehr
                 rotor = r.bilder.bild("rotor_%d" % st)
                 m = p + pygame.Vector2(-3.4, 0).rotate(b.winkel) - pygame.Vector2(0, h + 6.0)
                 ziel.blit(rotor, rotor.get_rect(center=(int(m.x), int(m.y))))
             self._bomben_fallend_zeichnen(ziel, b, ecke)
+
+    def _rotor_bild(self, b, h: float, besetzt: bool) -> int:
+        """Welches Rotorbild (seit 0.34.196): die Drehzahl laeuft hoch, wenn
+        jemand drin sitzt oder er fliegt (`rotor_anlauf` s), und laeuft nach
+        dem Aussteigen langsam aus (`rotor_auslauf` s) - vorher drehte er
+        sofort voll oder stand. Je Drehzahl eine Stufe Unschaerfe. Nur Bild:
+        Gastgeber und Gast rechnen es jeder aus der Uhr der Welt."""
+        from .art_neue_fahrzeuge import ROTOR_STELLUNGEN, rotor_bild_nr
+        f = b.werte
+        jetzt = self.welt.zeit
+        dt = max(0.0, min(0.1, jetzt - b.__dict__.get("_rotor_t", jetzt)))
+        b._rotor_t = jetzt
+        soll = 0.0
+        if not b.kaputt:
+            soll = 1.0 if h > 2.0 else (f["rotor_boden"] if besetzt else 0.0)
+        n = b.__dict__.get("_rotor_n")
+        if n is None:
+            n = soll                       # zum ersten Mal gesehen: wie er gerade ist
+        elif n < soll:
+            n = min(soll, n + dt / f["rotor_anlauf"])
+        else:
+            n = max(soll, n - dt / f["rotor_auslauf"])
+        b._rotor_n = n
+        w = (b.__dict__.get("_rotor_w", float((id(b) // 16) % 360)) + n * f["rotor_dreh"] * dt) % 360.0
+        b._rotor_w = w
+        stufe = 0 if n < f["rotor_stufen"][0] else (1 if n < f["rotor_stufen"][1] else 2)
+        periode = 360.0 / f["rotor_blaetter"]
+        return rotor_bild_nr(stufe, int((w % periode) / periode * ROTOR_STELLUNGEN) % ROTOR_STELLUNGEN)
 
     def _kampfheli_zeichnen(self, ziel, b, p, h: float, st: int, besetzt: bool, ecke) -> None:
         """Der Kampfheli (seit 0.34.187): in der Luft Schatten, Rumpf samt
@@ -628,8 +749,7 @@ class LuftTeil:
             b.rumpf_zeichnen(r, ziel, oben)
         if not b.kaputt:
             self._kampfheli_schuesse_zeichnen(ziel, b, p, h, ecke)
-            name = ("kampfheli_rotor_%d" % st) if (h > 2.0 or besetzt) else "kampfheli_rotor_still"
-            rotor = r.bilder.bild(name)
+            rotor = r.bilder.bild("kampfheli_rotor_%d" % st)
             m = oben - pygame.Vector2(0, f["rotor_hoehe"])
             ziel.blit(rotor, rotor.get_rect(center=(int(m.x), int(m.y))))
 
@@ -644,7 +764,8 @@ class LuftTeil:
         mund = p + lauf - pygame.Vector2(0, h)
         for e in b.einschlaege:
             u = max(0.0, min(1.0, 1.0 - e[0] / max(0.01, e[1])))
-            ende = pygame.Vector2(e[2], e[3]) - ecke
+            # Auf einen Heli in der Luft endet er auf dessen Hoehe (seit 0.34.196).
+            ende = pygame.Vector2(e[2], e[3] - (e[5] if len(e) > 5 else 0.0)) - ecke
             if e[4] == 0:
                 start = mund
             else:

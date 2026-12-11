@@ -2011,7 +2011,20 @@ LUFT_ZIELEN = dict(
     # Eine erfasste Rakete steigt im Bild zum Heli hoch und ist nach diesem
     # Anteil des Wegs oben (seit 0.34.193): ab da zeigt das Bild den
     # Abstand, nach dem sie trifft oder vorbeigeht.
-    rakete_oben=0.6)
+    rakete_oben=0.6,
+    # Kanone und Raketen des Kampfhelis auf ein Luftziel (seit 0.34.196): so
+    # viel ihres Schadens am Boden. Voll war ein Heli-Duell nach 3 s vorbei -
+    # zu kurz, um es zu sehen oder auszuweichen.
+    heli_waffen=0.45)
+
+# Fliegende Helis stossen aneinander (seit 0.34.196, gemeldet: "zwei Helis
+# fliegen einfach uebereinander, das ist sloppy"). Jeder ist ein Kreis von
+# `anteil` mal seinem luft_radius (die Rotorscheibe); wer ueberlappt, wird
+# auseinandergeschoben, der leichtere weiter (`masse` je Art). Wer schneller
+# als `schaden_ab` px/s aufeinander zufliegt, nimmt je px/s darueber
+# `schaden_je` Schaden, und beide verlieren `bremse` ihres Tempos.
+LUFT_STOSS = dict(anteil=0.85, masse=dict(kampfheli=3.0, tragschrauber=1.0),
+                  schaden_ab=90.0, schaden_je=0.35, bremse=0.5, pause=0.4)
 
 # Ein Fahrzeug von einem Bot der eigenen Seite uebernehmen (seit 0.34.134):
 # E am Wagen wirft ihn hinaus (nicht beim Flakwagen); steigt man aus, steigt er
@@ -2926,6 +2939,9 @@ TRAGSCHRAUBER = dict(
     wrack_zeit=10.0,
     neu_nach=45.0,
     balken_breite=30,
+    # Der Lebensbalken eines Helis (seit 0.34.196) unter seinem Bild in der
+    # Luft - oben stehen die Namen der Besatzung.
+    balken_hoch=-30,
     abheben=100.0,
     flug_hoechst=260.0,
     flug_reise=190.0,
@@ -2943,6 +2959,14 @@ TRAGSCHRAUBER = dict(
     landen_tempo=60.0,
     aufklaerung=300.0,
     aufklaerung_takt=1.0,
+    # Der Bot jagt (seit 0.34.196, gemeldet: "Tragschrauber-Bots machen nichts
+    # Offensives, sie kreisen nur"): ein Gegner am Boden naeher als `bot_jagd`
+    # px ist sein Ziel, alle `bot_jagd_takt` s neu gewaehlt, mit Vorhalt
+    # `bot_vorhalt` s seines Laufs - er fliegt mit Vollgas darueber weg und
+    # wirft. Ohne Gegner wie bisher: zur Front und dort kreisen.
+    bot_jagd=1500.0,
+    bot_jagd_takt=1.0,
+    bot_vorhalt=0.8,
     bomben=2,
     bomben_nachladen=3.0,
     bomben_nachladen_luft=9.0,   # seit 0.34.135: in der Luft laedt er auch nach, langsamer
@@ -2956,6 +2980,22 @@ TRAGSCHRAUBER = dict(
         schwung=0.5,             # seit 0.34.135: so viel vom Tempo des Tragschraubers behaelt die Bombe
                abwurf=(9.0, 8.0), ueberschlag=260.0),
     luft_radius=24.0,         # so gross ist er als Ziel (Pixel um sein Bild)
+    # Der Rotor (seit 0.34.196, luft.LuftTeil._rotor_bild): so viele Grad je
+    # Sekunde bei voller Drehzahl, so viele Sekunden Anlauf und Auslauf, am
+    # Boden mit Fahrer dieser Anteil (der Tragschrauber dreht dort nur mit
+    # dem Vorrotor). Ab den `stufen` der Drehzahl die naechste Unschaerfe.
+    rotor_blaetter=2,
+    rotor_dreh=1100.0,
+    rotor_anlauf=2.0,
+    rotor_auslauf=5.0,
+    rotor_boden=0.5,
+    rotor_stufen=(0.22, 0.6),
+    # Seit 0.34.196 als Rumpf statt Kreis: von `hinten` bis `vorn` entlang
+    # seiner Achse, `halbe Breite` dick (Pixel, wie sein Bild). Schlank, wie
+    # der Rumpf ist (mit `treffer_extra` reicht er bis zur Nase und zum
+    # Heckausleger): breiter, und einer erfassten Rakete war mit keinem Haken
+    # mehr zu entkommen (0.34.193).
+    luft_rumpf=(-24.0, 18.0, 10.0),
     # Abschuss in der Luft (seit 0.34.127, gewuenscht): die Insassen sind
     # sofort tot, das Wrack faellt mit seinem Schwung weiter (`bremse`: so
     # viel Tempo verliert es je Sekunde in der Luft, `schwere` in px/s^2),
@@ -2987,6 +3027,7 @@ KAMPFHELI = dict(
     marke="KH",
     bomben=0,                 # keine Bomben (Tragschrauber.schritt fragt danach)
     name="KAMPFHELI",
+    balken_hoch=-44,
     motor_takt=0.3,
     hoechst=60.0,             # am Boden rollt er nur
     kreis=20.0,
@@ -3010,12 +3051,20 @@ KAMPFHELI = dict(
     landen_tempo=0.0,
     sinken=40.0,
     luft_radius=44.0,
+    luft_rumpf=(-84.0, 62.0, 22.0),   # Heck bis Nase, mit Stummelfluegeln (seit 0.34.196)
     aufklaerung=360.0,
     # Wo die Waffen sitzen (Spielpixel), wie im Bild
     kanone_ort=(47.6, 0.0),
     raketen_ort=((20.4, -23.2), (20.4, 23.2)),     # die Kaesten unter den Fluegeln, vorn
     lenk_ort=((4.2, -31.9), (4.2, -36.4), (4.2, 31.9), (4.2, 36.4)),
     rotor_hoehe=8.0,          # so viel ueber dem Rumpf steht der Rotor im Bild
+    # Vier Blaetter, langsamer als beim Tragschrauber; am Boden mit Pilot
+    # voll (die Turbine laeuft), und er laeuft laenger aus (seit 0.34.196).
+    rotor_blaetter=4,
+    rotor_dreh=900.0,
+    rotor_anlauf=3.0,
+    rotor_auslauf=7.0,
+    rotor_boden=1.0,
     # [LMB] Die Kettenkanone im Kinnturm: dreht zum Zeiger, aber nur `bogen`
     # Grad neben der Nase. Jede Granate schlaegt nach der Flugzeit dort ein,
     # wohin sie zeigt, gestreut um `streuung` Pixel plus `streuung_je_px`
@@ -6946,13 +6995,14 @@ for _i, _n in enumerate((28, 44, 64, 96)):
     BILD_MASS["fx_brand_%d" % _i] = (_n, _n)
 for _i in range(8):
     BILD_MASS["fx_teil_%d" % _i] = (24, 24)
-for _i in range(6):
+# Rotoren (seit 0.34.196): 3 Drehzahlstufen zu je 12 Stellungen.
+for _i in range(36):
     BILD_MASS["rotor_schatten_%d" % _i] = (192, 192)
 for _name in ("tragschrauber", "tragschrauber_fahrer", "tragschrauber_wrack", "tragschrauber_schatten"):
     BILD_MASS[_name] = (160, 160)
 for _team in TEAMS["kombi"]:
     BILD_MASS["tragschrauber_%s_fahrer" % _team["name"].lower()] = (160, 160)
-for _i in range(6):
+for _i in range(36):
     BILD_MASS["rotor_%d" % _i] = (192, 192)
 # Der Kampfhubschrauber (seit 0.34.187, art_kampfheli.py): gut doppelt so lang
 # wie der Tragschrauber, Rotor mit vier Blaettern.
@@ -6963,7 +7013,7 @@ for _team in TEAMS["kombi"]:
     # Der Schuetze vorn (seit 0.34.188): eine Auflage auf den Rumpf.
     BILD_MASS["kampfheli_schuetze_%s_fahrer" % _team["name"].lower()] = (224, 224)
 BILD_MASS["kampfheli_schuetze_fahrer"] = (224, 224)
-for _i in range(6):
+for _i in range(36):
     BILD_MASS["kampfheli_rotor_%d" % _i] = (192, 192)
     BILD_MASS["kampfheli_rotor_schatten_%d" % _i] = (192, 192)
 BILD_MASS["kampfheli_rotor_still"] = (192, 192)
@@ -7308,6 +7358,16 @@ FEUER = dict(
 # Die Anzeige im Gefecht (seit 0.34.92, nach der Skizze): unten links die
 # runde Karte mit der Panzerung als Bogen darum, daneben der Kreis der
 # Faehigkeit mit den Dashes als Bogen. Pixel im 640x360-Bild.
+# Die Konsole im Fahrzeug (seit 0.34.196, fahrzeug_konsole.py): links der
+# Zustand, rechts je Waffe ein Modul. Breiten und Oberkante in Spielpixeln;
+# `einfahren` s gleiten sie nach dem Einsteigen vom Rand herein; nach einem
+# Treffer blinkt der Zustand `treffer_blitz` s rot, nach einem Schuss das
+# Modul `schuss_blitz` s. Die Fahrhilfe unten blendet die letzten
+# `hilfe_aus` s aus.
+KONSOLE = dict(links_breite=72, rechts_breite=96, oben=86, luecke=4,
+               einfahren=0.35, treffer_blitz=0.25, schuss_blitz=0.12,
+               hilfe_aus=0.6)
+
 HUD = dict(
     karte_d=84,               # Durchmesser der runden Karte (seit 0.34.100 groesser, vorher 72)
     karte_x=10,               # ihr linker Rand
