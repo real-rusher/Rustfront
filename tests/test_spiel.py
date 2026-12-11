@@ -24495,8 +24495,12 @@ w178._sl_landeplatz = lambda k_: pygame.Vector2(_feind178.pos)
 w178.sl_landen(_ich178)
 w178._sl_landeplatz = _alt178
 # Gequetscht wird beim Einschlag, nicht beim Abwurf (seit 0.34.182).
+# Auch auf dieselbe Ebene (seit 0.34.195): die Landestelle ist zufaellig, und
+# lag sie auf einem Dach (Ebene 1), stand er darunter auf Ebene 0 - dort
+# trifft sie ihn zu Recht nicht (gesehen im vollen Lauf: 100 -> 100).
 for _ in range(int((K.ABSPRUNG["dauer"] + 0.2) / K.FIXED_DT)):
     _feind178.pos.update(_ich178.pos)
+    _feind178.ebene = _ich178.ebene
     w178.schritt(K.FIXED_DT)
 pruef("... und wer vom anderen Team darunter steht, wird beim Einschlag zerquetscht",
       _feind178.leben < _leben178 or not _feind178.lebt or _feind178.am_boden, "%.0f -> %.0f" % (_leben178, _feind178.leben))
