@@ -26797,6 +26797,251 @@ _tm193._rauchspuren_zeichnen(_bild193, 1.0)
 pruef("... und ist nach `dauer` Sekunden verweht", not _sp193, str(list(_sp193)))
 _tm193.verlassen()
 
+# ── 0.34.195: ÜBERFALL (eine Kolonne ueberfallen) ───────────────────────
+print("\n-- 0.34.195: ÜBERFALL")
+from dustfront import kolonne as _KO195, ueberfall as _UF195, fahrzeug as _FZ195
+_UFK195 = K.UEBERFALL
+_n195 = int(0.6 / K.NETZ["takt"]) + 1     # so viele Schritte: mehr als zwei Takte von UEBERFALL (0.25 s)
+pruef("ÜBERFALL ist eine Spielart unter SCHLACHT (Nachschub, Front) mit eigener Karte HEERSTRASSE",
+      K.MODI["ueberfall"].get("ueberfall") and K.MODI["ueberfall"].get("schlacht")
+      and "heerstrasse" in _R199._karten({}, None))
+_d195 = dict(_R199.vorgabe())
+_R199.verstellen(_d195, "modus", 1)
+while _d195["modus"] != "ueberfall":
+    _R199.verstellen(_d195, "modus", 1)
+pruef("... wer sie waehlt, bekommt die Karte HEERSTRASSE vorgeschlagen, dazu Leben und Startpunkte",
+      _d195["karte"] == "heerstrasse" and int(_d195.get("uf_leben", -1)) == _UFK195["leben"]
+      and int(_d195.get("uf_punkte", -1)) == _UFK195["punkte_start"],
+      "%s %s %s" % (_d195["karte"], _d195.get("uf_leben"), _d195.get("uf_punkte")))
+w195, g195 = _paar59("ueberfall", karte="heerstrasse")
+w195.wunsch = dict(_d195)
+w195._runde_neu()
+for _ in range(8):
+    w195.schritt(K.NETZ["takt"]); g195.schritt(K.NETZ["takt"])
+_kol195 = w195.__dict__.get("uf_kolonne")
+pruef("Die Partie legt die Kolonne an (BLAU)", w195.ueberfall and _kol195 is not None and _kol195.team == 1)
+_menschen195 = [k_ for k_ in w195.kaempfer.values() if not k_.ist_bot]
+pruef("Alle Menschen sind ROT, die Kolonne ist BLAU",
+      len(_menschen195) == 2 and all(k_.team == 0 for k_ in _menschen195)
+      and all(getattr(k_, "uf_kolonne", False) for k_ in w195.kaempfer.values() if k_.team == 1),
+      str([(k_.name, k_.team) for k_ in w195.kaempfer.values() if not k_.ist_bot]))
+_arten195 = {gl_.art for gl_ in _kol195.glieder if gl_.fahrzeug is not None}
+pruef("In der Kolonne faehrt jede Fahrzeugart mit (auch Mechs und beide Hubschrauber)",
+      _arten195 == set(_FZ195.ARTEN), str(sorted(set(_FZ195.ARTEN) - _arten195)))
+_trupps195 = [gl_ for gl_ in _kol195.glieder if gl_.trupp is not None]
+pruef("... dazu mehrere Trupps zu Fuss (Vorhut, Flanken, Reserve, Nachhut) mit je einem Anfuehrer",
+      len(_trupps195) >= 5 and len({gl_.rolle for gl_ in _trupps195}) >= 4
+      and all(gl_.trupp.fuehrer is not None and len(gl_.trupp.lebende()) >= 3 for gl_ in _trupps195),
+      str([(gl_.rolle, len(gl_.trupp.lebende())) for gl_ in _trupps195]))
+pruef("Jedes Glied hat eine Rolle; die Rollen sind verteilt (Spitze, Geleit, Ziel, Flak, Schwer, Luft ...)",
+      {"spitze", "vorhut", "geleit", "ziel", "flanke", "flak", "reserve", "schwer", "nachhut", "luft"}
+      <= {gl_.rolle for gl_ in _kol195.glieder})
+_ziele195 = _kol195.ziele()
+pruef("Drei Zielwagen mit Namen; sie halten `ziel_leben` mal so viel aus",
+      sorted(gl_.ziel_name for gl_ in _ziele195) == sorted(n_ for _a, n_ in _UFK195["ziele"])
+      and all(abs(gl_.fahrzeug.max_leben - _FZ195.neu(gl_.art, pygame.Vector2(0, 0), 0, 0.0).max_leben * _UFK195["ziel_leben"]) < 1.0
+              for gl_ in _ziele195),
+      str([(gl_.ziel_name, gl_.fahrzeug.max_leben) for gl_ in _ziele195]))
+pruef("Der Kolonnenfuehrer faehrt den Stabsfunk",
+      _kol195.fuehrer is not None and _kol195.fuehrer.fahrzeug is not None
+      and _kol195.fuehrer.fahrzeug.art == "funkwagen")
+# Stationen: gesperrt, solange die Kolonne nahe ist (am Start ist keine nah:
+# die erste liegt 800 px weg) - dazu faehrt die Spitze testweise an eine heran.
+_st0_195 = min(w195.uf_stationen(), key=lambda b_: b_.pos.distance_to(_kol195.mitte()))
+_krad195 = [gl_.fahrzeug for gl_ in _kol195.glieder if gl_.art == "krad"][0]
+_krad_alt195 = pygame.Vector2(_krad195.pos)
+_frei0_195 = w195.uf_station_frei(0) and not w195.uf_gesperrt
+_krad195.pos.update(_st0_195.pos + pygame.Vector2(200, 0))
+w195._uf_stationen_pruefen()
+_frei195 = {n_: (ok_, gr_) for _kn, _o, n_, ok_, gr_ in w195.einstiege(0)}
+pruef("Eine Station mit der Kolonne in der Naehe ist gesperrt (KOLONNE NAH), die anderen bleiben frei",
+      _frei0_195 and w195.uf_station_gesperrt(_st0_195.nr)
+      and not _frei195[_st0_195.name][0] and "KOLONNE" in str(_frei195[_st0_195.name][1])
+      and sum(1 for ok_, _g in _frei195.values() if ok_) == len(_frei195) - 1, str(_frei195))
+_krad195.pos.update(_krad_alt195)
+w195._uf_stationen_pruefen()
+_orte195 = [o_ for o_ in (gl_.ort() for gl_ in _kol195.glieder if gl_.lebt() and gl_.rolle != "luft") if o_ is not None]
+pruef("ROT steigt an einer Station weit vor der Kolonne ein (nicht neben ihr)",
+      all(min(o_.distance_to(k_.pos) for o_ in _orte195) > _UFK195["station_sperre"] for k_ in _menschen195),
+      str([int(min(o_.distance_to(k_.pos) for o_ in _orte195)) for k_ in _menschen195]))
+pruef("Jeder Mensch hat die Startpunkte (Regel STARTPUNKTE)",
+      all(k_.schlacht_punkte >= _UFK195["punkte_start"] for k_ in _menschen195),
+      str([k_.schlacht_punkte for k_ in _menschen195]))
+_nah195 = pygame.Vector2(_ziele195[0].fahrzeug.pos) + pygame.Vector2(60, 0)
+pruef("Kein Abwurf auf die Kolonne",
+      w195.belohnung_pruefen(w195.ich, "panzer", _nah195) == "ZU NAH AN DER KOLONNE",
+      w195.belohnung_pruefen(w195.ich, "panzer", _nah195))
+# Leben: bei 6 steigt man nach dem 1. bis 6. Tod wieder ein, nach dem 7. nicht
+_ich195 = w195.ich
+_ich195.tode = _UFK195["leben"]
+_raus_a195 = w195.uf_raus(_ich195)
+_ich195.tode = _UFK195["leben"] + 1
+_raus_b195 = w195.uf_raus(_ich195)
+_ich195.tode = 0
+pruef("Leben: nach dem 6. Tod noch einmal, nach dem 7. ist man raus", not _raus_a195 and _raus_b195)
+# Netz: was der Gast weiss
+for _ in range(10):
+    w195.schritt(K.NETZ["takt"]); g195.schritt(K.NETZ["takt"])
+_gz195 = g195.uf_ziele_jetzt()
+pruef("Der Gast: ÜBERFALL, die drei Ziele mit Ort und Leben, gesperrte Stationen, eigene Leben",
+      g195.ueberfall and len(_gz195) == 3
+      and sorted(z_[0] for z_ in _gz195) == sorted(n_ for _a, n_ in _UFK195["ziele"])
+      and g195.uf_gesperrt == set(w195.uf_gesperrt)
+      and g195.uf_leben_rest(g195.ich) == _UFK195["leben"]
+      and g195._uf_anzeige().get("form"),
+      "%s %s %s" % (_gz195, g195.__dict__.get("uf_gesperrt"), g195.__dict__.get("uf_leben_gast")))
+_bild195 = pygame.Surface((K.GAME_W, K.GAME_H))
+g195.zeichnen(_bild195, 0.0)
+w195.zeichnen(_bild195, 0.0)
+pruef("... und zeichnet ohne die Uhr der SCHLACHT (die Kolonne hat ihre eigene Zeit)",
+      not g195.anzeige._mit_uhr(g195) if hasattr(g195, "anzeige") and hasattr(g195.anzeige, "_mit_uhr") else True)
+# Die Kolonne zieht in Formation an
+_kopf0_195 = _kol195.kopf
+for _ in range(int(20.0 / K.NETZ["takt"])):
+    w195.schritt(K.NETZ["takt"]); g195.schritt(K.NETZ["takt"])
+pruef("Nach 20 s: die Kolonne faehrt (der Kopf ist weiter, die Reihe zieht sich auseinander)",
+      _kol195.kopf > _kopf0_195 + 200.0 and _kol195.dehnung > _KO195.KO["aufmarsch_dehnung"] + 0.1,
+      "kopf %.0f -> %.0f, dehnung %.2f, form %s" % (_kopf0_195, _kol195.kopf, _kol195.dehnung, _kol195.form))
+# Sprengfalle vorn (ohne Schuetzen) - und eine eigene Granate zaehlt nicht
+_spitze195 = [gl_ for gl_ in _kol195.glieder if gl_.rolle == "spitze" and gl_.lebt()][0]
+_eigen195 = [k_ for k_ in w195.kaempfer.values() if k_.team == 1 and k_.lebt][0]
+w195.welt.explosion(_spitze195.ort() + pygame.Vector2(0, 30), 0, 50.0, "spreng", _eigen195)
+_kol195._takt = 0.0
+_kol195.schritt(0.01)
+pruef("Eine eigene Granate an der Spitze ist keine Sprengfalle",
+      not any(e_[2] == "falle" for e_ in _kol195.einschlaege), str(_kol195.einschlaege))
+w195.welt.explosion(_spitze195.ort() + pygame.Vector2(0, 30), 0, 50.0, "spreng")
+_kol195._takt = 0.0
+_kol195.schritt(0.01)
+pruef("Ein Knall an der Spitze ohne Schuetzen: SPRENGFALLE, die Kolonne faehrt in einer Spur",
+      any(e_[2] == "falle" for e_ in _kol195.einschlaege) and _kol195.minen_bis > w195.welt.zeit
+      and _kol195._form_wunsch(w195.welt.zeit)[0] in ("minen", "igel", "kontakt", "halt", "aufgelockert"),
+      "%s %s" % (_kol195.einschlaege, _kol195._form_wunsch(w195.welt.zeit)))
+# Ein Zielwagen, der viel abbekommen hat, rueckt in die Mitte
+_z195 = _ziele195[-1]
+_vers195 = _z195.versatz
+_z195.fahrzeug.leben = _z195.fahrzeug.max_leben * 0.3
+_kol195._takt = 0.0
+_kol195.schritt(0.01)
+pruef("Ein angeschlagener Zielwagen rueckt in die Mitte der Reihe",
+      _z195.in_mitte and (_z195.versatz != _vers195 or "MITTE" in _kol195.angekuendigt),
+      "%s %.0f -> %.0f" % (_kol195.angekuendigt, _vers195, _z195.versatz))
+_z195.fahrzeug.leben = _z195.fahrzeug.max_leben
+# Igel: Feind von drei Seiten
+_rot195 = [k_ for k_ in w195.kaempfer.values() if k_.team == 0 and k_.lebt][:3]
+_m195 = _kol195.mitte()
+_s195, _ = _kol195.weg.projektion(_m195)
+_p195, _r195 = _kol195.weg.punkt(_s195)
+_q195 = pygame.Vector2(-_r195.y, _r195.x)
+_alt_orte195 = [pygame.Vector2(k_.pos) for k_ in _rot195]
+for k_, d_ in zip(_rot195, (_r195 * 300.0, _q195 * 300.0, -_q195 * 300.0)):
+    _kol195.lage[k_] = dict(ort=_m195 + d_, zeit=w195.welt.zeit, art="fuss", gewicht=_KO195.KO["gewicht"]["fuss"])
+pruef("Feind von drei Seiten: IGEL (die Ziele in die Mitte, alle im Ring)",
+      len(_rot195) == 3 and _kol195._form_wunsch(w195.welt.zeit)[0] == "igel",
+      str(_kol195._form_wunsch(w195.welt.zeit)))
+_kol195.lage.clear()
+# Der Fuehrer faellt: eine Weile fuehrungslos, dann uebernimmt der Naechste
+_f195 = _kol195.fuehrer
+_wagen_f195 = _f195.fahrzeug
+_f195.leben = 0.0                      # im Wagen schuetzt ihn das Blech: so faellt er wirklich
+_f195.sterben(None)
+for _ in range(int(1.5 / K.FIXED_DT)):
+    w195.schritt(K.FIXED_DT)
+pruef("Der Kolonnenfuehrer faellt: KOLONNENFÜHRER GEFALLEN, die Kolonne ist eine Weile fuehrungslos",
+      _kol195.fuehrungslos and any("GEFALLEN" in t_ for _z, t_ in _kol195.funk), str(_kol195.funk[-3:]))
+for _ in range(int((_KO195.KO["fuehrer_pause"] + 1.5) / K.FIXED_DT)):
+    w195.schritt(K.FIXED_DT)
+pruef("... dann fuehrt der Naechste, und fuer den Stabsfunk wird ein Ersatzfahrer geschickt",
+      _kol195.fuehrer is not None and _kol195.fuehrer is not _f195 and _kol195.fuehrer.lebt
+      and (any(k_.__dict__.get("kolonne_ersatz") is _wagen_f195 for k_ in w195.kaempfer.values())
+           or (_wagen_f195.fahrer is not None and _wagen_f195.fahrer.lebt)),
+      "%s %s" % (_kol195.fuehrer and _kol195.fuehrer.name, _kol195.funk[-3:]))
+# Ziele zerstoeren: Punkte fuer alle von ROT, fuer den Schuetzen mehr, am Ende gewinnt ROT
+_p0_195 = {k_.nummer: k_.schlacht_punkte for k_ in _menschen195}
+_ziele195[0].fahrzeug.schaden(_ziele195[0].fahrzeug.leben + 1000.0, None, _ich195)
+for _ in range(_n195):
+    w195.schritt(K.NETZ["takt"]); g195.schritt(K.NETZ["takt"])
+_st195 = dict(w195.uf_status)
+pruef("Ein Ziel zerstoert: Punkte fuer jeden von ROT, fuer den Schuetzen noch einmal",
+      _st195[_ziele195[0].ziel_name] == _UF195.ZERSTOERT
+      and all(k_.schlacht_punkte - _p0_195[k_.nummer] >= _UFK195["punkte"]["ziel"] for k_ in _menschen195)
+      and _ich195.schlacht_punkte - _p0_195[_ich195.nummer]
+      >= _UFK195["punkte"]["ziel"] + _UFK195["punkte"]["ziel_selbst"],
+      "%s %s" % (_st195, [(k_.schlacht_punkte - _p0_195[k_.nummer]) for k_ in _menschen195]))
+for gl_ in _ziele195[1:]:
+    gl_.fahrzeug.schaden(gl_.fahrzeug.leben + 1000.0, None, _ich195)
+for _ in range(_n195):
+    w195.schritt(K.NETZ["takt"]); g195.schritt(K.NETZ["takt"])
+pruef("Alle Ziele zerstoert: ROT gewinnt (ALLE ZIELE ZERSTÖRT)",
+      w195.vorbei and w195.sieger_team == 0 and w195.__dict__.get("uf_ende") == "ALLE ZIELE ZERSTÖRT",
+      "%s %s" % (w195.vorbei, w195.__dict__.get("uf_ende")))
+# Eine neue Partie: die Ziele erreichen das Depot - dann BLAU
+w195._runde_neu()
+for _ in range(_n195):
+    w195.schritt(K.NETZ["takt"]); g195.schritt(K.NETZ["takt"])
+_kol2_195 = w195.uf_kolonne
+pruef("Neue Partie: eine neue Kolonne, die alte ist weg (keine Wagen der alten mehr)",
+      _kol2_195 is not _kol195 and not any(b_.__dict__.get("kolonne") is not None
+                                            and b_.kolonne.kolonne is _kol195 for b_ in w195.fahrzeuge))
+for gl_ in _kol2_195.ziele():
+    gl_.durch = True
+for _ in range(_n195):
+    w195.schritt(K.NETZ["takt"]); g195.schritt(K.NETZ["takt"])
+pruef("Die Ziele im Depot: BLAU gewinnt (DIE KOLONNE HAT DAS DEPOT ERREICHT)",
+      w195.vorbei and w195.sieger_team == 1 and "DEPOT" in str(w195.__dict__.get("uf_ende")),
+      str(w195.__dict__.get("uf_ende")))
+w195._runde_neu()
+for _ in range(_n195):
+    w195.schritt(K.NETZ["takt"]); g195.schritt(K.NETZ["takt"])
+w195.uf_rest = 0.1
+for _ in range(_n195):
+    w195.schritt(K.NETZ["takt"]); g195.schritt(K.NETZ["takt"])
+pruef("Die Zeit ist um: BLAU gewinnt (ZEIT ABGELAUFEN)",
+      w195.vorbei and w195.sieger_team == 1 and w195.__dict__.get("uf_ende") == "ZEIT ABGELAUFEN",
+      str(w195.__dict__.get("uf_ende")))
+w195.verlassen(); g195.verlassen()
+
+# Testmodus: die Kolonne aus dem Spawner, die Ausloeser im Menue
+_tm195 = _TM59.Testmodus(app, karte="heerstrasse")
+_e195 = _tm195._eintrag("ÜBERFALL: KOLONNE")
+pruef("Testmodus: Spawner NACHSCHUB > ÜBERFALL: KOLONNE (Seite, Richtung, Umfang)",
+      _e195 is not None and _e195.gruppe == "NACHSCHUB"
+      and {"team", "winkel", "umfang"} <= set(_e195.optionen))
+_tm195._sp_werte.setdefault(_e195.name, {})["umfang"] = _TM59.OPTIONEN["umfang"][1]().index("klein")
+_tm195._sp_werte[_e195.name]["team"] = 1
+_tm195._bot_rnd.seed(195)
+_start195 = pygame.Vector2(_tm195.uf_strasse()[0]) if hasattr(_tm195, "uf_strasse") else pygame.Vector2(400, 400)
+_tm195.spawnen(_e195, pos=_start195, ebene=0)
+_tk195 = _tm195.__dict__.get("uf_test_kolonne")
+pruef("... setzt eine kleine Kolonne (Krad, Trupp, Panzerwagen, Munitionstross, Trupp) an den Zeiger",
+      _tk195 is not None and [gl_.art for gl_ in _tk195.glieder] == [a_ for _r, a_ in K.KOLONNE["test_klein"]]
+      and _tk195.ziele() and _tk195.ziele()[0].ziel_name == "MUNITIONSTROSS",
+      str(_tk195 and [gl_.art for gl_ in _tk195.glieder]))
+_zeilen195 = [z_[0] for z_ in _tm195._menue_zeilen()]
+pruef("... Menuezeile KOLONNE (ENTER) mit den Ausloesern", "uf" in _zeilen195)
+for _ in range(int(6.0 / K.FIXED_DT)):
+    _tm195.schritt(K.FIXED_DT)
+pruef("... die Testkolonne faehrt los", _tk195.kopf > K.KOLONNE["aufmarsch_dehnung"] * _tk195.laenge_reihe + 60.0 + 40.0,
+      "%.0f" % _tk195.kopf)
+_text195 = _tm195.kolonne_pruefen("falle")
+_tk195._takt = 0.0
+_tm195.schritt(K.FIXED_DT)
+pruef("... SPRENGFALLE VOR DEM KOPF: die Kolonne merkt die Falle",
+      "SPRENGFALLE" in _text195 and _tk195.minen_bis > _tm195.welt.zeit, _text195)
+_text195 = _tm195.kolonne_pruefen("ziel")
+_tk195._takt = 0.0
+_tm195.schritt(K.FIXED_DT)
+pruef("... ZIEL ANSCHLAGEN: der Zielwagen auf 35 %", "35" in _text195
+      and _tk195.ziele()[0].fahrzeug.leben <= _tk195.ziele()[0].fahrzeug.max_leben * 0.36, _text195)
+_tm195.info = 1
+_tm195.zeichnen(pygame.Surface((K.GAME_W, K.GAME_H)), 1.0)
+_wagen195 = [gl_.fahrzeug for gl_ in _tk195.glieder if gl_.fahrzeug is not None]
+_text195 = _tm195.kolonne_pruefen("weg")
+pruef("... KOLONNE WEG nimmt Wagen und Leute heraus",
+      "uf_test_kolonne" not in _tm195.__dict__ and not any(b_ in _tm195.fahrzeuge for b_ in _wagen195)
+      and not any(getattr(k_, "uf_kolonne", False) for k_ in _tm195.kaempfer.values()), _text195)
+_tm195.verlassen()
+
 print()
 print("FEHLER:", fails or "keine")
 pygame.quit()

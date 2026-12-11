@@ -67,6 +67,7 @@ from .lobby import LobbyTeil, lobby_regeln
 from .schlacht import SchlachtTeil
 from .front import FrontTeil
 from .stellung import StellungTeil
+from .ueberfall import UeberfallTeil
 from .evakuierung import EvakuierungTeil
 from .mechkoenig import MechkoenigTeil
 from .konvoi import KonvoiTeil
@@ -899,7 +900,7 @@ def _version_kleiner(a: str, b: str) -> bool:
     return teile(a) < teile(b)
 
 
-class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTeil, EvakuierungTeil, MechkoenigTeil, KonvoiTeil, BeutezugTeil,
+class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTeil, UeberfallTeil, EvakuierungTeil, MechkoenigTeil, KonvoiTeil, BeutezugTeil,
               SturmlandungTeil, AbsprungTeil, TruppenkapselTeil,
               FrontTeil, FrontKarteTeil,
               WerferKarteTeil, LuftTeil, GastTeil, WirtTeil):
@@ -2199,6 +2200,10 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         Mitte, von dort - oder wenn er schon weiter ist - zur Basis der
         anderen Seite (gewuenscht: "nicht die ganze Map absuchen"). (Ort,
         Ebene) oder None ausserhalb der Schlacht."""
+        if self.ueberfall and 0 <= getattr(k, "team", -1) < 2:
+            ziel = self.uf_bot_ziel(k)     # UEBERFALL (seit 0.34.195): zu den Zielen der Kolonne
+            if ziel is not None:
+                return ziel
         if self.konvoi and 0 <= getattr(k, "team", -1) < 2:
             return self.konvoi_ziel(k)     # KONVOI (seit 0.34.176): zum Wagen
         if self.sturmlandung and 0 <= getattr(k, "team", -1) < 2:
@@ -2370,7 +2375,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         STELLUNG nur fuer die Angreifer (die Kameraden bleiben, wie sie sind)."""
         if not getattr(self, "regeln", {}).get("stufen") or not getattr(k, "ist_bot", False):
             return 1.0, 1.0
-        if self.stellung and getattr(k, "team", -1) == 0:
+        if (self.stellung or self.ueberfall) and getattr(k, "team", -1) == 0:
             return 1.0, 1.0
         s = getattr(self, "stufe", None) or K.SCHWIERIGKEIT[K.SCHWIERIGKEIT_VORGABE]
         return float(s.get("bot_fehler", 1.0)), float(s.get("bot_reaktion", 1.0))
@@ -2515,8 +2520,8 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         """
         if not self.mit_teams:
             return -1
-        if self.stellung:
-            return 0              # STELLUNG (seit 0.34.173): alle Menschen halten die Festung
+        if self.stellung or self.ueberfall:
+            return 0              # STELLUNG (seit 0.34.173), UEBERFALL (0.34.195): alle Menschen in ROT
         groessen = [0] * len(K.TEAMS["namen"])
         for k in self.kaempfer.values():
             if 0 <= k.team < len(groessen):
@@ -2557,9 +2562,9 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         leute = sorted((k for k in self.kaempfer.values()
                         if not getattr(k, "ist_bot", False)),
                        key=lambda k: k.nummer)
-        if self.stellung:
+        if self.stellung or self.ueberfall:
             for k in leute:
-                k.team = 0        # STELLUNG: alle Menschen in ROT, BLAU sind nur die Wellen
+                k.team = 0        # STELLUNG, UEBERFALL: alle Menschen in ROT, BLAU sind die Wellen / die Kolonne
             return
         # Wer noch keine Mannschaft hat - etwa, weil er aus der Lobby kommt,
         # wo es keine gibt -, bekommt zuerst die, die er sich beim
@@ -5187,6 +5192,8 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         if self.schlacht:
             self.schlacht_schritt(dt)
             self.stellung_schritt(dt)         # STELLUNG (seit 0.34.173): Wellen und Bauzeit
+        if self.schlacht or self.__dict__.get("uf_test_kolonne") is not None:
+            self.ueberfall_schritt(dt)        # UEBERFALL (seit 0.34.195): die Kolonne (auch im Testmodus)
             for b in self.fahrzeuge:
                 if b.fahrer is not None and not b.kaputt:
                     b._zuletzt_team = (getattr(b.fahrer, "team", -1), self.welt.zeit)
@@ -6154,6 +6161,8 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                 continue
             if self.regeln["revive"]:
                 continue          # in pve steigt niemand von selbst wieder ein
+            if self.ueberfall and self.uf_tot(k, dt):
+                continue          # UEBERFALL: keine Leben mehr, oder alle Stationen gesperrt
             k.wieder_in -= dt
             if k.wieder_in <= 0 and not self.vorbei:
                 if getattr(k, "verstaerkung", False):
@@ -6280,8 +6289,8 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         if self.vorbei or not self.kaempfer or self.in_lobby:
             return
         self.runden_alter = getattr(self, "runden_alter", 0.0) + dt
-        if self.stellung:
-            return                # STELLUNG endet selbst (stellung_schritt): gehalten oder gefallen
+        if self.stellung or self.ueberfall:
+            return                # STELLUNG / UEBERFALL enden selbst (stellung_schritt, ueberfall_schritt)
         if self.konvoi or self.sturmlandung:
             return                # KONVOI / STURMLANDUNG enden selbst (Ziel, Zeit, Masten)
         if self.mechkoenig and self.ende_art != "zeit":
@@ -8515,6 +8524,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         self.runden_pause = 0.0
         self.sieger_team = -1
         self.welle = 0
+        self.uf_zuruecksetzen()       # UEBERFALL: die Kolonne kommt im ersten Schritt neu
         self.pause_rest = self.stufe["pause"]
         self.vorbei = False
         self.gewonnen = False
@@ -8587,6 +8597,15 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             self._regeln_anlegen(k)
             k.lebt = True
             self._wieder_einsteigen(k)
+        if self.ueberfall and self.ist_gastgeber:
+            # UEBERFALL (seit 0.34.195): die Kolonne steht, bevor die Runde
+            # laeuft, und ROT steigt noch einmal ein - an der Station vor ihr
+            # (vorher, ohne Kolonne, an der ersten, mitten in ihr Feuer).
+            self.ueberfall_anlegen()
+            self._uf_stationen_pruefen()
+            for k in list(self.kaempfer.values()):
+                if k.team == 0:
+                    self._wieder_einsteigen(k)
 
         if self.in_lobby:
             self._lobby_bestuecken()
@@ -8725,6 +8744,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             self._anzeige(ziel)
             self.front_leiste(ziel)
             self.stellung_zeichnen(ziel)      # STELLUNG: Welle und Bauzeit oben
+            self.uf_zeichnen(ziel)            # UEBERFALL: Ziele, Kolonne, Leben oben
             self.evak_zeichnen(ziel)          # EVAKUIERUNG: Auftrag oben
             self.mk_merken()
             self.mk_zeichnen(ziel)            # MECHKOENIG: Stand oben, Pfeil zum Mech
@@ -9256,6 +9276,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         self.front_boden_zeichnen(flaeche, ebene, ecke)
         self.evak_boden_zeichnen(flaeche, ebene, ecke)     # EVAKUIERUNG: Relais und Landezone
         self.stellung_boden_zeichnen(flaeche, ebene, ecke)  # STELLUNG: Landezonen (seit 0.34.185)
+        self.uf_boden_zeichnen(flaeche, ebene, ecke)        # UEBERFALL: Ziele und Stationen
         self._zonenkreis_zeichnen(flaeche, ebene, ecke)
 
     def _zonenkreis_zeichnen(self, flaeche, ebene: int, ecke) -> None:

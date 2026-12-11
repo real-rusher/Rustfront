@@ -166,6 +166,9 @@ OPTIONEN = {
               lambda v: "%d %%" % round(v * 100)),
     "ki": ("KI", lambda: [True, False], lambda v: "AN" if v else "AUS"),
     "winkel": ("RICHTUNG", lambda: [0, 90, 180, 270], lambda v: "%d GRAD" % v),
+    # Seit 0.34.195: wie gross die Kolonne aus UEBERFALL wird.
+    "umfang": ("UMFANG", lambda: ["klein", "ganz"],
+               lambda v: "KLEIN (5 GLIEDER)" if v == "klein" else "GANZ (WIE IM SPIEL)"),
     "zuender": ("ZÜNDER", lambda: ["liegt", "sofort"],
                 lambda v: "LIEGT, ZÜNDET" if v == "liegt" else "SOFORT"),
     # Seit 0.34.29: klassische oder zielorientierte KI (bot_goap.py).
@@ -418,6 +421,10 @@ def eintraege() -> list:
         # STURMLANDUNG (seit 0.34.178): ein Funkmast der gewaehlten Seite.
         Eintrag("STURMLANDUNG: FUNKMAST", "NACHSCHUB", ("team",),
                 lambda t, p, e, w: t.funkmast_setzen(p, w), mehrfach=False),
+        # UEBERFALL (seit 0.34.195): die Kolonne in Formation, auf einer Route
+        # vom Zeiger aus in RICHTUNG (ueber das Wegenetz).
+        Eintrag("ÜBERFALL: KOLONNE", "NACHSCHUB", ("team", "winkel", "umfang"),
+                lambda t, p, e, w: t.kolonne_setzen(p, w), mehrfach=False),
         Eintrag("STELLUNG: ANGRIFFSTRUPP", "NACHSCHUB", ("team",),
                 lambda t, p, e, w: t.angriffstrupp_setzen(p, w), mehrfach=False),
         # STELLUNG (seit 0.34.185): eine angekuendigte Landung wie in den
@@ -1800,6 +1807,7 @@ class Testmodus(Gefecht):
         self._bot_rollen = {}
         self._trupps = []
         self._funknetz = []
+        self.__dict__.pop("uf_test_kolonne", None)
         self.zone_aus()
         self.melde("ALLES WEG")
 
@@ -2195,7 +2203,8 @@ class Testmodus(Gefecht):
         ("GOTT", ("gott:",)),
         ("KI DER BOTS", ("ki", "ki_daten", "erzwingen", "innen", "verwundete", "sprint", "fliehen",
                          "uebermut", "vielfalt", "panzerjaeger", "vorstoss", "armee_modus")),
-        ("WELT", ("wellen", "beute", "munition", "nachschub", "entf", "kante", "anzuenden", "evak", "mk", "kv", "bz")),
+        ("WELT", ("wellen", "beute", "munition", "nachschub", "entf", "kante", "anzuenden", "evak", "mk", "kv", "bz",
+                  "uf")),
         ("FRONT", ("front", "front_punkte")),
     )
     MENUE_ZEILE = 16              # Hoehe einer Zeile (vorher 8 bis 11 - alles in einer Spalte)
@@ -2451,6 +2460,9 @@ class Testmodus(Gefecht):
             ("kv", "KONVOI HIER", ("%d %%" % int(100 * self.kv_anteil())) if self.__dict__.get("kv_test") else "AUS"),
             # Seit 0.34.177: BEUTEZUG - ein erlegter Boss bringt dem Team des Schuetzen einen Mech.
             ("bz", "BEUTEZUG: BOSS BRINGT MECH", "AN" if self.__dict__.get("bz_test") else "AUS"),
+            # Seit 0.34.195: die Kolonne aus UEBERFALL auf die Probe stellen
+            # (PFEILE: was, ENTER: ausloesen) - gesetzt wird sie im Spawner.
+            ("uf", "KOLONNE (ENTER): " + self._uf_test_art()[1], self._uf_test_text()),
             ("anzuenden", "HOLZKISTEN IM BILD ANZÜNDEN", "%d BRENNEN" % sum(
                 len(getattr(e_, "glut", {}) or {}) for e_ in self.welt.ebenen)),
             ("wellen", "ZOMBIEWELLEN", "AN" if self.wellen_an else "AUS"),
@@ -2534,6 +2546,106 @@ class Testmodus(Gefecht):
         wert = K.TESTMODUS["bildraten"][self.bildrate_nr]
         self.app.fps_grenze = wert or int(self.app.opt["bildrate"] or 0)
 
+    # ---- UEBERFALL: die Kolonne (seit 0.34.195) ----------------------------------
+    UF_TEST = (("falle", "SPRENGFALLE VOR DEM KOPF"), ("sperre", "STRASSE VOR DEM KOPF SPERREN"),
+               ("fuehrer", "FÜHRER AUSSCHALTEN"), ("ziel", "EIN ZIEL ANSCHLAGEN"),
+               ("fahrer", "FAHRER EINES ZIELS AUSSCHALTEN"), ("weg", "KOLONNE ENTFERNEN"))
+
+    def _uf_test_art(self) -> tuple:
+        return self.UF_TEST[self.__dict__.get("_uf_test_nr", 0) % len(self.UF_TEST)]
+
+    def _uf_test_text(self) -> str:
+        kol = self.__dict__.get("uf_test_kolonne")
+        if kol is None:
+            return "KEINE - SPAWNER: NACHSCHUB"
+        return "%s, %d PX/S" % (kol.form_text(), int(kol.tempo))
+
+    def kolonne_setzen(self, pos, w: dict):
+        """Eine Kolonne wie in UEBERFALL (seit 0.34.195): die Route geht vom
+        Zeiger aus in RICHTUNG, so weit es geht (Wegenetz), am Ende ein Depot.
+        KLEIN: Krad, Trupp, Panzerwagen, Munitionstross, Trupp; GANZ: die
+        Aufstellung aus K.KOLONNE. Eine alte Testkolonne geht."""
+        from .armee import route_suchen
+        from .kolonne import Kolonne
+        self.kolonne_pruefen("weg")
+        team = int(w.get("team", 1)) if str(w.get("team", 1)).lstrip("-").isdigit() else 1
+        team = team if team in (0, 1) else 1
+        start = pygame.Vector2(pos)
+        richtung = pygame.Vector2(1, 0).rotate(float(w.get("winkel", 0) or 0))
+        e = self.welt.ebene(0)
+        weite = K.KOLONNE["test_weite"]
+        ende = start + richtung * weite
+        ende.x = max(K.TILE * 2.0, min(e.pixel_breite - K.TILE * 2.0, ende.x))
+        ende.y = max(K.TILE * 2.0, min(e.pixel_hoehe - K.TILE * 2.0, ende.y))
+        netz = self.welt.fahrwege
+        a = netz.naechste_frei(0, start) or start
+        b = netz.naechste_frei(0, ende) or ende
+        route = route_suchen(self.welt, 0, pygame.Vector2(a), pygame.Vector2(b))
+        if len(route) < 2 or sum(route[i].distance_to(route[i + 1]) for i in range(len(route) - 1)) < 600.0:
+            self.melde("KOLONNE: HIER IST KEIN WEG (ZU KURZ)")
+            return None
+        depot = pygame.Rect(int(route[-1].x) - 4 * K.TILE, int(route[-1].y) - 4 * K.TILE, 8 * K.TILE, 8 * K.TILE)
+        kol = Kolonne(self, team, route, [], depot, random.Random(self._bot_rnd.random()))
+        aufstellung = K.KOLONNE["test_klein"] if w.get("umfang", "klein") == "klein" else K.KOLONNE["aufstellung"]
+        kol.aufstellen(aufstellung, K.KOLONNE["trupp"], {art: name for art, name in K.UEBERFALL["ziele"]})
+        self.uf_test_kolonne = kol
+        self.welt.explosion_log = []
+        self.melde("KOLONNE: %d GLIEDER, %d PX ROUTE" % (len(kol.glieder), int(kol.weg.laenge)))
+        return kol
+
+    def kolonne_pruefen(self, art: str) -> str:
+        """Die Ausloeser der Menuezeile KOLONNE (seit 0.34.195)."""
+        kol = self.__dict__.get("uf_test_kolonne")
+        if kol is None:
+            return "KEINE KOLONNE - SPAWNER: NACHSCHUB > ÜBERFALL: KOLONNE"
+        if art == "weg":
+            for gl in kol.glieder:
+                for m in gl.leute():
+                    self._bot_weg(m)
+                b = gl.fahrzeug
+                if b is not None:
+                    b.lebt = False
+                    if b in self.fahrzeuge:
+                        self.fahrzeuge.remove(b)
+            self.__dict__.pop("uf_test_kolonne", None)
+            return "KOLONNE ENTFERNT"
+        if art == "falle":
+            p, r = kol.weg.punkt(min(kol.weg.laenge, kol.kopf + 120.0))
+            self.welt.explosion(p, 0, 60.0, "spreng")
+            return "SPRENGFALLE VOR DEM KOPF"
+        if art == "sperre":
+            s0 = min(kol.weg.laenge - 10.0, kol.kopf + K.KOLONNE["sperre_vor"] * 0.7)
+            p, r = kol.weg.punkt(s0)
+            quer = pygame.Vector2(-r.y, r.x)
+            n = 0
+            for i in range(-6, 7):
+                q = p + quer * (i * K.TILE)
+                for vor in (0, 1):
+                    q2 = q + r * (vor * K.TILE)
+                    if self.welt.kachel_aendern(0, int(q2.x // K.TILE), int(q2.y // K.TILE), K.WAND):
+                        n += 1
+            return "STRASSE GESPERRT (%d STEINE)" % n
+        if art == "fuehrer":
+            f = kol.fuehrer
+            if f is None or not f.lebt:
+                return "KEIN FÜHRER"
+            self.toeten(f)              # im Wagen schuetzt ihn die Panzerung - so faellt er wirklich
+            return "FÜHRER %s AUSGESCHALTET" % f.name.replace("BOT-", "")
+        ziele = [gl for gl in kol.ziele() if gl.lebt() and not gl.durch]
+        if not ziele:
+            return "KEIN ZIEL MEHR"
+        gl = ziele[0]
+        if art == "ziel":
+            gl.fahrzeug.leben = gl.fahrzeug.max_leben * 0.35
+            return "%s AUF 35 %%" % gl.ziel_name
+        if art == "fahrer":
+            f = gl.fahrzeug.fahrer
+            if f is None:
+                return "%s HAT KEINEN FAHRER" % gl.ziel_name
+            self.toeten(f)
+            return "FAHRER VON %s AUSGESCHALTET" % gl.ziel_name
+        return ""
+
     def _kante_art(self) -> str:
         from . import fahrzeug as fahrzeug_modul
         arten = [a for a in sorted(fahrzeug_modul.ARTEN) if a not in ("tragschrauber", "kampfheli")]
@@ -2581,6 +2693,12 @@ class Testmodus(Gefecht):
         return b
 
     def menue_wirken(self, schluessel: str, schritt: int = 1, ausloesen: bool = False) -> None:
+        if schluessel == "uf":
+            if ausloesen:
+                self.melde(self.kolonne_pruefen(self._uf_test_art()[0]))
+            else:
+                self._uf_test_nr = self.__dict__.get("_uf_test_nr", 0) + schritt
+            return
         if schluessel == "kante":
             if ausloesen:
                 self.kante_sturz()
@@ -3121,6 +3239,9 @@ class Testmodus(Gefecht):
                                  ausrichtung="mitte")
         if self.front_an and self.blick == 0:
             self._front_info(ziel)
+        kol = self.__dict__.get("uf_test_kolonne") or self.__dict__.get("uf_kolonne")
+        if kol is not None and self.blick == 0:
+            kol.info_zeichnen(ziel, kam.zu_bild)    # UEBERFALL (seit 0.34.195): Plaetze, Form, Lage
         self._schreiter_info(ziel)
         self._kampfheli_info(ziel)
         self._raketen_info(ziel)

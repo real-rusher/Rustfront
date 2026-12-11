@@ -2025,6 +2025,272 @@ def einweg_erfassen():
 # Armeen (seit 0.34.161, experimentell): armee.py, seele.py
 # ══════════════════════════════════════════════════════════════════
 
+# ══════════════════════════════════════════════════════════════════
+# UEBERFALL (seit 0.34.195): die Kolonne auf der HEERSTRASSE
+# ══════════════════════════════════════════════════════════════════
+UF_SEEDS = (71, 72, 73)
+
+
+def _uf_neu(seed, umfang="ganz"):
+    """Die Kolonne wie in einer Partie UEBERFALL, auf ihrer Route der Karte
+    HEERSTRASSE, im Testmodus (ohne die Wagen der Karte)."""
+    from dustfront.kolonne import Kolonne
+    from dustfront.ueberfall import strecke_lesen
+    random.seed(seed)
+    tm = TM.Testmodus(app, karte="heerstrasse")
+    tm._bot_rnd.seed(seed)
+    ENT.RND.seed(seed)
+    tm.rnd.seed(seed)
+    tm.wiedereinstieg = False
+    for b in list(tm.fahrzeuge):
+        tm.loeschen(b)
+    umwege = [strecke_lesen(tm._uf_kopf().get("umweg%d" % i)) for i in range(1, 5)]
+    kol = Kolonne(tm, 1, tm.uf_strasse(), [u for u in umwege if len(u) >= 2], tm.uf_depot(),
+                  random.Random(seed))
+    kol.aufstellen(K.KOLONNE["aufstellung"] if umfang == "ganz" else K.KOLONNE["test_klein"],
+                   K.KOLONNE["trupp"], {a: n for a, n in K.UEBERFALL["ziele"]})
+    tm.uf_test_kolonne = kol
+    tm.welt.explosion_log = []
+    return tm, kol
+
+
+def _uf_quer(kol, ort):
+    """Ein Punkt auf der Route bei `ort`, die Richtung dort und quer dazu."""
+    s, _ab = kol.weg.projektion(ort)
+    p, r = kol.weg.punkt(s)
+    return p, r, pygame.Vector2(-r.y, r.x)
+
+
+def _uf_rote(tm, orte):
+    return [tm.bot_setzen(pygame.Vector2(tm.welt.landeplatz(o, 12.0, 0)), 0, {"team": 0, "hirn": "goap"})
+            for o in orte]
+
+
+def ueberfall_marsch():
+    """Gewuenscht (0.34.195): "eine Kolonne ... mit vielen Bots und
+    Fahrzeugen (alle sollen vertreten sein und laufende Bots), die sich in
+    einer Formation bewegt". Ohne Feind: sie faehrt an, die Reihe zieht sich
+    auseinander, jeder bleibt an seinem Platz, die Reihenfolge stimmt, die
+    Hubschrauber kreisen ueber ihr, und keiner faehrt einem anderen ins Blech."""
+    print("\n-- UEBERFALL: die Kolonne marschiert in Formation")
+    for seed in UF_SEEDS:
+        tm, kol = _uf_neu(seed)
+        kopf0 = kol.kopf
+        laufen(tm, 45.0)
+        boden = [gl for gl in kol.glieder if gl.fahrzeug is not None and gl.rolle != "luft"]
+        am_platz = [gl.fahrzeug.pos.distance_to(gl.platz) < 260.0 for gl in boden]
+        trupps = [gl for gl in kol.glieder if gl.trupp is not None]
+        trupp_ab = [sum(m.pos.distance_to(gl.platz) for m in gl.leute()) / max(1, len(gl.leute())) for gl in trupps]
+        s = {gl.nr: kol.weg.projektion(gl.ort())[0] for gl in kol.glieder if gl.lebt() and gl.ort() is not None}
+        spitze = [s[gl.nr] for gl in kol.glieder if gl.rolle == "spitze"]
+        nachhut = [s[gl.nr] for gl in kol.glieder if gl.rolle == "nachhut"]
+        ziele = [s[gl.nr] for gl in kol.ziele()]
+        luft = [gl.fahrzeug for gl in kol.glieder if gl.rolle == "luft"]
+        beschaedigt = [gl.art for gl in kol.glieder if gl.fahrzeug is not None and gl.fahrzeug.leben < gl.fahrzeug.max_leben]
+        tm.verlassen()
+        pruef("Seed %d: die Kolonne faehrt (Kopf weiter, Marsch, Reihe auseinandergezogen)" % seed,
+              kol.kopf - kopf0 > 1200.0 and kol.form == "marsch" and kol.dehnung > 0.95,
+              "%.0f px, %s, %.2f" % (kol.kopf - kopf0, kol.form, kol.dehnung))
+        pruef("Seed %d: die Reihenfolge stimmt (Spitze vor den Zielen, Nachhut dahinter)" % seed,
+              min(spitze) > max(ziele) and max(nachhut) < min(ziele),
+              "spitze %s ziele %s nachhut %s" % ([int(x) for x in spitze], [int(x) for x in ziele],
+                                                 [int(x) for x in nachhut]))
+        pruef("Seed %d: die Wagen an ihren Plaetzen, die Trupps bei ihrem Platz" % seed,
+              anteil(am_platz) >= 0.8 and max(trupp_ab) < 160.0,
+              "%.2f, %s" % (anteil(am_platz), [int(x) for x in trupp_ab]))
+        pruef("Seed %d: die Hubschrauber fliegen ueber der Kolonne; keiner hat Blechschaden" % seed,
+              all(getattr(b, "luft", False) and b.pos.distance_to(kol.mitte()) < 900.0 for b in luft)
+              and not beschaedigt,
+              "%s %s" % ([(b.art, int(b.pos.distance_to(kol.mitte()))) for b in luft], beschaedigt))
+
+
+def ueberfall_hinterhalt():
+    """Ein Hinterhalt (gewuenscht: "extrem gut auf alle moeglichen Taktiken
+    reagieren ... aber dabei die Hauptziele im Hinterkopf behalten"): fuenf
+    Gegner an der Seite (Seed 72: vorn auf der Strasse). Die Kolonne merkt
+    es, der Schirm rueckt zur Seite (oder die Spitze haelt), die Reserve
+    stoesst vor - die Zielwagen bleiben in der Reihe. Danach zieht sie weiter."""
+    print("\n-- UEBERFALL: Hinterhalt - Schirm, Gegenstoss, die Ziele bleiben in der Reihe")
+    for seed in UF_SEEDS:
+        tm, kol = _uf_neu(seed)
+        laufen(tm, 15.0)
+        if seed == 72:
+            p, r = kol.weg.punkt(kol.kopf + 350.0)
+            q = pygame.Vector2(-r.y, r.x)
+            orte = [p + q * 330.0 + r * (i * 40.0 - 80.0) for i in range(5)]
+        else:
+            p, r, q = _uf_quer(kol, kol.mitte())
+            q = q if seed == 71 else -q
+            orte = [p + q * 400.0 + r * (i * 40.0 - 80.0) for i in range(5)]
+        rote = _uf_rote(tm, orte)
+        kopf_da = kol.kopf
+        st = {"formen": set(), "schirm": 0.0, "ziel_weg": 0.0, "ziel_auftrag": set(), "reagiert": None}
+
+        def messen(tm=tm, kol=kol, st=st, q=q):
+            st["formen"].add(kol.form)
+            st["schirm"] = max(st["schirm"], abs(kol.schirm.x))
+            if st["reagiert"] is None and (kol.form in ("kontakt", "halt", "igel") or kol.stoss is not None):
+                st["reagiert"] = tm.welt.zeit
+            for gl in kol.ziele():
+                if gl.lebt():
+                    st["ziel_auftrag"].add(gl.auftrag)
+                    st["ziel_weg"] = max(st["ziel_weg"], gl.fahrzeug.pos.distance_to(kol._marschplatz(gl)))
+        t0 = tm.welt.zeit
+        laufen(tm, 30.0, messen)
+        rote_stehen = sum(1 for k in rote if k.lebt and not k.am_boden)
+        ziele_heil = sum(1 for gl in kol.ziele() if gl.lebt())
+        tm.verlassen()
+        pruef("Seed %d: die Kolonne merkt den Hinterhalt schnell (Kontakt, Halt oder Gegenstoss)" % seed,
+              st["reagiert"] is not None and st["reagiert"] - t0 < 6.0,
+              "%s nach %s s, Formen %s" % (st["reagiert"] and round(st["reagiert"] - t0, 1), st["reagiert"],
+                                          sorted(st["formen"])))
+        pruef("Seed %d: die Zielwagen bleiben in der Reihe (nie Gegenstoss, nie weit weg)" % seed,
+              st["ziel_auftrag"] <= {"marsch"} and st["ziel_weg"] < K.KOLONNE["leine"],
+              "%s %.0f px" % (sorted(st["ziel_auftrag"]), st["ziel_weg"]))
+        pruef("Seed %d: der Hinterhalt ist geschlagen, alle Ziele heil, und die Kolonne zieht weiter" % seed,
+              rote_stehen <= 1 and ziele_heil == 3 and kol.kopf > kopf_da + 150.0,
+              "%d stehen, %d Ziele, %.0f px weiter" % (rote_stehen, ziele_heil, kol.kopf - kopf_da))
+
+
+def ueberfall_sperre_falle():
+    """Absurde und gemeine Taktiken: die Strasse vor der Spitze zumauern,
+    eine Sprengfalle vor den Kopf. Die Kolonne raeumt die Sperre mit
+    Pionieren (oder nimmt einen Umweg) und kommt durch; nach der Falle faehrt
+    sie langsam und alle in einer Spur, dann wieder Marsch."""
+    print("\n-- UEBERFALL: Sperre und Sprengfalle")
+    for seed in UF_SEEDS:
+        tm, kol = _uf_neu(seed, "klein" if seed == 73 else "ganz")
+        laufen(tm, 12.0)
+        text = tm.kolonne_pruefen("sperre")
+        s_sperre = min(kol.weg.laenge - 10.0, kol.kopf + K.KOLONNE["sperre_vor"] * 0.7)
+        st = {"formen": set()}
+
+        def messen(kol=kol, st=st):
+            st["formen"].add(kol.form)
+        laufen(tm, 40.0, messen)
+        ziele_s = [kol.weg.projektion(gl.ort())[0] for gl in kol.ziele() if gl.lebt()]
+        weg = kol.weg_name
+        pruef("Seed %d: die Sperre (%s) wird erkannt und geraeumt oder umfahren" % (seed, text),
+              ({"raeumen", "sperre"} & st["formen"] or weg != "HEERSTRASSE")
+              and kol.kopf > s_sperre + 200.0 and ziele_s and max(ziele_s) > s_sperre,
+              "%s %s kopf %.0f sperre %.0f ziele %s" % (sorted(st["formen"]), weg, kol.kopf, s_sperre,
+                                                         [int(x) for x in ziele_s]))
+        laufen(tm, 4.0)
+        tm.kolonne_pruefen("falle")
+        st2 = {"minen": None, "tempo": 99.0}
+
+        def messen2(tm=tm, kol=kol, st=st2):
+            if kol.form == "minen" and st["minen"] is None:
+                st["minen"] = tm.welt.zeit
+            if st["minen"] is not None and tm.welt.zeit - st["minen"] > 4.0:
+                st["tempo"] = min(st["tempo"], kol.tempo)
+        t0 = tm.welt.zeit
+        laufen(tm, 10.0, messen2)
+        tm.verlassen()
+        pruef("Seed %d: Sprengfalle vorn - SPUR HALTEN und langsam" % seed,
+              st2["minen"] is not None and st2["minen"] - t0 < 1.5
+              and st2["tempo"] <= K.KOLONNE["tempo_minen"] + 1.0,
+              "%s %.1f" % (st2["minen"] and round(st2["minen"] - t0, 1), st2["tempo"]))
+
+
+def ueberfall_kapern():
+    """Wer einem Zielwagen den Fahrer nimmt, sieht gleich einen Ersatzfahrer
+    kommen. Wer ihn kapert, wird verfolgt und geentert (der Fahrer muss
+    raus) - und die Kolonne schiesst ihren eigenen Zielwagen dabei nicht
+    kaputt (sonst haette ROT ihn geschenkt bekommen)."""
+    print("\n-- UEBERFALL: Fahrer weg, Wagen gekapert")
+    for seed in UF_SEEDS:
+        tm, kol = _uf_neu(seed)
+        laufen(tm, 12.0)
+        z = kol.ziele()[0]
+        b = z.fahrzeug
+        tm.kolonne_pruefen("fahrer")
+        st = {"ersatz": None}
+
+        def messen(tm=tm, b=b, st=st):
+            f = b.fahrer
+            if st["ersatz"] is None and f is not None and f.lebt and f.team == 1:
+                st["ersatz"] = tm.welt.zeit
+        t0 = tm.welt.zeit
+        laufen(tm, 10.0, messen)
+        pruef("Seed %d: Fahrer des %s weg - ein Ersatzfahrer sitzt bald drin" % (seed, z.ziel_name),
+              st["ersatz"] is not None and st["ersatz"] - t0 < 8.0,
+              str(st["ersatz"] and round(st["ersatz"] - t0, 1)))
+        # Jetzt kapert ihn einer von ROT.
+        if b.fahrer is not None:
+            tm.toeten(b.fahrer)
+        laufen(tm, 0.3)
+        kaper = tm.bot_ans_steuer(b, 0)
+        drin = b.fahrer is kaper
+        leben = b.leben
+        st = {"verfolgung": None, "zurueck": None, "formen": set()}
+
+        def messen2(tm=tm, b=b, kol=kol, st=st):
+            st["formen"].add(kol.form)
+            if st["verfolgung"] is None and kol.form == "verfolgung":
+                st["verfolgung"] = tm.welt.zeit
+            f = b.fahrer
+            if st["zurueck"] is None and f is not None and f.lebt and f.team == 1:
+                st["zurueck"] = tm.welt.zeit
+        t0 = tm.welt.zeit
+        laufen(tm, 25.0, messen2)
+        tm.verlassen()
+        pruef("Seed %d: gekapert - die Kolonne verfolgt ihn sofort" % seed,
+              drin and st["verfolgung"] is not None and st["verfolgung"] - t0 < 1.5,
+              "%s %s" % (st["verfolgung"] and round(st["verfolgung"] - t0, 1), sorted(st["formen"])))
+        # Schaden kann er nur von ROT haben (der Gekaperte schiesst nach dem
+        # Aussteigen auf ihn) - die Kolonne selbst trifft ihn nicht (test_spiel).
+        pruef("Seed %d: ... und holt ihn zurueck (geentert oder der Fahrer faellt), ohne ihn selbst zu zerschiessen"
+              % seed, st["zurueck"] is not None and not b.kaputt and kol.form != "verfolgung",
+              "zurueck %s, leben %.0f -> %.0f, %s, %s" % (st["zurueck"] and round(st["zurueck"] - t0, 1), leben,
+                                                         b.leben, kol.form, [t for _z, t in kol.funk[-3:]]))
+
+
+def ueberfall_luft_igel():
+    """Ein Kampfheli ueber der Kolonne: AUSEINANDER, TEMPO - sie faehrt
+    schneller weiter (und wartet nicht auf die langsamen Panzer), die Flak
+    holt ihn herunter. Von allen Seiten umstellt: IGEL, die Ziele eng in
+    der Mitte, alle im Ring."""
+    print("\n-- UEBERFALL: Flieger und Igel")
+    for seed in UF_SEEDS:
+        tm, kol = _uf_neu(seed)
+        laufen(tm, 12.0)
+        k = tm.fahrer_setzen(kol.mitte() + pygame.Vector2(0, -500), 0, {"team": 0, "fahrzeug": "kampfheli"},
+                             mit_fahrzeug=True)
+        heli = k.fahrzeug
+        f = heli.werte
+        heli.luft = True
+        heli.flug_v = f["flug_reise"]
+        heli.flugstufe = len(tm.welt.ebenen) - 1
+        heli.hoehe = f["hoehe"] + f["stufe_px"] * (heli.flugstufe - heli.ebene)
+        laufen(tm, 2.0)
+        form = kol.form
+        kopf = kol.kopf
+        laufen(tm, 8.0)
+        weiter = kol.kopf - kopf
+        laufen(tm, 15.0)
+        pruef("Seed %d: Flieger - AUSEINANDER, und sie faehrt weiter (wartet nicht auf die Panzer)" % seed,
+              form == "aufgelockert" and weiter > 250.0, "%s %.0f px in 8 s" % (form, weiter))
+        pruef("Seed %d: ... die Flak (und wer sonst kann) holt den Heli herunter" % seed,
+              heli.kaputt or heli.leben < heli.max_leben * 0.5, "%.0f / %.0f" % (heli.leben, heli.max_leben))
+        # Umstellt: von vier Seiten je drei
+        p, r, q = _uf_quer(kol, kol.mitte())
+        m = kol.mitte()
+        rote = _uf_rote(tm, [m + d + r * (j * 30.0) for d in (r * 460.0, q * 400.0, -q * 400.0, -r * 460.0)
+                             for j in range(3)])
+        def weite(kol=kol):
+            ziele = [gl.fahrzeug.pos for gl in kol.ziele() if gl.lebt()]
+            return max((a.distance_to(b_) for a in ziele for b_ in ziele), default=0.0)
+        vorher = weite()
+        laufen(tm, 1.5)
+        igel = kol.form
+        laufen(tm, 7.0)
+        eng = weite()
+        tm.verlassen()
+        pruef("Seed %d: von allen Seiten - IGEL, die Ziele ruecken zusammen (in die Mitte)" % seed,
+              igel == "igel" and eng < vorher * 0.6, "%s, %.0f -> %.0f px" % (igel, vorher, eng))
+
+
 ARMEE_SEEDS = (11, 12, 13)
 
 
@@ -2236,7 +2502,8 @@ TEILE = [nach_der_schlacht, kein_fehlfeuer, deckung_dicht, abschnitte, bergen, f
          planer, bergen_fluessig, drehen, keine_flucht, marsch, grosse_trupps, gefahren,
          panzer_bot, schreiter_bot, mechs_bot, durchs_loch, sniper_finden, sniper_anlegen, mg_niederhalten_weit, spuren, feuer_umweg, fahrzeug_bots, vorstoss, fallschirmjaeger, truppenkapsel, napalm, front, verteilung, ausweichen, kolonne,
          krad_zu_zweit, panzerbuechse_schuetze, besatzung, einweg_erfassen,
-         armee_raeumen, armee_kolonne, armee_vip, armee_verteidigen, armee_menschen]
+         armee_raeumen, armee_kolonne, armee_vip, armee_verteidigen, armee_menschen,
+         ueberfall_marsch, ueberfall_hinterhalt, ueberfall_sperre_falle, ueberfall_kapern, ueberfall_luft_igel]
 #
 # Ohne Angabe laufen die Szenen seit 0.34.94 gleichzeitig, je eine in einem
 # eigenen Prozess, so viele wie Kerne da sind (hoechstens TEILE). Jede

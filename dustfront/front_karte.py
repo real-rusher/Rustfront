@@ -194,6 +194,8 @@ class FrontKarteTeil:
             zeichen_malen(ziel, p, punkt(p.pos), gross, namen, m)
         if hasattr(self, "stellung_auf_karte"):
             self.stellung_auf_karte(ziel, punkt, mass_px, m, namen)   # Lager und Landezonen (0.34.185)
+        if hasattr(self, "uf_auf_karte"):
+            self.uf_auf_karte(ziel, punkt, mass_px, m, namen)         # UEBERFALL: Strasse, Depot, Ziele (0.34.195)
 
     # ---- Einstiegskarte nach dem Tod ----------------------------------------------
     @property

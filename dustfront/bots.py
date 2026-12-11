@@ -236,6 +236,10 @@ def _gefahr_moeglich(w) -> bool:
     return bool(getattr(w, "ist_ausruestung", False)) or hasattr(w, "zuenden")
 
 
+# UEBERFALL (seit 0.34.195): so viel Platz (px, Rand zu Rand) laesst ein Wagen
+# der Kolonne vor sich, sonst wartet er (bots._kolonne_fahren).
+KO_ABSTAND = K.KOLONNE["abstand_halten"]
+
 class BotHirn(Taktik):
     """Was ein Bot denkt. Liefert je Schritt eine Eingabemeldung. Funk und
     Taktik (flankieren, niederhalten, stuermen) stehen in bottaktik.py."""
@@ -2021,10 +2025,28 @@ class BotHirn(Taktik):
         f = K.BOTS["fahren"]
         if self.g.welt.zeit < getattr(self, "_fz_pause_bis", -1.0):
             return None                 # eben aus einem Buggy gestiegen, um zu kaempfen
+        ersatz = k.__dict__.get("kolonne_ersatz")
+        if ersatz is not None:
+            # UEBERFALL (seit 0.34.195): die Kolonne schickt ihn an das Steuer
+            # eines Wagens, dessen Fahrer fiel - nur dorthin, auch durch Feuer.
+            if ersatz.fahrer is not None or ersatz.kaputt:
+                k.__dict__.pop("kolonne_ersatz", None)
+                k.darf_fahren = False
+                return None
+            if ersatz.pos.distance_to(k.pos) <= ersatz.werte["einsteigen"] - 3.0:
+                ein["knoepfe"].append("nutzen")
+                return ein
+            will = self._sicher(self._weg_richtung(self._einstiegspunkt(ersatz), ersatz.ebene, ein))
+            ein["will"] = [round(will.x, 2), round(will.y, 2)]
+            ein["ziel"] = [round(ersatz.pos.x, 1), round(ersatz.pos.y, 1)]
+            return ein
         bester, weite, wert = None, f["suchen"], 1e18
         for b in getattr(self.g, "fahrzeuge", ()):
             if b.fahrer is not None or b.kaputt or b.nur_bild or b.ebene != k.ebene:
                 continue
+            kgl = b.__dict__.get("kolonne")
+            if kgl is not None and (kgl.team != k.team or getattr(k, "uf_kolonne", False)):
+                continue                # UEBERFALL: Wagen der Kolonne nur auf ihren Befehl (oben)
             if b.werte.get("nur_mensch"):
                 continue                # (seit 0.34.131 keiner mehr)
             if self.g.welt.zeit - getattr(b, "_abgestellt", -999.0) < 60.0:
@@ -2061,6 +2083,8 @@ class BotHirn(Taktik):
         g = self.g
         if self.ziel is not None and self.ziel_ok(self.ziel):
             return None
+        if getattr(k, "uf_kolonne", False):
+            return None           # UEBERFALL: die Trupps der Kolonne laufen in ihrer Formation
         s = K.SCHLACHT
         for b in getattr(g, "fahrzeuge", ()):
             if (b.art not in ("panzerwagen", "krad") or (nur_krad and b.art != "krad")
@@ -2481,6 +2505,11 @@ class BotHirn(Taktik):
         if b.art == "tragschrauber":
             # Fliegen (seit 0.34.131): eigene Steuerung, siehe _schrauber_steuern.
             return self._schrauber_steuern(b, ein, dt)
+        # UEBERFALL (seit 0.34.195): ein Wagen der Kolonne faehrt auf seinem
+        # Platz in der Formation (kolonne.Kolonne.fahrauftrag) und schiesst
+        # nur - er jagt keinen und steigt nicht aus, wenn er unbewaffnet ist.
+        kgl = b.__dict__.get("kolonne")
+        kol = kgl.kolonne if kgl is not None and kgl.team == k.team else None
         # Nachschub, Funk und Werfer jagen keinen (seit 0.34.131): sie fahren
         # in ihre Stellung hinter der Front und tun dort ihre Arbeit.
         stellung = b.art in ("trosswagen", "funkwagen", "werfer")
@@ -2492,7 +2521,7 @@ class BotHirn(Taktik):
         schuetze = b.art == "krad" and any(x.lebt for x in b.__dict__.get("_mitfahrer") or ())
         unbewaffnet = not (getattr(b, "rechteckig", False) or getattr(b, "schiesst", False)
                            or getattr(b, "flak", False) or getattr(b, "ist_heli", False) or schuetze)
-        if unbewaffnet and not stellung:
+        if unbewaffnet and not stellung and kol is None:
             # Seit 0.34.138 (gemeldet: "Bots in Buggies versuchen die ganze Zeit
             # einen anzufahren und umkreisen einen, obwohl sie keinen Schaden
             # machen"): wer nicht schiessen kann, jagt keinen. Ist ein Gegner
@@ -2505,8 +2534,11 @@ class BotHirn(Taktik):
             ziel_ort = None
         gas, lenk = 0.0, 0.0
         will = pygame.Vector2(0, 0)
-        schutz = None if stellung else self._schutz_ort(b)
-        if getattr(b, "flak", False):
+        schutz = None if stellung or kol is not None else self._schutz_ort(b)
+        if kol is not None:
+            gas, lenk, will = self._kolonne_fahren(b, kol, ein)
+            ziel = ziel_ort if ziel_ort is not None else b.pos + b.vorn * 200.0
+        elif getattr(b, "flak", False):
             # Flakwagen (seit 0.34.117): fahren nur im Gefolge anderer Fahrzeuge.
             gas, lenk, will, ziel = self._konvoi_fahren(b, ziel_ort)
         elif schutz is not None:
@@ -2638,7 +2670,7 @@ class BotHirn(Taktik):
                 gas, lenk = -0.8, (-1.0 if lenk > 0 else 1.0)
             else:
                 gas, lenk = -0.8, getattr(self, "_fahr_seite", 1.0)
-        if b.art == "krad" and not schuetze and z is None and self._krad_wartet(b):
+        if b.art == "krad" and not schuetze and z is None and kol is None and self._krad_wartet(b):
             gas, lenk = 0.0, 0.0
             ein["hb"] = True
         ein["gl"] = [round(gas, 2), round(lenk, 2)]
@@ -2653,6 +2685,125 @@ class BotHirn(Taktik):
         if b.art == "spulenwagen":
             self._spule_feuern(b, z, ein, dt)
         return ein
+
+    def _kolonne_fahren(self, b, kol, ein: dict) -> tuple:
+        """(Gas, Lenkung, Richtung) fuer einen Wagen der Kolonne (UEBERFALL,
+        seit 0.34.195). Auf der Route lenkt er direkt auf einen Punkt etwas
+        voraus (kein Wegenetz: die Route ist befahrbar, und 20 Wagen mit
+        eigenem Netzweg waeren zu teuer) und haelt Abstand zum Vordermann -
+        er wartet, statt wie sonst auszuweichen oder zurueckzusetzen (in der
+        engen Reihe setzte jeder auf den Hintermann zurueck). Abseits (Igel,
+        Stoss, vom Umweg zurueck) sucht er den Weg ueber das Wegenetz. Das
+        Tempo gibt die Kolonne vor: zu schnell - Gas weg, viel zu schnell -
+        bremsen."""
+        auftrag = kol.fahrauftrag(b)
+        ort = pygame.Vector2(auftrag["ort"])
+        if auftrag["halten"]:
+            blick = auftrag.get("blick")
+            if blick is not None and abs(b.fahrt) < 12.0:
+                gas, lenk = self._lenken(b, blick, halten=True)
+            else:
+                gas, lenk = 0.0, 0.0
+            if abs(b.fahrt) > 6.0:
+                gas = -0.5 if b.fahrt > 0 else 0.5      # anhalten
+            ein["hb"] = True
+            return gas, lenk, pygame.Vector2(0, 0)
+        if auftrag["frei"]:
+            wp = self._wegpunkt_fuer(b, ort)
+            gas, lenk = self._lenken(b, wp, weit=b.pos.distance_to(ort))
+        else:
+            wp = ort
+            vor, wer, wen = self._kolonne_vordermann(b, wp)
+            jetzt = self.g.welt.zeit
+            if wer == "mann" and vor < KO_ABSTAND:
+                # Ein eigener Mann zu Fuss: kurz warten, dann seitlich an ihm
+                # vorbei - er steht vielleicht auf seinem Platz. Die Wartezeit
+                # beginnt erst neu, wenn 2 s lang keiner mehr vor ihm war: hinter
+                # einem Trupp, der im selben Tempo vor ihm herging, wartete er
+                # sonst bei jedem Mann neu und kam nie an seinen Platz (gesehen:
+                # der Munitionstross 260 px hinten, die ganze Kolonne stand).
+                seit = self.__dict__.setdefault("_kol_mann_seit", jetzt)
+                self._kol_mann_zuletzt = jetzt
+                if jetzt - seit > 1.5:
+                    quer = pygame.Vector2(-b.vorn.y, b.vorn.x)
+                    halb = float(b.werte.get("halb", b.werte.get("kreis", 16.0)))
+                    weg = -1.0 if (wen.pos - b.pos).dot(quer) > 0.0 else 1.0
+                    vorbei = wen.pos + quer * weg * (halb + wen.radius + 14.0) + b.vorn * 60.0
+                    gas, lenk = self._lenken(b, vorbei)
+                    return min(gas, 0.45), lenk, vorbei - b.pos
+            elif jetzt - self.__dict__.get("_kol_mann_zuletzt", -9.0) > 2.0:
+                self.__dict__.pop("_kol_mann_seit", None)
+            if vor is not None and vor < KO_ABSTAND:
+                # Abstand halten: warten, ohne zu lenken - sonst zaehlt er als
+                # festgefahren (_am_steuer) und setzt auf den Hintermann zurueck.
+                self._fahr_steckt = 0.0
+                self._fahr_anker = None
+                ein["hb"] = True
+                return (-0.5 if b.fahrt > 8.0 else 0.0), 0.0, wp - b.pos
+            # Um alles andere (ein fremder Wagen, ein Wrack auf der Strasse)
+            # weicht er aus wie sonst auch (_lenken, _frei_richtung).
+            gas, lenk = self._lenken(b, wp)
+        tempo = float(auftrag["tempo"])
+        zu_schnell = b.fahrt - tempo
+        if gas > 0.0:
+            if zu_schnell > 18.0:
+                gas = -0.6                               # bremsen
+            elif zu_schnell > 0.0:
+                gas = 0.0                                # rollen lassen
+            elif tempo < 1.0:
+                gas = 0.0
+            else:
+                # Kettenwagen fahren mit halbem Gas halb so schnell (_physik):
+                # das Gas passend zum Tempo, damit er nicht ruckelt.
+                hoechst = float(b.werte.get("hoechst", 200.0)) or 200.0
+                gas = min(gas, max(0.35, (tempo + 12.0) / hoechst))
+        return gas, lenk, wp - b.pos
+
+    def _kolonne_vordermann(self, b, wp):
+        """Abstand (px, Rand zu Rand) zum naechsten aus der eigenen Kolonne,
+        das direkt vor dem Wagen auf seiner Spur steht: ein Wagen der Kolonne
+        oder ein eigener Mann zu Fuss. None, wenn frei. Fremde Wagen und
+        Wracks zaehlen nicht - um die faehrt er herum. Dazu, was es ist:
+        "fz" (Wagen) oder "mann", und wer. Nur, wenn er schon in Fahrtrichtung (zu
+        `wp`) steht - verkehrt herum zaehlte sonst der Hintermann als
+        Vordermann, und er drehte nie um."""
+        hin = pygame.Vector2(wp) - b.pos
+        if hin.length_squared() < 1.0 or b.vorn.dot(hin.normalize()) < 0.5:
+            return None, None, None
+        richtung = b.vorn
+        quer = pygame.Vector2(-richtung.y, richtung.x)
+        halb = float(b.werte.get("halb", b.werte.get("kreis", 16.0)))
+        laenge = float(b.werte.get("vorn", b.werte.get("achse", 0.0) + b.werte.get("kreis", 16.0)))
+        bester = None
+        for o in getattr(self.g, "fahrzeuge", ()):
+            ogl = o.__dict__.get("kolonne")
+            if (o is b or o.kaputt or o.ebene != b.ebene or getattr(o, "in_der_luft", False)
+                    or getattr(o, "nur_bild", False) or ogl is None or ogl.team != self.k.team):
+                continue
+            rel = o.pos - b.pos
+            vor = rel.dot(richtung)
+            if vor <= 0.0 or vor > 220.0:
+                continue
+            o_halb = float(o.werte.get("halb", o.werte.get("kreis", 16.0)))
+            if abs(rel.dot(quer)) > halb + o_halb + 4.0:
+                continue
+            o_lang = float(o.werte.get("vorn", o.werte.get("achse", 0.0) + o.werte.get("kreis", 16.0)))
+            rand = vor - laenge - o_lang
+            if bester is None or rand < bester[0]:
+                bester = (rand, "fz", o)
+        k = self.k
+        for x in self.g.kaempfer.values():
+            if (x is k or not x.lebt or x.team != k.team or x.fahrzeug is not None
+                    or getattr(x, "mitfahrt", None) is not None or x.ebene != b.ebene):
+                continue
+            rel = x.pos - b.pos
+            vor = rel.dot(richtung)
+            if vor <= 0.0 or vor > 120.0 or abs(rel.dot(quer)) > halb + x.radius + 4.0:
+                continue
+            rand = vor - laenge - x.radius
+            if bester is None or rand < bester[0]:
+                bester = (rand, "mann", x)
+        return bester if bester is not None else (None, None, None)
 
     # ---- Fahrzeuge mit eigener Aufgabe (seit 0.34.131) --------------------------
     # Gewuenscht: "Stell sicher, dass die Bots alle Fahrzeuge richtig nutzen."
@@ -2835,7 +2986,14 @@ class BotHirn(Taktik):
             ziel = pygame.Vector2(basis)
         else:
             ziel = self.__dict__.get("_flug_ziel")
-            if ziel is None or jetzt >= self.__dict__.get("_flug_neu", 0.0):
+            kgl = b.__dict__.get("kolonne")
+            if kgl is not None and kgl.team == k.team:
+                # UEBERFALL (seit 0.34.195): ueber der Kolonne, ihr Platz kommt oft neu.
+                if ziel is None or jetzt >= self.__dict__.get("_flug_neu", 0.0):
+                    ort = kgl.kolonne.luft_ziel(b)
+                    self._flug_ziel = ziel = pygame.Vector2(ort if ort is not None else b.pos)
+                    self._flug_neu = jetzt + 2.0
+            elif ziel is None or jetzt >= self.__dict__.get("_flug_neu", 0.0):
                 ort = g.front_fahrziel(k) if getattr(g, "front_an", False) else None
                 if ort is None:
                     punkte = getattr(g, "_schlacht_punkte", None)
@@ -2988,7 +3146,14 @@ class BotHirn(Taktik):
                     ziel = ziel + (b.pos - ziel).normalize() * 500.0 if weg.length() > 1.0 else ziel
         else:
             ziel = self.__dict__.get("_flug_ziel")
-            if ziel is None or jetzt >= self.__dict__.get("_flug_neu", 0.0):
+            kgl = b.__dict__.get("kolonne")
+            if kgl is not None and kgl.team == k.team:
+                # UEBERFALL (seit 0.34.195): ueber der Kolonne, ihr Platz kommt oft neu.
+                if ziel is None or jetzt >= self.__dict__.get("_flug_neu", 0.0):
+                    ort = kgl.kolonne.luft_ziel(b)
+                    self._flug_ziel = ziel = pygame.Vector2(ort if ort is not None else b.pos)
+                    self._flug_neu = jetzt + 2.0
+            elif ziel is None or jetzt >= self.__dict__.get("_flug_neu", 0.0):
                 ort = g.front_fahrziel(k) if getattr(g, "front_an", False) else None
                 if ort is None:
                     punkte = getattr(g, "_schlacht_punkte", None)
@@ -3517,12 +3682,14 @@ class BotTeil:
         Zwei Regeln, und es gilt die groessere Zahl: AUFFUELLEN BIS
         (`bots`) macht die Mannschaften gleich gross, BOTS IN ROT/BLAU
         (`bots_t0` ...) stellt so viele Bots fest in eine Mannschaft."""
-        if getattr(self, "stellung", False):
+        if getattr(self, "stellung", False) or getattr(self, "ueberfall", False):
             # STELLUNG (seit 0.34.173): ROT bekommt ein paar Kameraden (weniger,
             # je mehr Menschen da sind), BLAU kommt nur in Wellen (verstaerkung).
+            # UEBERFALL (seit 0.34.195) ebenso - BLAU ist dort die Kolonne.
             menschen = sum(1 for k in self.kaempfer.values() if not getattr(k, "ist_bot", False))
             stufe = getattr(self, "stufe", None) or K.SCHWIERIGKEIT[K.SCHWIERIGKEIT_VORGABE]
-            soll0 = max(0, K.STELLUNG["kameraden"] + int(stufe.get("kameraden", 0)) - max(0, menschen - 1))
+            grund = K.UEBERFALL["kameraden"] if getattr(self, "ueberfall", False) else K.STELLUNG["kameraden"]
+            soll0 = max(0, grund + int(stufe.get("kameraden", 0)) - max(0, menschen - 1))
             zahl = int(getattr(self, "regelwerk", {}).get("kameraden_zahl", 0) or 0)
             if zahl > 0:
                 soll0 = zahl        # Regel VERBUENDETE: fest so viele (seit 0.34.185)

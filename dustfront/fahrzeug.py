@@ -308,6 +308,13 @@ class Buggy(Wesen):
             # Das eigene Fahrzeug (seit 0.34.145): nur eine Explosion schadet
             # ihm - der Panzer, der in die Wand direkt vor sich schiesst.
             return
+        gl = self.__dict__.get("kolonne")
+        if gl is not None and gl.ist_ziel and getattr(getattr(von, "von", von), "team", -9) == gl.kolonne.team:
+            # UEBERFALL (seit 0.34.195): einen gekaperten Zielwagen schiesst die
+            # eigene Kolonne nicht kaputt - sonst schenkte sie ROT das Ziel, nur
+            # weil einer eingestiegen ist (gesehen: in drei Sekunden zerschossen).
+            # Sie jagt ihn und trifft den Fahrer, sobald er aussteigt.
+            return
         k = self.fahrer
         if (k is not None and k.lebt and von is not k
                 and (von is None or getattr(von, "fraktion", None) != k.fraktion)):

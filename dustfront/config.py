@@ -1313,6 +1313,16 @@ MODI = {
                          teams=True, runden=False, zone=False, sturmlandung=True, stufen=True, bots_vorgabe=8,
                          hinweis="Jeder landet per Höllenkapsel. Zerstört die drei Funkmasten "
                                  "der anderen, bevor sie eure zerstören."),
+    # UEBERFALL (seit 0.34.195, ueberfall.py und kolonne.py, gewuenscht: "eine
+    # Kolonne ueberfallen ... mit vielen Bots und Fahrzeugen in Formation ...
+    # bestimmte Fahrzeuge zerstoeren ... sehr viele Punkte ... Respawns
+    # begrenzt, nur an bestimmten Stationen"). Koop: alle Menschen sind ROT,
+    # BLAU ist die Kolonne. Darunter laeuft SCHLACHT (Nachschub, Dropzonen).
+    "ueberfall": dict(name="ÜBERFALL", gegner=False, beute=True, revive=False,
+                      teams=True, runden=False, zone=False, schlacht=True, ueberfall=True, stufen=True,
+                      koop=True,
+                      hinweis="Koop: überfallt die Kolonne. Zerstört die markierten Fahrzeuge, bevor sie "
+                              "das Depot erreichen. Wieder einsteigen nur an Stationen, und nicht beliebig oft."),
     # Keine Spielart, die man waehlt, sondern der Ort dazwischen: hier
     # landet man beim Aufmachen und nach jeder Runde (siehe LOBBY).
     # "gegner" steht an, weil es im Gehege Zombies gibt - Wellen gibt es
@@ -1472,6 +1482,120 @@ STURMLANDUNG = dict(
     # weg (px) zaehlt ein Mast bei der Wahl - ein Mensch in Sicht geht vor.
     bot_mast_fehler=3.0,
     bot_mast_abschlag=700.0,
+)
+
+# UEBERFALL (seit 0.34.195, ueberfall.py): die Spielart. Die Kolonne selbst
+# (Aufstellung, Formation, KI) steht in K.KOLONNE.
+UEBERFALL = dict(
+    karte="heerstrasse",
+    # Wie oft jeder von ROT wieder einsteigt (Regel WIEDEREINSTIEG, 0 = ohne Grenze).
+    leben=6,
+    leben_wahl=(3, 6, 10, 0),
+    # Nachschubpunkte je Mensch zu Beginn (gewuenscht: "sehr viele Punkte").
+    punkte_start=150,
+    punkte_wahl=(80, 150, 250, 400),
+    punkte=dict(
+        abschuss=1,            # je Soldat der Kolonne
+        ziel=20,               # ein Zielfahrzeug zerstoert: fuer jeden von ROT
+        ziel_selbst=10,        # ... und fuer den, der es zerstoert hat, noch einmal so viel
+        begleiter=2,           # ein anderes Fahrzeug der Kolonne (dazu der Preis wie in SCHLACHT)
+    ),
+    # Die Zielfahrzeuge (Art, Name). Sie halten `ziel_leben` mal so viel aus.
+    ziele=(("trosswagen", "MUNITIONSTROSS"), ("funkwagen", "STABSFUNK"), ("werfer", "RAKETENWERFER")),
+    ziel_leben=1.8,
+    # Stationen (die Basen von ROT auf der Karte): dort steigt ROT ein, aber
+    # nicht, solange die Kolonne naeher als `station_sperre` px ist.
+    station_sperre=650.0,
+    # Kein Abwurf naeher als so viel an der Kolonne (sonst fiele ein Panzer auf sie).
+    vorsprung=1400.0,         # px auf der Route: so weit vor dem Kopf liegt die Station, an der ROT einsteigt
+    abwurf_abstand=260.0,
+    # So lange hoechstens (s) - dann hat die Kolonne durchgehalten.
+    zeit=1800.0,
+    kameraden=2,               # Bots fuer ROT (Regel KI-UNTERSTUETZUNG, VERBUENDETE AUTOMATISCH)
+)
+
+# Die Kolonne (seit 0.34.195, kolonne.py): wer mitfaehrt, in welcher Rolle,
+# wie die Formation atmet und worauf die Fuehrung wie reagiert.
+KOLONNE = dict(
+    takt=0.5,                  # so oft beurteilt die Fuehrung die Lage (s)
+    # Die Aufstellung von vorn nach hinten: (Rolle, Art). "trupp" ist ein
+    # Trupp zu Fuss, alles andere ein Fahrzeug mit Fahrer.
+    aufstellung=(
+        ("spitze", "krad"), ("spitze", "buggy"),
+        ("vorhut", "trupp"), ("vorhut", "panzer"), ("vorhut", "schreiter"),
+        ("geleit", "panzerwagen"), ("ziel", "trosswagen"), ("flanke", "trupp"),
+        ("flak", "flakwagen"), ("ziel", "funkwagen"), ("reserve", "trupp"),
+        ("schwer", "brecher"), ("geleit", "spulenwagen"), ("ziel", "werfer"), ("flanke", "trupp"),
+        ("schwer", "glutstampfer"),
+        ("nachhut", "jagdpanzer"), ("nachhut", "bollwerk"), ("nachhut", "trupp"),
+        ("luft", "kampfheli"), ("luft", "tragschrauber"),
+    ),
+    trupp=5,                   # so viele Mann je Trupp (nach Schwierigkeit mehr oder weniger)
+    trupp_je_spieler=0.15,     # ... und so viel Anteil mehr je weiterem Menschen
+    # Abstaende in der Reihe (px auf der Route, nach hinten) und zur Seite.
+    abstand=118.0,             # zwischen zwei Fahrzeugen
+    abstand_trupp=150.0,       # so lang ist ein Trupp in der Reihe
+    spitze_vor=(300.0, 430.0), # so weit vor der Kolonne fahren Krad und Buggy
+    flanke_seite=150.0,        # so weit neben der Strasse gehen die Flankentrupps
+    trupp_quer=60.0,           # die Leute eines Trupps in zwei Reihen, so weit auseinander
+    luft_hoehe=260.0,          # so weit seitlich kreisen die Hubschrauber
+    # Tempo (px/s), auf das die Spitze der Kolonne zugeht.
+    tempo=46.0,                # Marsch
+    tempo_kontakt=30.0,        # mit Kontakt an der Seite oder hinten (durchziehen)
+    tempo_eilig=72.0,          # raus aus dem Feuer, Durchbruch
+    tempo_minen=16.0,          # die Spitze prueft die Spur
+    beschleunigen=18.0,        # so schnell aendert sich das Tempo (px/s je s)
+    aufholen=90.0,             # wer hinter seinem Platz ist, faehrt so viel schneller
+    warten=260.0,              # ist ein Zielwagen weiter hinter seinem Platz, wartet die Spitze
+    # Testmodus (Spawner UEBERFALL: KOLONNE): so lang wird die Route, und
+    # die kleine Kolonne.
+    test_weite=3600.0,
+    test_klein=(("spitze", "krad"), ("vorhut", "trupp"), ("geleit", "panzerwagen"),
+                ("ziel", "trosswagen"), ("nachhut", "trupp")),
+    abstand_halten=22.0,      # px Rand zu Rand: weniger vor der Nase, und der Wagen wartet
+    aufmarsch_dehnung=0.72,   # so eng steht die Reihe am Anfang (1 = Marschabstand)
+    platz_nah=26.0,            # so nah am Platz: halten
+    # Lage: wen die Kolonne kennt und wie gefaehrlich er ist.
+    gedaechtnis=9.0,           # so lange bleibt ein gesehener Gegner in der Lage (s)
+    fern_ab=650.0,             # weiter weg: ein Schuetze auf Distanz (Scharfschuetze)
+    nah_weite=1000.0,          # so weit von der Kolonne zaehlt ein Gegner zur Lage
+    gewicht=dict(fuss=1.0, fahrzeug=3.0, mech=4.0, luft=2.5),
+    # Formen und wann.
+    igel_seiten=3,             # aus so vielen Richtungen: einigeln
+    igel_druck=1.6,            # ... oder so viel mehr Gegner(-gewicht) als eigene Leute in der Naehe
+    igel_raus=6.0,             # so lange ohne Grund dafuer, dann geht es weiter (s)
+    form_halten=3.0,           # so lange haelt eine Form mindestens (ausser im Notfall)
+    igel_ring=(170.0, 270.0),  # Fahrzeuge, Leute: so weit um die Ziele im Igel
+    igel_ziele=62.0,           # ... und die Ziele selbst so weit um die Mitte (im Dreieck)
+    dehnung_feuer=1.7,         # unter Artillerie oder aus der Luft: so weit auseinander
+    feuer_merken=8.0,          # so lange gilt ein Einschlag ohne Schuetzen als Artillerie (s)
+    minen_merken=25.0,         # so lange faehrt sie nach einer Sprengfalle vorsichtig (s)
+    schirm=170.0,              # so weit ruecken die Begleiter zur bedrohten Seite
+    schirm_ziel=50.0,          # ... und die Zielwagen davon weg
+    # Gegenstoss, Jagd und Verfolgung: wer geht, wie weit, wie lange.
+    gegenstoss_weite=520.0,    # Gegner so nah an der Kolonne: die Reserve greift an
+    gegenstoss_staerke=1.6,    # ... wenn sie nicht staerker als so viel mal die Reserve sind
+    leine=700.0,               # weiter weg von ihrem Platz geht kein Trupp (Hauptziel im Kopf)
+    leine_zeit=40.0,           # so lange hoechstens ein Gegenstoss oder eine Jagd (s)
+    jagd_treffer=2,            # so oft trifft ein Schuetze auf Distanz, dann wird er gejagt
+    jagd_merken=15.0,          # ... innerhalb so vieler Sekunden
+    # Sperre: liegt etwas auf der Strasse vor der Spitze?
+    sperre_vor=520.0,          # so weit voraus wird geprueft (px)
+    sperre_umweg=2.6,          # ein Umweg darf hoechstens so viel mal laenger sein
+    raeumen_zeit=9.0,          # so lange brauchen die Pioniere, um eine Sperre zu sprengen (s)
+    raeumen_weite=150.0,       # so weit um die Sperre wird geraeumt (px)
+    # Durchbruch: so wenig von der Kolonne uebrig - Vollgas zum Depot.
+    durchbruch_unter=0.4,
+    ziel_angeschlagen=0.5,     # ein Zielwagen unter so viel Leben: in die Mitte, schneller
+    fuehrer_pause=6.0,         # faellt der Kolonnenfuehrer: so lange keine neue Lage (s)
+    ersatz_weite=520.0,        # so weit holt die Kolonne einen Ersatzfahrer
+    # Ein gekaperter Zielwagen: steht ein Soldat der Kolonne so nah daran (px
+    # ueber den Wagenrand) und faehrt er langsamer als `entern_tempo`, zieht er
+    # den Fahrer nach `entern_dauer` Sekunden heraus (wie E halten).
+    entern_weite=40.0,
+    entern_tempo=30.0,
+    entern_dauer=2.0,
+    verfolgung_weite=1100.0,   # weiter weg von der Kolonne: sie gibt ihn auf und zieht mit den anderen Zielen weiter
 )
 
 # Absprung in der Hoellenkapsel (seit 0.34.182, absprung.py): wie in Helldivers 2

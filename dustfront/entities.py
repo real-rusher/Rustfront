@@ -1125,7 +1125,9 @@ class Granate(Wesen):
             schaden_an(ziel, d["schaden"] * anteil, schub, self.von, art, self.pos,
                        None if fz is None else fz * anteil)
             abschuss_buchen(self.von, ziel, getattr(self, "waffe", "granate"), lebte)
-        w.explosion(self.pos, self.ebene, r, d.get("explosion", "spreng"))
+        # Mit dem Werfer (seit 0.34.195): die Kolonne in UEBERFALL liest daraus,
+        # ob es eine eigene Granate war oder eine Sprengfalle (welt.explosion_log).
+        w.explosion(self.pos, self.ebene, r, d.get("explosion", "spreng"), self.von)
         from . import zerstoerung
         zerstoerung.explosion(w, self.pos, self.ebene,
                               "klein" if d.get("explosion") == "klein" else "granate", self.von)
@@ -1846,7 +1848,7 @@ class Rakete(Wesen):
                        d.get("schadensart", "hohlladung"), self.pos - self.tempo * 0.1,
                        fahrzeug_menge=None if fz is None else fz * anteil)
             abschuss_buchen(schuetze, ziel, self.waffe, lebte)
-        w.explosion(self.pos, self.ebene, r, d.get("explosion", "spreng"))
+        w.explosion(self.pos, self.ebene, r, d.get("explosion", "spreng"), schuetze)
         from . import zerstoerung
         flug = (math.degrees(math.atan2(self.tempo.y, self.tempo.x))
                 if self.tempo.length_squared() > 1.0 else None)

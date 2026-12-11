@@ -367,7 +367,9 @@ import subprocess  # noqa: E402
 # pruefen selbst, dass Punkte, Basen und Wegpunkte begehbar sind.
 import werkzeug_flusstal  # noqa: E402
 import werkzeug_kanalstadt  # noqa: E402
-for _wz, _datei in ((werkzeug_flusstal, "flusstal.txt"), (werkzeug_kanalstadt, "kanalstadt.txt")):
+import werkzeug_heerstrasse  # noqa: E402  HEERSTRASSE fuer UEBERFALL (seit 0.34.195)
+for _wz, _datei in ((werkzeug_flusstal, "flusstal.txt"), (werkzeug_kanalstadt, "kanalstadt.txt"),
+                    (werkzeug_heerstrasse, "heerstrasse.txt")):
     pruef("karten/%s ist genau die Ausgabe von %s.py" % (_datei, _wz.__name__),
           _wz.als_text(_wz.fertig()) == (WURZEL / "karten" / _datei).read_text(encoding="utf-8"))
     _ziel2 = Path(tempfile.mkdtemp()) / _datei

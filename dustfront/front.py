@@ -473,6 +473,9 @@ class FrontTeil:
         und kein Gegner nah ist."""
         raus = []
         for b in self.front_basen(team):
+            if team == 0 and getattr(self, "ueberfall", False) and self.uf_station_gesperrt(b.nr):
+                raus.append(("b%d" % b.nr, b.pos, b.name, False, "KOLONNE NAH"))   # UEBERFALL (0.34.195)
+                continue
             raus.append(("b%d" % b.nr, b.pos, b.name, True, ""))
         for p in self.front_punkte():
             if p.besitzer != team:
@@ -502,6 +505,10 @@ class FrontTeil:
         return None
 
     def einstieg_vorgabe(self, team: int) -> str:
+        if team == 0 and getattr(self, "ueberfall", False):
+            b = self.uf_station_vorgabe()     # UEBERFALL: vor der Kolonne (ueberfall.py)
+            if b is not None:
+                return "b%d" % b.nr
         b = self.hauptbasis(team)
         return "b%d" % b.nr if b is not None else ""
 
@@ -774,6 +781,8 @@ class FrontTeil:
         und nie einer, der viel weiter ist als der naechste. So kommen sie
         von mehreren Seiten."""
         team = k.team
+        if getattr(self, "ueberfall", False):
+            return self.einstieg_vorgabe(team)    # UEBERFALL: an der Station naechst der Kolonne
         self.front_zustand()
         if getattr(k, "darf_fahren", False):
             kenn = self._fahrer_basis(k, frei)
@@ -843,6 +852,8 @@ class FrontTeil:
         dasselbe Ziel sammelt - oder eine neue, die kurz auf weitere wartet."""
         if not self.front_an or not getattr(k, "ist_bot", False) or not self.ist_gastgeber:
             return
+        if getattr(self, "ueberfall", False):
+            return                # UEBERFALL: keine Frontgruppen - die Kolonne fuehrt BLAU, ROT jagt die Ziele
         self.front_zustand()
         for g in self._gruppen:
             if k in g.mitglieder:

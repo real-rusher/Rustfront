@@ -292,14 +292,25 @@ FELDER = (
     # koennen, ob man Friendly-AI-Support hat"), und darunter steht, wie
     # viele es sind.
     Feld("kameraden", "KI-UNTERSTÜTZUNG", "RUNDE", True, None, schalter=True,
-         gilt=lambda d: bool(_regeln(d).get("stellung")),
+         gilt=lambda d: bool(_regeln(d).get("stellung")) or bool(_regeln(d).get("ueberfall")),
          hilfe="AN: KI-VERBÜNDETE VERTEIDIGEN MIT. AUS: NUR DIE SPIELER."),
     # 0: AUTOMATISCH - wie bisher K.STELLUNG kameraden, weniger je weiterem
     # Spieler und nach der Schwierigkeit. Sonst genau so viele.
     Feld("kameraden_zahl", "VERBÜNDETE", "RUNDE", 0, lambda d, u: range(0, K.STELLUNG["kameraden_hoechstens"] + 1),
          text=lambda v, d, u: "AUTOMATISCH" if not v else "%d BOTS" % v, einzug=True,
-         gilt=lambda d: bool(_regeln(d).get("stellung")) and bool(d.get("kameraden", True)),
+         gilt=lambda d: (bool(_regeln(d).get("stellung")) or bool(_regeln(d).get("ueberfall")))
+         and bool(d.get("kameraden", True)),
          hilfe="WIE VIELE KI-VERBÜNDETE. AUTOMATISCH: WENIGER, JE MEHR SPIELER DA SIND."),
+    # UEBERFALL (seit 0.34.195): wie oft jeder wieder einsteigt (an einer
+    # Station) und mit wie vielen Nachschubpunkten er anfaengt.
+    Feld("uf_leben", "WIEDEREINSTIEG", "RUNDE", K.UEBERFALL["leben"], lambda d, u: K.UEBERFALL["leben_wahl"],
+         text=lambda v, d, u: "OHNE GRENZE" if not v else "%d MAL" % v,
+         gilt=lambda d: bool(_regeln(d).get("ueberfall")),
+         hilfe="SO OFT STEIGT JEDER WIEDER EIN - NUR AN STATIONEN, NICHT WENN DIE KOLONNE NAH IST."),
+    Feld("uf_punkte", "STARTPUNKTE", "RUNDE", K.UEBERFALL["punkte_start"], lambda d, u: K.UEBERFALL["punkte_wahl"],
+         text=lambda v, d, u: "%d PUNKTE" % v,
+         gilt=lambda d: bool(_regeln(d).get("ueberfall")),
+         hilfe="SO VIELE NACHSCHUBPUNKTE HAT JEDER ZU BEGINN (TAB: FAHRZEUGE, MECHS, ABWÜRFE)."),
     # Seit 0.34.181 je Spielart eine Vorgabe (MODI bots_vorgabe): in den
     # Team-Spielarten ohne Horde (MECHKOENIG, KONVOI, STURMLANDUNG ...) kam mit
     # zwei Menschen sonst nie ein Gegner (gemeldet).
@@ -423,6 +434,7 @@ NACH_NAME = {f.schluessel: f for f in FELDER}
 # andere steht unter ERWEITERT und behaelt dort seinen Wert, auch wenn
 # es gerade nicht zu sehen ist.
 EINFACH = ("modus", "karte", "runden", "ende_art", "ende_wert", "bots", "kameraden", "kameraden_zahl",
+           "uf_leben", "uf_punkte",
            "schlacht_seite", "freischalten",
            "huegel_zeit", "schwierigkeit", "loadouts", "loadout_nr",
            "faehigkeiten")
@@ -575,6 +587,8 @@ def verstellen(d: dict, schluessel: str, schritt: int = 1,
         # Gastgeber kann es danach verstellen.
         # STELLUNG (seit 0.34.173) hat ihre eigene Karte mit Festung.
         karte = K.STELLUNG["karte"] if K.MODI[d["modus"]].get("stellung") else K.SCHLACHT["karte"]
+        if K.MODI[d["modus"]].get("ueberfall"):
+            karte = K.UEBERFALL["karte"]      # UEBERFALL (seit 0.34.195): die Heerstrasse
         if karte in _karten(d, umfeld):
             d["karte"] = karte
         d["ende_art"] = "abschuesse"

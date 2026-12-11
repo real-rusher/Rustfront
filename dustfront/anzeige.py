@@ -257,12 +257,16 @@ class Anzeige:
         """Die Uhr laeuft ueberall ausser in pve: dort endet die Runde, wenn
         alle liegen, und eine Uhr waere eine Zahl ohne Bedeutung."""
         g = self.g
+        if getattr(g, "ueberfall", False):
+            return False          # UEBERFALL hat eigene Zeit (oben in der Leiste, ueberfall.py)
         return (g.ende_art == "zeit"
                 and (g.mit_teams or not g.regeln["revive"]))
 
     @property
     def _mit_abschussziel(self) -> bool:
         g = self.g
+        if getattr(g, "ueberfall", False):
+            return False
         return (g.ende_art != "zeit" and not g.regeln["zone"]
                 and not g.regeln["runden"]
                 and (g.mit_teams or not g.regeln["revive"]))

@@ -833,6 +833,8 @@ class SchlachtTeil:
         0.34.185, stellung_abschuss)."""
         if getattr(self, "stellung", False):
             return self.stellung_abschuss(opfer)
+        if getattr(self, "ueberfall", False):
+            return self.uf_abschuss(opfer)      # UEBERFALL (seit 0.34.195)
         return S["punkte"]["abschuss"], "ABSCHUSS"
 
     def _punkte_melden(self, k, n: int, grund: str) -> None:
@@ -902,8 +904,8 @@ class SchlachtTeil:
         """Welche Stufe gilt: 0 am Anfang, 3 = alles. Mit FREISCHALTEN AUS
         (oder ausserhalb der SCHLACHT) gleich alles."""
         modus = self.freischalt_modus()
-        if modus not in S["freischalten"] or not self.schlacht:
-            return 99
+        if modus not in S["freischalten"] or not self.schlacht or getattr(self, "ueberfall", False):
+            return 99             # UEBERFALL (seit 0.34.195): alles von Anfang an
         f = S["freischalten"][modus]
         anteil = self.spielverlauf()
         alter = float(getattr(self, "runden_alter", 0.0))
@@ -1096,13 +1098,19 @@ class SchlachtTeil:
         grenze = S["hoechstens_je_seite"].get(was) if getattr(self, "regelwerk", {}).get("fahrzeug_grenze") else None
         if grenze is not None and k.team in (0, 1) and self.gekauft_unterwegs(k.team, was) >= grenze:
             return "SCHON %d IM EINSATZ" % grenze
-        if was in S["nur_eigene_haelfte"] and k.team in (0, 1) and not self.in_eigener_haelfte(punkt, k.team):
+        if getattr(self, "ueberfall", False):
+            # UEBERFALL (seit 0.34.195): keine Haelften, keine Feindbasis - nur
+            # nicht mitten auf die Kolonne werfen.
+            grund = self.uf_kauf_pruefen(k, was, punkt) if was != "aufklaerung" else ""
+            if grund:
+                return grund
+        elif was in S["nur_eigene_haelfte"] and k.team in (0, 1) and not self.in_eigener_haelfte(punkt, k.team):
             return "NUR IN DER EIGENEN HÄLFTE"
         if was == "aufklaerung":
             return ""
         if was.startswith("bau_"):
             return self.stellung_bau_pruefen(k, was, punkt)     # STELLUNG (seit 0.34.173)
-        feind = self.schlacht_basis(1 - k.team) if k.team in (0, 1) else None
+        feind = self.schlacht_basis(1 - k.team) if k.team in (0, 1) and not getattr(self, "ueberfall", False) else None
         if feind is not None and punkt.distance_to(feind) < S["abwurf"]["sperre_basis"]:
             return "ZU NAH AN DER FEINDLICHEN BASIS"
         if was == "napalm":
@@ -1208,6 +1216,8 @@ class SchlachtTeil:
             "fp": self.front_meldung() if self.front_an else [],
             # STELLUNG (seit 0.34.173): Welle, Bauzeit, Restzeit, offene Angreifer.
             "st": self.stellung_meldung(),
+            # UEBERFALL (seit 0.34.195): Form, Ziele, gesperrte Stationen, Leben.
+            "uf": self.uf_meldung(),
         }
 
     def schlacht_uebernehmen(self, m) -> None:
@@ -1269,6 +1279,8 @@ class SchlachtTeil:
             self.front_uebernehmen(m["fp"])
         if m.get("st"):
             self.stellung_uebernehmen(m["st"])
+        if m.get("uf"):
+            self.uf_uebernehmen(m["uf"])
 
     # ---- Bild: am Boden -------------------------------------------------------
     def dropzonen_zeichnen(self, flaeche, ebene: int, ecke) -> None:

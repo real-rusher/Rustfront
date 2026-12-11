@@ -577,6 +577,13 @@ class Welt:
         """
         from .entities import wolke
         pos = pygame.Vector2(pos)
+        log = self.__dict__.get("explosion_log")
+        if log is not None and art not in ("rauch", "blend"):
+            # UEBERFALL (seit 0.34.195): die Kolonne liest hier, wo es knallt
+            # (Minen, Artillerie, Bomben) - nur, wenn sie die Liste angelegt hat.
+            log.append((pygame.Vector2(pos), ebene, float(radius), art, von, self.zeit))
+            if len(log) > 200:
+                del log[:100]
         if art == "rauch":
             wolke(self, pos, 12, 90, 0.6, K.RAUCH["toene"][0], ebene, 2)
             self.klang("smoke_grenade", 0.8, pos, ebene)
