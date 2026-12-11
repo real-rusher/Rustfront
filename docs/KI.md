@@ -1667,7 +1667,11 @@ und gedeckt wird, entscheidet weiter jedes Hirn selbst (GOAP).
   IGEL stehen die Ziele beim vordersten Zielwagen (keiner muss wenden),
   Zielwagen haben Vorfahrt vor den eigenen Wagen und schieben eigene Leute
   beiseite. Einen gekaperten Zielwagen schiesst die Kolonne nicht kaputt -
-  der naechste Trupp stellt sich ans Blech und entert ihn.
+  der naechste Trupp stellt sich ans Blech und entert ihn. Dafuer gelten
+  seine Plaetze auch im Kampf (`plaetze_im_kampf`), und im GOAP-Hirn hebt
+  der Fakt `stelle_befohlen` das Ziel trupp_halten ueber feind_ausschalten
+  (`wesen/bots.txt`): sonst schossen die Leute aus 150 px auf den Kaperer
+  im Wagen, statt hinzulaufen. Unterwegs schiessen sie weiter.
 * **Fahren** (`bots._kolonne_fahren`): auf der Route direkt auf einen Punkt
   voraus, mit Abstand zum Vordermann; abseits ueber das Wegenetz. Beim
   Wenden waehlt ein Wagen die Seite mit Platz, den laengeren Bogen nur, wenn

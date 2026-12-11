@@ -733,7 +733,7 @@ class GoapHirn(BotHirn):
                     trupp_unterlegen=False, hilfe_gerufen=False, lage_neu=False,
                     antwort_offen=False, hilfe_zugesagt=False, rauch_da=False,
                     trupp_igel=False, trupp_engstelle=False, funk_sendet=False,
-                    funk_fast_durch=False)
+                    funk_fast_durch=False, stelle_befohlen=False)
         rauch = self._rauch_platz() >= 0
         leute = t.lebende() if t is not None else None
         if t is None or len(leute) < 2 or k not in leute:
@@ -776,6 +776,9 @@ class GoapHirn(BotHirn):
             rauch_da=rauch,
             trupp_igel=t.zustand == "igel",
             trupp_engstelle=t.zustand == "engstelle",
+            # Plaetze, die auch im Kampf gelten (seit 0.34.195, Entern in
+            # UEBERFALL): dann geht der Platz vor das Schiessen (bots.txt).
+            stelle_befohlen=bool(t.auftrag.get("plaetze") and t.auftrag.get("plaetze_im_kampf")),
         )
 
     # ── Bergen (seit 0.34.40) ─────────────────────────────────────

@@ -27089,6 +27089,25 @@ pruef("... ZIEL ANSCHLAGEN: der Zielwagen auf 35 %", "35" in _text195
       and _tk195.ziele()[0].fahrzeug.leben <= _tk195.ziele()[0].fahrzeug.max_leben * 0.36, _text195)
 _tm195.info = 1
 _tm195.zeichnen(pygame.Surface((K.GAME_W, K.GAME_H)), 1.0)
+# Entern: der befohlene Platz am Blech geht im GOAP-Hirn vor das Schiessen
+# (gesehen: der Trupp schoss 25 s aus 150 px auf den Kaperer im Wagen).
+_zd195 = _WD88.daten().ziele
+_fk195 = {"im_trupp": 1, "in_formation": 0, "trupp_halten": 1, "feind_sichtbar": 1, "feind_bekannt": 1}
+pruef("GOAP: ist der Platz auch im Kampf befohlen (stelle_befohlen), geht trupp_halten vor feind_ausschalten - sonst nicht",
+      _zd195["trupp_halten"].dringlich.wert(dict(_fk195, stelle_befohlen=1))
+      > _zd195["feind_ausschalten"].dringlich.wert(_fk195)
+      > _zd195["trupp_halten"].dringlich.wert(dict(_fk195, stelle_befohlen=0)))
+_tgl195 = next((gl_ for gl_ in _tk195.glieder if gl_.trupp is not None and len(gl_.trupp.lebende()) >= 2), None)
+_tm_195 = _tgl195.trupp.lebende()[0] if _tgl195 is not None else None
+_vor195 = bool(_tm_195 is not None and _tm_195.hirn._trupp_fakten()["stelle_befohlen"])
+if _tgl195 is not None:
+    _alt195 = _tgl195.trupp.auftrag
+    _tgl195.trupp.auftrag = dict(art="halten", ort=pygame.Vector2(_tm_195.pos), ebene=0, wichtig=True,
+                                 plaetze=[(pygame.Vector2(_tm_195.pos), None)], tempo=None, plaetze_im_kampf=True)
+    _nach195 = _tm_195.hirn._trupp_fakten()["stelle_befohlen"]
+    _tgl195.trupp.auftrag = _alt195
+pruef("... der Fakt kommt aus dem Auftrag des Trupps (Plaetze im Kampf), im Marsch ist er aus",
+      _tgl195 is not None and not _vor195 and _nach195, str(_tgl195 and _tgl195.rolle))
 _wagen195 = [gl_.fahrzeug for gl_ in _tk195.glieder if gl_.fahrzeug is not None]
 _text195 = _tm195.kolonne_pruefen("weg")
 pruef("... KOLONNE WEG nimmt Wagen und Leute heraus",

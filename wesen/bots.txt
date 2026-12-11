@@ -55,6 +55,8 @@
 #   rauch_da             er hat eine Rauchgranate
 #   trupp_igel           der Trupp igelt sich ein (von allen Seiten bedroht, seit 0.34.41)
 #   trupp_engstelle      der Trupp haelt eine Engstelle gegen eine Horde (seit 0.34.41)
+#   stelle_befohlen      sein Platz ist befohlen, auch im Kampf (seit 0.34.195: UEBERFALL,
+#                        einen gekaperten Wagen entern)
 # Seit 0.34.40, Bergen (Testmodus: VERWUNDETE BOTS):
 #   bei_kamerad          er steht neben dem, den er bergen soll
 #   kamerad_gedeckt      der Liegende ist vor jedem bekannten Gegner gedeckt (oder im Rauch)
@@ -217,7 +219,11 @@ will: in_formation
 # An seiner Stellung bleiben: im Kampf seine Bahn, sonst die Linie. Wer
 # allein ist (keiner in Sprechweite), will dringend zurueck; der Anfuehrer
 # haelt seinen Platz in der Mitte lieber als die anderen.
-dringlich: im_trupp * (1 - in_formation) * (34 + 22 * ist_fuehrer + 34 * allein + 20 * trupp_halten)
+# Ist der Platz befohlen, auch im Kampf (seit 0.34.195), geht er vor
+# feind_ausschalten (80): beim Entern eines gekaperten Wagens schossen die
+# Leute sonst 25 s lang aus 150 px auf den Kaperer im Wagen, statt an das
+# Blech zu laufen. Unterwegs schiesst er weiter (zur_stelle kaempft).
+dringlich: im_trupp * (1 - in_formation) * (34 + 22 * ist_fuehrer + 34 * allein + 20 * trupp_halten + 50 * stelle_befohlen)
 bindung: 1
 info: Im Trupp an seinem Platz bleiben - in Sprechweite.
 
