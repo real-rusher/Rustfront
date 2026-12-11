@@ -26262,7 +26262,9 @@ for _v in range(40):
 _gab189 = []
 for _ in range(int((K.SCHLACHT["abwurf"]["vorlauf_kauf"] + 3.0) / K.NETZ["takt"])):
     _w188.schritt(K.NETZ["takt"]); _g188.schritt(K.NETZ["takt"])
-    _gab189 = [a_ for a_ in _g188.abwuerfe if a_.art == "buggy"]
+    # Nur der gekaufte (an seiner Stelle): ein zerstoerter Buggy der Basis
+    # kommt auch am Schirm wieder - ohne Besatzung (gesehen 0.34.195).
+    _gab189 = [a_ for a_ in _g188.abwuerfe if a_.art == "buggy" and a_.zone.pos.distance_to(_q189) < 60.0]
     if _gab189 and _gab189[0].hoehe < K.SCHLACHT["abwurf"]["hoehe"] * 0.8:
         break
 _teams189 = []
