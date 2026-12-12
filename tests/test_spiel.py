@@ -16153,6 +16153,10 @@ from dustfront import einstellungen as _E190
 pruef("GRAFIKKARTE SKALIERT ist aus, bis man es einschaltet", _E190.VORGABE["grafikkarte"] is False)
 _kopf190, _opt190 = app.headless, dict(app.opt.werte)
 app.headless = False                       # ein Fenster wie im Spiel (Treiber: dummy)
+# Der Treiber dummy meldet einen Bildschirm von 1024 x 768 - darauf passte das
+# Fenster nicht, und es wuerde seit 0.34.200 kleiner angelegt (_fenster_passend,
+# eigens geprueft). Hier geht es um die Grafikkarte: ein Bildschirm, auf den es passt.
+app.desktop_groesse = lambda: (1920, 1080)
 app.opt.werte["grafikkarte"] = True
 app.opt.werte["fenstermodus"] = "fenster"
 app.vollbild = False
@@ -16242,6 +16246,7 @@ K.ANZEIGE["gpu_ohne_grafikkarte"] = False
 app.opt.werte.clear()
 app.opt.werte.update(_opt190)
 app.headless = _kopf190
+del app.desktop_groesse
 app.anzeige_setzen()
 
 # ══════════════════════════════════════════════════════════════════
@@ -27534,6 +27539,110 @@ _wand198 = sum(1 for k_ in _AK198._MERK if k_[0] == "wand")
 _AK198.zylinder(_d198, _h198, 0, False, 0.0)
 pruef("... das blinkende Licht baut die Wand nicht neu (sie ist eigens gemerkt)",
       sum(1 for k_ in _AK198._MERK if k_[0] == "wand") == _wand198 == 60, str(_wand198))
+
+# 0.34.200: "Es gibt extrem viele Scaling-Probleme. Zum Beispiel im
+# Vollbild-Modus ist man immer rangezoomt und sieht nicht alles."
+print("\n-- 0.34.200: Vollbild, randlos und Pixelraster zeigen immer das ganze Bild")
+from dustfront import core as _CO200
+_alt200 = (app.fenster.get_size(), app.opt["pixelraster"], app.opt["fenstermodus"],
+           app.opt["grafikkarte"], app.opt["gpu_bild"], app.headless, app.vollbild,
+           tuple(app.fenster_groesse), K.ANZEIGE["gpu_ohne_grafikkarte"],
+           app.opt["zoom_hochaufloesend"])
+app.opt["pixelraster"] = "gefuellt"
+app.opt["zoom_hochaufloesend"] = False
+_vp200 = {}
+for _g200 in ((1366, 705), (1250, 700), (1919, 1079), (1300, 731), (1920, 1009), (1440, 900), (1097, 617)):
+    app.fenster = pygame.Surface(_g200)
+    app.viewport_rechnen()
+    _vp200[_g200] = (app.skala, tuple(app.viewport))
+_drin200 = all(max(vp_[2] - g_[0], vp_[3] - g_[1]) <= 2 * sk_ * K.FENSTER_EINRASTEN_UEBER + 1
+               for g_, (sk_, vp_) in _vp200.items())
+pruef("Das Bild ragt nie mehr als einen Spielpixel je Seite ueber das Fenster", _drin200, str(_vp200))
+pruef("... ein maximiertes Fenster auf 1366 x 768 rastet nicht mehr auf 2x ein (verlor fast 4 Pixel oben und unten)",
+      _vp200[(1366, 705)][0] < 2.0 and _vp200[(1366, 705)][1][3] <= 705, str(_vp200[(1366, 705)]))
+pruef("... 1919 x 1079 rastet weiter auf genau 3x ein", _vp200[(1919, 1079)][0] == 3.0)
+
+_desk200 = [(1366, 768)]
+app.desktop_groesse = lambda: _desk200[0]
+app.fenster_groesse = (1280, 720)
+_pass200 = app._fenster_passend()
+pruef("AUFLOESUNG 1280 x 720 auf 1366 x 768: das Fenster wird kleiner angelegt, im selben Seitenverhaeltnis",
+      _pass200[0] <= 1366 - K.FENSTER_PLATZ[0] and _pass200[1] <= 768 - K.FENSTER_PLATZ[1]
+      and abs(_pass200[0] / float(_pass200[1]) - 16 / 9.0) < 0.01, str(_pass200))
+_desk200[0] = (1920, 1080)
+pruef("... auf 1920 x 1080 bleibt es, wie eingestellt", app._fenster_passend() == (1280, 720),
+      str(app._fenster_passend()))
+
+
+class _FensterAttrappe200:
+    def __init__(self):
+        self.position = (321, 200)
+        self.size = (1280, 720)
+        self.vollbild = []
+
+    def set_fullscreen(self, desktop=False):
+        self.vollbild.append(desktop)
+
+
+_fo200 = _FensterAttrappe200()
+_alt_fo200 = _CO200._fenster_objekt
+_CO200._fenster_objekt = lambda: _fo200
+_alt_sm200 = pygame.display.set_mode
+_rufe200 = []
+
+
+def _sm200(groesse=(0, 0), flags=0, *a_, **k_):
+    _rufe200.append((tuple(groesse), flags))
+    return pygame.Surface(tuple(groesse) if groesse and groesse[0] else (640, 360))
+
+
+pygame.display.set_mode = _sm200
+try:
+    app.headless = False
+    app.opt["grafikkarte"] = False
+    app._modus_vorher = "fenster"
+    app.opt["fenstermodus"] = "randlos"
+    app.vollbild = True
+    app.anzeige_setzen()
+    pruef("RANDLOS: das bildschirmgrosse Fenster liegt in der Ecke (vorher an der alten Stelle, rechts und unten abgeschnitten)",
+          _fo200.position == (0, 0) and _rufe200[-1] == ((1920, 1080), pygame.NOFRAME),
+          "%s %s" % (_fo200.position, _rufe200[-1:]))
+    app.opt["fenstermodus"] = "fenster"
+    app.vollbild = False
+    app.anzeige_setzen()
+    pruef("... zurueck ins Fenster: in die Mitte (sonst laege die Titelleiste ueber dem Bildschirm)",
+          _fo200.position == (pygame.WINDOWPOS_CENTERED, pygame.WINDOWPOS_CENTERED), str(_fo200.position))
+    _fo200.position = (50, 60)
+    app.anzeige_setzen()
+    pruef("... ein Fenster, das schon Fenster war, bleibt, wo man es hingeschoben hat", _fo200.position == (50, 60))
+    # GPU SKALIERT im Vollbild mit GANZE PIXEL: ohne FULLSCREEN anlegen, dann Vollbild.
+    K.ANZEIGE["gpu_ohne_grafikkarte"] = True
+    app.opt["gpu_bild"] = False
+    app.opt["pixelraster"] = "ganzzahlig"
+    _rufe200.clear()
+    _ok200 = app._gpu_setzen("vollbild")
+    pruef("GANZE PIXEL im Vollbild mit GPU: ohne FULLSCREEN angelegt (pygame schaltet die ganzen Faktoren sonst ab), dann Vollbild",
+          _ok200 and _rufe200 and not (_rufe200[-1][1] & pygame.FULLSCREEN) and _fo200.vollbild == [True],
+          "%s %s" % (_rufe200, _fo200.vollbild))
+    app.opt["pixelraster"] = "gefuellt"
+    _rufe200.clear()
+    _fo200.vollbild = []
+    app._gpu_setzen("vollbild")
+    pruef("... FUELLT DAS FENSTER bleibt beim gewohnten Vollbild", bool(_rufe200)
+          and bool(_rufe200[-1][1] & pygame.FULLSCREEN) and _fo200.vollbild == [], str(_rufe200))
+finally:
+    pygame.display.set_mode = _alt_sm200
+    _CO200._fenster_objekt = _alt_fo200
+    del app.desktop_groesse
+    _CO200._gpu_hinweise_weg()
+    app.gpu = False
+    app.gpu_renderer = None
+    (_g200, app.opt["pixelraster"], app.opt["fenstermodus"], app.opt["grafikkarte"],
+     app.opt["gpu_bild"], app.headless, app.vollbild, app.fenster_groesse,
+     K.ANZEIGE["gpu_ohne_grafikkarte"], app.opt["zoom_hochaufloesend"]) = _alt200
+    app._modus_vorher = "fenster"
+    app.fenster = pygame.display.set_mode(_g200)
+    app.viewport_rechnen()
 
 print()
 print("FEHLER:", fails or "keine")

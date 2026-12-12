@@ -256,6 +256,15 @@ SCOPE = dict(zug=0.82, weite=1500.0, linse=72.0, ring=(36, 30, 24), fadenkreuz=(
 # Stellen des Bildschirms, und alles, was darunter durchlief, veraenderte
 # beim Umschauen seine Textur (gemeldet mit zwei Bildern).
 FENSTER_EINRASTEN = 0.04
+# Nach oben (das Bild wird groesser als das Fenster) nur, solange je Seite
+# hoechstens so viele Spielpixel wegfallen (seit 0.34.200): 1919 x 1079
+# rastet weiter auf 3x ein, ein maximiertes Fenster auf 1366 x 768 (705
+# hoch) nicht mehr - es verlor oben und unten fast 4 Pixel der Anzeige.
+FENSTER_EINRASTEN_UEBER = 1.0
+# So viel Platz bleibt im Fenstermodus um das Fenster frei (Breite, Hoehe;
+# seit 0.34.200): Titelleiste und Taskleiste. Ist die AUFLOESUNG groesser
+# als der Bildschirm weniger das, wird das Fenster kleiner angelegt.
+FENSTER_PLATZ = (16, 96)
 
 # Abtastraster fuer alles, was skaliert aufs Bild kommt (seit 0.34.77,
 # render.Renderer._tiefen_plan und Gefecht._zoom_zeichnen): Breiten, die

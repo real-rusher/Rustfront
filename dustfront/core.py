@@ -620,17 +620,68 @@ class App:
             versuche = [(self.desktop_groesse(), pygame.FULLSCREEN),
                         ((0, 0), pygame.FULLSCREEN)]
         else:
-            versuche = [(self.fenster_groesse, pygame.RESIZABLE)]
+            versuche = [(self._fenster_passend(), pygame.RESIZABLE)]
         for groesse, flags in versuche:
             try:
                 self.fenster = pygame.display.set_mode(groesse, flags)
-                self.viewport_rechnen()
-                return
             except pygame.error:
                 continue
+            self._fenster_hinlegen(modus)
+            self.viewport_rechnen()
+            return
         self.vollbild = False
-        self.fenster = pygame.display.set_mode(self.fenster_groesse, pygame.RESIZABLE)
+        self.fenster = pygame.display.set_mode(self._fenster_passend(), pygame.RESIZABLE)
+        self._fenster_hinlegen("fenster")
         self.viewport_rechnen()
+
+    def _fenster_passend(self) -> tuple:
+        """Die Fenstergroesse, die auf den Bildschirm passt (seit 0.34.200).
+
+        GRUND: AUFLOESUNG 1280 x 720 (die Vorgabe) ist auf einem Bildschirm
+        mit 1366 x 768 samt Titelleiste und Taskleiste hoeher als der Platz -
+        unten fehlte ein Stueck des Bildes. Zu gross: so weit verkleinert,
+        dass es mit K.FENSTER_PLATZ Rand passt, im selben Seitenverhaeltnis.
+        Die Einstellung selbst bleibt, wie sie ist."""
+        b, h = (int(x) for x in self.fenster_groesse)
+        db, dh = self.desktop_groesse()
+        frei_b, frei_h = db - K.FENSTER_PLATZ[0], dh - K.FENSTER_PLATZ[1]
+        if (b <= frei_b and h <= frei_h) or frei_b < 320 or frei_h < 180:
+            return (b, h)
+        f = min(frei_b / float(b), frei_h / float(h))
+        return (max(320, int(b * f)), max(180, int(h * f)))
+
+    def _fenster_hinlegen(self, modus: str) -> None:
+        """Das Fenster an seinen Platz (seit 0.34.200, gemeldet: "im
+        Vollbild-Modus ist man immer rangezoomt und sieht nicht alles").
+
+        GRUND: pygame laesst ein Fenster beim neuen set_mode, wo es war.
+        RANDLOS ist ein Fenster in Bildschirmgroesse ohne Rahmen - kam es aus
+        dem Fenster (1280 x 720 in der Mitte) oder legte das System es beim
+        Start an seine Kaskadenstelle, ragte es rechts und unten ueber den
+        Bildschirm hinaus: das Bild sah vergroessert aus, die Anzeige am
+        rechten und unteren Rand fehlte. Darum randlos immer in die Ecke
+        des Bildschirms, und zurueck ins Fenster in die Mitte - sonst laege
+        dessen Titelleiste oben ausserhalb des Bildschirms."""
+        if plattform.nur_vollbild():
+            return
+        vorher = self.__dict__.get("_modus_vorher", "fenster")
+        self._modus_vorher = modus
+        if modus == "randlos":
+            ziel = (0, 0)
+        elif modus == "fenster" and vorher != "fenster":
+            ziel = getattr(pygame, "WINDOWPOS_CENTERED", None)
+            if ziel is None:
+                return
+            ziel = (ziel, ziel)
+        else:
+            return
+        fenster_obj = _fenster_objekt()
+        if fenster_obj is None:
+            return
+        try:
+            fenster_obj.position = ziel
+        except (pygame.error, ValueError, TypeError):
+            pass
 
     # ---- Hochskalieren auf der Grafikkarte (seit 0.34.90) -------------
     def _gpu_gewuenscht(self) -> bool:
@@ -668,12 +719,19 @@ class App:
         # geglaettet; sonst scharf und fuellend.
         os.environ["SDL_HINT_RENDER_SCALE_QUALITY"] = "0" if raster == "ganzzahlig" else "1"
         os.environ["SDL_RENDER_SCALE_QUALITY"] = "linear" if raster == "ruhig" else "nearest"
-        if modus == "vollbild":
+        ganz_vollbild = False
+        if modus == "vollbild" and raster == "ganzzahlig":
+            # GRUND (seit 0.34.200): pygame schaltet bei SCALED | FULLSCREEN
+            # die ganzen Faktoren immer ab - GANZE PIXEL wirkte im Vollbild
+            # mit GPU SKALIERT nicht. Ohne FULLSCREEN angelegt behaelt der
+            # Renderer sie, danach erst wird es Vollbild (unten).
+            flags, groesse, ganz_vollbild = pygame.SCALED | pygame.NOFRAME, None, True
+        elif modus == "vollbild":
             flags, groesse = pygame.SCALED | pygame.FULLSCREEN, None
         elif modus == "randlos":
             flags, groesse = pygame.SCALED | pygame.NOFRAME, self.desktop_groesse()
         else:
-            flags, groesse = pygame.SCALED | pygame.RESIZABLE, self.fenster_groesse
+            flags, groesse = pygame.SCALED | pygame.RESIZABLE, self._fenster_passend()
         try:
             with warnings.catch_warnings(record=True) as meldungen:
                 warnings.simplefilter("always")
@@ -702,10 +760,15 @@ class App:
             if fenster_obj is not None:
                 try:
                     fenster_obj.size = tuple(groesse)
-                    if modus == "randlos":
-                        fenster_obj.position = (0, 0)
                 except (pygame.error, ValueError, TypeError):
                     pass
+        if ganz_vollbild:
+            fenster_obj = _fenster_objekt()
+            try:
+                fenster_obj.set_fullscreen(desktop=True)
+            except (pygame.error, AttributeError, TypeError):
+                pass
+        self._fenster_hinlegen(modus)
         return True
 
     def _fenster_masse(self) -> tuple:
@@ -741,9 +804,16 @@ class App:
         fw, fh = self.fenster.get_size()
         roh = min(fw / K.GAME_W, fh / K.GAME_H)
         ganz = round(roh)
+        # Nach oben eingerastet wird das Bild groesser als das Fenster und
+        # verliert seinen Rand. Seit 0.34.200 nur noch um so wenig, wie
+        # K.FENSTER_EINRASTEN_UEBER erlaubt (Spielpixel je Seite) - vorher
+        # bis 4 %: ein maximiertes Fenster auf 1366 x 768 schnitt oben und
+        # unten fast 4 Spielpixel der Anzeige ab ("sieht nicht alles").
+        ueber = max(K.GAME_W * ganz - fw, K.GAME_H * ganz - fh) / 2.0 / max(1, ganz)
         if self.opt["pixelraster"] == "ganzzahlig":
             self.skala = max(1.0, float(int(roh)))
-        elif ganz >= 1 and abs(roh - ganz) <= K.FENSTER_EINRASTEN * ganz:
+        elif (ganz >= 1 and abs(roh - ganz) <= K.FENSTER_EINRASTEN * ganz
+              and ueber <= K.FENSTER_EINRASTEN_UEBER):
             # Fast ein ganzes Vielfaches: genau das (K.FENSTER_EINRASTEN).
             self.skala = float(ganz)
         else:
