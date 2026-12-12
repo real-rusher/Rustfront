@@ -1538,7 +1538,8 @@ KOLONNE = dict(
         ("geleit", "panzerwagen"), ("ziel", "trosswagen"), ("flanke", "trupp"),
         ("flak", "flakwagen"), ("ziel", "funkwagen"), ("reserve", "trupp"),
         ("schwer", "brecher"), ("geleit", "spulenwagen"), ("ziel", "werfer"), ("flanke", "trupp"),
-        ("schwer", "glutstampfer"),
+        # Der Flakpanzer (seit 0.34.203) deckt die hintere Haelfte gegen Flieger.
+        ("flak", "flakpanzer"), ("schwer", "glutstampfer"),
         ("nachhut", "jagdpanzer"), ("nachhut", "bollwerk"), ("nachhut", "trupp"),
         ("luft", "kampfheli"), ("luft", "tragschrauber"),
     ),
@@ -1801,7 +1802,7 @@ SCHLACHT = dict(
                   rauch=22, rauch_tempo=0.26, steigen=64.0, rauch_gross=30, wind=0.65, rauch_deck=245.0,
                   rauch_freund=(120, 170, 255), rauch_feind=(240, 88, 72), rauch_alt=(150, 150, 160),
                   licht_freund=(110, 180, 255), licht_feind=(255, 96, 70),
-                  zeichen=dict(buggy="B", flakwagen="A", tragschrauber="H", kampfheli="G", werfer="W", funkwagen="F", spulenwagen="S", krad="K", jagdpanzer="J", schreiter="X", brecher="X", glutstampfer="X", bollwerk="X", panzer="P", panzerwagen="L", munition="M",
+                  zeichen=dict(buggy="B", flakwagen="A", flakpanzer="A", tragschrauber="H", kampfheli="G", werfer="W", funkwagen="F", spulenwagen="S", krad="K", jagdpanzer="J", schreiter="X", brecher="X", glutstampfer="X", bollwerk="X", panzer="P", panzerwagen="L", munition="M",
                                medkit="+")),
     # Punkte (nur Menschen). Ein zerstoertes Fahrzeug bringt seit 0.34.129 die
     # Haelfte seines Kaufpreises (`fahrzeug_anteil`, mindestens `fahrzeug_min`),
@@ -1849,6 +1850,7 @@ SCHLACHT = dict(
         ("tragschrauber", 9, "DROPZONE: TRAGSCHRAUBER"),
         ("kampfheli", 16, "DROPZONE: KAMPFHELI"),      # seit 0.34.187
         ("flakwagen", 5, "DROPZONE: FLAKWAGEN"),
+        ("flakpanzer", 11, "DROPZONE: FLAKPANZER"),     # seit 0.34.203: schwer gepanzert, teuer
         # Schwere Waffen am Fallschirm (seit 0.34.154, gewuenscht: "ueber das
         # Stratagem-Menue callen, fuer Punkte als Airdrop"). Wer sie traegt,
         # laesst sie beim Tod fallen - jeder Mensch kann sie dann aufheben.
@@ -1874,9 +1876,10 @@ SCHLACHT = dict(
                        "waffe_raketenbuendel", "waffe_spule")),
         ("SCHWER", 0, ("panzer", "jagdpanzer", "werfer")),
         # Der Kampfheli (seit 0.34.187) steht rechts beim Tragschrauber: links
-        # haette die Spalte eine Zeile zu viel fuer Hilfe und ADMIN-Zeile.
-        ("FAHRZEUGE", 1, ("krad", "buggy", "panzerwagen", "flakwagen", "funkwagen", "spulenwagen",
-                          "tragschrauber", "kampfheli")),
+        # haette die Spalte eine Zeile zu viel fuer Hilfe und ADMIN-Zeile. Aus
+        # demselben Grund steht der Flakpanzer (seit 0.34.203) rechts beim Flakwagen.
+        ("FAHRZEUGE", 1, ("krad", "buggy", "panzerwagen", "flakwagen", "flakpanzer", "funkwagen",
+                          "spulenwagen", "tragschrauber", "kampfheli")),
         ("MECHS", 1, ("schreiter", "brecher", "glutstampfer", "bollwerk")),
         # Nur in STELLUNG zu sehen (SchlachtTeil._tafel bauen=True).
         ("BAUEN", 1, ("bau_sandsack", "bau_ausbessern", "bau_mg")),
@@ -1896,7 +1899,7 @@ SCHLACHT = dict(
     # nach so vielen Sekunden (lange Runden warten sonst zu lange). AUS: alles sofort.
     stufe=dict(munition=0, medkit=0, krad=0, buggy=0, aufklaerung=0, bau_sandsack=0, bau_ausbessern=0, bau_mg=0,
                panzerwagen=1, flakwagen=1, funkwagen=1, truppenkapsel=1, napalm=1,
-               panzer=2, jagdpanzer=2, schreiter=2, spulenwagen=2, tragschrauber=2,
+               panzer=2, jagdpanzer=2, flakpanzer=2, schreiter=2, spulenwagen=2, tragschrauber=2,
                brecher=2, glutstampfer=2, bollwerk=2,
                werfer=3, kampfheli=3,
                waffe_flammenwerfer=0, waffe_panzerbuechse=0, waffe_minigun=1, waffe_raketenbuendel=1,
@@ -1909,12 +1912,12 @@ SCHLACHT = dict(
     ),
     # So viele gekaufte je Seite gleichzeitig (lebend oder noch im Anflug) -
     # seit 0.34.130 nur mit der Regel HÖCHSTENS JE SEITE (Vorgabe aus).
-    hoechstens_je_seite=dict(panzerwagen=3, flakwagen=2, funkwagen=1, jagdpanzer=2, schreiter=2,
+    hoechstens_je_seite=dict(panzerwagen=3, flakwagen=2, flakpanzer=1, funkwagen=1, jagdpanzer=2, schreiter=2,
                              brecher=2, glutstampfer=2, bollwerk=2,
                              spulenwagen=1, panzer=2, tragschrauber=1, kampfheli=1, werfer=1),
     # Nur in der eigenen Haelfte abzuwerfen: wirkt auf Entfernung, gehoert nach hinten.
     nur_eigene_haelfte=("funkwagen", "werfer", "tragschrauber", "kampfheli"),
-    belohnung_hilfe=dict(bau_sandsack="DREI SANDSÄCKE QUER, NAHE DER FESTUNG", bau_ausbessern="SETZT ZERSTÖRTE MAUERN UND SÄCKE IM KREIS WIEDER", bau_mg="SELBSTSCHUSSANLAGE, SCHIESST AUF ALLES VON BLAU", flakwagen="BOT-FLAK GEGEN FLIEGER", tragschrauber="FLIEGT, SIEHT ALLES, ZWEI BOMBEN", kampfheli="GEPANZERT, SCHWEBT: KANONE, RAKETEN, LENKRAKETEN", werfer="SALVEN AUF GESEHENE ZIELE, SEHR ZERBRECHLICH", funkwagen="PEILEN ODER STÖREN, NUR AUFGEBAUT", spulenwagen="BLITZ UND EMP-FELD, NUR AUFGEBAUT", krad="EINMAL, SCHNELL, KEIN SCHUTZ", jagdpanzer="EINMAL, WEIT, NUR VON VORN DICK", schreiter="MECH: MG UND RAKETEN, DREHT DEN RUMPF",
+    belohnung_hilfe=dict(bau_sandsack="DREI SANDSÄCKE QUER, NAHE DER FESTUNG", bau_ausbessern="SETZT ZERSTÖRTE MAUERN UND SÄCKE IM KREIS WIEDER", bau_mg="SELBSTSCHUSSANLAGE, SCHIESST AUF ALLES VON BLAU", flakpanzer="FLAK-VIERLING IM PANZERTURM, SCHWER GEPANZERT", flakwagen="BOT-FLAK GEGEN FLIEGER", tragschrauber="FLIEGT, SIEHT ALLES, ZWEI BOMBEN", kampfheli="GEPANZERT, SCHWEBT: KANONE, RAKETEN, LENKRAKETEN", werfer="SALVEN AUF GESEHENE ZIELE, SEHR ZERBRECHLICH", funkwagen="PEILEN ODER STÖREN, NUR AUFGEBAUT", spulenwagen="BLITZ UND EMP-FELD, NUR AUFGEBAUT", krad="EINMAL, SCHNELL, KEIN SCHUTZ", jagdpanzer="EINMAL, WEIT, NUR VON VORN DICK", schreiter="MECH: MG UND RAKETEN, DREHT DEN RUMPF",
                          brecher="MECH: ZWEI MASCHINENKANONEN (LMB/RMB)",
                          glutstampfer="MECH: FLAMMENWERFER UND PANZERKANONE",
                          bollwerk="MECH: FLAK-ZWILLING, SCHILD AUF RMB",
@@ -2053,7 +2056,15 @@ LUFT_ZIELEN = dict(
 # als `schaden_ab` px/s aufeinander zufliegt, nimmt je px/s darueber
 # `schaden_je` Schaden, und beide verlieren `bremse` ihres Tempos.
 LUFT_STOSS = dict(anteil=0.85, masse=dict(kampfheli=3.0, tragschrauber=1.0),
-                  schaden_ab=90.0, schaden_je=0.35, bremse=0.5, pause=0.4)
+                  schaden_ab=90.0, schaden_je=0.35, bremse=0.5, pause=0.4,
+                  # Ein Bot am Steuer weicht aus (seit 0.34.203, bots._luft_ausweichen):
+                  # kaeme er einem anderen Heli in `ausweichen_zeit` s naeher als
+                  # `ausweichen_rand` px Rand zu Rand, lenkt er so stark zur Seite
+                  # (1 = 45 Grad). Gerechnet wird nur, wer hoechstens `ausweichen`
+                  # px plus die Wege in dieser Zeit weg ist; wer schwebt, mit
+                  # `ausweichen_absicht` px/s.
+                  ausweichen=120.0, ausweichen_zeit=2.5, ausweichen_rand=60.0, ausweichen_lenk=1.5,
+                  ausweichen_absicht=40.0)
 
 # Ein Fahrzeug von einem Bot der eigenen Seite uebernehmen (seit 0.34.134):
 # E am Wagen wirft ihn hinaus (nicht beim Flakwagen); steigt man aus, steigt er
@@ -3172,6 +3183,34 @@ FLAKWAGEN = dict(
     neu_nach=40.0,
 )
 
+# Der FLAKPANZER (seit 0.34.203, gewuenscht: "einen komplett neuen Flakpanzer,
+# inspiriert von den Flakpanzern, die Deutschland im Zweiten Weltkrieg hatte -
+# ein Flakwagen, der stark gepanzert ist und deutlich mehr kostet"): die
+# Kettenwanne eines Panzers mit einem offenen Turm aus Panzerplatten, darin
+# der Vierling des Flakwagens. Faehrt wie der Panzer (dreht auf der Stelle),
+# etwas schneller; der Turm dreht langsamer als die Lafette des Flakwagens.
+FLAKPANZER = dict(
+    {k: v for k, v in PANZER.items()
+     if k not in ("marke", "name", "muendung", "bug_mg", "ruecklauf", "ruck", "kanone")},
+    marke="FP",
+    name="FLAKPANZER",
+    flak=True,
+    hoechst=50.0,
+    leben=880.0,
+    # Fussabdruck nach dem Bild (art_flakpanzer: Wanne -33,4 bis 30, Ketten
+    # bis 21,7 Entwurfspixel, mal 1,4).
+    vorn=42.0, hinten=-46.0, halb=30.4,
+    turm_vor=-2.8,            # der Turm sitzt etwas hinter der Mitte
+    turm_dreh=120.0,          # Panzer 60, Lafette des Flakwagens 190
+    ring_muendung=38.0,       # wie beim Flakwagen: dieselbe Lafette
+    ring_ruecklauf=1.5,
+    ruecklauf_tempo=20.0,
+    explosion_radius=96.0,
+    explosion_schaden=95.0,
+    fahrer_anteil=0.15,
+    neu_nach=40.0,
+)
+
 # Huellen genau wie die Bilder (seit 0.34.138, gemeldet: "mit unsichtbaren
 # Teilen an Waenden stecken bleiben, durch Fahrzeuge durchlaufen, zum Teil in
 # Waenden drin"). Gemessen an den Bildern (deckende Pixel): die Kastenwagen
@@ -3218,7 +3257,7 @@ FAHRZEUG_BEFREIEN = dict(ringe=(1.0, 2.0, 3.0, 4.0, 6.0, 8.0, 11.0, 15.0, 20.0))
 SCHIEBEN = dict(gas=0.3, tempo=70.0, vorn_anteil=0.5,
                 gewicht=dict(buggy=1, krad=1, tragschrauber=1, kampfheli=3, trosswagen=2, funkwagen=2,
                              spulenwagen=2, werfer=2, flakwagen=2, panzerwagen=2,
-                             panzer=3, jagdpanzer=3, schreiter=3, brecher=3, glutstampfer=3,
+                             panzer=3, flakpanzer=3, jagdpanzer=3, schreiter=3, brecher=3, glutstampfer=3,
                              bollwerk=3))
 
 # Flak gegen Luftziele: wie viel mehr eine Flak-Kugel dort wiegt, und wie weit
@@ -3362,6 +3401,10 @@ PANZERUNG = {
     # Der Flakwagen: Laster mit Schild, etwas weniger Blech als der Panzerwagen.
     "flakwagen": dict(kugel=0.5, panzerbrechend=1.3, spreng=0.95, hohlladung=1.7,
                       feuer=0.35, nahkampf=0.2, ramm=0.7),
+    # Der Flakpanzer (seit 0.34.203): Blech fast wie der Panzer; der offene
+    # Turm laesst Splitter und Feuer etwas mehr durch.
+    "flakpanzer": dict(kugel=0.12, panzerbrechend=0.85, spreng=0.5, hohlladung=1.15,
+                       feuer=0.2, nahkampf=0.05, ramm=0.4, flak=1.0),
     "jagdpanzer": dict(kugel=0.1, panzerbrechend=0.8, spreng=0.4, hohlladung=1.25,
                        feuer=0.1, nahkampf=0.05, ramm=0.35),
     # Der SCHREITER (seit 0.34.163): Kugeln kratzen, aber mehr als am Panzer;
@@ -3979,7 +4022,7 @@ BOTS = dict(
         kolonne_bremsweg=0.45,    # so viele Sekunden Annaeherung gehen zusaetzlich auf den Abstand
         kolonne_gleich=0.5,       # cos des Winkels zwischen beiden Nasen: darueber gleiche Richtung, unter minus entgegen
         wand_rueck_winkel=45.0, wand_tempo=20.0, wand_zeit=0.6, wand_drehung=4.0, wand_rueck_max=1.0,
-        abstand=dict(panzer=300.0, panzerwagen=200.0, buggy=0.0, krad=0.0, flakwagen=260.0,
+        abstand=dict(panzer=300.0, panzerwagen=200.0, buggy=0.0, krad=0.0, flakwagen=260.0, flakpanzer=280.0,
                      jagdpanzer=520.0, spulenwagen=230.0, schreiter=260.0,  # so weit bleibt er stehen
                      brecher=380.0, glutstampfer=150.0, bollwerk=300.0),
         suchen=700.0,         # so weit sucht ein Fahrer ohne Fahrzeug nach einem
@@ -4005,7 +4048,7 @@ BOTS = dict(
         # Aus Turm und Ring sieht man weiter als zu Fuss (330): die Kanone
         # reicht 900, und ein Panzer, der seine Gegner nicht sieht, ist nur
         # ein Hindernis (gemessen: Gegner auf 730 px blieben ungesehen).
-        sicht=dict(panzer=720.0, panzerwagen=560.0, buggy=380.0, krad=380.0, flakwagen=560.0,
+        sicht=dict(panzer=720.0, panzerwagen=560.0, buggy=380.0, krad=380.0, flakwagen=560.0, flakpanzer=620.0,
                    jagdpanzer=900.0, spulenwagen=440.0, trosswagen=380.0, funkwagen=380.0, schreiter=720.0,
                    brecher=720.0, glutstampfer=640.0, bollwerk=720.0,
                    werfer=380.0, tragschrauber=520.0, kampfheli=620.0),   # seit 0.34.131 fahren Bots alle
@@ -5531,8 +5574,8 @@ ZERSTOERUNG = dict(
     fahrzeug=dict(
         baum_ab=dict(panzer=0.0, jagdpanzer=0.0, schreiter=0.0, brecher=0.0, glutstampfer=0.0,
                      bollwerk=0.0, panzerwagen=45.0, trosswagen=55.0, spulenwagen=50.0,
-                     funkwagen=55.0, werfer=55.0, flakwagen=50.0),
-        holz=("panzer", "jagdpanzer", "schreiter", "brecher", "glutstampfer", "bollwerk"),
+                     funkwagen=55.0, werfer=55.0, flakwagen=50.0, flakpanzer=0.0),
+        holz=("panzer", "jagdpanzer", "flakpanzer", "schreiter", "brecher", "glutstampfer", "bollwerk"),
         voraus=5.0,               # so weit vor dem Wagen fuehlt er (px)
     ),
     splitter=dict(kegel_weit=70.0, kegel_eng=24.0, weite=(40.0, 140.0), stoss=(60.0, 260.0),
@@ -7057,6 +7100,14 @@ for _name in ("flak_lafette", "flak_lafette_fahrer"):
     BILD_MASS[_name] = (128, 128)
 for _team in TEAMS["kombi"]:
     BILD_MASS["flak_lafette_%s_fahrer" % _team["name"].lower()] = (128, 128)
+# Der Flakpanzer (seit 0.34.203, art_flakpanzer.py): Wanne mit Ketten, der
+# offene Turm mit dem Vierling so gross wie die Lafette.
+for _name in ("flakpanzer", "flakpanzer_wrack", "flakpanzer_schatten"):
+    BILD_MASS[_name] = (_fz_n, _fz_n)
+for _name in ("flakpanzer_turm", "flakpanzer_turm_fahrer"):
+    BILD_MASS[_name] = (128, 128)
+for _team in TEAMS["kombi"]:
+    BILD_MASS["flakpanzer_turm_%s_fahrer" % _team["name"].lower()] = (128, 128)
 # Dekale des Effektsystems (seit 0.34.122, effekte.py).
 for _i, _n in enumerate((28, 44, 64, 96)):
     BILD_MASS["fx_brand_%d" % _i] = (_n, _n)

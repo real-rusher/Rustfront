@@ -653,7 +653,7 @@ def wanne_bild(bilder, art_name: str, winkel: float, ph_links: float,
         return bilder.gedreht(art_name, winkel)
     if art_name == "flakwagen":
         return bilder.gedreht(art_name, winkel)      # Reifen ohne Phasen
-    if art_name in ("panzer", "jagdpanzer"):
+    if art_name in ("panzer", "jagdpanzer", "flakpanzer"):
         schluessel = (art_name, _stufe(ph_links), _stufe(ph_rechts), False)
     else:
         # Der Panzerwagen hat keine Kette: alle Reifen laufen gleich, und
@@ -670,6 +670,9 @@ def wanne_bild(bilder, art_name: str, winkel: float, ph_links: float,
         elif art_name == "jagdpanzer":
             from .art_neue_fahrzeuge import jagdpanzer_wanne
             roh = jagdpanzer_wanne(schluessel[1] / q, schluessel[2] / q)
+        elif art_name == "flakpanzer":
+            from .art_flakpanzer import flakpanzer_wanne      # seit 0.34.203
+            roh = flakpanzer_wanne(schluessel[1] / q, schluessel[2] / q)
         else:
             roh = panzerwagen_wanne(schluessel[1] / q, schluessel[2] / q, unscharf)
         _WANNEN[schluessel] = roh
@@ -704,6 +707,8 @@ def aufbau_bild(bilder, name: str, winkel: float, rueckstoss: float) -> pygame.S
             from .art_neue_fahrzeuge import jagdpanzer_aufbau as zeichner
         elif name.startswith("flak_lafette"):
             from .art_neue_fahrzeuge import flak_lafette as zeichner
+        elif name.startswith("flakpanzer_turm"):
+            from .art_flakpanzer import flakpanzer_turm as zeichner   # seit 0.34.203
         elif name.startswith("schreiter_rumpf"):
             from .art_mech import rumpf as zeichner     # die MG-Rohre laufen zurueck
         elif name.startswith(("brecher_rumpf", "glutstampfer_rumpf", "bollwerk_rumpf")):

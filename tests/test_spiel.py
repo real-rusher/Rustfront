@@ -19557,10 +19557,11 @@ _preis129 = {n_: c_ for n_, c_, _t in K.SCHLACHT["belohnungen"]}
 pruef("Preise: alles billiger als im Vorschlag, der Konter Flak billiger als der Tragschrauber",
       # Seit 0.34.154 kommen die gerufenen Waffen dazu (waffe_*), seit 0.34.163 der
       # SCHREITER, seit 0.34.170 die weiteren Mechs, seit 0.34.173 BAUEN (bau_*, nur
-      # STELLUNG), seit 0.34.187 der KAMPFHELI - die gab es im Vorschlag nicht.
+      # STELLUNG), seit 0.34.187 der KAMPFHELI, seit 0.34.203 der FLAKPANZER - die gab
+      # es im Vorschlag nicht.
       set(_vorschlag129) <= set(_preis129)
       and all(n_ in _vorschlag129 or n_.startswith("waffe_") or n_.startswith("bau_")
-              or n_ in K.MECH_ARTEN or n_ == "kampfheli" for n_ in _preis129)
+              or n_ in K.MECH_ARTEN or n_ in ("kampfheli", "flakpanzer") for n_ in _preis129)
       and all(_preis129[n_] < _vorschlag129[n_] for n_ in _vorschlag129)
       and _preis129["flakwagen"] < _preis129["tragschrauber"], str(_preis129))
 pruef("... Panzer, Napalm und Tragschrauber frueher als im Vorschlag (dort erst ganz am Ende)",
@@ -28087,6 +28088,136 @@ try:
     pruef("STOLPERDRAHT: die Vorschau zeichnet den Umriss am Zeiger", _m202.count() > 40, str(_m202.count()))
 finally:
     _tm202.verlassen()
+
+
+# ══════════════════════════════════════════════════════════════════
+print("\n-- Flakpanzer: Flak-Vierling im offenen Panzerturm (0.34.203)")
+from dustfront import fahrzeug as _FZ203, testmodus as _TM203
+pruef("Flakpanzer: eigene Art, ein Panzer mit Flak", _FZ203.ARTEN.get("flakpanzer") is _FZ203.Flakpanzer
+      and issubclass(_FZ203.Flakpanzer, _FZ203.Panzer) and _FZ203.Flakpanzer.flak)
+pruef("Flakpanzer: haelt viel mehr aus als der Flakwagen",
+      K.FLAKPANZER["leben"] > K.FLAKWAGEN["leben"] * 1.5, "%s / %s" % (K.FLAKPANZER["leben"], K.FLAKWAGEN["leben"]))
+pruef("Flakpanzer: dicker gepanzert als der Flakwagen (Kugel, Spreng, Hohlladung)",
+      all(K.PANZERUNG["flakpanzer"][a_] < K.PANZERUNG["flakwagen"][a_]
+          for a_ in ("kugel", "spreng", "hohlladung", "panzerbrechend")))
+_preis203 = {n_: p_ for n_, p_, _t in K.SCHLACHT["belohnungen"]}
+pruef("Flakpanzer: im Nachschub deutlich teurer als der Flakwagen",
+      _preis203.get("flakpanzer", 0) >= _preis203.get("flakwagen", 99) * 2, str(_preis203.get("flakpanzer")))
+pruef("Flakpanzer: in der Nachschub-Tafel (FAHRZEUGE, gleich nach dem Flakwagen), mit Hilfe, Stufe und Kartenzeichen",
+      any("flakpanzer" in g_[2] and list(g_[2]).index("flakpanzer") == list(g_[2]).index("flakwagen") + 1
+          for g_ in K.SCHLACHT["nachschub_gruppen"] if "flakwagen" in g_[2])
+      and "flakpanzer" in K.SCHLACHT["belohnung_hilfe"] and "flakpanzer" in K.SCHLACHT["stufe"]
+      and "flakpanzer" in K.SCHLACHT["dropzone"]["zeichen"])
+_tm203 = _TM203.Testmodus(app, karte="staubtal_offen")
+try:
+    _bl203 = _tm203.renderer.bilder
+    for _n203 in ("flakpanzer", "flakpanzer_wrack", "flakpanzer_schatten", "flakpanzer_turm",
+                  "flakpanzer_turm_fahrer", "flakpanzer_turm_rot_fahrer", "flakpanzer_turm_blau_fahrer"):
+        _b203 = _bl203.bild(_n203)
+        pruef("Bild %s in seiner Groesse" % _n203, _b203.get_size() == K.BILD_MASS[_n203], str(_b203.get_size()))
+    _namen203 = [e_.name for e_ in _tm203.eintraege]
+    pruef("Testmodus: FLAKPANZER im Spawner (OBJEKTE) und als Abwurf (NACHSCHUB), mit Bots-Wahl",
+          "FLAKPANZER" in _namen203 and "ABWURF: FLAKPANZER" in _namen203 and "bots_flakpanzer" in _TM203.OPTIONEN)
+    _e203 = _tm203.welt.ebene(0)
+    _rnd203 = random.Random(203)
+    for _ in range(40000):
+        _tx203 = _rnd203.randrange(60, _e203.breite - 90)
+        _ty203 = _rnd203.randrange(20, _e203.hoehe - 40)
+        if all(not K.KACHELN[_e203.kachel(_tx203 + x_, _ty203 + y_)]["fest"]
+               for x_ in range(50) for y_ in range(24)):
+            break
+    _z203 = lambda x_, y_: pygame.Vector2((_tx203 + x_ + 0.5) * K.TILE, (_ty203 + y_ + 0.5) * K.TILE)
+    # Ein Bot steigt ein und sitzt sichtbar im Turm, mit seinem Skin.
+    _fp203 = _tm203.fahrzeug_setzen("flakpanzer", _z203(10, 4), 0, {"winkel": 0})
+    _bot203 = _tm203.fahrer_setzen(_fp203.ausstiegsorte(9.0)[0], 0, {"team": 0}, mit_fahrzeug=False)
+    _tm203._anwenden(_bot203, {"will": [0, 0], "ziel": [0, 0], "knoepfe": ["nutzen"]})
+    pruef("Flakpanzer: ein Bot findet ihn und steigt ein", _bot203.fahrzeug is _fp203 and _fp203.fahrer is _bot203)
+    _ab203 = _fp203.aufbau_bild_name()
+    pruef("... und sitzt im Turm (Turmbild mit Insasse)", _ab203.startswith("flakpanzer_turm_"), _ab203)
+    # Kugeln kratzen ihn kaum, dem Flakwagen tun sie weh.
+    _fw203 = _tm203.fahrzeug_setzen("flakwagen", _z203(30, 4), 0, {"winkel": 0})
+    _l203 = _fp203.leben
+    _fp203.schaden(100.0, None, None, art="kugel")
+    _lw203 = _fw203.leben
+    _fw203.schaden(100.0, None, None, art="kugel")
+    pruef("Flakpanzer: 100 Kugelschaden kosten ihn viel weniger als den Flakwagen",
+          (_l203 - _fp203.leben) * 3 < (_lw203 - _fw203.leben),
+          "%.1f / %.1f" % (_l203 - _fp203.leben, _lw203 - _fw203.leben))
+    _fw203.lebt = False
+    _tm203._aussteigen(_bot203)
+    _bot203.lebt = False
+    _fp203.lebt = False
+    _tm203.verlassen()
+    # Der Bot am Steuer schiesst einen fliegenden Tragschrauber an.
+    _tm203 = _TM203.Testmodus(app, karte="staubtal_offen")
+    _ts203 = _tm203.fahrzeug_setzen("tragschrauber", _z203(4, 12), 0, {"winkel": 0})
+    _pil203 = _tm203.puppe_setzen(_ts203.ausstiegsorte(9.0)[0], 0, {"team": 1}, name="PILOT")
+    _tm203._anwenden(_pil203, {"will": [0, 0], "ziel": [0, 0], "knoepfe": ["nutzen"]})
+    for _ in range(int(6.0 / K.FIXED_DT)):
+        _tm203._anwenden(_pil203, {"will": [0, -1], "ziel": [0, 0], "knoepfe": [], "feuert": False})
+        _tm203.schritt(K.FIXED_DT)
+    _fp203 = _tm203.fahrzeug_setzen("flakpanzer", _ts203.pos + _ts203.vorn * 260 + pygame.Vector2(0, 120), 0,
+                                    {"winkel": 0})
+    _fahrer203 = _tm203.fahrer_setzen(_fp203.pos, 0, {"team": 0, "fahrzeug": "flakpanzer"}, mit_fahrzeug=False)
+    _tm203._einsteigen(_fahrer203, _fp203)
+    _tm203.welt._raster_bauen()
+    _lt203 = _ts203.leben
+    _gesehen203 = False
+    _granaten203 = 0
+    for _ in range(int(8.0 / K.FIXED_DT)):
+        _tm203._anwenden(_pil203, {"will": [0, -1], "ziel": [0, 0], "knoepfe": [], "feuert": False})
+        _tm203.schritt(K.FIXED_DT)
+        if getattr(_fahrer203.hirn, "flak_ziel", None) is not None:
+            _gesehen203 = True
+        _granaten203 = max(_granaten203, sum(1 for w_ in _tm203.welt.wesen
+                                             if isinstance(w_, _FZ203.Flakgranate) and w_.traeger is _fp203))
+        if not _ts203.lebt or _ts203.kaputt or _ts203.leben < _lt203 - 30:
+            break
+    pruef("Flakpanzer: der Bot am Steuer nimmt den fliegenden Tragschrauber ins Visier (flak_ziel)",
+          _gesehen203 and _ts203.luft, "luft %s" % _ts203.luft)
+    pruef("... schiesst Flakgranaten aus dem Vierling und trifft ihn in der Luft",
+          _granaten203 > 0 and _ts203.leben < _lt203,
+          "%d Granaten, %.0f -> %.0f" % (_granaten203, _lt203, _ts203.leben))
+    # Mit dem Flakpanzer in der Kolonne trafen sich ihre beiden Helis in der
+    # Luft und blieben aneinander haengen: jetzt weicht ein Bot am Steuer aus.
+    _tm203.verlassen()
+    _tm203 = _TM203.Testmodus(app, karte="staubtal_offen")
+    _hl203 = []
+    for _art203, _x203 in (("kampfheli", 10), ("tragschrauber", 12)):
+        _h203 = _tm203.fahrzeug_setzen(_art203, _z203(_x203, 12), 0, {"winkel": 0})
+        _f203 = _tm203.fahrer_setzen(_h203.pos, 0, {"team": 1, "fahrzeug": _art203}, mit_fahrzeug=False)
+        _tm203._einsteigen(_f203, _h203)
+        _h203.luft = True
+        _h203.hoehe = _h203.werte["hoehe"]
+        _hl203.append((_h203, _f203))
+    (_ka203, _kf203), (_tr203, _tf203) = _hl203
+    _zk203 = _ka203.pos + pygame.Vector2(1000, 0)
+    _zt203 = _tr203.pos - pygame.Vector2(1000, 0)
+    _nk203 = _kf203.hirn._luft_ausweichen(_ka203, _zk203) - _ka203.pos
+    _nt203 = _tf203.hirn._luft_ausweichen(_tr203, _zt203) - _tr203.pos
+    pruef("Zwei Helis fliegen aufeinander zu: beide halten seitlich vorbei, zu verschiedenen Seiten, mit Gas",
+          abs(_nk203.angle_to(_zk203 - _ka203.pos)) > 20.0 and abs(_nt203.angle_to(_zt203 - _tr203.pos)) > 20.0
+          and _nk203.y * _nt203.y < 0.0 and abs(_nk203.length() - 1000.0) < 1.0,
+          "%s %s" % (_nk203, _nt203))
+    _zr203 = _ka203.pos - pygame.Vector2(1000, 0)
+    pruef("... wer hinter ihm fliegt, stoert nicht (der Weg bleibt)",
+          _kf203.hirn._luft_ausweichen(_ka203, _zr203) == _zr203)
+    # Der schnelle Tragschrauber holte den langsamen Kampfheli von hinten ein:
+    # 250 px hinter ihm sieht er ihn noch nicht nah, aber kommen.
+    _tr203.pos = _ka203.pos - pygame.Vector2(250, 0)
+    _tr203.geschw = pygame.Vector2(150, 0)
+    _tr203.flug_v = 150.0
+    _ka203.geschw = pygame.Vector2(30, 0)
+    _zv203 = _tr203.pos + pygame.Vector2(1000, 0)
+    _nv203 = _tf203.hirn._luft_ausweichen(_tr203, _zv203) - _tr203.pos
+    pruef("Ein Heli holt einen langsameren von hinten ein: er lenkt rechtzeitig seitlich vorbei",
+          abs(_nv203.angle_to(_zv203 - _tr203.pos)) > 20.0 and abs(_nv203.length() - 1000.0) < 1.0,
+          "%s" % _nv203)
+    _zw203 = _ka203.pos + pygame.Vector2(1000, 0)
+    pruef("... der vorne fliegt weiter geradeaus (nur wer aufholt, weicht aus)",
+          _kf203.hirn._luft_ausweichen(_ka203, _zw203) == _zw203)
+finally:
+    _tm203.verlassen()
 
 print()
 print("FEHLER:", fails or "keine")

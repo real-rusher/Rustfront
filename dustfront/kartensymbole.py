@@ -19,6 +19,7 @@ erkennt:
 * JAGDPANZER: Kette, flacher Keil, Kanone aus der Front
 * PANZERWAGEN: drei Raeder, kantige Wanne, kleiner Ring
 * FLAKWAGEN: Laster mit zwei steilen Rohren
+* FLAKPANZER (seit 0.34.203): Kette, offener Vieleckturm, zwei steile Rohre
 * TROSSWAGEN: Laster mit Kasten und Kreuz
 * FUNKWAGEN: Kasten mit Mast und Querantenne
 * WERFER: Laster mit schraegem Rohrbuendel
@@ -144,6 +145,16 @@ def _flakwagen(m):
     m.balken((36, 48), (64, 14), 8)
 
 
+def _flakpanzer(m):
+    m.rect(6, 60, 84, 22, rund=11)                    # Kette
+    for x in (20, 36, 52, 68):
+        m.kreis(x + 2, 71, 5, loch=True)
+    m.poly([(4, 60), (92, 60), (96, 50), (8, 48)])
+    m.poly([(22, 48), (26, 32), (58, 32), (64, 48)])  # offener Turm, oben schmaler
+    m.balken((40, 34), (66, 8), 7)                    # zwei steile Rohre
+    m.balken((50, 36), (78, 12), 7)
+
+
 def _trosswagen(m):
     _laster(m)
     m.rect(4, 22, 62, 34, rund=4)                     # Kasten
@@ -256,7 +267,8 @@ def _bollwerk(m):
 
 
 ZEICHNER = {"buggy": _buggy, "krad": _krad, "panzer": _panzer, "jagdpanzer": _jagdpanzer,
-            "panzerwagen": _panzerwagen, "flakwagen": _flakwagen, "trosswagen": _trosswagen,
+            "panzerwagen": _panzerwagen, "flakwagen": _flakwagen, "flakpanzer": _flakpanzer,
+            "trosswagen": _trosswagen,
             "funkwagen": _funkwagen, "werfer": _werfer, "spulenwagen": _spulenwagen,
             "tragschrauber": _tragschrauber, "kampfheli": _kampfheli, "schreiter": _schreiter,
             "brecher": _brecher, "glutstampfer": _glutstampfer, "bollwerk": _bollwerk}

@@ -198,7 +198,7 @@ OPTIONEN = {
     # Seit 0.34.73: die Klasse (K.KLASSEN) - Waffen, Vorteile, Faehigkeit (C).
     "klasse": ("KLASSE", lambda: [""] + list(K.KLASSEN),
                lambda v: K.KLASSEN[v]["name"] if v in K.KLASSEN else "KEINE"),
-    "fahrzeug": ("FAHRZEUG", lambda: ["panzer", "panzerwagen", "buggy", "krad", "jagdpanzer", "trosswagen", "spulenwagen", "funkwagen", "werfer", "tragschrauber", "kampfheli", "flakwagen", "schreiter", "brecher", "glutstampfer", "bollwerk"],
+    "fahrzeug": ("FAHRZEUG", lambda: ["panzer", "panzerwagen", "buggy", "krad", "jagdpanzer", "trosswagen", "spulenwagen", "funkwagen", "werfer", "tragschrauber", "kampfheli", "flakwagen", "flakpanzer", "schreiter", "brecher", "glutstampfer", "bollwerk"],
                  lambda v: v.upper()),
     "fuehrer": ("ANFÜHRER", lambda: ["funk", "ohne", "keiner"],
                 lambda v: {"funk": "MIT FUNK", "ohne": "OHNE FUNK", "keiner": "KEINER"}[v]),
@@ -415,6 +415,9 @@ def eintraege() -> list:
         # drin: FIGUREN, FAHRER MIT FAHRZEUG, FAHRZEUG FLAKWAGEN.
         Eintrag("FLAKWAGEN", "OBJEKTE", ("anzahl", "streuung", "winkel"),
                 lambda t, p, e, w: t.fahrzeug_setzen("flakwagen", p, e, w)),
+        # Seit 0.34.203: der schwer gepanzerte Bruder auf Ketten.
+        Eintrag("FLAKPANZER", "OBJEKTE", ("anzahl", "streuung", "winkel"),
+                lambda t, p, e, w: t.fahrzeug_setzen("flakpanzer", p, e, w)),
         # Seit 0.34.65: was der Nagelstreuer eines Wagens hinterlaesst.
         Eintrag("NAGELFELD", "OBJEKTE", ("anzahl", "streuung"),
                 lambda t, p, e, w: t.nagelfeld_setzen(p, e)),
@@ -481,6 +484,8 @@ def eintraege() -> list:
                 lambda t, p, e, w: t.nachschub_setzen("kampfheli", p, w), mehrfach=False),
         Eintrag("ABWURF: FLAKWAGEN", "NACHSCHUB", ("team", "bots_flakwagen"),
                 lambda t, p, e, w: t.nachschub_setzen("flakwagen", p, w), mehrfach=False),
+        Eintrag("ABWURF: FLAKPANZER", "NACHSCHUB", ("team", "bots_flakpanzer"),
+                lambda t, p, e, w: t.nachschub_setzen("flakpanzer", p, w), mehrfach=False),
         Eintrag("ABWURF: WERFER", "NACHSCHUB", ("team", "bots_werfer"),
                 lambda t, p, e, w: t.nachschub_setzen("werfer", p, w), mehrfach=False),
         Eintrag("ABWURF: FUNKWAGEN", "NACHSCHUB", ("team", "bots_funkwagen"),

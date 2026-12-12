@@ -3846,6 +3846,24 @@ class Flakwagen(Panzerwagen):
         self.ruecklauf = f["ring_ruecklauf"] * 2.0
 
 
+class Flakpanzer(Panzer):
+    """Der FLAKPANZER (seit 0.34.203, K.FLAKPANZER, art_flakpanzer.py): die
+    Kettenwanne eines Panzers mit einem offenen Turm aus Panzerplatten,
+    darin der Vierling des Flakwagens. Faehrt wie der Panzer, schiesst wie
+    der Flakwagen (dieselben Granaten mit Zeitzuender, rastet auf Luftziele
+    ein, `flak`) - haelt aber fast so viel aus wie ein Panzer. Kein Bug-MG."""
+
+    art = "flakpanzer"
+    werte = K.FLAKPANZER
+    mg_waffe = None
+    aufbau_name = "flakpanzer_turm"
+    schatten_bild = "flakpanzer_schatten"
+    flak = True
+    _ROHRE = Flakwagen._ROHRE
+    # Dieselbe Lafette, derselbe Schuss (Granate aus dem naechsten Rohr).
+    _schiessen = Flakwagen._schiessen
+
+
 class Schreiter(Panzer):
     """Der SCHREITER (seit 0.34.163): ein Mech wie die Exosuits aus
     Helldivers 1, gezeichnet im Stil des Panzers (art_mech.py).
@@ -4522,7 +4540,7 @@ class Bollwerk(_WeitererMech):
 ARTEN = {"buggy": Buggy, "panzer": Panzer, "panzerwagen": Panzerwagen,
          "krad": Krad, "jagdpanzer": Jagdpanzer, "trosswagen": Trosswagen,
          "spulenwagen": Spulenwagen, "funkwagen": Funkwagen,
-         "werfer": Werfer, "tragschrauber": Tragschrauber, "kampfheli": Kampfheli, "flakwagen": Flakwagen,
+         "werfer": Werfer, "tragschrauber": Tragschrauber, "kampfheli": Kampfheli, "flakwagen": Flakwagen, "flakpanzer": Flakpanzer,
          "schreiter": Schreiter, "brecher": Brecher, "glutstampfer": Glutstampfer,
          "bollwerk": Bollwerk}
 

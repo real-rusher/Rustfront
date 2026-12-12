@@ -800,6 +800,8 @@ _INSASSEN = ("buggy", "panzer_turm", "panzerwagen_ring",
              # leer mit Fahrer und mit Beifahrer (beide im Skin des Fahrers), die
              # Kanone des Jagdpanzers samt Kommandant.
              "krad", "krad_beiwagen", "jagdpanzer_rohr", "tragschrauber", "flak_lafette",
+             # Seit 0.34.203 der Schuetze im Turm des Flakpanzers (art_flakpanzer).
+             "flakpanzer_turm",
              # Seit 0.34.163 der Pilot des SCHREITERS (art_mech), seit 0.34.169
              # auch der weiteren Mechs (art_mechs).
              "schreiter_rumpf", "brecher_rumpf", "glutstampfer_rumpf", "bollwerk_rumpf",
@@ -846,6 +848,9 @@ def _insassen_zeichner(grund: str):
             return art_kampfheli.kampfheli_zeichnen(fahrer)
         if grund == "flak_lafette":
             return art_neue_fahrzeuge.flak_lafette(fahrer)
+        if grund == "flakpanzer_turm":
+            from . import art_flakpanzer
+            return art_flakpanzer.flakpanzer_turm(fahrer)
         if grund == "schreiter_rumpf":
             from . import art_mech
             return art_mech.rumpf(fahrer)

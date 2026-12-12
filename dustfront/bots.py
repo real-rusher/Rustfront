@@ -107,7 +107,7 @@ def _winkel_zu(von, nach) -> float:
 FAHRZEUG_VORZUG = {"kampfheli": 560.0, "tragschrauber": 520.0, "werfer": 480.0, "panzer": 420.0, "schreiter": 410.0,
                    "brecher": 410.0, "glutstampfer": 400.0, "bollwerk": 400.0,
                    "jagdpanzer": 400.0,
-                   "spulenwagen": 340.0, "funkwagen": 320.0, "panzerwagen": 280.0, "flakwagen": 260.0,
+                   "spulenwagen": 340.0, "funkwagen": 320.0, "panzerwagen": 280.0, "flakwagen": 260.0, "flakpanzer": 380.0,
                    "trosswagen": 220.0, "buggy": 60.0, "krad": 40.0}
 
 
@@ -3186,6 +3186,7 @@ class BotHirn(Taktik):
                     ort = punkte()[2] if punkte is not None else b.pos
                 self._flug_ziel = ziel = pygame.Vector2(ort)
                 self._flug_neu = jetzt + 20.0
+        ziel = self._luft_ausweichen(b, ziel)
         weg = ziel - b.pos
         diff = _winkel_diff(b.winkel, math.degrees(math.atan2(weg.y, weg.x))) if weg.length() > 1.0 else 0.0
         gas = 1.0 if weg.length() > kb["ankommen"] and abs(diff) < 60.0 else 0.0
@@ -3193,6 +3194,57 @@ class BotHirn(Taktik):
         ein["will"] = [round(b.vorn.x, 2), round(b.vorn.y, 2)]
         ein["ziel"] = [round(b.pos.x + b.vorn.x * 200, 1), round(b.pos.y + b.vorn.y * 200, 1)]
         return ein
+
+    def _luft_ausweichen(self, b, ziel):
+        """Nicht in einen anderen Heli hinein (seit 0.34.203): kaeme er einem
+        in den naechsten `ausweichen_zeit` s zu nah (er auf dem Kurs zu
+        `ziel`, der andere, wie er fliegt), lenkt er zur abgewandten Seite -
+        der Punkt bleibt gleich weit, nur in einer anderen Richtung (das Gas
+        bleibt). Genau aufeinander zu weicht jeder nach rechts aus; wer von
+        hinten aufholt, weicht allein aus. Gesehen:
+        Kampfheli und Tragschrauber der Kolonne trafen sich in der Luft,
+        stiessen sich bei jedem Schritt (luft_stoss_schritt bremst beide) und
+        standen 30 s mit 1 px/s aneinander; danach holte der schnelle
+        Tragschrauber den langsamen Kampfheli von hinten ein und rammte ihn."""
+        ziel = pygame.Vector2(ziel)
+        hin = ziel - b.pos
+        lang = hin.length()
+        if lang < 1.0:
+            return ziel
+        f = K.LUFT_STOSS
+        richtung = hin / lang
+        # Wer schwebt, will trotzdem irgendwohin: mit einem kleinen Tempo gerechnet.
+        tempo = max(abs(getattr(b, "flug_v", 0.0)), f["ausweichen_absicht"])
+        zeit = f["ausweichen_zeit"]
+        anders = False
+        for o in getattr(self.g, "fahrzeuge", ()):
+            if (o is b or not getattr(o, "ist_heli", False) or o.nur_bild or o.kaputt
+                    or not getattr(o, "in_der_luft", False)):
+                continue
+            rel = o.pos - b.pos
+            if rel.dot(richtung) <= 0.0:
+                # Hinter ihm: wer aufholt, hat ihn vor sich und weicht selbst
+                # aus. Wichen beide, lenkten sie genau hintereinander zur
+                # selben Seite (jeder nach rechts) und blieben im Weg.
+                continue
+            r = (b.werte["luft_radius"] + o.werte["luft_radius"]) * f["anteil"]
+            geschw = pygame.Vector2(getattr(o, "geschw", (0.0, 0.0)))
+            if rel.length() > r + f["ausweichen"] + (tempo + geschw.length()) * zeit:
+                continue
+            v = richtung * tempo - geschw          # so naehern sie sich
+            if rel.dot(v) <= 0.0:
+                continue                           # sie fliegen auseinander
+            t = min(zeit, rel.dot(v) / max(1e-6, v.length_squared()))
+            m = rel - v * t                        # dort ist der andere, wenn sie sich am naechsten sind
+            if m.length() > r + f["ausweichen_rand"]:
+                continue
+            quer = pygame.Vector2(-richtung.y, richtung.x)
+            seite = -m.dot(quer)
+            if abs(seite) < 8.0:
+                seite = 1.0                        # genau auf ihn zu: rechts vorbei
+            richtung = (richtung + quer * (1.0 if seite > 0.0 else -1.0) * f["ausweichen_lenk"]).normalize()
+            anders = True
+        return b.pos + richtung * lang if anders else ziel
 
     def _heli_waffen(self, b, ein: dict, z) -> None:
         """Die drei Waffen des Kampfhelis auf `z` (Pilot allein oder Schuetze):
@@ -3383,6 +3435,7 @@ class BotHirn(Taktik):
             kreis = pygame.Vector2(260.0, 0).rotate(jetzt * 30.0 + k.nummer * 47.0)
             if b.pos.distance_to(ziel) < 420.0:
                 ziel = ziel + kreis
+        ziel = self._luft_ausweichen(b, ziel)
         weg = ziel - b.pos
         soll = math.degrees(math.atan2(weg.y, weg.x))
         diff = _winkel_diff(b.winkel, soll)
@@ -3465,7 +3518,7 @@ class BotHirn(Taktik):
         los = self.__dict__.get("_konvoi_los", False)
         bester = None
         for x in getattr(self.g, "fahrzeuge", ()):
-            if (x is b or x.art == "flakwagen" or x.nur_bild or x.kaputt or x.fahrer is None
+            if (x is b or getattr(x, "flak", False) or x.nur_bild or x.kaputt or x.fahrer is None
                     or x.ebene != b.ebene or getattr(x.fahrer, "team", -1) != team):
                 continue
             start = getattr(x, "start", None)
