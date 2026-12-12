@@ -2396,8 +2396,14 @@ def armee_kolonne():
         b = a.befehl_geben(Befehl("durchqueren", ziel, 0, ziel=ziel))
         abstaende = []
         zeit = None
+        folge, wechsel = None, 0
         for i in range(int(150.0 / DT)):
             tm.schritt(DT)
+            if i % 12 == 0 and b.kolonne:
+                jetzt_folge = [z.name for z in b.kolonne]
+                if folge is not None and jetzt_folge != folge and set(jetzt_folge) == set(folge):
+                    wechsel += 1
+                folge = jetzt_folge
             if i % 120 == 0 and tm.welt.zeit > 15.0 and not b.fertig:
                 for z in a.alle_zuege():
                     for t in z.trupps:
@@ -2410,11 +2416,16 @@ def armee_kolonne():
                 break
         abstaende.sort()
         median = abstaende[len(abstaende) // 2] if abstaende else 999
-        werte.append((None if zeit is None else round(zeit), round(median), round(b.route_laenge)))
+        werte.append((None if zeit is None else round(zeit), round(median), round(b.route_laenge), wechsel))
         tm.verlassen()
-    print("   (Sekunden bis zum Ziel, Median Abstand zum Platz, Routenlaenge)", werte)
+    print("   (Sekunden bis zum Ziel, Median Abstand zum Platz, Routenlaenge, Wechsel der Folge)", werte)
     pruef("Kolonne: die Spitze kommt an (unter 150 s), unterwegs steht jeder nahe an seinem Platz (Median unter 40 px)",
-          all(t_ is not None and m_ < 40 for t_, m_, _l in werte), str(werte))
+          all(t_ is not None and m_ < 40 for t_, m_, _l, _w in werte), str(werte))
+    # Seit 0.34.206: gemessen mit 0.34.205 wechselte die Folge der Zuege in
+    # 70 s 65 mal (wer der Route gerade naeher war) - jeder lief fast doppelt
+    # so weit wie die Spitze.
+    pruef("... und die Folge der Zuege bleibt, wie sie beim Abmarsch war (hoechstens zwei Wechsel je Lauf)",
+          all(w_ <= 2 for _t, _m, _l, w_ in werte), str(werte))
 
 
 def armee_vip():
@@ -2538,6 +2549,71 @@ def armee_menschen():
     pruef("PERFEKT: keine Seele, nichts davon", all(not z_ for z_, _v in werte["perfekt"]))
 
 
+def armee_schlacht():
+    """Gemeldet (0.34.206): "Die Einheiten in der Armee bilden immer noch
+    diese dummen Fronten ... Pathfinding-Fehler, da gibt es wirklich
+    extrem viele von." Zwei Armeen greifen sich an. Gemessen mit 0.34.205
+    (STAUBTAL und SCHNEEFELD, sechs Laeufe): 35 Prozent der Maenner im
+    Kampf mit drei Kameraden in 50 px, und 51 hingen fest - wollten
+    laufen und kamen 1,5 s nicht voran, meist zwei aus verschiedenen
+    Trupps, die an dieselbe Stelle einer Kiste wollten. Mit 0.34.206 24
+    Prozent und 10."""
+    print("\n-- Armee gegen Armee (je 40): keine Knaeuel, keiner haengt fest")
+    from dustfront.armee import Befehl
+    werte = []
+    for seed in ARMEE_SEEDS[:2]:
+        tm = neu(seed)
+        tx, ty, v = W.flaeche(tm, random.Random(seed), 24, 16)
+        mitte = v(12, 8)
+        rot = tm.armee_setzen(mitte + pygame.Vector2(-650, 0), 0, {"armee_groesse": 40, "team": 0,
+                                                                   "armee_modus": "perfekt"})
+        blau = tm.armee_setzen(mitte + pygame.Vector2(650, 0), 0, {"armee_groesse": 40, "team": 1,
+                                                                   "armee_modus": "perfekt"})
+        rot.befehl_geben(Befehl("kampf", mitte, 0, angreifen=True))
+        blau.befehl_geben(Befehl("kampf", mitte, 0, angreifen=True))
+        z = {"klumpen": 0, "proben": 0, "haenger": 0, "i": 0}
+        spur, drueckt = {}, set()
+
+        def messen(tm=tm, z=z, spur=spur, drueckt=drueckt):
+            z["i"] += 1
+            if z["i"] % 12:
+                return
+            leute = [o for o in tm.kaempfer.values() if o.lebt and not getattr(o, "im_fahrzeug", False)
+                     and not getattr(o, "am_boden", False) and o is not getattr(tm, "ich", None)]
+            for o in leute:
+                will = pygame.Vector2(o.will).length() if getattr(o, "will", None) is not None else 0.0
+                h = spur.setdefault(o.nummer, [])
+                h.append((tm.welt.zeit, pygame.Vector2(o.pos), will))
+                while h and tm.welt.zeit - h[0][0] > 1.5:
+                    h.pop(0)
+                weg = sum(a_[1].distance_to(b_[1]) for a_, b_ in zip(h, h[1:]))
+                if len(h) >= 14 and weg < 6.0 and sum(1 for x in h if x[2] > 0.3) >= 0.85 * len(h):
+                    if o.nummer not in drueckt:
+                        z["haenger"] += 1
+                        drueckt.add(o.nummer)
+                else:
+                    drueckt.discard(o.nummer)
+            if z["i"] % 60:
+                return
+            for o in leute:
+                t = getattr(o.hirn, "trupp", None)
+                if t is None or t.front is None:
+                    continue
+                z["proben"] += 1
+                if sum(1 for x in leute if x is not o and x.team == o.team
+                       and x.pos.distance_to(o.pos) < 50.0) >= 3:
+                    z["klumpen"] += 1
+
+        laufen(tm, 45.0, messen)
+        werte.append((round(z["klumpen"] / max(1, z["proben"]), 2), z["haenger"], z["proben"]))
+        tm.verlassen()
+    print("   (Anteil im Knaeuel, Haenger, Proben)", werte)
+    pruef("Im Kampf hoechstens 30 Prozent mit drei Kameraden in 50 px (0.34.205: 35 Prozent)",
+          all(p_ > 100 and k_ <= 0.30 for k_, _h, p_ in werte), str(werte))
+    pruef("... und hoechstens 6 haengen fest je Lauf (0.34.205: 51 in sechs Laeufen)",
+          all(h_ <= 6 for _k, h_, _p in werte), str(werte))
+
+
 def luft_beschuss():
     """Seit 0.34.196 (gemeldet: "fuer Bots scheinbar unmoeglich, auf fliegende
     Einheiten zu schiessen"): Bots zu Fuss zielen auf das Bild des Helis in
@@ -2615,7 +2691,7 @@ TEILE = [nach_der_schlacht, kein_fehlfeuer, deckung_dicht, abschnitte, bergen, f
          planer, bergen_fluessig, drehen, keine_flucht, marsch, grosse_trupps, gefahren,
          panzer_bot, schreiter_bot, mechs_bot, durchs_loch, sniper_finden, sniper_anlegen, mg_niederhalten_weit, spuren, feuer_umweg, fahrzeug_bots, vorstoss, fallschirmjaeger, truppenkapsel, napalm, front, verteilung, ausweichen, kolonne,
          krad_zu_zweit, panzerbuechse_schuetze, besatzung, einweg_erfassen,
-         armee_raeumen, armee_kolonne, armee_vip, armee_verteidigen, armee_menschen,
+         armee_raeumen, armee_kolonne, armee_vip, armee_verteidigen, armee_menschen, armee_schlacht,
          ueberfall_marsch, ueberfall_hinterhalt, ueberfall_sperre_falle, ueberfall_kapern, ueberfall_luft_igel,
          luft_beschuss, tragschrauber_jagd]
 #

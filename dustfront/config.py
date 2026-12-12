@@ -21,6 +21,7 @@ from __future__ import annotations
 
 GAME_W, GAME_H = 640, 360        # Aufloesung, in der gerechnet und gezeichnet wird
 TILE = 32                        # Kantenlaenge einer Kachel in Pixeln
+WELT_PLATZ_RINGE = 20            # Welt.platz_innen: so viele Ringe (je halbe Kachel) sucht es nach freiem Boden
 START_FENSTER = (1280, 720)
 
 FIXED_DT = 1.0 / 120.0           # fester Simulationsschritt
@@ -4252,6 +4253,7 @@ BOTS = dict(
     druck_rest=0.35,          # niederhalten nur, solange mehr als so viel Munition bleibt
     gedaechtnis_taktik=3.5,   # so frisch muss ein gesehener Gegner sein
     feuerschutz_weite=230.0,  # so nah an einem Kameraden, der Schutz braucht
+    anspruch_weite=60.0,      # eine Deckungsstelle gilt als seine (bot_goap._anspruch), solange er so nah dran ist
     feuerschutz_bonus=150.0,  # so viel lieber nimmt er dann diesen Gegner
     unterdrueckt_weite=26.0,  # so knapp muss eine Kugel an ihm vorbei
     unterdrueckt_zeit=1.4,    # so lange bleibt er dann unten und zielt schlechter
@@ -4400,6 +4402,21 @@ TRUPP = dict(
     # Weit genug, dass eine Granate (Radius 78) nicht drei auf einmal
     # trifft - in den ersten Aufnahmen standen sie zu eng.
     bahn_min=72.0,            # so breit ist eine Bahn mindestens
+    # Seit 0.34.206 auch nicht an die Stellung eines anderen Trupps der Seite
+    # (in der Armee lagen sonst mehrere an derselben Kiste): so weit schaut er.
+    fremd_weite=420.0,
+    # Ruhe in der Kampflinie (seit 0.34.206, trupp._ruhig/_bahn_folge): eine
+    # Stellung springt nicht bei jedem Takt zur naechstbesten Kiste.
+    stellung_ruhe=2.5,        # so lange bleibt eine Stellung mindestens (s) ...
+    ruhe_sprung=40.0,         # ... gemeint sind Wechsel ueber so viel (px) ...
+    ruhe_weit=220.0,          # ... liegt die neue weiter weg, gleich dorthin
+    bahn_neu_winkel=40.0,     # dreht die Front mehr (Grad): Bahnen neu nach der Lage
+    bahn_tausch=36.0,         # ... ebenso, wenn zwei sich um mehr als so viel px gekreuzt haben
+    # Mehrere Trupps einer Seite teilen sich die Front (seit 0.34.206, trupp._front_teilen):
+    teilen_tiefe=260.0,       # Nachbarn, die so weit vor oder hinter ihm stehen, zaehlen
+    teilen_mindest=0.5,       # ... so viel von bahn_min je Mann bleibt ihm wenigstens
+    staffel=22.0,             # jeder zweite in der Linie so viel tiefer (px) ...
+    staffel_eng=50.0,         # ... und so viel, wenn die Bahnen enger als bahn_min sind
     front_schwelle=40.0,      # erst ab so viel Weg ...
     front_winkel=20.0,        # ... oder so viel Drehung bewegt sich die Front
     # Wohin die Front zeigt, ist seit 0.34.168 ein gewichtetes Mittel (gemeldet:
@@ -4609,6 +4626,15 @@ ARMEE = dict(
     route_raster=3,           # Route: jeder so vielte Schritt des Wegfelds
     # Kampf an Fronten.
     front_breite=230.0,       # so breit haelt ein Trupp an der Front (px)
+    # Seit 0.34.206 keine schnurgerade Linie mehr (Zug._kampf): je Zug zwei
+    # Trupps vorn mit einer Luecke, der dritte dahinter; versetzt, an Deckung.
+    front_luecke=60.0,        # so viel Luecke zwischen zwei Trupps (px)
+    front_zweite=160.0,       # so weit hinter den beiden steht der dritte Trupp
+    front_staffel=34.0,       # jeder zweite Mann so viel tiefer
+    front_streuung=18.0,      # so weit weicht ein Platz hoechstens ab, fest je Platz
+    front_deckung=(28.0, 52.0),   # so weit sucht ein Platz eine Deckung zum Feind hin
+    front_feind=400.0,        # dort denkt sich die Front den Feind (vor der Linie)
+    front_faecher=12.0,       # so viel Grad schauen die am Rand nach aussen
     front_tiefe=150.0,        # zweite Linie: so weit hinter der Front
     front_druck=1.3,          # so viele Gegner je Mann: der Abschnitt braucht Hilfe
     # Fallbacks.

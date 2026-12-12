@@ -28476,6 +28476,212 @@ _gu205 = [_breit205(_kopf205["umweg%d" % i_], 2) for i_ in (1, 2)]
 pruef("... und die Umwege mindestens 5 Kacheln (7 breit)",
       all(a_ > 20 and g_ >= a_ * 0.95 for g_, a_ in _gu205), str(_gu205))
 
+# ══════════════════════════════════════════════════════════════════
+print("\n-- Armee: keine schnurgerade Front, keine Knaeuel, Ruhe in der Linie (0.34.206)")
+import types as _ty206
+from dustfront import trupp as _TR206, bot_goap as _BG206
+from dustfront.armee import Befehl as _Bf206
+_tm206 = _TM87.Testmodus(app, karte="staubtal_offen")
+_tm206.wiedereinstieg = False
+_tm206._bot_rnd.seed(206)
+_m206 = pygame.Vector2(freier_punkt(_tm206.welt, 0, random.Random(206)))
+
+
+def _lauf206(sek_):
+    for _ in range(int(sek_ / K.FIXED_DT)):
+        _tm206.schritt(K.FIXED_DT)
+
+
+_a206 = _tm206.armee_setzen(_m206, 0, {"armee_groesse": 40, "team": 0, "armee_modus": "perfekt",
+                                       "trupp_groesse": 5})
+_bf206 = _a206.befehl_geben(_Bf206("kampf", _m206 + pygame.Vector2(300, 0), 0))
+_lauf206(5.0)
+_r206 = _bf206.richtung or pygame.Vector2(1, 0)
+_q206 = pygame.Vector2(-_r206.y, _r206.x)
+_zf206 = [z_ for z_ in _a206.zuege if z_.befehl is _bf206 and len(z_.trupps) >= 3]
+
+
+def _tief206(p_):
+    return (pygame.Vector2(p_) - _bf206.ort).dot(_r206)
+
+
+pruef("FRONT: je Zug zwei Trupps vorn, der dritte dahinter (statt alle auf einer Linie)",
+      _zf206 and all(_tief206(z_.trupps[2].auftrag["ort"]) < min(_tief206(t_.auftrag["ort"]) for t_ in z_.trupps[:2])
+                     - K.ARMEE["front_zweite"] * 0.8 for z_ in _zf206),
+      str([[round(_tief206(t_.auftrag["ort"])) for t_ in z_.trupps] for z_ in _zf206]))
+_vorn206 = sorted((t_ for z_ in _a206.zuege if z_.befehl is _bf206 for t_ in z_.trupps[:2]), key=lambda t_: (t_.auftrag["ort"] - _bf206.ort).dot(_q206))
+_lu206 = [((b_.auftrag["ort"] - a_.auftrag["ort"]).dot(_q206)) for a_, b_ in zip(_vorn206, _vorn206[1:])]
+pruef("... zwischen den Trupps vorn eine Luecke (mehr als die Breite eines Trupps)",
+      _lu206 and min(_lu206) > K.ARMEE["front_breite"] + K.ARMEE["front_luecke"] * 0.5, str([round(x_) for x_ in _lu206]))
+_pl206 = [_tief206(p_) - _tief206(z_.trupps[0].auftrag["ort"]) for z_ in _zf206
+          for p_, _b in z_.trupps[0].auftrag["plaetze"]]
+pruef("... und die Plaetze eines Trupps versetzt, nicht auf einer Schnur",
+      len(_pl206) >= 3 and max(_pl206) - min(_pl206) > K.ARMEE["front_staffel"] * 0.8, str([round(x_) for x_ in _pl206]))
+_st206a = [x_ for z_ in _zf206 for t_ in z_.trupps for x_, _b in t_.auftrag["plaetze"]]
+_lauf206(1.0)
+pruef("... die Plaetze bleiben, wo sie sind (feste Streuung je Platz, kein Hin und Her)",
+      _st206a == [x_ for z_ in _zf206 for t_ in z_.trupps for x_, _b in t_.auftrag["plaetze"]])
+_lauf206(14.0)
+_fu206 = [(t_.fuehrer, t_.stellung(t_.fuehrer)) for z_ in _a206.zuege for t_ in z_.trupps
+          if t_.fuehrer is not None and t_.fuehrer.lebt and t_.auftrag.get("plaetze")]
+pruef("Bei befohlenen Plaetzen geht auch der Anfuehrer an seinen (nicht an den Ort des Auftrags)",
+      _fu206 and all(p_ is not None and f_.pos.distance_to(p_) < 30.0 for f_, p_ in _fu206),
+      str([round(f_.pos.distance_to(p_)) if p_ is not None else None for f_, p_ in _fu206]))
+# Die Bahnen der Kampflinie: die Folge bleibt, wer neu kommt, reiht sich ein.
+_tp206 = _TR206.Trupp(_tm206, 0, "PROBE206")
+_f206 = dict(freund=pygame.Vector2(0, 0), quer=pygame.Vector2(1, 0), richtung=pygame.Vector2(0, -1))
+_ms206 = [_ty206.SimpleNamespace(pos=pygame.Vector2(x_, 10 * i_), nummer=9000 + i_)
+          for i_, x_ in enumerate((0.0, 50.0, 100.0, 150.0))]
+_o1_206 = [m_.nummer for m_ in _tp206._bahn_folge(list(_ms206), _f206)]
+_ms206[1].pos.x, _ms206[2].pos.x = 80.0, 70.0
+_o2_206 = [m_.nummer for m_ in _tp206._bahn_folge(list(_ms206), _f206)]
+pruef("Kampflinie: zwei, die knapp die Seiten tauschen, behalten ihre Bahnen (vorher sortiert bei jedem Takt)",
+      _o1_206 == [9000, 9001, 9002, 9003] and _o2_206 == _o1_206, "%s -> %s" % (_o1_206, _o2_206))
+_ms206[1].pos.x, _ms206[2].pos.x = 50.0 + K.TRUPP["bahn_tausch"] + 60.0, 50.0
+_o2b_206 = [m_.nummer for m_ in _tp206._bahn_folge(list(_ms206), _f206)]
+pruef("... haben sie sich wirklich gekreuzt (mehr als bahn_tausch), gilt wieder die Lage - keiner laeuft quer durch",
+      _o2b_206 == [9000, 9002, 9001, 9003], str(_o2b_206))
+_ms206[1].pos.x, _ms206[2].pos.x = 50.0, 100.0
+_tp206._bahn_folge(list(_ms206), _f206)
+_ms206.append(_ty206.SimpleNamespace(pos=pygame.Vector2(125.0, 0), nummer=9004))
+_o3_206 = [m_.nummer for m_ in _tp206._bahn_folge(list(_ms206), _f206)]
+pruef("... wer neu dazukommt, reiht sich nach seiner Lage ein, die anderen bleiben in ihrer Folge",
+      [n_ for n_ in _o3_206 if n_ != 9004] == _o1_206 and _o3_206.index(9004) == 3, str(_o3_206))
+_f206b = dict(_f206, richtung=pygame.Vector2(1, 0), quer=pygame.Vector2(0, 1))
+_o4_206 = [m_.nummer for m_ in _tp206._bahn_folge(list(_ms206), _f206b)]
+pruef("... dreht sich die Front stark, werden die Bahnen neu nach der Lage verteilt",
+      _o4_206 == [m_.nummer for m_ in sorted(_ms206, key=lambda m_: m_.pos.y)], str(_o4_206))
+# Ruhe: eine Stellung springt nicht bei jedem Takt zur naechstbesten Kiste.
+_alle_st206 = [q_ for t_ in _TR206.trupps(_tm206) for q_ in t_.stellungen.values()]
+_frei206 = None
+for s_ in range(40):
+    c_ = pygame.Vector2(freier_punkt(_tm206.welt, 0, random.Random(2060 + s_)))
+    if all(c_.distance_to(q_) > 200.0 for q_ in _alle_st206) and _tm206.welt.frei(c_, 14, 0, True):
+        _frei206 = c_
+        break
+_tr206 = next(t_ for z_ in _a206.zuege for t_ in z_.trupps if len(t_.lebende()) >= 2)
+_x206 = _tr206.lebende()[1]
+_tr206.stellungen_vorher = {_x206.nummer: pygame.Vector2(_frei206)}
+_tr206.stellungen = {}
+_tr206._ruhe_seit = {_x206.nummer: _tm206.welt.zeit}
+_tr206.__dict__.pop("_fremd_merk", None)
+_h1_206 = _tr206._ruhig(_x206, _frei206 + pygame.Vector2(120, 0), True)
+pruef("Ruhe: eben erst gewechselt - die Stellung bleibt, auch wenn nebenan eine andere besser waere",
+      _frei206 is not None and _h1_206 and _tr206.stellungen.get(_x206.nummer) == _frei206)
+_tr206.stellungen = {}
+_tr206._ruhe_seit[_x206.nummer] = _tm206.welt.zeit - K.TRUPP["stellung_ruhe"] - 0.1
+_h2_206 = _tr206._ruhig(_x206, _frei206 + pygame.Vector2(120, 0), True)
+_tr206._ruhe_seit[_x206.nummer] = _tm206.welt.zeit
+_h3_206 = _tr206._ruhig(_x206, _frei206 + pygame.Vector2(K.TRUPP["ruhe_weit"] + 60, 0), True)
+_h4_206 = _tr206._ruhig(_x206, _frei206 + pygame.Vector2(120, 0), False)
+pruef("... nach der Ruhezeit, wenn die Bahn ganz woanders liegt oder nach einem Wechsel des Zustands darf er",
+      not _h2_206 and not _h3_206 and not _h4_206, "%s %s %s" % (_h2_206, _h3_206, _h4_206))
+# Stellungen anderer Trupps der Seite zaehlen als belegt.
+_t1_206, _t2_206 = [t_ for z_ in _a206.zuege for t_ in z_.trupps if len(t_.lebende()) >= 2][:2]
+_y206 = _t2_206.lebende()[0]
+# Eine freie Stelle nahe dem Anfuehrer von _t2 (in fremd_weite), wo noch keiner hin soll.
+_nah206 = None
+for r_ in range(60, 300, 20):
+    for w_ in range(0, 360, 30):
+        c_ = _t2_206.fuehrer.pos + pygame.Vector2(r_, 0).rotate(w_)
+        if (_tm206.welt.in_karte(c_, 0, 48.0) and _tm206.welt.frei(c_, 14, 0, True)
+                and all(c_.distance_to(q_) > K.TRUPP["bahn_min"] * 2 for q_ in _alle_st206)):
+            _nah206 = c_
+            break
+    if _nah206 is not None:
+        break
+_t1_206.stellungen = dict(_t1_206.stellungen)
+_t1_206.stellungen[_t1_206.lebende()[0].nummer] = pygame.Vector2(_nah206)
+_t2_206.__dict__.pop("_fremd_merk", None)
+_t2_206.stellungen = {}
+_fr206 = _t2_206._fremd_belegt(_y206)
+_ab206 = _t2_206._abseits(pygame.Vector2(_nah206), _y206, pygame.Vector2(1, 0))
+pruef("Die Stellung eines anderen Trupps derselben Seite zaehlt als belegt, und wer dorthin soll, stellt sich daneben",
+      any(q_.distance_to(_nah206) < 1.0 for q_ in _fr206)
+      and _ab206.distance_to(_nah206) >= K.TRUPP["bahn_min"] * 0.5 - 0.5, "%.0f px" % _ab206.distance_to(_nah206))
+# Zwei Trupps einer Seite am selben Gegner teilen sich die Front.
+_c1_206 = sum((m_.pos for m_ in _t1_206.lebende()), pygame.Vector2()) / len(_t1_206.lebende())
+_c2_206 = sum((m_.pos for m_ in _t2_206.lebende()), pygame.Vector2()) / len(_t2_206.lebende())
+_d206 = _c1_206.distance_to(_c2_206)
+_qt206 = (_c2_206 - _c1_206).normalize() if _d206 > 1.0 else pygame.Vector2(1, 0)
+_rt206 = pygame.Vector2(_qt206.y, -_qt206.x)
+_alt_front206 = _t2_206.front
+_t2_206.front = dict(ebene=_t2_206.lebende()[0].ebene)
+_li206, _br206 = _t1_206._front_teilen(_t1_206.lebende(), _t2_206.lebende()[0].ebene, _c1_206, _c1_206,
+                                       _rt206, _qt206, _c1_206 + _rt206 * 100.0, 900.0)
+_t2_206.front = _alt_front206
+# INFO: eine geteilte Front bekommt Querstriche an den Enden und GETEILT.
+_alt_t1_front206 = _t1_206.front
+_blick206 = _tm206.blick
+_tm206.blick = _t1_206.lebende()[0].ebene
+_tm206.kamera.pos.update(_c1_206)
+_bilder206 = []
+for voll_ in (300.0, 500.0):
+    _t1_206.front = dict(ebene=_tm206.blick, linie=pygame.Vector2(_c1_206), quer=pygame.Vector2(1, 0),
+                         richtung=pygame.Vector2(0, -1), breite=300.0, voll_breite=voll_,
+                         feind=_c1_206 + pygame.Vector2(0, -300), freund=pygame.Vector2(_c1_206))
+    _fl206 = pygame.Surface((K.GAME_W, K.GAME_H))
+    _tm206._trupps_zeichnen(_fl206)
+    _bilder206.append(pygame.image.tobytes(_fl206, "RGB"))
+_t1_206.front = _alt_t1_front206
+_tm206.blick = _blick206
+pruef("INFO: die geteilte Front zeigt, wo das Stueck des Nachbarn beginnt (Querstriche, GETEILT)",
+      _bilder206[0] != _bilder206[1])
+_rand206 = (_li206 - _c1_206).dot(_qt206) + _br206 / 2.0
+pruef("Front geteilt: zwei Trupps nebeneinander - die Linie des einen endet in der Mitte zwischen ihnen",
+      0.0 < _d206 <= K.TRUPP["fremd_weite"] and abs(_rand206 - _d206 / 2.0) < 1.5 and _br206 < 900.0,
+      "Abstand %.0f, Rand bei %.0f, Breite %.0f" % (_d206, _rand206, _br206))
+# Zwei wollen an dieselbe Stelle einer Kiste: genau einer weicht (in einer
+# Armee: zwei Trupps, die voneinander nichts wussten).
+_g1_206 = _tm206.bot_setzen(_frei206 + pygame.Vector2(-9, 0), 0, {"team": 0, "hirn": "goap"})
+_g2_206 = _tm206.bot_setzen(_frei206 + pygame.Vector2(9, 0), 0, {"team": 0, "hirn": "goap"})
+_ta206, _tb206 = _TR206.Trupp(_tm206, 0, "PROBE206A"), _TR206.Trupp(_tm206, 0, "PROBE206B")
+_ta206.armee = _tb206.armee = _a206
+_g1_206.hirn.trupp, _g2_206.hirn.trupp = _ta206, _tb206
+for g_, p_ in ((_g1_206, _frei206 + pygame.Vector2(-4, 0)), (_g2_206, _frei206 + pygame.Vector2(4, 0))):
+    g_.hirn._aktion_lief = _ty206.SimpleNamespace(tut="aus_deckung")
+    g_.hirn._lehnen = dict(phase="zurueck", platz=pygame.Vector2(p_))
+    g_.hirn._deckung_platz = pygame.Vector2(p_)
+_w1_206 = _g1_206.hirn._platz_belegt(_g1_206.hirn._deckung_platz, vorrang=True)
+_w2_206 = _g2_206.hirn._platz_belegt(_g2_206.hirn._deckung_platz, vorrang=True)
+pruef("Deckung: zwei wollen an fast dieselbe Stelle (8 px) - genau einer weicht (vorher drueckten sie sich)",
+      (_w1_206 is None) != (_w2_206 is None), "%s / %s" % (_w1_206 and _w1_206.name, _w2_206 and _w2_206.name))
+pruef("... und bei der Suche nach Deckung zaehlt die Stelle, zu der einer zurueckkehrt, als besetzt",
+      _g1_206.hirn._platz_belegt(_frei206 + pygame.Vector2(6, 0)) is _g2_206
+      and _g1_206.hirn._deckung_guete(_frei206 + pygame.Vector2(6, 0), _frei206 + pygame.Vector2(300, 0)) >= 1e6)
+_ta206.armee = _tb206.armee = None
+pruef("... ohne Armee nicht: dort bleibt alles, wie die Szenen es eingestellt haben (wie vor 0.34.206)",
+      _g1_206.hirn._platz_belegt(_frei206 + pygame.Vector2(6, 0)) is None)
+_ta206.armee = _tb206.armee = _a206
+_g2_206.hirn._lehnen = dict(phase="zurueck", platz=_frei206 + pygame.Vector2(200, 0))
+_g2_206.hirn._deckung_platz = _frei206 + pygame.Vector2(200, 0)
+pruef("... und nur, solange er nahe daran ist (anspruch_weite) - eine ferne Stelle sperrt er nicht",
+      _g2_206.pos.distance_to(_g2_206.hirn._deckung_platz) > K.BOTS["anspruch_weite"]
+      and _g1_206.hirn._platz_belegt(_frei206 + pygame.Vector2(200, 0)) is None
+      and _g1_206.hirn._platz_belegt(_frei206 + pygame.Vector2(9, 0)) is _g2_206)
+_g1_206.hirn.trupp = _g2_206.hirn.trupp = None
+# Ohne Armee: keine fremden Stellungen, keine geteilte Front, kein Ausweichen.
+_t1_206.__dict__.pop("_fremd_merk", None)
+_alt_armee206 = _t2_206.armee
+_t2_206.armee = None
+_t2_206.__dict__.pop("_fremd_merk", None)
+pruef("Ein Trupp ohne Armee rechnet die Linie wie vor 0.34.206 (keine fremden Stellungen, kein Teilen, kein Ausweichen)",
+      _t2_206._fremd_belegt(_y206) == [] and _t2_206._abseits(pygame.Vector2(_nah206), _y206, pygame.Vector2(1, 0)) == _nah206
+      and _t2_206._front_teilen(_t2_206.lebende(), 0, _c2_206, _c2_206, _rt206, _qt206, _c2_206, 900.0) == (_c2_206, 900.0))
+_t2_206.armee = _alt_armee206
+# Hinter dem Kartenrand: frei() haelt den Boden dort fuer frei - dort aufgestellt,
+# fand ein Trupp kein Wegfeld und pendelte am Felsrand (gefunden mit diesem Test).
+_e206 = _tm206.welt.ebene(0)
+_rand206 = _tm206.welt.platz_innen(pygame.Vector2(-60, _e206.pixel_hoehe / 2), 9.0, 0)
+pruef("Hinter dem Kartenrand: platz_innen holt die Stelle in die Karte, auf freien Boden",
+      _tm206.welt.in_karte(_rand206, 0, K.TILE) and _tm206.welt.frei(_rand206, 9.0, 0, True), str(_rand206))
+_a206b = _tm206.armee_setzen(pygame.Vector2(K.TILE * 4, _e206.pixel_hoehe / 2), 0,
+                             {"armee_groesse": 40, "team": 1, "armee_modus": "perfekt", "trupp_groesse": 5})
+_aus206 = [m_ for m_ in _a206b.leute() if not _tm206.welt.in_karte(m_.pos, 0, K.TILE)]
+pruef("Eine Armee dicht am Kartenrand: keiner steht hinter dem Rand (vorher ein ganzer Trupp)",
+      _a206b.leute() and not _aus206, str([[round(v_) for v_ in m_.pos] for m_ in _aus206]))
+_tm206.verlassen()
+
 print()
 print("FEHLER:", fails or "keine")
 pygame.quit()

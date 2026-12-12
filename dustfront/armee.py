@@ -102,6 +102,7 @@ class Befehl:
         self.route_laenge = 0.0
         self.kopf = 0.0                      # wie weit die Spitze auf der Route ist (px)
         self.kolonne: list = []              # Zuege in der Reihenfolge
+        self.folge: list | None = None       # ... ihre Namen, fest seit dem Abmarsch (0.34.206)
         self.warten_seit: dict = {}          # Nummer -> seit wann die Spitze auf ihn wartet
         self.nachzuegler: set = set()
         self.steht = 0.0                     # so lange wartet die Spitze schon
@@ -202,14 +203,17 @@ def _mitte(leute):
 
 
 def _frei(welt, p, ebene, radius=10.0, weit=60.0):
-    """Ein freier Punkt nahe p (oder p selbst)."""
+    """Ein freier Punkt nahe p (oder p selbst) - in der Karte: dahinter haelt
+    frei() den Boden fuer frei (seit 0.34.206; vorher stand eine Armee nahe
+    am Rand mit einem Trupp hinter dem Felsrand)."""
     p = pygame.Vector2(p)
-    if welt.frei(p, radius, ebene):
+    rand = K.TILE + radius
+    if welt.in_karte(p, ebene, rand) and welt.frei(p, radius, ebene):
         return p
     for r in (12.0, 24.0, 36.0, 48.0, weit):
         for i in range(12):
             q = p + pygame.Vector2(r, 0).rotate(i * 30)
-            if welt.frei(q, radius, ebene):
+            if welt.in_karte(q, ebene, rand) and welt.frei(q, radius, ebene):
                 return q
     return None
 
@@ -811,25 +815,94 @@ class Zug:
             self.rolle["zurueck"] = True
             a.funk.senden(self.fuehrer, a, "lage", "%s: WEICHE AUF ZWEITE LINIE AUS!" % self.name)
         tiefe = K.ARMEE["front_tiefe"] if self.rolle.get("zurueck") else 0.0
-        n_ges = teile * len(self.trupps)
-        breite = K.ARMEE["front_breite"]
-        for i, t in enumerate(self.trupps):
+        k = K.ARMEE
+        breite = k["front_breite"]
+        schritt = breite + k["front_luecke"]
+        # Zwei vorn, einer zurueck (seit 0.34.206, gemeldet: "die Einheiten in
+        # der Armee bilden immer noch diese dummen Fronten"): bis dahin standen
+        # alle Trupps aller Zuege Schulter an Schulter auf einer schnurgeraden
+        # Linie, 1300 px lang. Jetzt haelt jeder Zug einen Abschnitt mit zwei
+        # Trupps vorn, einer Luecke dazwischen, und der dritte steht dahinter.
+        vorne = self.trupps[:2] if len(self.trupps) >= 3 else list(self.trupps)
+        hinten = [t for t in self.trupps if t not in vorne]
+        vorn_je = self.rolle.get("vorn")
+        if vorn_je and len(vorn_je) == teile:
+            zug_mitte = (sum(vorn_je[:teil]) + vorn_je[teil] / 2.0 - sum(vorn_je) / 2.0) * schritt
+        else:
+            zug_mitte = (teil - (teile - 1) / 2.0) * 2 * schritt
+        plan = [(t, zug_mitte + (i - (len(vorne) - 1) / 2.0) * schritt, 0.0) for i, t in enumerate(vorne)]
+        plan += [(t, zug_mitte + (i - (len(hinten) - 1) / 2.0) * schritt, k["front_zweite"])
+                 for i, t in enumerate(hinten)]
+        for t, seitlich, zurueck_t in plan:
             tl = t.lebende()
-            idx = teil * len(self.trupps) + i
-            seitlich = (idx - (n_ges - 1) / 2.0) * breite
-            mitte = b.ort + quer * seitlich - richtung * tiefe
+            mitte = b.ort + quer * seitlich - richtung * (tiefe + zurueck_t)
             if b.angreifen and not self.rolle.get("zurueck"):
                 ziel = mitte + richtung * 400.0
                 ziel = _frei(welt, ziel, b.ebene, 12.0) or mitte
                 self._auftrag(t, "angriff", ziel, b.ebene, None)
                 continue
             mitte = _frei(welt, mitte, b.ebene, 12.0) or pygame.Vector2(b.ort)
+            feind = mitte + richtung * k["front_feind"]
             plaetze = []
             for j, _m in enumerate(tl):
-                p = mitte + quer * ((j - (len(tl) - 1) / 2.0) * breite / max(1, len(tl)))
+                s = (j - (len(tl) - 1) / 2.0) * breite / max(1, len(tl))
+                sx, sy = self._streuung(t.name, j)
+                p = (mitte + quer * (s + sx * k["front_streuung"])
+                     - richtung * (k["front_staffel"] * (j % 2) + sy * k["front_streuung"]))
+                p = self._front_deckung(p, feind, b.ebene)
                 p = _frei(welt, p, b.ebene, 10.0) or mitte
-                plaetze.append((p, p + richtung * 180.0))
+                # Die am Rand schauen etwas nach aussen: der Abschnitt sieht mehr.
+                blick = richtung.rotate(k["front_faecher"] * s / max(1.0, breite / 2.0))
+                plaetze.append((p, p + blick * 180.0))
             self._auftrag(t, "halten", mitte, b.ebene, plaetze, wichtig=True)
+
+    def _streuung(self, name: str, j: int) -> tuple:
+        """Eine feste kleine Abweichung je Platz (seit 0.34.206), in [-1, 1]
+        quer und in die Tiefe - sie bleibt, solange der Befehl gilt, damit
+        keiner hin und her laeuft. Ohne hash() (das streut je Prozess)."""
+        merk = self.__dict__.setdefault("_streu_merk", {})
+        schl = (name, j)
+        if schl not in merk:
+            r = random.Random("%s/%s/%d" % (self.name, name, j))
+            merk[schl] = (r.uniform(-1.0, 1.0), r.uniform(-1.0, 1.0))
+        return merk[schl]
+
+    def _front_deckung(self, p, feind, ebene: int):
+        """Ein Platz der Front an die naechste Deckung zum Feind hin (seit
+        0.34.206): wer eine Kiste in der Naehe hat, stellt sich dahinter
+        statt daneben ins Freie. Gemerkt je Stelle - die Front wird in
+        jedem Takt neu gerechnet."""
+        from .trupp import an_deckung
+        welt = self.armee.g.welt
+        merk = self.__dict__.setdefault("_deckung_merk", {})
+        schl = (int(p.x) // 8, int(p.y) // 8, int(feind.x) // 32, int(feind.y) // 32, ebene)
+        if schl in merk:
+            return pygame.Vector2(merk[schl])
+        if len(merk) > 400:
+            merk.clear()
+        hin = feind - p
+        nah = K.TRUPP["deckung_nah"]
+
+        def gedeckt(q):
+            vor = q + hin.normalize() * nah if hin.length_squared() > 1.0 else q
+            return welt.deckung(vor, q, ebene) != "" and welt.deckung(feind, q, ebene) != ""
+
+        raus = pygame.Vector2(p)
+        if gedeckt(p):
+            raus = an_deckung(welt, p, 9.0, ebene, feind)
+        else:
+            for r in K.ARMEE["front_deckung"]:
+                treffer = None
+                for i in range(8):
+                    q = p + pygame.Vector2(r, 0).rotate(i * 45.0)
+                    if welt.frei(q, 11.0, ebene, True) and gedeckt(q):
+                        treffer = an_deckung(welt, q, 9.0, ebene, feind)
+                        break
+                if treffer is not None:
+                    raus = treffer
+                    break
+        merk[schl] = pygame.Vector2(raus)
+        return raus
 
 
 # ══════════════════════════════════════════════════════════════════
@@ -1137,6 +1210,10 @@ class Armee:
                 liste.sort(key=lambda z: _winkel((z.mitte() or b.ort) - b.ort))
             for i, z in enumerate(liste):
                 rolle = dict(teil=i, teile=len(liste))
+                if b.art == "kampf":
+                    # Wie viele Trupps jeder Zug nach vorn stellt (Zug._kampf):
+                    # so breit wird sein Abschnitt (seit 0.34.206).
+                    rolle["vorn"] = [min(2, len(x.trupps)) for x in liste]
                 if b.art == "raeumen":
                     rolle["zellen"] = self._zellen_teil(b, i, len(liste))
                 rollen[z.name] = rolle
@@ -1223,12 +1300,27 @@ class Armee:
         teilnehmer = [z for z in self.alle_zuege() if z.befehl is b and z.staerke() > 0]
         if not teilnehmer:
             return
-        # Reihenfolge: wer naeher am Anfang ist, geht vorn (Vorhut), der Stab in der Mitte.
+        # Reihenfolge: wer naeher am Anfang ist, geht vorn (Vorhut), der Stab in
+        # der Mitte. Sie steht fest, sobald die Kolonne abmarschiert (seit
+        # 0.34.206): vorher wurde sie jeden Takt neu nach dem Abstand zum
+        # Anfang sortiert - zwei Zuege, die fast gleich weit waren, tauschten
+        # staendig die Plaetze, ihre Leute liefen die Route hin und her und
+        # verkeilten sich in Engstellen (gemessen: 65 Wechsel in 70 s, jeder
+        # lief fast doppelt so weit wie die Spitze). Wer neu dazukommt,
+        # reiht sich hinten ein.
         start = b.route[0]
-        zuege = [z for z in teilnehmer if not z.stab]
-        zuege.sort(key=lambda z: (z.mitte() or start).distance_to(start))
-        if self.stab in teilnehmer:
-            zuege.insert(len(zuege) // 2, self.stab)
+        nach_name = {z.name: z for z in teilnehmer}
+        if b.folge is None:
+            zuege = [z for z in teilnehmer if not z.stab]
+            zuege.sort(key=lambda z: (z.mitte() or start).distance_to(start))
+            if self.stab in teilnehmer:
+                zuege.insert(len(zuege) // 2, self.stab)
+        else:
+            zuege = [nach_name[n] for n in b.folge if n in nach_name]
+            dazu = [z for z in teilnehmer if z.name not in b.folge]
+            dazu.sort(key=lambda z: (z.mitte() or start).distance_to(start))
+            zuege += dazu
+        b.folge = [z.name for z in zuege]
         b.kolonne = zuege
         abstand = 0.0
         alle_da = True

@@ -54,6 +54,14 @@ from .innenleben import Innenleben, zuversicht_rechnen
 from .trupp import an_deckung, richtung_wort, sieht_durch_rauch
 
 
+def _in_armee(hirn) -> bool:
+    """Gehoert der Bot zu einem Trupp einer Armee? Die angemeldete Deckung
+    (seit 0.34.206) gilt nur dort - wie alles Neue an der Kampflinie
+    (trupp.Trupp._in_armee)."""
+    t = getattr(hirn, "trupp", None)
+    return t is not None and getattr(t, "armee", None) is not None
+
+
 def _nichts(status: str):
     """Stehen, nichts tun - jedes Mal ein neuer Vektor, weil der Aufrufer
     die Laufrichtung weiterrechnet."""
@@ -1267,7 +1275,10 @@ class GoapHirn(BotHirn):
             # von Deckung zu Deckung (bots.BotHirn._peil_sprung).
             return super()._unterwegs(dt, ein)
         self.stoss_rest = 0.0
-        if k is t.fuehrer:
+        if k is t.fuehrer and not (t.auftrag.get("plaetze") and not t.marsch and t.stellung(k) is not None):
+            # Hat die Armee Plaetze befohlen, geht auch der Anfuehrer an seinen
+            # (seit 0.34.206) - vorher ging er an den Ort des Auftrags, oft
+            # mitten auf den Platz eines anderen, und zwei standen auf einem Fleck.
             return self._fuehren(dt, ein)
         p = t.stellung(k)
         if p is None:
@@ -1710,7 +1721,63 @@ class GoapHirn(BotHirn):
                 platz = x.pos
             if pygame.Vector2(platz).distance_to(p) < b["deckung_belegt"]:
                 wert += b["deckung_belegt_strafe"]
+        if self._platz_belegt(p) is not None:
+            return 1e6                        # dort passt er nicht mehr hin (seit 0.34.206)
         return wert
+
+    def _anspruch(self):
+        """Die Stelle, die er fuer sich haelt (seit 0.34.206): die Deckung,
+        zu der er geht, oder die, in die er nach dem Herauslehnen
+        zurueckkehrt - oder None. Nur waehrend der Aktion, die dorthin
+        fuehrt: ein liegen gebliebener Ort sperrte sonst die Stelle. Und nur,
+        solange er nahe daran ist (`anspruch_weite`) und geradewegs hinkommt:
+        ein Retter auf der anderen Seite einer Mauer, 57 px entfernt, hielt
+        sonst sekundenlang eine Stelle, die er nie erreichte, und der
+        Kamerad, der dort haette schiessen koennen, wich aus (Feuerschutz
+        beim Bergen)."""
+        tut = getattr(self._aktion_lief, "tut", None)
+        ort = None
+        if tut == "deckung" and self.deckung_ort is not None:
+            ort = self.deckung_ort
+        elif tut == "aus_deckung" and self._lehnen is not None and self._deckung_platz is not None:
+            ort = self._deckung_platz
+        k = self.k
+        if ort is None or k.pos.distance_to(ort) > K.BOTS["anspruch_weite"]:
+            return None
+        if not self.g.welt.wege.gerade_frei(k.ebene, k.pos, ort, k.radius):
+            return None
+        return ort
+
+    def _platz_belegt(self, p, vorrang: bool = False):
+        """Der Kamerad, der dort steht oder dort hin will, wo fuer ihn kein
+        Platz mehr ist (naeher als zwei Koerper) - oder None (seit
+        0.34.206). Gemessen: zwei Maenner aus verschiedenen Trupps wollten
+        an zwei Stellen derselben Kiste, 7 px auseinander, und drueckten
+        sich bis zu zehn Sekunden gegeneinander. Mit `vorrang` zaehlt nur,
+        wer naeher an seiner Stelle ist (gleich nah: die kleinere Nummer)
+        - so weicht von zweien genau einer."""
+        if not _in_armee(self):
+            return None                       # nur in einer Armee (Trupp._in_armee)
+        k = self.k
+        p = pygame.Vector2(p)
+        mein = k.pos.distance_to(p)
+        for x in self.kameraden():
+            if x.ebene != k.ebene or getattr(x, "am_boden", False):
+                continue
+            h = getattr(x, "hirn", None)
+            if not _in_armee(h):
+                continue
+            eng = k.radius + getattr(x, "radius", 9.0) - 1.0
+            sein = h._anspruch() if isinstance(h, GoapHirn) else None
+            if sein is not None and sein.distance_to(p) < eng:
+                if not vorrang:
+                    return x
+                d = x.pos.distance_to(sein)
+                if d < mein - 1.0 or (abs(d - mein) <= 1.0 and x.nummer < k.nummer):
+                    return x
+            elif not vorrang and x.pos.distance_to(p) < eng:
+                return x                      # er steht gerade dort
+        return None
 
     # ── Was die Aktionen tun ──────────────────────────────────────
     # Jede gibt (Laufrichtung, Zielpunkt, feuern, zielen, Zustand) zurueck;
@@ -1925,6 +1992,12 @@ class GoapHirn(BotHirn):
             if self.deckung_ort is not None:
                 # Bis an das Hindernis (seit 0.34.52), nicht eine Armlaenge davor.
                 self.deckung_ort = an_deckung(self.g.welt, self.deckung_ort, k.radius, k.ebene, gefahr[0])
+        if self.deckung_ort is not None and self._platz_belegt(self.deckung_ort, vorrang=True) is not None:
+            # Ein Kamerad naeher an derselben Stelle (seit 0.34.206): nicht
+            # beide hin - sonst drueckten sie sich dort gegeneinander.
+            self.deckung_ort = None
+            self.deckung_suche = 0.0
+            return _nichts("gescheitert")
         if self.deckung_ort is None:
             return _nichts("gescheitert")
         d = self.deckung_ort - k.pos
@@ -2040,6 +2113,13 @@ class GoapHirn(BotHirn):
                                      bis=jetzt + self.rnd.uniform(*b["lehnen_warten"]) * 0.5,
                                      geschossen=False)
         ort = pygame.Vector2(gefahr[0])
+        if st["phase"] in ("drin", "zurueck") and k.pos.distance_to(platz) > 4.0 \
+                and self._platz_belegt(platz, vorrang=True) is not None:
+            # Ein Kamerad will an dieselbe Stelle und ist naeher dran (seit
+            # 0.34.206): eine andere Deckung suchen, statt ihn wegzuschieben.
+            self._lehnen = None
+            self._deckung_platz = None
+            return _nichts("gescheitert")
         if st["phase"] == "drin":
             if k.pos.distance_to(platz) > 4.0:
                 return self._weg_richtung(platz, k.ebene, ein), ort, False, False, "laeuft"

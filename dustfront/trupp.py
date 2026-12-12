@@ -342,7 +342,10 @@ class Trupp:
         naechster = min((o - freund).dot(richtung) for o in feinde)
         spanne = [(o - freund).dot(quer) for o in feinde]
         breite = max(max(spanne) - min(spanne) + 2 * t["rand"], len(leute) * t["bahn_min"])
+        voll_breite = breite                     # ohne die Nachbarn - fuer die Flanke
         linie = freund + richtung * max(0.0, naechster - t["niemandsland"])
+        eigen = sum(punkte, pygame.Vector2(0, 0)) / len(punkte)
+        linie, breite = self._front_teilen(leute, ebene, eigen, freund, richtung, quer, linie, breite)
         alt = self.front
         if alt is not None:
             winkel = abs((alt["richtung"].angle_to(richtung) + 180.0) % 360.0 - 180.0)
@@ -354,7 +357,46 @@ class Trupp:
             anteil = min(1.0, 0.35 + alt["linie"].distance_to(linie) / 400.0)
             linie = alt["linie"] + (linie - alt["linie"]) * anteil
         self.front = dict(freund=freund, feind=feind, richtung=richtung, quer=quer,
-                          linie=linie, breite=breite, ebene=ebene)
+                          linie=linie, breite=breite, ebene=ebene, voll_breite=voll_breite)
+
+    def _front_teilen(self, leute, ebene, eigen, freund, richtung, quer, linie, breite):
+        """Kaempfen mehrere Trupps einer Seite am selben Gegner, teilen sie
+        sich die Front (seit 0.34.206): jeder nimmt den Abschnitt bis zur
+        Mitte zwischen sich und dem Nachbarn. Bis dahin legte jeder Trupp
+        seine Linie so breit wie die ganze Gegnerseite - in einer Armee mit
+        sieben Trupps lagen sieben Linien uebereinander, die Maenner zweier
+        Trupps wollten auf dieselben Plaetze und schoben sich gegenseitig
+        weg. Gibt (Linie, Breite). Nur in einer Armee (siehe _in_armee)."""
+        if not self._in_armee():
+            return linie, breite
+        t = K.TRUPP
+        links, rechts = -breite / 2.0, breite / 2.0
+        versatz = (eigen - freund).dot(quer)       # wo der Trupp steht, von der Mitte der Linie aus
+        geteilt = False
+        for u in trupps(self.g):
+            if u is self or u.team != self.team or u.front is None or u.front.get("ebene") != ebene:
+                continue
+            orte = [m.pos for m in u.lebende() if m.ebene == ebene]
+            if not orte:
+                continue
+            d = sum(orte, pygame.Vector2(0, 0)) / len(orte) - eigen
+            if d.length() > t["fremd_weite"] or abs(d.dot(richtung)) > t["teilen_tiefe"]:
+                continue
+            q = d.dot(quer)
+            if abs(q) < 1.0:
+                q = 1.0 if u.name > self.name else -1.0   # genau gleich: nach dem Namen, beide gleich
+            if q > 0:
+                rechts = min(rechts, versatz + q / 2.0)
+            else:
+                links = max(links, versatz + q / 2.0)
+            geteilt = True
+        if not geteilt:
+            return linie, breite
+        mindest = len(leute) * t["bahn_min"] * t["teilen_mindest"]
+        if rechts - links < mindest:
+            mitte = (links + rechts) / 2.0
+            links, rechts = mitte - mindest / 2.0, mitte + mindest / 2.0
+        return linie + quer * ((links + rechts) / 2.0), rechts - links
 
     def _front_gewicht(self, w) -> float:
         """Wie sehr dieser Gegner die Front zu sich zieht (seit 0.34.168)."""
@@ -376,6 +418,9 @@ class Trupp:
         self.stellungen = {}
         self.abschnitte = 1
         self.abschnitt_linien = []
+        # Kamen die vorigen Stellungen aus der Kampflinie, im selben Zustand?
+        # Nur dann gilt die Ruhe (_ruhig) - nach einem Wechsel soll jeder gleich hin.
+        vorher_front = self.__dict__.pop("_war_front", None)
         if not leute:
             return
         self._blicke_vorher = self.blicke
@@ -406,10 +451,20 @@ class Trupp:
             else:
                 self._marsch(leute)
             return
+        # Halten und Feuerkampf stellen dieselbe Linie: der Wechsel zwischen
+        # beiden ist kein Grund, alle neu laufen zu lassen. Nur dort gilt die
+        # Ruhe (_ruhig): bei Rueckzug und Druck sollen die Stellungen in
+        # Wellen wechseln - mit Ruhe blieb einer an einem Platz ohne Sicht,
+        # und der Feuerschutz fuer einen Retter fiel aus.
+        gleich = ("halten", "feuerkampf")
+        in_armee = self._in_armee()
+        war_front = in_armee and vorher_front in gleich and self.zustand in gleich
+        self._war_front = self.zustand
         andere = [m for m in leute if m is not self.fuehrer]
-        # Bahnen von links nach rechts, nach der Lage quer zur Richtung
-        # vergeben - so laeuft keiner quer durch die anderen.
-        andere.sort(key=lambda m: (m.pos - f["freund"]).dot(f["quer"]))
+        if in_armee:
+            andere = self._bahn_folge(andere, f)
+        else:
+            andere.sort(key=lambda m: (m.pos - f["freund"]).dot(f["quer"]))
         reihe = list(andere)
         if self.fuehrer in leute:
             reihe.insert(len(reihe) // 2, self.fuehrer)
@@ -424,25 +479,117 @@ class Trupp:
                 if m.nummer in self.welle and m.nummer in self._welle_ziel:
                     self.stellungen[m.nummer] = self._welle_ziel[m.nummer]
                     ziehen.add(m.nummer)
+        plan = []
+        abstand = f["breite"] / max(1, n)
+        # Versetzt statt auf einer Schnur (seit 0.34.206, gemeldet: "die
+        # Einheiten in der Armee bilden immer noch diese dummen Fronten"):
+        # jeder zweite etwas tiefer - und weit tiefer, wenn der Abschnitt
+        # eng ist (die Front mit Nachbarn geteilt), damit keiner im Schussfeld
+        # des anderen steht.
+        staffel = 0.0
+        if in_armee:
+            staffel = t["staffel"] if abstand >= t["bahn_min"] * 0.9 else t["staffel_eng"]
         for i, m in enumerate(reihe):
             if m.nummer in ziehen:
                 continue
-            seitlich = (i - (n - 1) / 2.0) * (f["breite"] / max(1, n))
+            seitlich = (i - (n - 1) / 2.0) * abstand
             wunsch = K.BOTS["wunschabstand"].get(m.waffe_name, 220.0)
-            tiefe = max(0.0, wunsch - t["niemandsland"]) * 0.6
+            tiefe = max(0.0, wunsch - t["niemandsland"]) * 0.6 + staffel * (i % 2)
             if m is self.fuehrer:
                 tiefe += t["fuehrer_tiefe"]
             if getattr(m.hirn, "geschwaecht", False):
                 tiefe += t["geschwaecht_tiefe"]
-            p = f["linie"] + f["quer"] * seitlich - f["richtung"] * tiefe
+            plan.append((m, f["linie"] + f["quer"] * seitlich - f["richtung"] * tiefe))
+        # Erst, wer seine Stellung behaelt (seit 0.34.206, _ruhig) - dann
+        # die anderen um sie herum. Andersherum rueckte einer an die Stelle
+        # eines Nachbarn, der darum weichen musste, und so fort.
+        offen = [(m, p) for m, p in plan
+                 if m.nummer in self.flanker or not self._ruhig(m, p, war_front)]
+        jetzt = self.g.welt.zeit
+        seit = self.__dict__.setdefault("_ruhe_seit", {})
+        for m, p in offen:
             if m.nummer in self.flanker:
-                p = self._flankenpunkt(m)
-            else:
-                p = self._deckung_nah(p, m, f["feind"])
-            self.stellungen[m.nummer] = self._frei(p, m)
+                self.stellungen[m.nummer] = self._frei(self._flankenpunkt(m), m)
+                continue
+            neu = self._abseits(self._frei(self._deckung_nah(p, m, f["feind"]), m), m, f["quer"])
+            alt = self.stellungen_vorher.get(m.nummer)
+            if alt is None or alt.distance_to(neu) > t["ruhe_sprung"]:
+                seit[m.nummer] = jetzt
+            self.stellungen[m.nummer] = neu
         if self.zustand not in ("rueckzug", "druck"):
             self._abschnitte(leute)
         self._wellen(leute)
+
+    def _in_armee(self) -> bool:
+        """Gehoert der Trupp zu einer Armee? Alles, was 0.34.206 an der
+        Kampflinie neu brachte (Ruhe, feste Bahnen, versetzte Linie, fremde
+        Stellungen, geteilte Front, angemeldete Deckung), gilt nur dort:
+        in der Armee stehen viele Trupps dicht, dort wurden Knaeuel,
+        Springen und Festfahren gemessen. Ohne Armee bleibt alles, wie die
+        Szenen es eingestellt haben - dort warf jede dieser Regeln die
+        Ablaeufe durcheinander (Feuerschutz beim Bergen, Panik in Runden)."""
+        return getattr(self, "armee", None) is not None
+
+    def _bahn_folge(self, andere, f) -> list:
+        """Die Bahnen von links nach rechts, nach der Lage quer zur Richtung
+        vergeben - so laeuft keiner quer durch die anderen. Seit 0.34.206
+        bleibt die Folge, solange die Front sich nicht stark dreht; wer neu
+        dazukommt, reiht sich nach seiner Lage ein. Vorher wurde bei jedem
+        Takt neu sortiert: zwei, die nah beieinander standen, tauschten
+        immer wieder die Bahn und liefen hin und her (gemessen: jeder
+        sechste Sprung einer Stellung um mehr als 50 px)."""
+        def quer_von(m):
+            return (m.pos - f["freund"]).dot(f["quer"])
+
+        andere = sorted(andere, key=quer_von)
+        folge = self.__dict__.get("_folge_bahn")
+        richtung = self.__dict__.get("_folge_richtung")
+        if folge is None or richtung is None or \
+                abs((richtung.angle_to(f["richtung"]) + 180.0) % 360.0 - 180.0) > K.TRUPP["bahn_neu_winkel"]:
+            self._folge_richtung = pygame.Vector2(f["richtung"])
+        else:
+            rang = {n: i for i, n in enumerate(folge)}
+            alte = sorted((m for m in andere if m.nummer in rang), key=lambda m: rang[m.nummer])
+            for m in andere:
+                if m.nummer in rang:
+                    continue
+                q = quer_von(m)
+                i = next((j for j, x in enumerate(alte) if quer_von(x) > q), len(alte))
+                alte.insert(i, m)
+            # Haben sich zwei wirklich gekreuzt (mehr als `bahn_tausch`), gilt
+            # wieder die Lage: sonst lief einer hinter den anderen quer durch
+            # zu seiner alten Bahn, statt zu schiessen (gemessen beim
+            # Feuerschutz fuer einen Retter: kaum noch Schuesse).
+            tausch = K.TRUPP["bahn_tausch"]
+            if all(quer_von(a) - quer_von(b) <= tausch for a, b in zip(alte, alte[1:])):
+                andere = alte
+        self._folge_bahn = [m.nummer for m in andere]
+        return andere
+
+    def _ruhig(self, m, p, war_front: bool) -> bool:
+        """Behaelt er seine Stellung in der Kampflinie? Gewechselt wird sie
+        hoechstens alle `stellung_ruhe` Sekunden (seit 0.34.206) - ausser
+        die alte ist nicht mehr frei oder seine Bahn `p` liegt inzwischen
+        ganz woanders. Gemessen in einer Schlacht zweier Armeen: jede
+        fuenfte Neuberechnung (viermal je Sekunde) schob einen Mann um mehr
+        als 50 px, meist weil nebenan eine andere Kiste etwas besser deckte.
+        Sie rannten dauernd hin und her, quer durch die anderen, und standen
+        als Knaeuel. Traegt die alte Stellung ein und gibt True."""
+        t = K.TRUPP
+        alt = self.stellungen_vorher.get(m.nummer)
+        if alt is None or not war_front:
+            return False
+        seit = self.__dict__.get("_ruhe_seit", {})
+        if self.g.welt.zeit - seit.get(m.nummer, -1e9) >= t["stellung_ruhe"]:
+            return False
+        if alt.distance_to(p) > t["ruhe_weit"] or not self.g.welt.frei(alt, m.radius + 2, m.ebene, True):
+            return False
+        nah = t["bahn_min"] * 0.5
+        belegt = [q for n, q in self.stellungen.items() if n != m.nummer] + self._fremd_belegt(m)
+        if any(alt.distance_to(b) < nah for b in belegt):
+            return False
+        self.stellungen[m.nummer] = pygame.Vector2(alt)
+        return True
 
     def _plaetze_beziehen(self, leute) -> None:
         """Jeder auf einen der befohlenen Plaetze (Ort, Blickpunkt oder None).
@@ -844,7 +991,7 @@ class Trupp:
         # Bahnen, 72 Pixel auseinander, an dieselbe Deckung, und das Ende der
         # Kiste zog beide auf einen Fleck - im grossen Trupp jede zehnte
         # Stellung.
-        belegt = [q for n, q in self.stellungen.items() if n != m.nummer]
+        belegt = [q for n, q in self.stellungen.items() if n != m.nummer] + self._fremd_belegt(m)
         nah = K.TRUPP["bahn_min"] * 0.5
 
         def frei_von_anderen(q):
@@ -920,7 +1067,7 @@ class Trupp:
         # Haus zurueck), schob der Landeplatz alle auf denselben Fleck an
         # ihrer Kante (seit 0.34.58): dann einen freien daneben.
         nah = K.TRUPP["bahn_min"] * 0.5
-        belegt = [b for n, b in self.stellungen.items() if n != m.nummer]
+        belegt = [b for n, b in self.stellungen.items() if n != m.nummer] + self._fremd_belegt(m)
         if all(q.distance_to(b) >= nah for b in belegt):
             return q
         for r in (nah, nah * 2.0):
@@ -931,12 +1078,59 @@ class Trupp:
                     return x
         return q
 
+    def _abseits(self, p, m, quer):
+        """Liegt die Stelle zu nah an einer anderen - aus dem eigenen Trupp
+        oder einem anderen der Seite -, dann daneben, zuerst zur Seite
+        (seit 0.34.206). _deckung_nah und _frei wichen nur aus, wenn sie
+        eine Deckung suchten oder der Platz in einer Mauer lag; im Freien
+        blieben zwei Stellungen auf einem Fleck."""
+        if not self._in_armee():
+            return p
+        welt = self.g.welt
+        nah = K.TRUPP["bahn_min"] * 0.5
+        belegt = [q for n, q in self.stellungen.items() if n != m.nummer] + self._fremd_belegt(m)
+        if all(p.distance_to(b) >= nah for b in belegt):
+            return p
+        for r in (nah, nah * 1.5):
+            for w in (0.0, 180.0, 45.0, 135.0, -45.0, -135.0, 90.0, -90.0):
+                q = p + quer.rotate(w) * r
+                if welt.frei(q, m.radius + 2, m.ebene, True) and all(q.distance_to(b) >= nah for b in belegt):
+                    return q
+        return p
+
+    def _fremd_belegt(self, m) -> list:
+        """Die Stellungen der anderen Trupps derselben Seite in der Naehe, auf
+        seiner Ebene (seit 0.34.206). Bis dahin verteilte jeder Trupp seine
+        Leute nur unter sich: in der Armee rueckten die Stellungen mehrerer
+        Trupps an dieselbe Kiste - gemessen auf SCHNEEFELD sechs Stellungen
+        aus sechs Trupps in 25 px, und zwei Maenner aus verschiedenen
+        Trupps drueckten sich sekundenlang gegeneinander. Gemerkt je Takt."""
+        if not self._in_armee():
+            return []
+        welt = self.g.welt
+        merk = self.__dict__.get("_fremd_merk")
+        if merk is not None and merk[0] == welt.zeit and merk[1] == m.ebene:
+            return merk[2]
+        weite = K.TRUPP["fremd_weite"]
+        bezug = self.fuehrer.pos if self.fuehrer is not None and self.fuehrer.lebt else m.pos
+        raus = []
+        for t in trupps(self.g):
+            if t is self or t.team != self.team:
+                continue
+            for n, q in t.stellungen.items():
+                x = self.g.kaempfer.get(n)
+                if (x is not None and x.lebt and x.ebene == m.ebene
+                        and q.distance_to(bezug) <= weite):
+                    raus.append(q)
+        self._fremd_merk = (welt.zeit, m.ebene, raus)
+        return raus
+
     def _flankenpunkt(self, m):
         """Seitlich des Gegners (Days Gone): auf der Seite, die ihm naeher
         ist - hinten bleibt eine Luecke zum Rueckzug."""
         f = self.front
         seite = 1.0 if (m.pos - f["freund"]).dot(f["quer"]) >= 0 else -1.0
-        return (f["feind"] + f["quer"] * seite * (f["breite"] / 2 + K.TRUPP["rand"])
+        return (f["feind"] + f["quer"] * seite * (f.get("voll_breite", f["breite"]) / 2 + K.TRUPP["rand"])
                 - f["richtung"] * K.TRUPP["flanke_vor"])
 
     def _wellen(self, leute) -> None:

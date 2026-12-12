@@ -1314,6 +1314,10 @@ class Testmodus(Gefecht):
         p = pygame.Vector2(pos)
         if streuung > 0:
             p += pygame.Vector2(rnd.uniform(0, streuung), 0).rotate(rnd.uniform(0, 360))
+        if not self.welt.in_karte(p, ebene, K.TILE + radius):
+            # Hinter dem Rand der Karte (seit 0.34.206): frei() haelt den
+            # Boden dort fuer frei, aber es fuehrt kein Weg herein.
+            return self.welt.platz_innen(p, radius, ebene)
         if not self.welt.frei(p, radius, ebene, True):
             p = pygame.Vector2(self.welt.landeplatz(p, radius, ebene))
         return p
@@ -3637,6 +3641,14 @@ class Testmodus(Gefecht):
                 pygame.draw.line(ziel, farbe, a, b, 1)
                 m_ = kam.zu_bild(f["linie"])
                 pygame.draw.line(ziel, farbe, m_, kam.zu_bild(f["linie"] + f["richtung"] * 20), 1)
+                if f.get("voll_breite", f["breite"]) > f["breite"] + 1.0:
+                    # Mit Nachbarn geteilt (seit 0.34.206, Trupp._front_teilen):
+                    # Querstriche an den Enden, wo das Stueck des Nachbarn beginnt.
+                    for e_ in (1.0, -1.0):
+                        ende = f["linie"] + f["quer"] * (e_ * f["breite"] / 2)
+                        pygame.draw.line(ziel, farbe, kam.zu_bild(ende - f["richtung"] * 6),
+                                         kam.zu_bild(ende + f["richtung"] * 6), 1)
+                    SCHRIFT.zeichnen(ziel, "GETEILT", int(m_.x), int(m_.y) + 4, farbe, 1, ausrichtung="mitte")
             for m in leute:
                 q = t.stellung(m)
                 if q is None:

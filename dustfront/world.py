@@ -1955,6 +1955,31 @@ class Welt:
                     return p
         return pygame.Vector2(pos)
 
+    def in_karte(self, pos, ebene: int, rand: float = 0.0) -> bool:
+        """Liegt der Punkt (mit `rand` Abstand) innerhalb der Karte?"""
+        e = self.ebene(ebene)
+        return rand <= pos.x < e.pixel_breite - rand and rand <= pos.y < e.pixel_hoehe - rand
+
+    def platz_innen(self, pos, radius: float, ebene: int):
+        """Eine freie Stelle nahe `pos`, die sicher in der Karte liegt (seit
+        0.34.206). Ausserhalb der Karte zaehlt frei() den Boden als frei -
+        wer dort aufgestellt wurde (eine Armee nahe am Rand im Testmodus:
+        ein Trupp landete hinter dem Felsrand), fand kein Wegfeld und kam
+        nie mehr herein. Erst an den Rand geholt, dann ringsum gesucht."""
+        e = self.ebene(ebene)
+        rand = K.TILE + radius
+        p = pygame.Vector2(max(rand, min(e.pixel_breite - rand, pos.x)),
+                           max(rand, min(e.pixel_hoehe - rand, pos.y)))
+        if self.frei(p, radius, ebene, True):
+            return p
+        for n in range(1, K.WELT_PLATZ_RINGE + 1):
+            r = K.TILE * 0.5 * n
+            for i in range(16):
+                q = p + pygame.Vector2(r, 0).rotate(i * 22.5)
+                if self.in_karte(q, ebene, rand) and self.frei(q, radius, ebene, True):
+                    return q
+        return p
+
     def treppe_unter(self, wesen) -> int | None:
         """Zielebene, wenn das Wesen auf einer Treppe oder Luke steht."""
         e = self.ebene(wesen.ebene)
