@@ -1259,6 +1259,16 @@ TOUCH = dict(
 # teams   = zwei Mannschaften statt jeder fuer sich
 # runden  = ein Leben je Runde, wer zuerst genug Runden hat, gewinnt
 # zone    = ein Kreis in der Kartenmitte, der erobert wird
+#
+# Seit 0.34.204 (gewuenscht: "es ist vollkommen okay, dass bestimmte
+# Spielmodi nur auf bestimmten Maps funktionieren, fuer die sie extra
+# gemacht sind"):
+# karten        = welche Art Karte die Spielart braucht (KARTEN_ARTEN);
+#                 ohne den Eintrag die Arenen. Nur die stehen in der Lobby
+#                 zur Wahl.
+# eigenes_ende  = die Spielart endet selbst (Ziel, Masten, Depot ...) - die
+#                 Regel RUNDE ENDET NACH bewirkt dort nichts und steht nicht da.
+# ende_punkte   = "nach Abschuessen" zaehlt dort Punkte des Teams.
 MODI = {
     "pvp":    dict(name="PVP",    gegner=False, beute=True,  revive=False,
                    teams=False, runden=False, zone=False,
@@ -1282,7 +1292,7 @@ MODI = {
     # rechts, mit Fahrzeugen in jeder Basis (K.SCHLACHT). Gewuenscht, ein
     # wenig nach Battlefront: keine Phasen, nur Abschuesse fuer die Seite.
     "schlacht": dict(name="SCHLACHT", gegner=False, beute=True, revive=False,
-                     teams=True, runden=False, zone=False, schlacht=True,
+                     teams=True, runden=False, zone=False, schlacht=True, karten="front",
                      hinweis="Zwei Armeen, links gegen rechts, mit Fahrzeugen. "
                              "Abschüsse zählen für die Seite."),
     # STELLUNG (seit 0.34.173, gewuenscht: "eine Base gegen Wellen an
@@ -1291,7 +1301,7 @@ MODI = {
     # laeuft SCHLACHT (Nachschub, Dropzonen, Front), deshalb schlacht=True.
     "stellung": dict(name="STELLUNG", gegner=False, beute=True, revive=False,
                      teams=True, runden=False, zone=False, schlacht=True, stellung=True, stufen=True,
-                     koop=True,
+                     koop=True, karten="stellung", eigenes_ende=True,
                      hinweis="Koop: haltet den Kommandostand gegen Wellen aus Soldaten, "
                              "Fahrzeugen und Mechs. Zwischen den Wellen wird gebaut."),
     # EVAKUIERUNG (seit 0.34.174, evakuierung.py): Koop gegen die Zombiewellen
@@ -1304,24 +1314,28 @@ MODI = {
     # drinsitzt, punktet je Sekunde. Klein und schnell, auch fuer wenige.
     "mechkoenig": dict(name="MECHKÖNIG", gegner=False, beute=True, revive=False,
                        teams=True, runden=False, zone=False, mechkoenig=True, stufen=True, bots_vorgabe=8,
+                       ende_punkte=True,
                        hinweis="Ein Mech landet in der Mitte. Wer drinsitzt, punktet für sein Team; "
                                "fällt er, kommt der nächste."),
     # KONVOI (seit 0.34.176, konvoi.py): ROT begleitet einen Trosswagen ueber
     # die Karte, BLAU haelt ihn auf.
     "konvoi": dict(name="KONVOI", gegner=False, beute=True, revive=False,
                    teams=True, runden=False, zone=False, konvoi=True, stufen=True, bots_vorgabe=8,
+                   eigenes_ende=True,
                    hinweis="ROT begleitet den Trosswagen bis ans Ziel, BLAU hält ihn auf. "
                            "Er fährt nur, wenn ROT nah dran ist und BLAU nicht."),
     # BEUTEZUG (seit 0.34.177, beutezug.py): zwei Teams und die Zombiewellen -
     # Zombies und Bosse bringen Punkte, ein Boss dazu einen Mech per Kapsel.
     "beutezug": dict(name="BEUTEZUG", gegner=True, beute=True, revive=False,
                      teams=True, runden=False, zone=False, beutezug=True, stufen=True, bots_vorgabe=8,
+                     ende_punkte=True,
                      hinweis="Zwei Teams, dazwischen die Horde. Zombies bringen Punkte, "
                              "wer den Boss erlegt, bekommt einen Mech."),
     # STURMLANDUNG (seit 0.34.178, sturmlandung.py): keine Basis - jeder kommt
     # per Hoellenkapsel; wer alle drei Funkmasten der anderen zerstoert, gewinnt.
     "sturmlandung": dict(name="STURMLANDUNG", gegner=False, beute=True, revive=False,
                          teams=True, runden=False, zone=False, sturmlandung=True, stufen=True, bots_vorgabe=8,
+                         eigenes_ende=True,
                          hinweis="Jeder landet per Höllenkapsel. Zerstört die drei Funkmasten "
                                  "der anderen, bevor sie eure zerstören."),
     # UEBERFALL (seit 0.34.195, ueberfall.py und kolonne.py, gewuenscht: "eine
@@ -1331,7 +1345,7 @@ MODI = {
     # BLAU ist die Kolonne. Darunter laeuft SCHLACHT (Nachschub, Dropzonen).
     "ueberfall": dict(name="ÜBERFALL", gegner=False, beute=True, revive=False,
                       teams=True, runden=False, zone=False, schlacht=True, ueberfall=True, stufen=True,
-                      koop=True,
+                      koop=True, karten="ueberfall", eigenes_ende=True,
                       hinweis="Koop: überfallt die Kolonne. Zerstört die markierten Fahrzeuge, bevor sie "
                               "das Depot erreichen. Wieder einsteigen nur an Stationen, und nicht beliebig oft."),
     # Keine Spielart, die man waehlt, sondern der Ort dazwischen: hier
@@ -1343,6 +1357,19 @@ MODI = {
                    hinweis="Rumlaufen, üben, auf die Runde warten."),
 }
 MODUS_VORGABE = "pvp"
+
+# Welche Art eine Karte ist (seit 0.34.204), am Kopf der Karte erkannt: die
+# erste Zeile, deren Schluessel alle im Kopf stehen (auch mit Nummer dahinter,
+# "landezone1"), gilt. Eine Spielart mit `karten` (MODI) bekommt in der Lobby
+# nur Karten dieser Art; ohne `karten` die Arenen - Karten ohne Lager,
+# Strasse oder Festung. So stehen die grossen Frontkarten nur bei SCHLACHT,
+# die Festung nur bei STELLUNG und die Heerstrasse nur bei UEBERFALL.
+KARTEN_ARTEN = (
+    ("ueberfall", ("strasse", "depot")),       # Route der Kolonne und ihr Depot
+    ("stellung", ("zone", "landezone")),       # Lager zum Halten, Landezonen der Wellen
+    ("front", ("basis", "punkt")),             # Lager beider Seiten und Punkte dazwischen
+)
+KARTEN_ART_SONST = "arena"
 
 # STELLUNG (seit 0.34.173, stellung.py): Koop-Verteidigung einer Festung.
 # Die Menschen (und `kameraden` Bots) sind ROT und halten den Punkt

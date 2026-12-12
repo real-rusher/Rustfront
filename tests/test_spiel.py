@@ -28219,6 +28219,101 @@ try:
 finally:
     _tm203.verlassen()
 
+
+# ══════════════════════════════════════════════════════════════════
+print("\n-- Rundeneinstellungen: nur was zur Spielart passt, Karten je Spielart (0.34.204)")
+from dustfront import regeln as _R204, world as _WL204
+_arten204 = {k_: _R204.karten_art(k_) for k_ in [""] + _WL204.karten_liste() if k_ != K.LOBBY["karte"]}
+pruef("Kartenarten am Kopf erkannt: Frontkarten, Festung, Heerstrasse, sonst Arenen",
+      _arten204.get("flusstal") == "front" and _arten204.get("kanalstadt") == "front"
+      and _arten204.get("stellung") == "stellung" and _arten204.get("heerstrasse") == "ueberfall"
+      and all(_arten204.get(k_) == "arena" for k_ in ("", "staubtal", "staubtal_offen", "schneefeld")),
+      str(_arten204))
+
+
+def _rd204(modus, **ueber):
+    """Eine Runde dieser Spielart, so wie die Lobby sie nach dem Wechsel hat."""
+    d_ = dict(_R204.vorgabe(), **ueber)
+    d_["modus"] = modus
+    _R204.modus_folgen(d_)
+    return _R204.saeubern(d_)
+
+
+_falsch204 = []
+for _m204 in K.MODI:
+    if K.MODI[_m204].get("lobby"):
+        continue
+    _d204 = _rd204(_m204, karte="staubtal")
+    _wahl204 = _R204.NACH_NAME["karte"].werte(_d204)
+    _soll204 = K.MODI[_m204].get("karten", K.KARTEN_ART_SONST)
+    if not _wahl204 or any(_arten204.get(k_) != _soll204 for k_ in _wahl204) or _d204["karte"] not in _wahl204:
+        _falsch204.append((_m204, _d204["karte"], _wahl204))
+pruef("Jede Spielart bietet nur Karten ihrer Art an und steht nach dem Wechsel auf einer davon",
+      not _falsch204, str(_falsch204))
+pruef("... SCHLACHT nur auf Frontkarten, STELLUNG nur auf der Festung, UEBERFALL nur auf der Heerstrasse",
+      set(_R204.NACH_NAME["karte"].werte(_rd204("schlacht"))) == {"flusstal", "kanalstadt"}
+      and _R204.NACH_NAME["karte"].werte(_rd204("stellung")) == ["stellung"]
+      and _R204.NACH_NAME["karte"].werte(_rd204("ueberfall")) == ["heerstrasse"]
+      and "flusstal" not in _R204.NACH_NAME["karte"].werte(_rd204("pvp")))
+pruef("... die Spielart bringt ihre eigene Karte mit (SCHLACHT: Flusstal), zurueck zu TEAM wieder eine Arena",
+      _rd204("schlacht", karte="staubtal")["karte"] == K.SCHLACHT["karte"]
+      and _rd204("ueberfall", karte="staubtal")["karte"] == K.UEBERFALL["karte"]
+      and _rd204("team", karte="heerstrasse")["karte"] == K.STANDARDRUNDE["karte"])
+pruef("Von aussen (Kommandozeile, Pruefungen) bleibt eine andere Karte stehen",
+      _R204.saeubern(dict(_R204.vorgabe(), modus="schlacht", karte="staubtal_offen"))["karte"] == "staubtal_offen")
+
+
+def _sicht204(modus):
+    return [f_.schluessel for f_ in _R204.sichtbar(_rd204(modus))]
+
+
+_ohne_ende204 = [m_ for m_ in ("stellung", "ueberfall", "konvoi", "sturmlandung")
+                 if "ende_art" in _sicht204(m_) or "ende_wert" in _sicht204(m_)]
+pruef("RUNDE ENDET NACH steht nicht da, wo die Spielart selbst endet (STELLUNG, UEBERFALL, KONVOI, STURMLANDUNG)",
+      not _ohne_ende204, str(_ohne_ende204))
+pruef("... aber bei TEAM, SCHLACHT, MECHKOENIG und BEUTEZUG",
+      all("ende_art" in _sicht204(m_) and "ende_wert" in _sicht204(m_)
+          for m_ in ("team", "schlacht", "mechkoenig", "beutezug")))
+pruef("FREISCHALTEN nicht in UEBERFALL (dort steht alles von Anfang an), wohl in SCHLACHT und STELLUNG",
+      "freischalten" not in _sicht204("ueberfall") and "freischalten" in _sicht204("schlacht")
+      and "freischalten" in _sicht204("stellung"))
+pruef("JE SEITE nur in SCHLACHT - STELLUNG und UEBERFALL haben VERBUENDETE",
+      "schlacht_seite" in _sicht204("schlacht") and "schlacht_seite" not in _sicht204("stellung")
+      and "schlacht_seite" not in _sicht204("ueberfall") and "kameraden_zahl" in _sicht204("ueberfall"))
+pruef("MECHKOENIG und BEUTEZUG enden nach PUNKTEN, TEAM nach ABSCHUESSEN",
+      _R204.anzeige(_rd204("mechkoenig", ende_art="abschuesse"), "ende_art") == "PUNKTEN"
+      and _R204.anzeige(_rd204("beutezug", ende_art="abschuesse"), "ende_art") == "PUNKTEN"
+      and _R204.anzeige(_rd204("team", ende_art="abschuesse"), "ende_art") == "ABSCHÜSSEN")
+pruef("Was nicht dasteht, wirkt nicht: JE SEITE in STELLUNG ist die Vorgabe der Karte",
+      _R204.wirksam(dict(_rd204("stellung"), schlacht_seite=16), "schlacht_seite")
+      == _R204.NACH_NAME["schlacht_seite"].vorgabe(_rd204("stellung"))
+      and _R204.wirksam(dict(_rd204("schlacht"), schlacht_seite=40), "schlacht_seite") == 40)
+# In der Lobby: die Karte folgt der Spielart (vorher blieb sie stehen).
+wl204, gl204 = lobbypaar(modus="team", karte="staubtal")
+try:
+    wl204.plan_verstellen(0, "modus", "ueberfall")
+    _p204a = dict(wl204.plan[0])
+    wl204.plan_verstellen(0, "modus", "schlacht")
+    _p204b = dict(wl204.plan[0])
+    wl204.plan_verstellen(0, "modus", "pvp")
+    _p204c = dict(wl204.plan[0])
+    pruef("Lobby: Spielart ÜBERFALL stellt die Heerstrasse ein, SCHLACHT das Flusstal, PVP wieder eine Arena",
+          _p204a["karte"] == "heerstrasse" and _p204b["karte"] == K.SCHLACHT["karte"]
+          and _arten204.get(_p204c["karte"]) == "arena",
+          "%s / %s / %s" % (_p204a["karte"], _p204b["karte"], _p204c["karte"]))
+    # Eine Uhr, die nie weniger wird, steht nicht mehr in der Uebersicht.
+    _alt204 = dict(wl204.regelwerk)
+    wl204._regeln_setzen(dict(_R204.vorgabe(), modus="konvoi", karte="staubtal", ende_art="zeit"))
+    _uhr_konvoi204 = wl204._uhr_laeuft()
+    wl204._regeln_setzen(dict(_R204.vorgabe(), modus="team", karte="staubtal", ende_art="zeit"))
+    _uhr_team204 = wl204._uhr_laeuft()
+    wl204._regeln_setzen(_alt204)
+    pruef("Die Uhr der Runde laeuft nur, wo sie das Ende macht (KONVOI nein, TEAM ja)",
+          not _uhr_konvoi204 and _uhr_team204)
+finally:
+    wl204.verlassen()
+    gl204.verlassen()
+
 print()
 print("FEHLER:", fails or "keine")
 pygame.quit()

@@ -23,6 +23,9 @@ die eine Regel, die kaputt ist.
     regeln.sichtbar(d)                welche Felder bei dieser Spielart gelten
     regeln.verstellen(d, k, +1)       einen Schritt weiter
     regeln.anzeige(d, k)              der Wert als Text fuer Menue und Lobby
+    regeln.modus_folgen(d)            nach dem Wechsel der Spielart: passende Karte
+    regeln.wirksam(d, k)              der Wert, der wirkt (Vorgabe, wenn nicht sichtbar)
+    regeln.karten_art(karte)          front, stellung, ueberfall oder arena
 
 `umfeld` sagt, was es nur beim Gastgeber gibt: seine Loadouts (fuer die
 Regel "eines fuer alle") und die Karten auf seiner Platte.
@@ -51,6 +54,63 @@ def _karten(d, u):
     # Die Lobby ist kein Schauplatz fuer eine Runde - sie ist der Ort
     # dazwischen. Gueltig ist sie trotzdem (siehe `erlaubt`).
     return [""] + [k for k in liste if k != K.LOBBY["karte"]]
+
+
+def karten_art(karte: str) -> str:
+    """Welche Art Karte das ist (K.KARTEN_ARTEN, seit 0.34.204): am Kopf der
+    Karte erkannt. Die eingebaute Testkarte ist eine Arena."""
+    if not karte:
+        return K.KARTEN_ART_SONST
+    from . import world
+    kopf = world.karte_kopf(karte)
+    for art, schluessel in K.KARTEN_ARTEN:
+        if all(any(k == s or (k.startswith(s) and k[len(s):].isdigit()) for k in kopf)
+               for s in schluessel):
+            return art
+    return K.KARTEN_ART_SONST
+
+
+def _karten_passend(d, u):
+    """Die Karten, die zur Spielart passen - nur die stehen in der Lobby zur
+    Wahl (seit 0.34.204, gewuenscht: "es ist vollkommen okay, dass bestimmte
+    Spielmodi nur auf bestimmten Maps funktionieren, fuer die sie extra
+    gemacht sind"). Passt keine (die Karte fehlt auf der Platte), alle wie
+    bisher: eine Spielart ohne Karte liesse sich gar nicht spielen."""
+    alle = _karten(d, u)
+    art = _regeln(d).get("karten", K.KARTEN_ART_SONST)
+    passend = [k for k in alle if karten_art(k) == art]
+    return passend or alle
+
+
+def _eigene_karte(d) -> str:
+    """Die Karte, fuer die eine Spielart gebaut ist (leer: keine bestimmte)."""
+    r = _regeln(d)
+    if r.get("ueberfall"):
+        return K.UEBERFALL["karte"]        # die Heerstrasse (seit 0.34.195)
+    if r.get("stellung"):
+        return K.STELLUNG["karte"]         # die Festung (seit 0.34.173)
+    if r.get("schlacht"):
+        return K.SCHLACHT["karte"]
+    return ""
+
+
+def _karte_vorgabe(d) -> str:
+    """Die Vorgabe der Regel KARTE: die eigene Karte der Spielart, sonst wie
+    immer die eingebaute Testkarte."""
+    karte = _eigene_karte(d)
+    if karte and karte in _karten_passend(d, None):
+        return karte
+    return ""
+
+
+def _karte_wechsel(d, u) -> str:
+    """Passt die Karte nicht mehr zur Spielart: die eigene Karte der
+    Spielart, sonst die der Standardrunde, sonst die erste, die passt."""
+    liste = _karten_passend(d, u)
+    for karte in (_eigene_karte(d), K.STANDARDRUNDE.get("karte", "")):
+        if karte and karte in liste:
+            return karte
+    return liste[0] if liste else ""
 
 
 def _seiten(d) -> tuple:
@@ -116,9 +176,12 @@ def _endet_selbst(d):
 
     Versus endet nach Runden, Huegel am vollen Kreis, alles mit Aufhelfen
     (pve), wenn niemand mehr steht. Nur die anderen fragen, wann Schluss ist.
+    Seit 0.34.204 auch die mit eigenem Ziel (MODI eigenes_ende: STELLUNG,
+    KONVOI, STURMLANDUNG, UEBERFALL) - dort stand RUNDE ENDET NACH, bewirkte
+    aber nichts (Gefecht._ende_pruefen fragt sie nicht).
     """
     r = _regeln(d)
-    return r["zone"] or r["revive"] or r["runden"]
+    return bool(r["zone"] or r["revive"] or r["runden"] or r.get("eigenes_ende"))
 
 
 def _mit_notbremse(d):
@@ -150,7 +213,7 @@ class Feld:
 
     def __init__(self, schluessel, name, gruppe, vorgabe, werte, text=None,
                  gilt=None, rund=False, zahl=False, schalter=False,
-                 einzug=False, hilfe="", erlaubt=None):
+                 einzug=False, hilfe="", erlaubt=None, gueltig=None):
         self.schluessel = schluessel
         self.einfach = False        # gesetzt nach FELDER, aus EINFACH
         self._name = name
@@ -168,6 +231,10 @@ class Feld:
         # Karte. Sie muss durchs Netz und durch `saeubern`, im Menue
         # durchblaettern soll man sie aber nicht.
         self._erlaubt = erlaubt
+        # Gueltig, aber nicht zur Wahl (seit 0.34.204): die Karten, die nicht
+        # zur Spielart passen. Die Lobby bietet sie nicht an; was von aussen
+        # kommt (Kommandozeile, alter Rundenplan, Pruefungen), bleibt stehen.
+        self._gueltig = gueltig
 
     def name(self, d) -> str:
         """Die Beschriftung. Bei manchen Regeln haengt sie an der Spielart:
@@ -186,6 +253,12 @@ class Feld:
             return [True, False]
         w = self._werte(d, umfeld) if callable(self._werte) else self._werte
         return list(w)
+
+    def gueltige(self, d, umfeld=None) -> list:
+        """Was `saeubern` stehen laesst: sonst dasselbe wie `werte`."""
+        if self._gueltig is not None:
+            return list(self._gueltig(d, umfeld))
+        return self.werte(d, umfeld)
 
     def text(self, v, d, umfeld=None) -> str:
         if self._text is not None:
@@ -221,10 +294,10 @@ FELDER = (
          text=lambda v, d, u: K.MODI[v]["name"], rund=True,
          erlaubt=lambda v: v in K.MODI,
          hilfe="WIE GESPIELT WIRD."),
-    Feld("karte", "KARTE", "RUNDE", "", _karten,
+    Feld("karte", "KARTE", "RUNDE", _karte_vorgabe, _karten_passend,
          text=lambda v, d, u: (v or "TESTKARTE").upper(), rund=True,
-         erlaubt=lambda v: v == K.LOBBY["karte"],
-         hilfe="AUF WELCHER KARTE."),
+         erlaubt=lambda v: v == K.LOBBY["karte"], gueltig=_karten,
+         hilfe="AUF WELCHER KARTE - NUR DIE, DIE FÜR DIESE SPIELART GEMACHT SIND."),
     Feld("runden", "GESPIELTE RUNDEN", "RUNDE", K.VERSUS["runden"],
          lambda d, u: range(K.VERSUS["runden_grenzen"][0],
                             K.VERSUS["runden_grenzen"][1] + 1),
@@ -232,7 +305,8 @@ FELDER = (
          hilfe="BEI GLEICHSTAND KOMMT EINE RUNDE ALS MATCHPOINT DAZU."),
     Feld("ende_art", "RUNDE ENDET NACH", "RUNDE", "zeit",
          lambda d, u: K.ENDE_ARTEN,
-         text=lambda v, d, u: "ZEIT" if v == "zeit" else "ABSCHÜSSEN",
+         text=lambda v, d, u: "ZEIT" if v == "zeit" else (
+             "PUNKTEN" if _regeln(d).get("ende_punkte") else "ABSCHÜSSEN"),
          gilt=lambda d: not _endet_selbst(d), rund=True),
     Feld("ende_wert",
          lambda d: "HÖCHSTDAUER" if _mit_notbremse(d) else "UND ZWAR BEI",
@@ -267,7 +341,10 @@ FELDER = (
     Feld("schlacht_seite", "JE SEITE", "RUNDE", lambda d: _seiten(d)[1],
          lambda d, u: _seiten(d)[0], zahl=True,
          text=lambda v, d, u: ("%d KÄMPFER" % v) + (" (VIEL!)" if v >= K.SCHLACHT["seite_viel"] else ""),
-         gilt=lambda d: bool(_regeln(d).get("schlacht")),
+         # Nicht in STELLUNG und UEBERFALL (seit 0.34.204): dort kommt BLAU in
+         # Wellen oder als Kolonne, und ROT sind die Spieler mit VERBUENDETEN.
+         gilt=lambda d: bool(_regeln(d).get("schlacht")) and not _regeln(d).get("stellung")
+         and not _regeln(d).get("ueberfall"),
          hilfe="SO VIELE STEHEN JE SEITE - FEHLENDE SPIELER WERDEN SOFORT MIT BOTS AUFGEFÜLLT. "
                "WIE VIELE GEHEN, HÄNGT AN DER KARTE. AB 42 KANN DAS SPIEL LANGSAMER LAUFEN."),
     # Seit 0.34.129 (gewuenscht): Fahrzeuge und Angriffe kommen in SCHLACHT in
@@ -277,7 +354,8 @@ FELDER = (
          lambda d, u: ("aus", "schnell", "normal", "langsam"),
          text=lambda v, d, u: {"aus": "AUS - ALLES SOFORT", "schnell": "SCHNELL",
                                "normal": "NORMAL", "langsam": "LANGSAM"}[v],
-         gilt=lambda d: bool(_regeln(d).get("schlacht")), rund=True,
+         # In UEBERFALL steht alles von Anfang an (schlacht.freischalt_stufe).
+         gilt=lambda d: bool(_regeln(d).get("schlacht")) and not _regeln(d).get("ueberfall"), rund=True,
          hilfe="SCHWERES KOMMT NACH UND NACH, JE NACH SPIELVERLAUF - AUCH AN DER BASIS. AUS: ALLES SOFORT."),
     # Seit 0.34.130 (gewuenscht): Hoechstzahl gekaufter Fahrzeuge je Seite
     # (K.SCHLACHT hoechstens_je_seite) nur, wenn eingeschaltet - nur in der
@@ -460,7 +538,7 @@ def _passend(f: Feld, v, d, umfeld):
                 return v
         except TypeError:          # eine Liste als Spielart, von aussen
             return None
-    werte = f.werte(d, umfeld)
+    werte = f.gueltige(d, umfeld)
     if f.schalter:
         return v if isinstance(v, bool) else None
     if f.zahl and werte:
@@ -543,8 +621,9 @@ def meine_standardrunde(eigene=None, umfeld=None) -> dict:
     Wert aus einer alten Fassung -, raeumt saeubern weg."""
     if isinstance(eigene, dict) and eigene.get("modus"):
         d = dict(eigene)
-        if d.get("karte") and d["karte"] not in _karten(d, umfeld):
-            d["karte"] = ""
+        if d.get("karte") not in _karten_passend(d, umfeld):
+            # Fehlt sie, oder passt sie nicht (mehr) zur Spielart (seit 0.34.204).
+            d["karte"] = _karte_wechsel(d, umfeld)
         return saeubern(d, umfeld)
     return standardrunde(umfeld)
 
@@ -581,22 +660,44 @@ def verstellen(d: dict, schluessel: str, schritt: int = 1,
     else:
         i = max(0, min(len(werte) - 1, i))
     d[schluessel] = werte[i]
-    if schluessel == "modus" and K.MODI.get(d["modus"], {}).get("schlacht"):
-        # SCHLACHT ist fuer die grosse Karte gedacht und wird nach
-        # Abschuessen gespielt (seit 0.34.95) - beides als Vorschlag, der
-        # Gastgeber kann es danach verstellen.
-        # STELLUNG (seit 0.34.173) hat ihre eigene Karte mit Festung.
-        karte = K.STELLUNG["karte"] if K.MODI[d["modus"]].get("stellung") else K.SCHLACHT["karte"]
-        if K.MODI[d["modus"]].get("ueberfall"):
-            karte = K.UEBERFALL["karte"]      # UEBERFALL (seit 0.34.195): die Heerstrasse
-        if karte in _karten(d, umfeld):
-            d["karte"] = karte
-        d["ende_art"] = "abschuesse"
+    if schluessel == "modus":
+        modus_folgen(d, umfeld)
     if schluessel in ("ende_art", "modus"):
         d["ende_wert"] = _ende_vorgabe(d)
     neu = saeubern(d, umfeld)
     d.clear()
     d.update(neu)
+
+
+def modus_folgen(d: dict, umfeld=None) -> None:
+    """Nach einem Wechsel der Spielart, an Ort und Stelle - im Menue
+    (verstellen) und seit 0.34.204 auch in der Lobby (plan_verstellen), wo
+    die Karte bis dahin stehen blieb, auch wenn die Spielart dort gar nicht
+    ging.
+
+    SCHLACHT ist fuer die grosse Karte gedacht und wird nach Abschuessen
+    gespielt (seit 0.34.95) - beides als Vorschlag, der Gastgeber kann es
+    danach verstellen. STELLUNG (seit 0.34.173) und UEBERFALL (seit
+    0.34.195) haben ihre eigene Karte. Jede andere Spielart bekommt, wenn
+    die Karte nicht zu ihr passt, eine, die passt (_karte_wechsel).
+    """
+    if _regeln(d).get("schlacht"):
+        karte = _eigene_karte(d)
+        if karte in _karten_passend(d, umfeld):
+            d["karte"] = karte
+        d["ende_art"] = "abschuesse"
+    if d.get("karte") not in _karten_passend(d, umfeld):
+        d["karte"] = _karte_wechsel(d, umfeld)
+
+
+def wirksam(d: dict, schluessel: str):
+    """Der Wert, der in der Runde wirkt (seit 0.34.204): steht die Regel bei
+    dieser Spielart nicht da, ihre Vorgabe - ein Wert, den man nicht sieht,
+    soll nichts verstellen."""
+    f = NACH_NAME[schluessel]
+    if f.gilt(d) and schluessel in d:
+        return d[schluessel]
+    return f.vorgabe(d)
 
 
 def _empfehlung(v, d, u) -> str:
@@ -629,7 +730,7 @@ def kurz(d: dict, umfeld=None) -> str:
         teile.append("%d S" % d["huegel_zeit"])
     elif not _endet_selbst(d):
         teile.append(anzeige(d, "ende_wert", umfeld)
-                     + ("" if d["ende_art"] == "zeit" else " ABSCH."))
+                     + ("" if d["ende_art"] == "zeit" else (" PKT." if r.get("ende_punkte") else " ABSCH.")))
     if r["gegner"] or r.get("stufen"):
         teile.append(anzeige(d, "schwierigkeit", umfeld))
     return "  ".join(teile)

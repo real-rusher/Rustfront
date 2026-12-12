@@ -1673,9 +1673,11 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
 
     @property
     def schlacht_seite(self) -> int:
-        """So viele Kaempfer je Seite, Menschen und Bots zusammen."""
+        """So viele Kaempfer je Seite, Menschen und Bots zusammen. In STELLUNG
+        und UEBERFALL steht die Regel nicht da - dort gilt die Vorgabe der
+        Karte, nicht ein Wert aus einer frueheren SCHLACHT (seit 0.34.204)."""
         try:
-            return int(self.regelwerk.get("schlacht_seite", K.SCHLACHT["je_seite"]))
+            return int(R.wirksam(dict(self.regelwerk, karte=self.karte), "schlacht_seite"))
         except (TypeError, ValueError):
             return int(K.SCHLACHT["je_seite"])
 
@@ -6207,6 +6209,12 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         if any(k.abschuesse >= self.ende_wert for k in self.kaempfer.values()):
             self._runde_beenden(gewonnen=True)
 
+    def _uhr_laeuft(self) -> bool:
+        """Ob die Rundenzeit zaehlt (seit 0.34.204): nicht in Spielarten, die
+        selbst enden (KONVOI, STURMLANDUNG, STELLUNG, UEBERFALL, PVE ...) -
+        dort stand sonst ein "NOCH 10:00", das nie weniger wurde."""
+        return R.NACH_NAME["ende_wert"].gilt(getattr(self, "regelwerk", None) or {"modus": self.modus})
+
     def _bestes_team(self) -> int:
         """Wer vorne liegt, wenn die Zeit ablaeuft. -1 bei Gleichstand."""
         if not self.mit_teams:
@@ -10201,7 +10209,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         if not self.in_lobby:
             if self.regeln["runden"]:
                 zeilen.append((self.runden_text(), K.C_MUTED, 1))
-            elif self.ende_art == "zeit" and self.rest > 0:
+            elif self.ende_art == "zeit" and self.rest > 0 and self._uhr_laeuft():
                 m, sek = divmod(int(self.rest), 60)
                 zeilen.append(("NOCH  %d:%02d" % (m, sek), K.C_MUTED, 1))
             if self.mit_teams:

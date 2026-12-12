@@ -358,6 +358,11 @@ class LobbyTeil:
             return
         d = dict(self.plan[nr])
         d[schluessel] = wert
+        if schluessel == "modus":
+            # Die Karte folgt der Spielart (seit 0.34.204): SCHLACHT auf ihre
+            # Frontkarte, UEBERFALL auf die Heerstrasse, und keine Spielart
+            # bleibt auf einer Karte, fuer die sie nicht gemacht ist.
+            R.modus_folgen(d, self._umfeld())
         if schluessel in ("modus", "ende_art"):
             # Wie im Menue: die neue Endart bringt ihre eigene Vorgabe.
             d.pop("ende_wert", None)
