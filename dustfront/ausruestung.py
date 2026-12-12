@@ -140,6 +140,44 @@ class Stacheldraht(Ausruestung):
                 a.schaden(d["schaden"] * dt, None, None)
 
 
+def stacheldraht_lage(pos, zeiger, winkel: float = 0.0):
+    """(Mitte, Winkel) des Drahts am Zeiger - ohne zu pruefen, ob er passt
+    (fuer die Vorschau, Gefecht._draht_vorschau)."""
+    d = A["stacheldraht"]
+    pos = pygame.Vector2(pos)
+    weg = pygame.Vector2(zeiger) - pos if zeiger is not None else pygame.Vector2(0, 0)
+    if weg.length_squared() < 1.0:
+        weg = pygame.Vector2(1, 0).rotate(winkel)
+    richtung = weg.normalize()
+    mitte = pos + richtung * max(d["nah"], min(d["weite"], weg.length()))
+    return mitte, math.degrees(math.atan2(richtung.y, richtung.x)) + 90.0
+
+
+def stacheldraht_platz(welt, pos, ebene: int, zeiger, winkel: float = 0.0):
+    """Wo ein Draht hinkommt, den man von `pos` aus legt (seit 0.34.201): am
+    Zeiger, hoechstens `weite` und mindestens `nah` Pixel weit, quer zur Linie
+    dorthin - eine Sperre vor einem, nicht ein Streifen unter einem. (Mitte,
+    Winkel) oder None, wenn dort kein Platz ist: Wand, Loch, keine Sicht, oder
+    es steht jemand darin."""
+    d = A["stacheldraht"]
+    pos = pygame.Vector2(pos)
+    mitte, quer_winkel = stacheldraht_lage(pos, zeiger, winkel)
+    quer = pygame.Vector2(1, 0).rotate(quer_winkel)
+    for t in (-0.5, -0.25, 0.0, 0.25, 0.5):
+        if not welt.frei(mitte + quer * (d["laenge"] * t), 3.0, ebene, True):
+            return None
+    if not welt.sicht_frei(pos, mitte, ebene):
+        return None
+    probe = Stacheldraht(mitte, ebene, "neutral", quer_winkel)
+    for a in welt.nahe(mitte, d["laenge"], ebene):
+        if (not getattr(a, "lebt", False) or getattr(a, "ist_ausruestung", False)
+                or getattr(a, "fraktion", "") == "geschoss"):
+            continue
+        if probe._drin(a.pos, getattr(a, "radius", 8.0) + 2.0):
+            return None
+    return mitte, quer_winkel
+
+
 # ── Fallen ─────────────────────────────────────────────────────────────
 
 class Sprengfalle(Ausruestung):
@@ -257,10 +295,17 @@ class Geschuetz(Ausruestung):
 
     bild = "geschuetz_oben"
     technik = True
+    # Bots beschiessen sie wie einen Gegner (seit 0.34.201, gemeldet: "Bots
+    # koennen bei der Selbstschussanlage gar nichts machen").
+    bot_ziel = True
 
     def __init__(self, pos, ebene: int, fraktion: str, winkel: float = 0.0) -> None:
         super().__init__(pos, ebene, fraktion, "geschuetz")
         self.winkel = float(winkel)
+        self.grund_winkel = float(winkel)         # die Mitte ihres Bogens
+        # Die Seite (wie beim Funkmast): fuer Kapseln und die Liste der Bot-Ziele.
+        self.team = int(fraktion[4:]) if str(fraktion).startswith("team") and fraktion[4:].isdigit() else -1
+        self._gemeldet = False
         self.takt = 0.0
         self.magazin = A["geschuetz"]["magazin"]
         self.nachlade_rest = 0.0
@@ -270,11 +315,21 @@ class Geschuetz(Ausruestung):
                            reichweite=A["geschuetz"]["reichweite"], geschosse=1,
                            kamera=0.3)
 
+    def im_bogen(self, punkt) -> bool:
+        """Liegt `punkt` in ihrem Bogen (seit 0.34.201)?"""
+        d = pygame.Vector2(punkt) - self.pos
+        if d.length_squared() < 1.0:
+            return True
+        ab = (math.degrees(math.atan2(d.y, d.x)) - self.grund_winkel + 180) % 360 - 180
+        return abs(ab) <= A["geschuetz"]["bogen"] / 2.0
+
     def _suchen(self) -> None:
         g = A["geschuetz"]
         bestes, weite = None, g["reichweite"]
         for a in self.welt.nahe(self.pos, g["reichweite"], self.ebene):
             if a is self or not ist_gegner(a, self.fraktion):
+                continue
+            if not self.im_bogen(a.pos):
                 continue
             d = a.pos.distance_to(self.pos)
             if d < weite and self.welt.sicht_frei(self.pos, a.pos, self.ebene):
@@ -284,6 +339,12 @@ class Geschuetz(Ausruestung):
     def schritt(self, dt: float) -> None:
         super().schritt(dt)
         g = A["geschuetz"]
+        if not self._gemeldet and self.welt is not None:
+            # In die Liste der Ziele, die Bots sehen (bots._roh_kandidaten).
+            ziele = self.welt.__dict__.setdefault("bot_ziele", [])
+            ziele[:] = [w for w in ziele if w.lebt]
+            ziele.append(self)
+            self._gemeldet = True
         self.takt = max(0.0, self.takt - dt)
         if self.nachlade_rest > 0.0:
             self.nachlade_rest -= dt
@@ -296,7 +357,7 @@ class Geschuetz(Ausruestung):
             self._suche_rest = 0.2
             self._suchen()
         z = self.ziel
-        if z is None or not z.lebt:
+        if z is None or not z.lebt or not self.im_bogen(z.pos):
             return
         d = z.pos - self.pos
         soll = math.degrees(math.atan2(d.y, d.x))

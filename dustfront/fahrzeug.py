@@ -3060,6 +3060,15 @@ class Tragschrauber(Buggy):
         if self.luft and not self.landen:
             self.landen = True
 
+    def landen_abbrechen(self) -> None:
+        """Die Landung abbrechen (seit 0.34.201): E losgelassen oder die
+        Steigen-Taste gedrueckt - er steigt wieder auf seine Flughoehe. Ohne
+        Motor (EMP) und als Wrack geht es nicht."""
+        if (self.luft and self.landen and not self.kaputt and self.emp_rest <= 0.0
+                and self.fahrer is not None):
+            self.landen = False
+            self._landen_halten = False
+
     def _aufsetzen(self) -> None:
         """Unten angekommen: ist Platz, rollt er aus, sonst Absturz."""
         self.hoehe = 0.0
@@ -3266,6 +3275,14 @@ class Kampfheli(Tragschrauber):
         self.raketen = int(w["raketen"]["magazin"])
         self.lenkraketen = int(w["lenkraketen"]["magazin"])
         self.lenk_wunsch = False               # [F] gedrueckt (Gefecht._fahren setzt es)
+        # [F] gehalten: Zielerfassung wie beim Raketenwerfer (seit 0.34.201).
+        self.lenk_halten = False
+        self._lenk_halte_zeit = 0.0
+        self.lenk_erfasst = None               # das Fahrzeug, das er erfasst (oder erfasst hat)
+        self.lenk_erfassung = 0.0              # 0..1, 1 = eingerastet
+        self._lenk_erfasst_rest = 0.0
+        self._lenk_fest = None                 # das Ziel fuer die naechste Lenkrakete
+        self._lenk_kennung = 0                 # zaehlt die Lenkraketen (Rauchfahne beim Gast)
         # [Rest, Gesamt, x, y, Art 0 Kanone / 1 Rakete, Hoehe am Ziel, Luftziel]
         # Hoehe und Luftziel seit 0.34.196: auf einen Heli in der Luft fliegt
         # der Schuss zu seiner Hoehe und trifft ihn dort (vorher schlug alles
@@ -3344,12 +3361,54 @@ class Kampfheli(Tragschrauber):
         for k in self._uhr:
             if k in ("kanone", "raketen", "lenk", "salve"):
                 self._uhr[k] = max(0.0, self._uhr[k] - dt)
+        self._lenk_erfassen(dt)
         if (self.waffen_fuehrer is not None and self.in_der_luft and self.emp_rest <= 0.0
                 and not self.landen):
             self._schiessen_luft()
         else:
             self.salve_rest = 0
         self.lenk_wunsch = False
+        self._lenk_fest = None
+
+    def _lenk_erfassen(self, dt: float) -> None:
+        """[F] gehalten (seit 0.34.201): erfasst das Fahrzeug am Zeiger wie der
+        Raketenwerfer (Spieler._erfassung_fuehren); loslassen schiesst - auf das
+        erfasste Ziel, wenn es eingerastet ist, sonst wie ein Tipp."""
+        e = self.werte["lenkraketen"]["erfassen"]
+        darf = (self.waffen_fuehrer is not None and self.in_der_luft and not self.landen
+                and not self.kaputt and self.emp_rest <= 0.0)
+        if self.lenk_halten and darf:
+            self._lenk_halte_zeit += dt
+            if self._lenk_halte_zeit < e["tipp"]:
+                return
+            kandidat = self.lenk_ziel(getattr(self.waffen_fuehrer, "ziel", None), e["fang"])
+            alt = self.lenk_erfasst
+            if kandidat is not None and (alt is None or kandidat is alt or self.lenk_erfassung < 1.0):
+                if kandidat is not alt:
+                    self.lenk_erfasst, self.lenk_erfassung = kandidat, 0.0
+                vorher = self.lenk_erfassung
+                self.lenk_erfassung = min(1.0, vorher + dt / max(0.05, e["dauer"]))
+                if vorher < 1.0 <= self.lenk_erfassung and not getattr(self.waffen_fuehrer, "ist_bot", False):
+                    self.welt.klang("erfasst", 0.8, self.pos, self.ebene)
+                self._lenk_erfasst_rest = e["halten"]
+                return
+            # Nicht mehr am Zeiger: die Nachfrist laeuft.
+            self._lenk_erfasst_rest = max(0.0, self._lenk_erfasst_rest - dt)
+            if (self._lenk_erfasst_rest <= 0.0 or alt is None or not alt.lebt
+                    or getattr(alt, "kaputt", False)):
+                self.lenk_erfasst, self.lenk_erfassung = None, 0.0
+            elif self.lenk_erfassung < 1.0:
+                self.lenk_erfassung = max(0.0, self.lenk_erfassung - dt / max(0.05, e["dauer"]))
+            return
+        if self._lenk_halte_zeit > 0.0 and darf:
+            # Losgelassen: jetzt fliegt sie.
+            ziel = self.lenk_erfasst
+            if (self.lenk_erfassung >= 1.0 and ziel is not None and ziel.lebt
+                    and not getattr(ziel, "kaputt", False)):
+                self._lenk_fest = ziel
+            self.lenk_wunsch = True
+        self._lenk_halte_zeit = 0.0
+        self.lenk_erfasst, self.lenk_erfassung = None, 0.0
 
     def staub_gast(self, dt: float) -> None:
         """Beim Gast: was fliegt, zaehlt bis zur naechsten Meldung weiter."""
@@ -3357,6 +3416,12 @@ class Kampfheli(Tragschrauber):
         self.muendung_rest = max(0.0, self.muendung_rest - dt)
         for e in self.einschlaege:
             e[0] = max(0.0, e[0] - dt)
+        # Lenkraketen fliegen bis zur naechsten Meldung geradeaus weiter (seit
+        # 0.34.201 mit Tempo) - sonst stuenden sie 30-mal je Sekunde still.
+        for f in self.lenk_flug:
+            if f[4] > 0.0:
+                f[0] += math.cos(math.radians(f[3])) * f[4] * dt
+                f[1] += math.sin(math.radians(f[3])) * f[4] * dt
 
     def _kanone_fuehren(self, dt: float) -> None:
         """Der Kinnturm dreht zum Zeiger, hoechstens `bogen` Grad neben die Nase;
@@ -3480,7 +3545,7 @@ class Kampfheli(Tragschrauber):
         if hasattr(self.waffen_fuehrer, "zaehlen"):
             self.waffen_fuehrer.zaehlen("schuesse", 1.0, "heli_raketen")
 
-    def lenk_ziel(self, punkt):
+    def lenk_ziel(self, punkt, fang=None):
         """Das Ziel einer Lenkrakete: ein fremdes Fahrzeug (oder ein Boss)
         hoechstens `fang` Pixel vom Zeiger, das naechste. Sonst None."""
         d = self.werte["lenkraketen"]
@@ -3488,7 +3553,7 @@ class Kampfheli(Tragschrauber):
             return None
         punkt = pygame.Vector2(punkt)
         eigen = seite_von(self)
-        beste, best_d = None, d["fang"]
+        beste, best_d = None, d["fang"] if fang is None else float(fang)
         for x in self.welt.wesen:
             if x is self or not x.lebt or getattr(x, "nur_bild", False):
                 continue
@@ -3513,15 +3578,20 @@ class Kampfheli(Tragschrauber):
         start = self.pos + pygame.Vector2(self.werte["lenk_ort"][platz]).rotate(self.winkel)
         punkt = getattr(self.waffen_fuehrer, "ziel", None)
         lz = getattr(self.waffen_fuehrer, "luft_ziel", None)
-        if lz is not None and lz.art == "fahrzeug" and lz.lebt and lz.objekt is not self:
+        fest = self._lenk_fest
+        if fest is not None and fest.lebt and not getattr(fest, "kaputt", False):
+            ziel = fest              # mit [F] gehalten erfasst (seit 0.34.201)
+        elif lz is not None and lz.art == "fahrzeug" and lz.lebt and lz.objekt is not self:
             # Eingerastet auf einen Heli in der Luft (seit 0.34.196): sein Ziel
             # steht dann auf dem Vorhalt am Boden, nicht auf seinem Bild.
             ziel = lz.objekt
         else:
             ziel = self.lenk_ziel(punkt)
         zp = pygame.Vector2(punkt) if punkt is not None else start + self.vorn * 400.0
+        self._lenk_kennung = self._lenk_kennung % 999 + 1
+        # [.., 9 Kennung, 10 Alter] seit 0.34.201: Rauchfahne und Eindrehen.
         self.lenk_flug.append([start.x, start.y, float(self.hoehe), self.winkel, d["tempo"],
-                               d["flugzeit"], ziel, zp.x, zp.y])
+                               d["flugzeit"], ziel, zp.x, zp.y, self._lenk_kennung, 0.0])
         self.welt.klang("rakete", 1.0, start, self.ebene)
         if hasattr(self.waffen_fuehrer, "zaehlen"):
             self.waffen_fuehrer.zaehlen("schuesse", 1.0, "lenkrakete")
@@ -3553,13 +3623,21 @@ class Kampfheli(Tragschrauber):
             if ziel is not None:
                 f[7], f[8] = ziel.pos.x, ziel.pos.y
             zh = float(getattr(ziel, "hoehe", 0.0)) if getattr(ziel, "in_der_luft", False) else 0.0
-            f[4] = min(d["tempo_max"], f[4] + d["beschl"] * dt)
+            # Erst faellt sie vom Traeger, dann zuendet der Motor und sie dreht
+            # weich ein (seit 0.34.201, gewuenscht: "wie die Raketen vom Werfer
+            # clean drehen").
+            alter = f[10] = (f[10] if len(f) > 10 else 0.0) + dt
+            motor = alter >= d["fall"]
+            if motor:
+                f[4] = min(d["tempo_max"], f[4] + d["beschl"] * dt)
             weg = pygame.Vector2(f[7] - f[0], f[8] - f[1])
             weit = weg.length()
-            if weit > 0.5:
+            if weit > 0.5 and motor:
                 soll = math.degrees(math.atan2(weg.y, weg.x))
                 diff = (soll - f[3] + 180.0) % 360.0 - 180.0
-                drehen = d["lenken"] * dt
+                anteil = min(1.0, (alter - d["fall"]) / max(0.01, d["eindrehen"]))
+                # Kurz vor dem Soll weicher, damit sie nicht um die Linie zittert.
+                drehen = d["lenken"] * dt * anteil * min(1.0, 0.25 + abs(diff) / 30.0)
                 f[3] = (f[3] + max(-drehen, min(drehen, diff)) + 180.0) % 360.0 - 180.0
             schritt = f[4] * dt
             f[0] += math.cos(math.radians(f[3])) * schritt
@@ -3632,8 +3710,12 @@ class Kampfheli(Tragschrauber):
                 [[round(e[0], 2), round(e[1], 2), int(e[2]), int(e[3]), int(e[4]),
                   int(e[5]) if len(e) > 5 else 0]
                  for e in self.einschlaege[-12:]],
-                [[int(f[0]), int(f[1]), int(f[2]), int(f[3])] for f in self.lenk_flug[:4]],
-                int(self.muendung_rest > 0.0)]
+                [[int(f[0]), int(f[1]), int(f[2]), int(f[3]), int(f[4]),
+                  int(f[9]) if len(f) > 9 else 0] for f in self.lenk_flug[:4]],
+                int(self.muendung_rest > 0.0),
+                # Die Erfassung mit [F] (seit 0.34.201): Stand und Kennung des Ziels.
+                round(self.lenk_erfassung, 2),
+                int(getattr(self.lenk_erfasst, "kennung", 0) or 0) if self.lenk_erfasst is not None else 0]
 
     def netz_extra_setzen(self, wert) -> None:
         try:
@@ -3648,10 +3730,14 @@ class Kampfheli(Tragschrauber):
             self.einschlaege = [[float(e[0]), max(0.01, float(e[1])), float(e[2]), float(e[3]), int(e[4]),
                                  max(0.0, min(300.0, float(e[5]))) if len(e) > 5 else 0.0]
                                 for e in wert[8][:12]]
-            self.lenk_flug = [[float(f[0]), float(f[1]), float(f[2]), float(f[3]), 0.0, 1.0, None, 0.0, 0.0]
+            self.lenk_flug = [[float(f[0]), float(f[1]), float(f[2]), float(f[3]),
+                               float(f[4]) if len(f) > 4 else 0.0, 1.0, None, 0.0, 0.0,
+                               int(f[5]) if len(f) > 5 else 0, 1.0]
                               for f in wert[9][:4]]
             if int(wert[10]):
                 self.muendung_rest = 0.05
+            self.lenk_erfassung = max(0.0, min(1.0, float(wert[11]))) if len(wert) > 11 else 0.0
+            self._lenk_erfasst_kennung = int(wert[12]) if len(wert) > 12 else 0
         except (TypeError, ValueError, IndexError):
             self.einschlaege = []
             self.lenk_flug = []
@@ -3669,6 +3755,9 @@ class Kampfheli(Tragschrauber):
         self.treffer_neu = []
         self.salve_rest = 0
         self.lenk_wunsch = False
+        self.lenk_halten = False
+        self._lenk_halte_zeit = 0.0
+        self.lenk_erfasst, self.lenk_erfassung, self._lenk_fest = None, 0.0, None
         for k in self._uhr:
             self._uhr[k] = 0.0
 

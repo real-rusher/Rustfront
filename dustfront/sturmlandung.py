@@ -39,6 +39,7 @@ class Funkmast(Ausruestung):
     technik = True
     treffer_art = "metall"
     bot_ziel = True              # Bots schiessen darauf (schlecht, bots.py) - seit 0.34.179
+    bot_ziel_schlecht = True     # ... und zielen schlecht (die Selbstschussanlage nicht, seit 0.34.201)
 
     def __init__(self, pos, team: int, fraktion: str) -> None:
         super().__init__(pos, 0, fraktion, "funkmast")

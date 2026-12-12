@@ -3520,8 +3520,10 @@ pruef("Und zwei Betriebsarten", tuple(mg["modi"]) == ("dauer", "salve"))
 # Gemeldet in 0.28: "das MG macht teils mehr Schaden als die Sniper".
 md = mg["modus_daten"]
 salve_schaden = mg["schaden"] * md["salve"]["salve"]
+# Seit 0.34.201 macht der Scharfschuss 80 statt 98 (gewuenscht): die Salve
+# bleibt deutlich darunter, hoechstens 70 % (vorher 60 % von 98).
 pruef("Eine ganze Salve trifft nicht einmal so hart wie ein Scharfschuss",
-      salve_schaden < 0.6 * K.WAFFEN["scharf"]["schaden"],
+      salve_schaden < 0.7 * K.WAFFEN["scharf"]["schaden"],
       "%.0f gegen %.0f" % (salve_schaden, K.WAFFEN["scharf"]["schaden"]))
 mg_dps = mg["schaden"] / md["dauer"]["takt"]
 sturm_dps = K.WAFFEN["sturm"]["schaden"] / K.WAFFEN["sturm"]["takt"]
@@ -18280,9 +18282,10 @@ _tm113._anwenden(_tp113, {"will": [0, 0], "ziel": [0, 0], "knoepfe": ["nutzen"]}
 pruef("Tragschrauber: eigene Art, am Boden ein Wagen, seit 0.34.131 auch fuer Bots",
       _tp113.fahrzeug is _ts113 and _ts113.art == "tragschrauber" and not _ts113.luft
       and not _ts113.werte.get("nur_mensch") and "plaetze" not in _ts113.werte and _ts113.trefferbar)
-def _ts_ein113(will_=(0, 0), feuert_=False, knoepfe_=()):
+def _ts_ein113(will_=(0, 0), feuert_=False, knoepfe_=(), nutzen_=False, zielt_=False):
+    # nutzen_: E gehalten (seit 0.34.201 landet ein Mensch nur, solange er E haelt)
     _tm113._anwenden(_tp113, {"will": list(will_), "ziel": [0, 0], "knoepfe": list(knoepfe_),
-                              "feuert": feuert_})
+                              "feuert": feuert_, "nutzen": nutzen_, "zielt": zielt_})
     _tm113.schritt(K.FIXED_DT)
 for _ in range(int(6.0 / K.FIXED_DT)):
     _ts_ein113(will_=(0, -1))
@@ -18365,11 +18368,23 @@ _g113 = _FZ59.Tragschrauber((0, 0), 0, 0.0, nur_bild=True)
 _g113.netz_extra_setzen(_n113)
 pruef("... der Gast sieht ihn in der Luft (Zusatzwert im Netz) - hoch oben, mit seinen Bomben",
       _g113.luft and _g113.hoch_oben and _g113.bomben == _ts113.bomben, str(_n113))
-# Landen: E setzt an, unten ist Platz.
-_ts_ein113(will_=(0, 0), knoepfe_=["nutzen"])
+# Landen: E setzt an, unten ist Platz. Seit 0.34.201 wird E gehalten.
+_ts_ein113(will_=(0, 0), knoepfe_=["nutzen"], nutzen_=True)
 pruef("Tragschrauber: E setzt zur Landung an", _ts113.landen)
-for _ in range(int(5.0 / K.FIXED_DT)):
+_h0_113 = _ts113.hoehe
+for _ in range(int(0.3 / K.FIXED_DT)):
+    _ts_ein113(nutzen_=True)
+_ts_ein113()
+pruef("0.34.201: E losgelassen - die Landung bricht ab, er steigt wieder",
+      _ts113.luft and not _ts113.landen and _ts113.hoehe < _h0_113, "%.0f -> %.0f" % (_h0_113, _ts113.hoehe))
+_ts_ein113(knoepfe_=["nutzen"], nutzen_=True)
+_ts_ein113(nutzen_=True, zielt_=True)
+pruef("0.34.201: ... und die Steigen-Taste (RMB) bricht sie ebenso ab", _ts113.luft and not _ts113.landen)
+for _ in range(int(0.5 / K.FIXED_DT)):
     _ts_ein113()
+_ts_ein113(will_=(0, 0), knoepfe_=["nutzen"], nutzen_=True)
+for _ in range(int(5.0 / K.FIXED_DT)):
+    _ts_ein113(nutzen_=True)
 pruef("... er setzt auf und ist wieder ein Wagen am Boden (trefferbar), sonst stuerzte er ab",
       not _ts113.luft and _ts113.hoehe == 0.0 and (_ts113.trefferbar or _ts113.kaputt) and not _ts113.kaputt,
       "luft %s hoehe %.0f kaputt %s" % (_ts113.luft, _ts113.hoehe, _ts113.kaputt))
@@ -21109,7 +21124,9 @@ _tm146.schritt(K.FIXED_DT)
 pruef("... wer auf der Tafel steht, rastet auf ihn ein und kann in die Luft schiessen (vorher nur von Ebene 0)",
       _sch146.ebene == 1 and getattr(_sch146, "luft_ziel", None) is not None)
 for _i in range(int(4 / K.FIXED_DT)):
-    _tm146._anwenden(_tp146, {"will": [0, 0], "ziel": [0, 0], "knoepfe": ["nutzen"] if _i == 0 else []})
+    # E gehalten (seit 0.34.201 landet er nur so lange, wie E gehalten wird).
+    _tm146._anwenden(_tp146, {"will": [0, 0], "ziel": [0, 0], "nutzen": True,
+                              "knoepfe": ["nutzen"] if _i == 0 else []})
     _tm146.schritt(K.FIXED_DT)
 pruef("... landet er ueber der Tafel, setzt er auf der Tafel auf (vorher zerschellte er am Fels darunter)",
       not _ts146.luft and not _ts146.kaputt and _ts146.ebene == 1 and _tp146.lebt,
@@ -25399,8 +25416,9 @@ from dustfront import art_truppenkapsel as _ATK186
 from dustfront import bots as _BOTS186
 _T186 = K.TRUPPENKAPSEL
 _M186 = _ATK186.masse()
-pruef("Vier Bots - einer weniger als die Fallschirmjaeger (gewuenscht: schwaecher durch die Anzahl) -, sechs Luken je 60 Grad",
-      _T186["anzahl"] == 4 and _T186["anzahl"] < K.SCHLACHT["fallschirmjaeger"]["anzahl"]
+# Seit 0.34.201 sechs statt vier (gewuenscht: "ueber jede Rampe soll einer rausgehen").
+pruef("Sechs Bots - durch jede Luke einer -, sechs Luken je 60 Grad",
+      _T186["anzahl"] == 6
       and len({(round(_TK186.tuer_richtung(i_).x, 3), round(_TK186.tuer_richtung(i_).y, 3)) for i_ in range(6)}) == 6
       and all(abs(_TK186.tuer_richtung(i_).angle_to(_TK186.tuer_richtung(i_ + 1)) % 360.0 - 60.0) < 1e-6
               for i_ in range(6)))
@@ -25497,10 +25515,10 @@ _t0186 = _tm186.welt.zeit
 _laufen186(_fz186 + 0.05)
 _b186 = _bots186()
 _mitte186 = pygame.Vector2(_ab186[0].pos)
-pruef("Einschlag: vier Bots sitzen darin - unsichtbar, kein Ziel, geschuetzt, je an einer anderen Luke",
-      len(_b186) == 4 and all(k_.kapsel_steckt > 0 and not k_.trefferbar and _BOTS186.schwebt(k_)
+pruef("Einschlag: sechs Bots sitzen darin - unsichtbar, kein Ziel, geschuetzt, je an einer anderen Luke",
+      len(_b186) == _T186["anzahl"] and all(k_.kapsel_steckt > 0 and not k_.trefferbar and _BOTS186.schwebt(k_)
                               and k_.unverwundbar > 1.0 and getattr(k_, "verstaerkung", False) for k_ in _b186)
-      and len({k_.tk_tuer for k_ in _b186}) == 4
+      and len({k_.tk_tuer for k_ in _b186}) == _T186["anzahl"]
       and all(abs(k_.pos.distance_to(_mitte186) - _T186["sitz"]) < 1.0 for k_ in _b186),
       str([(k_.tk_tuer, round(k_.kapsel_steckt, 2)) for k_ in _b186]))
 pruef("... die Kapsel steht als Effekt (vor den Figuren und nach den Mauern)",
@@ -25523,11 +25541,11 @@ pruef("Bolzen, dann schlagen die Rampen auf - in dieser Reihenfolge, zu den Zeit
       str(_arten186[-4:]))
 _frueh186 = min(_raus186.values()) - _zeit186["truppen_einschlag"] if _raus186 else -1
 pruef("Erst wenn die Rampen liegen, stehen sie auf - einer nach dem anderen",
-      len(_raus186) == 4 and abs(_frueh186 - _TK186.offen_zeit()) < 0.05
-      and len({round(t_, 2) for t_ in _raus186.values()}) == 4, "%.2f s" % _frueh186)
+      len(_raus186) == _T186["anzahl"] and abs(_frueh186 - _TK186.offen_zeit()) < 0.05
+      and len({round(t_, 2) for t_ in _raus186.values()}) == _T186["anzahl"], "%.2f s" % _frueh186)
 _draussen186 = [k_ for k_ in _b186 if "tk_ort" not in k_.__dict__]
 pruef("... und laufen ihre Rampe hinunter: alle draussen, hinter dem Rampenende, dann normale Bots",
-      len(_draussen186) == 4 and all(k_.trefferbar and k_.schiebbar and k_.kapsel_steckt == 0.0
+      len(_draussen186) == _T186["anzahl"] and all(k_.trefferbar and k_.schiebbar and k_.kapsel_steckt == 0.0
                                      and not _BOTS186.schwebt(k_) for k_ in _draussen186),
       str([round(k_.pos.distance_to(_mitte186)) for k_ in _b186]))
 # Die Bahn: jeder ging in Richtung seiner Luke (die erste Stelle, an der er draussen war).
@@ -25537,8 +25555,8 @@ for zeile_ in _spur186:
         if n_ not in _weg186 and p_.distance_to(_mitte186) >= _ende186:
             _weg186[n_] = p_ - _mitte186
 pruef("... jeder ueber seine eigene Rampe nach aussen (an ihrem Ende in Richtung seiner Luke)",
-      len(_weg186) == 4 and len({min(range(6), key=lambda i_: -_TK186.tuer_richtung(i_).dot(v_.normalize()))
-                                 for v_ in _weg186.values()}) == 4
+      len(_weg186) == _T186["anzahl"] and len({min(range(6), key=lambda i_: -_TK186.tuer_richtung(i_).dot(v_.normalize()))
+                                 for v_ in _weg186.values()}) == _T186["anzahl"]
       and all(max(_TK186.tuer_richtung(i_).dot(v_.normalize()) for i_ in range(6)) > 0.95 for v_ in _weg186.values()),
       str([(round(v_.x), round(v_.y)) for v_ in _weg186.values()]))
 _sichtbar_zu_frueh186 = any(tb_ and steckt_ > 0 for zeile_ in _spur186 for _n, _p, steckt_, tb_ in zeile_)
@@ -25643,8 +25661,8 @@ pruef("... in der Mitte: geht, kostet 6 Punkte, die Kapsel ist angemeldet und za
       and w186.truppenkapsel_im_einsatz(_ich186.team) == _T186["anzahl"], _grund186)
 _noch186 = w186.freie_landestelle("truppenkapsel", _mitte186s + pygame.Vector2(0, 400))
 _g186 = w186.belohnung_pruefen(_ich186, "truppenkapsel", _noch186)
-pruef("... eine zweite (Seite 1: Grenze 4 Bots) nicht, solange die erste noch faellt",
-      _g186.startswith("HÖCHSTENS 4 BOTS"), _g186)
+pruef("... eine zweite (Seite 1: Grenze eine Kapsel voll) nicht, solange die erste noch faellt",
+      _g186.startswith("HÖCHSTENS %d BOTS" % _T186["anzahl"]), _g186)
 _neben186 = _hier186 + pygame.Vector2(_ende186 * 0.6, 0)
 pruef("... und nie so dicht an einer anderen, dass die Rampen sich treffen",
       not w186.truppenkapsel_platz_frei(_neben186))
@@ -25679,8 +25697,8 @@ pruef("... nach der Vorwarnung kommt sie (BLAU), und bis sie steht, zaehlt sie a
 for _ in range(int((_fz186 + 0.5) / K.NETZ["takt"])):
     w186s.schritt(K.NETZ["takt"]); g186s.schritt(K.NETZ["takt"])
 _sb186 = [k_ for k_ in w186s.kaempfer.values() if getattr(k_, "truppenkapsel", False)]
-pruef("... gelandet: vier Bots von BLAU, sie gehoeren zur Welle",
-      len(_sb186) == 4 and all(k_.team == 1 and getattr(k_, "st_welle", False) for k_ in _sb186)
+pruef("... gelandet: eine volle Kapsel Bots von BLAU, sie gehoeren zur Welle",
+      len(_sb186) == _T186["anzahl"] and all(k_.team == 1 and getattr(k_, "st_welle", False) for k_ in _sb186)
       and all(k_ in w186s.stellung_feinde() for k_ in _sb186), str(len(_sb186)))
 w186s.verlassen(); g186s.verlassen()
 
@@ -25762,10 +25780,10 @@ _tm187._anwenden(_pi187, {"will": [0, 0], "ziel": [0, 0], "knoepfe": ["nutzen"]}
 pruef("Kampfheli: eigene Art, steigt ein, am Boden ein Wagen",
       isinstance(_kh187, _FZ187.Kampfheli) and _pi187.fahrzeug is _kh187 and not _kh187.luft
       and _kh187.ist_heli and _kh187.trefferbar)
-def _ein187(will_=(0, 0), ziel_=None, feuert_=False, zielt_=False, knoepfe_=()):
+def _ein187(will_=(0, 0), ziel_=None, feuert_=False, zielt_=False, knoepfe_=(), nutzen_=False, fh_=False):
     z_ = ziel_ if ziel_ is not None else _kh187.pos + _kh187.vorn * 300
     _tm187._anwenden(_pi187, {"will": list(will_), "ziel": [z_.x, z_.y], "knoepfe": list(knoepfe_),
-                              "feuert": feuert_, "zielt": zielt_})
+                              "feuert": feuert_, "zielt": zielt_, "nutzen": nutzen_, "fh": fh_})
     _tm187.schritt(K.FIXED_DT)
 for _ in range(int(1.5 / K.FIXED_DT)):
     _ein187(will_=(0, -1))
@@ -25882,10 +25900,61 @@ pruef("Netz: Gast bekommt Hoehe, Kinnturm, Munition, Einschlaege und Lenkraketen
       and len(_gast187.lenk_flug) == len(_kh187.lenk_flug[:4]))
 for _ in range(int(2.0 / K.FIXED_DT)):
     _ein187()
-# Nachladen in der Luft (langsam) und am Boden (schnell): landen mit E.
-_ein187(knoepfe_=["nutzen"])
+# [F] halten erfasst wie der Raketenwerfer (seit 0.34.201): neben dem Panzer
+# (weiter weg, als ein Tipp faengt) gehalten rastet er ein, loslassen schiesst.
+_ek187 = K.KAMPFHELI["lenkraketen"]["erfassen"]
+_lk187 = _tm187.fahrzeug_setzen("panzer", _kh187.pos + pygame.Vector2(520, 0).rotate(_kh187.winkel - 60), 0,
+                                {"winkel": 0})
+_lk187.basis_team = 1
+_tm187.welt._raster_bauen()
+_neben187 = _lk187.pos + pygame.Vector2((K.KAMPFHELI["lenkraketen"]["fang"] + _ek187["fang"]) / 2.0, 0)
+_vor187 = _kh187.lenkraketen
+_ein187(ziel_=_neben187, knoepfe_=["nahkampf"], fh_=True)
+pruef("[F] gedrueckt und gehalten: noch keine Rakete (erst beim Loslassen)",
+      _kh187.lenkraketen == _vor187 and not _kh187.lenk_flug)
+_stand187 = []
+for _ in range(int((_ek187["tipp"] + _ek187["dauer"] + 0.2) / K.FIXED_DT)):
+    _ein187(ziel_=pygame.Vector2(_lk187.pos) + (_neben187 - _lk187.pos), fh_=True)
+    _stand187.append(_kh187.lenk_erfassung)
+pruef("... die Erfassung waechst und rastet auf dem Panzer ein",
+      _kh187.lenk_erfasst is _lk187 and _kh187.lenk_erfassung >= 1.0
+      and any(0.0 < x_ < 1.0 for x_ in _stand187), "%s %.2f" % (_kh187.lenk_erfasst, _kh187.lenk_erfassung))
+_gast187.netz_extra_setzen(_kh187.netz_extra())
+pruef("... der Gast bekommt Stand und Ziel der Erfassung (fuer den Ring)",
+      _gast187.lenk_erfassung >= 1.0 and _gast187._lenk_erfasst_kennung == _lk187.kennung)
+_bild187b = pygame.Surface((K.GAME_W, K.GAME_H))
+_tm187.zeichnen(_bild187b, 1.0)
+_ein187(ziel_=_neben187)
+pruef("... losgelassen: die Lenkrakete fliegt dem erfassten Panzer nach",
+      _kh187.lenkraketen == _vor187 - 1 and len(_kh187.lenk_flug) == 1 and _kh187.lenk_flug[0][6] is _lk187
+      and _kh187.lenk_erfassung == 0.0, str([f_[6] for f_ in _kh187.lenk_flug]))
+_w0187 = _kh187.lenk_flug[0][3] if _kh187.lenk_flug else 0.0
+for _ in range(int(K.KAMPFHELI["lenkraketen"]["fall"] * 0.8 / K.FIXED_DT)):
+    _ein187()
+pruef("... erst faellt sie gerade vom Traeger, dann dreht sie ein (wie die Werfer-Raketen)",
+      bool(_kh187.lenk_flug) and abs(_kh187.lenk_flug[0][3] - _w0187) < 0.01)
+for _ in range(3):
+    for _ in range(int(0.1 / K.FIXED_DT)):
+        _ein187()
+    _tm187.kamera.pos.update(_kh187.pos); _tm187.kamera.versatz.update(0, 0)
+    _tm187.zeichnen(_bild187b, 1.0)
+_spuren187 = _tm187.__dict__.get("_rauchspuren")
+pruef("... und sie zieht eine Rauchfahne hinter sich her (rauchspur.py, statt des mitlaufenden Fadens)",
+      _spuren187 is not None and any(isinstance(k_, tuple) and k_[0] == "kl" and len(v_) >= 2
+                                     for k_, v_ in _spuren187.spuren.items()),
+      str(list(_spuren187.spuren)[:6]) if _spuren187 else "keine")
 for _ in range(int(4.0 / K.FIXED_DT)):
     _ein187()
+# Nachladen in der Luft (langsam) und am Boden (schnell): landen mit E (seit
+# 0.34.201 gehalten; Umschalt bricht ab).
+_ein187(knoepfe_=["nutzen"], nutzen_=True)
+for _ in range(int(0.2 / K.FIXED_DT)):
+    _ein187(nutzen_=True)
+_ein187(knoepfe_=["dash"], nutzen_=True)
+pruef("0.34.201: Kampfheli - Umschalt (steigen) bricht die Landung ab", _kh187.luft and not _kh187.landen)
+_ein187(knoepfe_=["nutzen"], nutzen_=True)
+for _ in range(int(4.0 / K.FIXED_DT)):
+    _ein187(nutzen_=True)
 pruef("Landen: [E] setzt ihn senkrecht auf (kein Absturz, Platz ist da)",
       not _kh187.luft and not _kh187.kaputt and _kh187.hoehe == 0.0, "luft %s hoehe %.0f" % (_kh187.luft, _kh187.hoehe))
 for _ in range(int(3.0 / K.FIXED_DT)):
@@ -25998,7 +26067,7 @@ def _e188(k_, **w_):
     z_ = w_.get("ziel", _kh188.pos + _kh188.vorn * 300)
     _tm188._anwenden(k_, {"will": list(w_.get("will", (0, 0))), "ziel": [z_.x, z_.y],
                           "knoepfe": list(w_.get("knoepfe", ())), "feuert": w_.get("feuert", False),
-                          "zielt": w_.get("zielt", False)})
+                          "zielt": w_.get("zielt", False), "nutzen": w_.get("nutzen", False)})
 _e188(_sc188, knoepfe=["nutzen"])
 _tm188.schritt(K.FIXED_DT)
 pruef("Kampfheli: wer zuerst einsteigt, sitzt am Steuer - auch der, der 'Schuetze' heissen soll",
@@ -26058,7 +26127,7 @@ _tm188.info = 0
 for _ in range(int(5.0 / K.FIXED_DT)):
     if not _kh188.luft:
         break
-    _e188(_pi188, knoepfe=["nutzen"] if not _kh188.landen else []); _e188(_sc188)
+    _e188(_pi188, knoepfe=["nutzen"] if not _kh188.landen else [], nutzen=True); _e188(_sc188)
     _tm188.schritt(K.FIXED_DT)
 for _ in range(int(0.6 / K.FIXED_DT)):
     _tm188.schritt(K.FIXED_DT)
@@ -26314,7 +26383,7 @@ for _ in range(int((K.SCHLACHT["abwurf"]["vorlauf_kauf"] + 3.0) / K.NETZ["takt"]
         break
 _teams189 = []
 _alt_fracht189 = _g188._fracht_zeichnen
-_g188._fracht_zeichnen = lambda z_, art_, p_, w_, team=None: (_teams189.append((art_, team)),
+_g188._fracht_zeichnen = lambda z_, art_, p_, w_, team=None, beifahrer=False: (_teams189.append((art_, team)),
                                                                _alt_fracht189(z_, art_, p_, w_, team=team))
 _g188.abwuerfe_zeichnen(pygame.Surface((K.GAME_W, K.GAME_H)), 1.0)
 del _g188._fracht_zeichnen
@@ -26447,7 +26516,7 @@ for _ in range(int(3.0 / K.FIXED_DT)):
         break
 _teams189 = []
 _alt_fracht189 = _tm189._fracht_zeichnen
-_tm189._fracht_zeichnen = lambda z_, art_, p_, w_, team=None: (_teams189.append((art_, team)),
+_tm189._fracht_zeichnen = lambda z_, art_, p_, w_, team=None, beifahrer=False: (_teams189.append((art_, team)),
                                                                 _alt_fracht189(z_, art_, p_, w_, team=team))
 _tm189.abwuerfe_zeichnen(pygame.Surface((K.GAME_W, K.GAME_H)), 1.0)
 del _tm189._fracht_zeichnen
@@ -27643,6 +27712,266 @@ finally:
     app._modus_vorher = "fenster"
     app.fenster = pygame.display.set_mode(_g200)
     app.viewport_rechnen()
+
+# ── 0.34.201: Sniper, Truppkapsel, Selbstschussanlage, Artillerie, Testmodus ──
+print("\n0.34.201")
+pruef("Das Scharfschuetzengewehr macht 80 Schaden (gewuenscht: \"80 Schaden reicht\")",
+      K.WAFFEN["scharf"]["schaden"] == 80.0, str(K.WAFFEN["scharf"]["schaden"]))
+from dustfront import truppenkapsel as _TK201
+_tueren201 = _TK201.tueren_waehlen(pygame.Vector2(1, 0))
+pruef("Aus der Truppkapsel steigen 6 aus - durch jede Luke einer",
+      K.TRUPPENKAPSEL["anzahl"] == 6 and sorted(_tueren201) == list(range(6)), str(_tueren201))
+_gs201 = K.AUSRUESTUNG["geschuetz"]
+pruef("Die Selbstschussanlage ist schwaecher: halbe Leben, langsamer, schwaecher, dreht langsamer, nur ein Bogen",
+      _gs201["leben"] <= 120 and _gs201["takt"] >= 0.25 and _gs201["schaden"] <= 8
+      and _gs201["dreh"] <= 90 and _gs201["bogen"] < 360, str(_gs201))
+
+from dustfront import testmodus as _TM201
+from dustfront import effekte as _FX201
+from dustfront import kapsel as _KA201
+from dustfront import ausruestung as _AU201
+from dustfront.bots import BotHirn as _BH201
+_tm201 = _TM201.Testmodus(app, karte="staubtal")
+try:
+    _w201 = _tm201.welt
+    _ort201 = freier_punkt(_w201, 0, random.Random(201))
+    # Kein Ring beim Aufschlag der Truppkapsel, kein "Ping" beim Oeffnen.
+    _ringe201 = []
+    _alt_ring201 = _FX201.ring
+    _FX201.ring = lambda *a_, **k_: _ringe201.append(a_)
+    try:
+        _TK201.einschlag(_w201, _ort201, 0, _TK201.kodieren(0))
+    finally:
+        _FX201.ring = _alt_ring201
+    pruef("Truppkapsel: beim Aufschlag keine Druckwelle mehr", not _ringe201, str(len(_ringe201)))
+    _klaenge201 = []
+    _alt_kl201 = _w201.klang
+    _w201.klang = lambda name_, *a_, **k_: _klaenge201.append(name_)
+    try:
+        _KA201.auf(_w201, _ort201, 0, _KA201.kodieren(40, 0, 0.0))
+    finally:
+        _w201.klang = _alt_kl201
+    pruef("Kapsel: beim Oeffnen kein hohes \"Ping\" mehr", "aufheben" not in _klaenge201, str(_klaenge201))
+
+    # Selbstschussanlage: ein Bogen, kein Rundumblick; Bots sehen sie als Ziel.
+    _ge201 = _AU201.Geschuetz(pygame.Vector2(_ort201), 0, "team0", 0.0)
+    _w201.dazu(_ge201)
+    _ge201.schritt(1 / 120)
+    pruef("Selbstschussanlage: vorn im Bogen, hinten nicht",
+          _ge201.im_bogen(_ge201.pos + pygame.Vector2(100, 0))
+          and not _ge201.im_bogen(_ge201.pos + pygame.Vector2(-100, 0)))
+    pruef("... sie steht in den Zielen der Bots (welt.bot_ziele)",
+          _ge201 in getattr(_w201, "bot_ziele", []))
+    _feind201 = Kaempfer(pygame.Vector2(_ort201), 0, 77, "B", "team1", team=1)
+    _feind201.ist_bot = True
+    _hirn201 = _BH201.__new__(_BH201)
+    _hirn201.k = _feind201
+    pruef("... und ein gegnerischer Bot haelt sie fuer einen Feind", _hirn201._feind_fest(_ge201))
+    _freund201 = Kaempfer(pygame.Vector2(_ort201), 0, 78, "F", "team0", team=0)
+    _hirn201.k = _freund201
+    pruef("... ein Bot der eigenen Seite nicht", not _hirn201._feind_fest(_ge201))
+    _ge201.leben = 0.0
+    _ge201.lebt = False
+
+    # Faehigkeiten ohne Pause - an der eigenen Figur (der Beobachter hat keine).
+    _ich201 = _tm201.ich_setzen(pygame.Vector2(_ort201) + pygame.Vector2(0, 60), 0, {"team": 0})
+    _ich201 = _ich201[0] if isinstance(_ich201, list) else _ich201
+    pruef("(Probe) die eigene Figur ist gesteuert", _tm201.ich is _ich201 and not _tm201.beobachter)
+    if _ich201 is not None:
+        _ich201.faehigkeit_rest = {"dash": 9.0}
+        _tm201.gott = frozenset(_tm201.gott | {"faehigkeiten"})
+        _tm201._gott_anwenden()
+        pruef("Testmodus FÄHIGKEITEN OHNE PAUSE: die Abklingzeit ist sofort weg",
+              not _ich201.faehigkeit_rest, str(_ich201.faehigkeit_rest))
+        _tm201.gott = frozenset(_tm201.gott - {"faehigkeiten"})
+    pruef("... die Zeile steht im Testmenue", any(a_[0] == "faehigkeiten" for a_ in _TM201.GOTT_ARTEN))
+
+    # Ein toter Bot kommt bei abgeschaltetem Nachschub nicht wieder.
+    _tm201.rand_nachschub = False
+    _bot201 = Kaempfer(pygame.Vector2(_ort201), 0, 9201, "BOT", "team1", team=1)
+    _bot201.ist_bot = True
+    _bot201.lebt = False
+    _bot201.abgerechnet = True
+    _tm201.kaempfer[9201] = _bot201
+    _tm201._tote_abrechnen(1 / 120)
+    pruef("Testmodus ohne NACHSCHUB AM KARTENRAND: ein gefallener Bot steigt nicht am Rand wieder ein",
+          9201 not in _tm201.kaempfer or not _tm201.kaempfer[9201].lebt)
+finally:
+    _tm201.verlassen()
+
+# C4 in der Hand: die Figur der eigenen Mannschaft, nicht die ohne Farbe.
+_c4k201 = Kaempfer(pygame.Vector2(0, 0), 0, 79, "C", "team0", team=0)
+_c4k201.skin = ""
+_c4k201.waffen = ["c4"]
+_c4k201.waffe = 0
+_vs201 = _c4k201.team_vorsatz
+pruef("C4 in der Hand: die Figur traegt die Farbe der Mannschaft",
+      _vs201 != "" and _c4k201.bild.startswith("spieler_" + _vs201.rstrip("_")), "%s %s" % (_vs201, _c4k201.bild))
+
+# Zwei Werfer derselben Seite schiessen nicht auf genau dieselbe Stelle.
+class _G201:
+    pass
+_g201 = _G201()
+_g201.welt = _G201()
+_g201.welt.zeit = 10.0
+_g201.kaempfer = {}
+_orte201 = [pygame.Vector2(600 + i_ * 12, 400) for i_ in range(6)]
+_g201.werfer_ziele = lambda team_: [(o_, 1.0) for o_ in _orte201]
+_g201.werfer_weite = lambda: 2000.0
+class _W201:
+    aufgebaut = True
+    bereit = True
+    def rohr_mitte(self):
+        return pygame.Vector2(100, 400)
+_wa201, _wb201 = sorted([_W201(), _W201()], key=id)
+_s201 = _G201()
+_s201.g = _g201
+_s201.k = Kaempfer(pygame.Vector2(100, 400), 0, 80, "W", "team0", team=0)
+_za201 = _BH201._werfer_zielen(_s201, _wa201, {}, None)
+_zb201 = _BH201._werfer_zielen(_s201, _wb201, {}, None)
+pruef("Zwei Werfer schiessen nicht auf dieselbe Stelle",
+      _za201 is not None and _zb201 is not None
+      and _za201.distance_to(_zb201) >= K.WERFER["salve"]["streu"],
+      "%s %s" % (_za201, _zb201))
+
+# Schuesse zum Heli: das Bild zeigt dorthin, wohin sie im Bild fliegen.
+from dustfront.entities import Geschoss as _GE201
+_gs_201 = _GE201(pygame.Vector2(0, 0), 0.0, dict(schaden=1, tempo=600.0, reichweite=500.0, geschosse=1),
+                 0, None, "sturm")
+_bt201 = _gs_201.bild_tempo()
+pruef("Geschoss.bild_tempo: am Boden genau wie die Kugel selbst",
+      _bt201.distance_to(_gs_201.tempo) < 1e-6, "%s %s" % (_bt201, _gs_201.tempo))
+
+
+# ── 0.34.201, zweiter Teil ────────────────────────────────────────────
+from dustfront import ausruestung as _AU201
+from dustfront import testmodus as _TMB201
+_tmb201 = _TMB201.Testmodus(app, karte="staubtal")
+try:
+    _rnb201 = random.Random(2011)
+    _ortb201 = freier_punkt(_tmb201.welt, 0, _rnb201)
+
+    # Abwurf: das Bild des Wagens hat seinen Aufbau (gemeldet: "nur der
+    # unterste Teil"), das Krad mit Besatzung seinen Beifahrer.
+    _bl201 = _tmb201.renderer.bilder
+    _roh201 = _bl201.gedreht(_tmb201._fracht_bildname("werfer", 0), 0.0)
+    _ganz201 = _tmb201._fracht_ganz("werfer", 0, False)
+    # Das Gestell liegt zum Teil auf dem Wagen: gezaehlt wird, was sich am
+    # Bild aendert, nicht wie viel Flaeche es deckt.
+    _bloss201 = pygame.Surface(_ganz201.get_size(), pygame.SRCALPHA)
+    _bloss201.blit(_roh201, _roh201.get_rect(center=_bloss201.get_rect().center))
+    _anders201 = sum(1 for x_ in range(_ganz201.get_width()) for y_ in range(_ganz201.get_height())
+                     if _ganz201.get_at((x_, y_)) != _bloss201.get_at((x_, y_)))
+    pruef("Abwurf: am Werfer haengt das Raketengestell (nicht nur der blosse Wagen)",
+          _anders201 > 60, "%d Pixel anders" % _anders201)
+    _kl201 = _tmb201._fracht_ganz("krad", 0, False)
+    _kb201 = _tmb201._fracht_ganz("krad", 0, True)
+    pruef("Abwurf: das Krad mit Besatzung zeigt den Beifahrer",
+          pygame.mask.from_surface(_kb201).count() > pygame.mask.from_surface(_kl201).count())
+
+    # Stacheldraht: am Zeiger, quer zur Linie dorthin, nie unter einem selbst.
+    _sd201 = K.AUSRUESTUNG["stacheldraht"]
+    _mi201, _wi201 = _AU201.stacheldraht_lage(pygame.Vector2(0, 0), pygame.Vector2(100, 0))
+    pruef("Stacheldraht: Mitte am Zeiger, quer gelegt",
+          _mi201.distance_to((100, 0)) < 0.01 and abs((_wi201 % 180) - 90) < 0.01, "%s %s" % (_mi201, _wi201))
+    _mi201, _wi201 = _AU201.stacheldraht_lage(pygame.Vector2(0, 0), pygame.Vector2(5, 0))
+    pruef("... Zeiger zu nah: mindestens `nah` vor einem", abs(_mi201.length() - _sd201["nah"]) < 0.01)
+    _mi201, _wi201 = _AU201.stacheldraht_lage(pygame.Vector2(0, 0), pygame.Vector2(0, 900))
+    pruef("... Zeiger zu weit: hoechstens `weite`", abs(_mi201.length() - _sd201["weite"]) < 0.01)
+    pruef("... und so weit, dass der Leger nicht drinsteht",
+          _sd201["nah"] > _sd201["breite"] / 2 + K.SPIELER["radius"] + 8)
+    _p201 = None
+    for _w201 in range(0, 360, 30):
+        _z201 = _ortb201 + pygame.Vector2(80, 0).rotate(_w201)
+        _p201 = _AU201.stacheldraht_platz(_tmb201.welt, _ortb201, 0, _z201)
+        if _p201 is not None:
+            break
+    pruef("Stacheldraht: auf freiem Boden findet sich Platz", _p201 is not None)
+    if _p201 is not None:
+        _fr201 = Kaempfer(pygame.Vector2(_p201[0]), 0, 9202, "X", "team1", team=1)
+        _tmb201.welt.wesen.append(_fr201)
+        _tmb201.welt._raster_bauen()
+        pruef("... aber nicht, wo jemand steht",
+              _AU201.stacheldraht_platz(_tmb201.welt, _ortb201, 0, _z201) is None)
+        _tmb201.welt.wesen.remove(_fr201)
+        _tmb201.welt._raster_bauen()
+    pruef("Stacheldraht: durch eine Wand hindurch nicht",
+          _AU201.stacheldraht_platz(_tmb201.welt, pygame.Vector2(8, 8), 0, pygame.Vector2(100, 8)) is None
+          or not _tmb201.welt.sicht_frei(pygame.Vector2(8, 8), pygame.Vector2(100, 8), 0))
+    # Die Vorschau am Zeiger: ein Umriss auf dem Bild, dort wo der Draht hinkaeme.
+    _ichd201 = Kaempfer(pygame.Vector2(_ortb201), 0, 9207, "ICH", "team0", team=0)
+    _ichd201.klasse = "nahkaempfer"
+    _alt_ich201 = _tmb201.__dict__.get("ich")
+    _alt_fa201 = _tmb201.__dict__.get("_faehigkeiten_fest")
+    _tmb201.__dict__["ich"] = _ichd201
+    _tmb201._faehigkeiten_fest = True
+    _tmb201._ziel_zuletzt = pygame.Vector2(_z201 if _p201 is not None else _ortb201 + pygame.Vector2(80, 0))
+    _tmb201.kamera.pos.update(_ortb201)
+    _tmb201.kamera.versatz.update(0, 0)
+    _fl201 = pygame.Surface((K.GAME_W, K.GAME_H))
+    _fl201.fill((0, 0, 0))
+    try:
+        _tmb201._draht_vorschau(_fl201)
+        _hell201 = pygame.mask.from_threshold(_fl201, (0, 0, 0), (1, 1, 1, 255))
+        _hell201.invert()
+        pruef("Stacheldraht: die Vorschau zeichnet den Umriss am Zeiger", _hell201.count() > 40,
+              str(_hell201.count()))
+    except Exception as _f201:
+        pruef("Stacheldraht: die Vorschau zeichnet den Umriss am Zeiger", False, repr(_f201))
+    finally:
+        _tmb201.__dict__["ich"] = _alt_ich201
+        _tmb201._faehigkeiten_fest = _alt_fa201
+
+    # Testmodus: jede Waffe, auch die Spezialwaffen.
+    _alle201 = _TMB201.testmodus_alle()
+    pruef("Testmodus ALLE WAFFEN: auch die Spezialwaffen aus dem Nachschub",
+          all(w_ in _alle201 for w_ in K.LOADOUT["nur_nachschub"] if w_ in K.WAFFEN
+              and any(w_ in g_ for _n, g_ in K.ALLES_GRUPPEN)),
+          str([w_ for w_ in K.LOADOUT["nur_nachschub"] if w_ not in _alle201]))
+    pruef("... und die Waffe der Figur ist waehlbar wie jede andere",
+          "minigun" in _TMB201.testmodus_waffen() and "rakete" in _TMB201.testmodus_waffen())
+
+    # Auf einen Heli zielen: der Fehler gleitet, statt jeden Schritt zu springen.
+    _lk201 = Kaempfer(pygame.Vector2(_ortb201), 0, 9203, "B", "team0", team=0)
+    _sp201 = []
+    for _i201 in range(60):
+        _tmb201.welt.zeit += 1 / 120
+        _sp201.append(_tmb201._luft_fehler(_lk201, 40.0))
+    _sprung201 = max(_sp201[i_].distance_to(_sp201[i_ - 1]) for i_ in range(1, len(_sp201)))
+    pruef("Luftziel: der Zielfehler eines Bots springt nicht (Figur dreht sich ruhig)",
+          _sprung201 < 3.0, "%.2f px je Schritt" % _sprung201)
+
+    # Gerufene Wagen fahren zum gemeldeten Kampf (gemeldet: "fahren einfach
+    # irgendwo hin auf der Map").
+    _fa201 = _tmb201.fahrer_setzen(pygame.Vector2(_ortb201), 0, {"team": 0, "fahrzeug": "panzer"})
+    _kz201 = None
+    for _j201 in range(60):
+        _q201 = freier_punkt(_tmb201.welt, 0, _rnb201)
+        if 1500 < _q201.distance_to(_fa201.pos) < K.SCHLACHT["fahrer_weite"]:
+            _kz201 = _q201
+            break
+    pruef("(Probe) ein Ort weit weg", _kz201 is not None)
+    if _kz201 is not None:
+        _feind201 = Kaempfer(pygame.Vector2(_kz201), 0, 9204, "F", "team1", team=1)
+        _melder201 = Kaempfer(pygame.Vector2(_kz201), 0, 9205, "M", "team0", team=0)
+        _tmb201._lage_melden(_melder201, _feind201)
+        pruef("Testmodus: wer einen Gegner sieht, meldet ihn seiner Seite",
+              bool(_tmb201.__dict__.get("_lage", {}).get(0)))
+        _vz201 = _tmb201.vorstoss_ziel(_fa201, _rnb201)
+        pruef("Testmodus: ein Fahrer ohne Auftrag faehrt zum gemeldeten Kampf, auch weit weg",
+              _vz201 is not None and _vz201[0].distance_to(_kz201) < K.SCHLACHT["lage_raster"],
+              "%s %s" % (_vz201, _kz201))
+        _fa201.hirn.streif_ort = (pygame.Vector2(_fa201.pos) + pygame.Vector2(3000, 0), 0)
+        _fa201.hirn._streif_bis = _tmb201.welt.zeit - 1.0
+        _fa201.hirn._fahr_streifziel(_fa201.fahrzeug)
+        pruef("... und fragt alle paar Sekunden neu (ein altes Ziel gilt nicht ewig)",
+              _fa201.hirn.streif_ort[0].distance_to(_kz201) < K.SCHLACHT["lage_raster"],
+              str(_fa201.hirn.streif_ort))
+        _zu201 = Kaempfer(pygame.Vector2(_ortb201), 0, 9206, "Z", "team0", team=0)
+        pruef("... zu Fuss bleibt es ohne VORSTOSS wie bisher (kein Ziel)",
+              _tmb201.vorstoss_ziel(_zu201, _rnb201) is None)
+finally:
+    _tmb201.verlassen()
 
 print()
 print("FEHLER:", fails or "keine")

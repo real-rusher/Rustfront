@@ -1310,10 +1310,13 @@ class Renderer:
                 # Ebenen gezeichnet, mit dem Massstab seiner eigenen Hoehe.
                 continue
             hub = getattr(w, "luft_hub", 0.0)
+            bild_v = w.tempo
             if hub:
                 p = p - pygame.Vector2(0, hub)     # in die Luft (seit 0.34.138)
-            if w.spur is not None and w.tempo.length_squared() > 1:
-                r = w.tempo.normalize()
+                if hasattr(w, "bild_tempo"):
+                    bild_v = w.bild_tempo()        # mit dem Steigen (seit 0.34.201)
+            if w.spur is not None and bild_v.length_squared() > 1:
+                r = bild_v.normalize()
                 pygame.draw.line(ziel, (128, 80, 30), p - r * 17, p - r * 5, 1)
                 pygame.draw.line(ziel, w.spur, p - r * 6, p, 1)
             bild = w.bild                 # eine Eigenschaft: einmal fragen (0.34.75)
@@ -1329,7 +1332,10 @@ class Renderer:
             # ansehen muss.
             if getattr(w, "f_vorlauf", 0.0) > 0.0:
                 self.ankuendigung(ziel, p, w)
-            roh = self.bilder.gedreht(bild, _gezeigter_winkel(w))
+            winkel_bild = _gezeigter_winkel(w)
+            if hub and bild_v is not w.tempo and bild_v.length_squared() > 1:
+                winkel_bild = math.degrees(math.atan2(bild_v.y, bild_v.x))
+            roh = self.bilder.gedreht(bild, winkel_bild)
             s = roh
             if dunkel is not None:
                 s = self.dunkel(s, dunkel)
@@ -1546,8 +1552,9 @@ class Renderer:
                 # sonst flog sie unter ihm am Boden, ein Treffer sah weit weg
                 # aus und ein Vorbeiflug wie mitten durch ihn hindurch.
                 p = p - pygame.Vector2(0, hub)
-            if w.spur is not None and w.tempo.length_squared() > 1:
-                r = w.tempo.normalize()
+            bild_v = w.bild_tempo() if hub and hasattr(w, "bild_tempo") else w.tempo
+            if w.spur is not None and bild_v.length_squared() > 1:
+                r = bild_v.normalize()
                 # Die Granate der Panzerkanone zieht eine dicke, lange Spur
                 # (seit 0.34.59, `spur_dick`).
                 dick = getattr(w, "spur_dick", 1)
@@ -1556,7 +1563,10 @@ class Renderer:
                 pygame.draw.line(ziel, w.spur, p - r * (6 + 4 * (dick - 1)), p, dick)
             if w.bild is None:
                 continue
-            s_ = self.bilder.gedreht(w.bild, w.winkel)
+            winkel_bild = w.winkel
+            if bild_v is not w.tempo and bild_v.length_squared() > 1:
+                winkel_bild = math.degrees(math.atan2(bild_v.y, bild_v.x))
+            s_ = self.bilder.gedreht(w.bild, winkel_bild)
             if dunkel is not None:
                 s_ = self.dunkel(s_, dunkel)
             ziel.blit(s_, (p.x - s_.get_width() / 2, p.y - s_.get_height() / 2))

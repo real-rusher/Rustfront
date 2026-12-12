@@ -247,10 +247,19 @@ def faehigkeit_nutzen(gefecht, k) -> str:
     from . import ausruestung
     from .entities import Nagelfeld
     vorn = k.pos + pygame.Vector2(26, 0).rotate(k.winkel)
+    winkel = k.winkel
+    if art == "stacheldraht":
+        # Am Zeiger, quer davor (seit 0.34.201, ausruestung.stacheldraht_platz).
+        platz = ausruestung.stacheldraht_platz(gefecht.welt, k.pos, k.ebene, getattr(k, "ziel", None), k.winkel)
+        if platz is None:
+            if k is getattr(gefecht, "ich", None):
+                gefecht.hinweis = "STACHELDRAHT: KEIN PLATZ"
+            return ""
+        vorn, winkel = platz
     if art == "kraehenfuesse":
         gefecht.welt.naegel.append(Nagelfeld(vorn, k.ebene, von=k))
     else:
-        for ding in ausruestung.bauen(FAEHIGKEIT_ARTEN[art], vorn, k.ebene, k.fraktion, k.winkel):
+        for ding in ausruestung.bauen(FAEHIGKEIT_ARTEN[art], vorn, k.ebene, k.fraktion, winkel):
             ding.besitzer = k          # die Drohne kreist um ihn (seit 0.34.96)
             gefecht.welt.dazu(ding)
     k.faehigkeit_rest[art] = pause

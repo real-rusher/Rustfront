@@ -376,4 +376,5 @@ def auf(welt, pos, ebene: int, code: float, person: bool = False) -> None:
                  vz=r.uniform(10, 18), zaeh=1.8, verzoegert=0.3 + i * 0.6, dicht=0.5)
     welt.ruckeln(2.5, "explosion", pygame.Vector2(x, y), ebene)
     welt.klang("knaller", 0.85, pygame.Vector2(x, y), ebene)
-    welt.klang("aufheben", 0.5, pygame.Vector2(x, y), ebene)
+    # Kein helles "Ping" mehr dazu (seit 0.34.201, gewuenscht: "dieses eine
+    # hohe Geraeusch, dieses Ping, das kann komplett raus").

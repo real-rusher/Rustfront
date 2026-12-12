@@ -276,7 +276,14 @@ class Kaempfer(Spieler):
                 if Bilder.mass(name):
                     return name
         name = "spieler_%s%s" % (vorsatz, gehalten)
-        return name if name in K.BILD_MASS else super().bild
+        if name in K.BILD_MASS:
+            return name
+        # Ohne Bild fuer diese Waffe (C4): die Figur der eigenen Mannschaft
+        # ohne Waffe (seit 0.34.201, gemeldet: "wenn man zu C4 wechselt, hat
+        # man den Standard-Skin ohne zugewiesenes Team") - vorher die Figur
+        # ganz ohne Farbe.
+        ohne = "spieler_%s" % vorsatz.rstrip("_") if vorsatz else ""
+        return ohne if ohne in K.BILD_MASS else super().bild
 
     # ---- Am Boden statt tot -------------------------------------------
     def sterben(self, von=None) -> None:
@@ -911,6 +918,10 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
     # sie gelten - der Testmodus setzt sie fest (`faehigkeiten_an = True`).
     faehigkeiten_regel = False
     _faehigkeiten_fest = None
+    # Lage ohne Funk (wer einen Gegner sieht, meldet es seiner Seite) gilt
+    # in SCHLACHT - und im Testmodus (seit 0.34.201), damit gerufene Wagen
+    # dort zu den Gefechten fahren.
+    LAGE_IMMER = False
 
     @property
     def faehigkeiten_an(self) -> bool:
@@ -2145,7 +2156,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         """Ein Bot sieht einen Gegner (seit 0.34.96): in SCHLACHT erfaehrt es
         seine Seite, ohne Funk. Auf ein Raster, damit sich die Wegfelder
         teilen, und je Bot hoechstens alle `melde_takt` Sekunden."""
-        if not self.schlacht or not 0 <= getattr(k, "team", -1) < 2 or w.ebene != 0:
+        if not (self.schlacht or self.LAGE_IMMER) or not 0 <= getattr(k, "team", -1) < 2 or w.ebene != 0:
             return
         s = K.SCHLACHT
         jetzt = self.welt.zeit
@@ -2195,6 +2206,19 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                 return pygame.Vector2(p)
         return None
 
+    def fahrer_kampf_ziel(self, k):
+        """(Ort, 0) des naechsten gemeldeten Kampfs fuer einen Bot am Steuer,
+        auch weit weg - oder None (seit 0.34.201, gemeldet: gerufene Wagen
+        fuhren irgendwohin, waehrend anderswo grosse Gefechte liefen). Ein
+        Wagen ist schnell genug dafuer. Nur mit Lage (SCHLACHT, Testmodus)
+        und nicht, wenn die Front ihm ein Ziel gibt."""
+        if (not (self.schlacht or self.LAGE_IMMER) or k.fahrzeug is None or self.front_an
+                or not 0 <= getattr(k, "team", -1) < 2):
+            return None
+        s = K.SCHLACHT
+        kampf = self.kampf_zuteilen(k.team, k.nummer, k.pos, s["fahrer_weite"], s["kampf_zulauf"])
+        return (pygame.Vector2(kampf), 0) if kampf is not None else None
+
     def vorstoss_ziel(self, k, rnd):
         """Wohin ein Bot in SCHLACHT zieht, wenn er niemanden sieht: erst zur
         Mitte, von dort - oder wenn er schon weiter ist - zur Basis der
@@ -2217,7 +2241,13 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             if ziel is not None:
                 return ziel
         an = self.schlacht or bool(self.__dict__.get("vorstoss_an"))   # Testmodus
-        if not an or not 0 <= getattr(k, "team", -1) < 2:
+        if not 0 <= getattr(k, "team", -1) < 2:
+            return None
+        s = K.SCHLACHT
+        kampf = self.fahrer_kampf_ziel(k)
+        if kampf is not None:
+            return kampf
+        if not an:
             return None
         if self.front_an:
             # Front (seit 0.34.131): am Steuer zum Ziel, das die Seite braucht;
@@ -2233,7 +2263,6 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                     orte = [o for o in orte if o is not None]
                     if orte:
                         return pygame.Vector2(min(orte, key=lambda o: o.distance_squared_to(k.pos))), 0
-        s = K.SCHLACHT
         basis_l, basis_r, mitte = self._schlacht_punkte()
         feind = 1 if k.team == 0 else 0
         feind_ort = (basis_l, basis_r)[feind]
@@ -2261,7 +2290,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         # mit einem eigenen Punkt je Bot ging gemessen die Haelfte der Zeit
         # eines Schritts in die Wegsuche.
         # Ein gemeldeter Kampf in der Naehe geht vor (seit 0.34.96, ohne Funk).
-        if self.schlacht:
+        if self.schlacht or self.LAGE_IMMER:
             # Nur, solange noch nicht genug dorthin unterwegs sind (seit 0.34.133).
             kampf = self.kampf_zuteilen(k.team, k.nummer, k.pos, s["lage_weite"], s["kampf_zulauf"])
             if kampf is not None:
@@ -2945,6 +2974,8 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             "ziehen": False if offen else e.gehalten("ziehen"),
             # Die Dash-Taste gehalten: im Buggy die Handbremse (seit 0.34.16).
             "hb": False if offen else e.gehalten("dash"),
+            # F gehalten (seit 0.34.201): der Kampfheli erfasst damit sein Ziel.
+            "fh": False if still else e.gehalten("nahkampf"),
             # Kommt "will" von einem Stick? Dann lenkt der Wagen anders (_fahren).
             "rl": e.analog is not None,
             "waffe": self._waffe_wunsch,
@@ -4073,7 +4104,10 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             wagen.feuer = bool(ein.get("feuert"))
             wagen.zweit = bool(ein.get("zielt"))
             knoepfe = ein.get("knoepfe") or []
-            if isinstance(knoepfe, list) and "nahkampf" in knoepfe:
+            # [F] gehalten erfasst, loslassen schiesst (seit 0.34.201); ein Tipp
+            # zwischen zwei Meldungen (und jeder Bot) schiesst sofort.
+            wagen.lenk_halten = bool(ein.get("fh"))
+            if isinstance(knoepfe, list) and "nahkampf" in knoepfe and not ein.get("fh"):
                 wagen.lenk_wunsch = True
             if self._e_gedrueckt(ein) and k.treppe_rest <= 0 and not getattr(wagen, "luft", False):
                 self._absitzen(k)
@@ -4196,19 +4230,27 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             if isinstance(knoepfe, list):
                 if getattr(b, "luft", False):
                     if "dash" in knoepfe:
-                        b.hoehe_wechseln(+1)
+                        if getattr(b, "landen", False):
+                            b.landen_abbrechen()      # seit 0.34.201: steigen bricht ab
+                        else:
+                            b.hoehe_wechseln(+1)
                     if "nachladen" in knoepfe:
                         b.hoehe_wechseln(-1)
                         knoepfe = [x for x in knoepfe if x != "nachladen"]
+                if not heli_schuetze:
+                    b.lenk_halten = bool(ein.get("fh"))      # seit 0.34.201: halten erfasst
                 if "nahkampf" in knoepfe:
-                    if not heli_schuetze:
+                    if not heli_schuetze and not ein.get("fh"):
                         b.lenk_wunsch = True
                     knoepfe = [x for x in knoepfe if x != "nahkampf"]
         elif b.art == "tragschrauber" and getattr(b, "luft", False):
             # In der Luft (seit 0.34.147): RMB steigt eine Ebene, R sinkt eine.
             zweit = bool(ein.get("zielt"))
             if zweit and not b._zweit_alt:
-                b.hoehe_wechseln(+1)
+                if b.landen:
+                    b.landen_abbrechen()          # seit 0.34.201: steigen bricht ab
+                else:
+                    b.hoehe_wechseln(+1)
             b._zweit_alt = zweit
             if isinstance(knoepfe, list) and "nachladen" in knoepfe:
                 b.hoehe_wechseln(-1)
@@ -4230,8 +4272,15 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         if self._e_gedrueckt(ein) and k.treppe_rest <= 0:
             if getattr(b, "luft", False):
                 b.landen_beginnen()             # Tragschrauber: zur Landung ansetzen
+                # Ein Mensch haelt E, solange er landen will (seit 0.34.201,
+                # gewuenscht: "dass man E halten muss, um zu landen"); ein Bot
+                # drueckt einmal und landet.
+                b._landen_halten = not getattr(k, "ist_bot", False)
             else:
                 self._aussteigen(k)
+        elif (getattr(b, "luft", False) and getattr(b, "landen", False)
+              and b.__dict__.get("_landen_halten") and not ein.get("nutzen")):
+            b.landen_abbrechen()                # E losgelassen: wieder hinauf
 
     def _trosswagen_haken(self, b, k) -> None:
         """Anhaengen oder abkoppeln (Trosswagen, rechte Maustaste)."""
@@ -4575,10 +4624,10 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         if wagen is None:
             return ""
         if getattr(wagen, "ist_kampfheli", False):
-            return "[%s/%s] VOR/ZURÜCK  [%s/%s] DREHEN  [UMSCHALT/%s] HÖHE  [%s] LANDEN / AUSSTEIGEN" % (
+            return "[%s/%s] VOR/ZURÜCK  [%s/%s] DREHEN  [UMSCHALT/%s] HÖHE  [%s HALTEN] LANDEN / AUSSTEIGEN" % (
                 t("vor"), t("zurueck"), t("links"), t("rechts"), t("nachladen"), taste_e)
         if wagen.art == "tragschrauber":
-            return "[%s/%s] GAS  [%s/%s] KURVE  [RMB/%s] HÖHE  [%s] LANDEN / AUSSTEIGEN" % (
+            return "[%s/%s] GAS  [%s/%s] KURVE  [RMB/%s] HÖHE  [%s HALTEN] LANDEN / AUSSTEIGEN" % (
                 t("vor"), t("zurueck"), t("links"), t("rechts"), t("nachladen"), taste_e)
         if getattr(wagen, "rechteckig", False):
             return "[%s/%s] FAHREN  [%s/%s] DREHEN  [MAUS] ZIELEN  [%s] AUSSTEIGEN" % (
@@ -6623,10 +6672,16 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                 # Paket zum naechsten wiedererkennt und zwischen den
                 # Paketen weiterzeichnen kann, statt sie springen zu
                 # lassen.
-                flug.append([round(w.pos.x, 1), round(w.pos.y, 1),
-                             round(w.winkel, 1), w.ebene, name,
-                             round(getattr(w, "flug", 0.0), 1), w.kennung])
+                winkel_bild = w.winkel
                 hub = getattr(w, "luft_hub", 0.0)
+                if hub and hasattr(w, "bild_tempo"):
+                    # Die Richtung im Bild, mit dem Steigen zum Heli (seit 0.34.201).
+                    v_ = w.bild_tempo()
+                    if v_ is not w.tempo and v_.length_squared() > 1:
+                        winkel_bild = math.degrees(math.atan2(v_.y, v_.x))
+                flug.append([round(w.pos.x, 1), round(w.pos.y, 1),
+                             round(winkel_bild, 1), w.ebene, name,
+                             round(getattr(w, "flug", 0.0), 1), w.kennung])
                 if hub:
                     # Wie hoch sie im Bild steht (seit 0.34.192): die erfasste
                     # Rakete des Einwegwerfers steigt zum Heli hinauf.
@@ -8646,6 +8701,12 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                 if kennung and kennung > 0 and hoehe <= 0 and name in bilder:
                     x, y = self._gemischt(x, y, vx, vy, misch)
                     raketen.append((kennung, x, y, ebene))   # schon mit der Hoehe
+        # Die Raketen der Kampfhelis (seit 0.34.201): wo sie im letzten Bild
+        # standen (luft._kampfheli_schuesse_zeichnen), auf der gezeigten Ebene.
+        heli = self.__dict__.get("_heli_raketen_punkte")
+        if heli:
+            raketen.extend((kennung, x, y, self.blick) for kennung, x, y in heli)
+            heli.clear()
         spuren.fuehren(self._zeit, raketen)
         spuren.zeichnen(ziel, self.kamera.ecke, self._zeit, self.blick)
 
@@ -8717,6 +8778,36 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         # dann schiesst man nicht, und eine Linie saehe aus, als ob.
         if not self.__dict__.get("_zielhilfen_spaeter"):
             self._zielhilfen_zeichnen(ziel)
+        self._draht_vorschau(ziel)
+
+    def _draht_vorschau(self, ziel) -> None:
+        """Wo der Stacheldraht hinkaeme (seit 0.34.201): ist er die gewaehlte
+        Faehigkeit, liegt am Zeiger sein Umriss quer zur Linie - hell, wenn er
+        dort hinpasst, rot, wenn nicht (Wand, keine Sicht, jemand steht dort)."""
+        ich = self.ich
+        if (ich is None or not ich.lebt or getattr(ich, "am_boden", False)
+                or getattr(ich, "im_fahrzeug", False) or not getattr(self, "faehigkeiten_an", False)
+                or self._ziel_zuletzt is None):
+            return
+        wahl = klassen_modul.faehigkeit_gewaehlt(ich)
+        if not wahl or wahl[0] != "stacheldraht":
+            return
+        from . import ausruestung as ausruestung_modul
+        mitte, winkel = ausruestung_modul.stacheldraht_lage(ich.pos, self._ziel_zuletzt, ich.winkel)
+        passt = ausruestung_modul.stacheldraht_platz(self.welt, ich.pos, ich.ebene,
+                                                     self._ziel_zuletzt, ich.winkel) is not None
+        bereit = (getattr(ich, "faehigkeit_rest", {}) or {}).get("stacheldraht", 0.0) <= 0.0
+        d = K.AUSRUESTUNG["stacheldraht"]
+        p = self.kamera.zu_bild(mitte)
+        laengs = pygame.Vector2(d["laenge"] / 2.0, 0).rotate(winkel)
+        quer = pygame.Vector2(0, d["breite"] / 2.0).rotate(winkel)
+        ecken = [p + laengs + quer, p + laengs - quer, p - laengs - quer, p - laengs + quer]
+        farbe = (236, 220, 150) if passt and bereit else ((236, 178, 62) if passt else (230, 80, 60))
+        if passt:
+            bild = self.renderer.bilder.gedreht("stacheldraht", winkel).copy()
+            bild.set_alpha(110 if bereit else 60)
+            ziel.blit(bild, bild.get_rect(center=(int(p.x), int(p.y))))
+        pygame.draw.lines(ziel, farbe, True, [(int(e.x), int(e.y)) for e in ecken], 1)
 
     def _eigene_waffe_im_wagen(self) -> bool:
         """Zeigt die Anzeige die eigene Waffe (Streukegel, Ziellinie, Munition)?
@@ -9342,6 +9433,10 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         # 1. Was ich selbst gerade erfasse.
         opfer = getattr(ich, "erfasst", None)
         stand = getattr(ich, "erfassung", 0.0)
+        heli = self._mein_kampfheli()
+        if heli is not None and heli.lenk_erfassung > 0.0:
+            # Mit [F] im Kampfheli (seit 0.34.201): derselbe Ring.
+            opfer, stand = self._heli_erfasst(heli), heli.lenk_erfassung
         if opfer is not None and stand > 0.0 and opfer.lebt:
             fest = stand >= 1.0
             farbe = e["farbe_fest"] if fest else e["farbe"]
@@ -9379,6 +9474,12 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             e_ziel = getattr(k, "erfasst", None)
             if e_ziel is not None and any(e_ziel is m for m in meine):
                 erfasst_mich = max(erfasst_mich, getattr(k, "erfassung", 0.0))
+        for b in self.fahrzeuge:
+            # Ein Kampfheli, der mich mit [F] erfasst (seit 0.34.201).
+            if getattr(b, "ist_kampfheli", False) and getattr(b, "lenk_erfassung", 0.0) > 0.0:
+                e_ziel = self._heli_erfasst(b)
+                if e_ziel is not None and any(e_ziel is m for m in meine if m is not None):
+                    erfasst_mich = max(erfasst_mich, b.lenk_erfassung)
         if self.ist_gastgeber:
             weit, zahl = self._raketen_nah(ich)
         else:
@@ -9395,6 +9496,28 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         elif erfasst_mich > 0.0:
             self.renderer.randglut(ziel, K.ERFASSUNG["warnung"],
                                    0.25 + 0.45 * erfasst_mich)
+
+    def _mein_kampfheli(self):
+        """Der Kampfheli, dessen Waffen ich fuehre (Pilot ohne Schuetzen oder
+        Schuetze) - oder None."""
+        ich = self.ich
+        for wagen in (self._mein_wagen(), getattr(ich, "mitfahrt", None)):
+            if getattr(wagen, "ist_kampfheli", False):
+                return wagen
+        return None
+
+    def _heli_erfasst(self, heli):
+        """Wen der Kampfheli mit [F] erfasst: beim Gastgeber das Objekt, beim
+        Gast der Wagen zur gemeldeten Kennung."""
+        if self.ist_gastgeber:
+            return heli.lenk_erfasst
+        kennung = getattr(heli, "_lenk_erfasst_kennung", 0)
+        if not kennung:
+            return None
+        for b in self.fahrzeuge:
+            if getattr(b, "kennung", 0) == kennung:
+                return b
+        return None
 
     def _raketen_warnung(self, weit, zahl: int) -> float:
         """Wie stark der Rand gerade glueht, wenn Raketen auf einen zufliegen

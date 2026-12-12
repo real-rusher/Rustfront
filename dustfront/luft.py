@@ -212,11 +212,36 @@ class LuftTeil:
                 if getattr(k, "ist_bot", False) and not getattr(getattr(k, "fahrzeug", None), "flak", False):
                     # Ein Bot zu Fuss trifft nicht wie ein Mensch, der ruhig
                     # zielt (seit 0.34.138): ein Fehler im Kreis um den
-                    # Vorhalt, je Schritt neu - etwa jede zweite Kugel geht vorbei.
-                    fehl = lz.radius * K.BOTS["luft_fehler"]
-                    k.ziel = k.ziel + pygame.Vector2(fehl * math.sqrt(random.random()), 0).rotate(
-                        random.uniform(0.0, 360.0))
+                    # Vorhalt - etwa jede zweite Kugel geht vorbei. Seit
+                    # 0.34.201 wandert er weich statt je Schritt neu.
+                    k.ziel = k.ziel + self._luft_fehler(k, lz.radius * K.BOTS["luft_fehler"])
+                # Nicht dicht vor die eigenen Fuesse (seit 0.34.201): sonst dreht
+                # sich die Figur unter einem Heli im Kreis.
+                nah = K.LUFT_ZIELEN["nah_mindest"]
+                weg = k.ziel - k.pos
+                if weg.length_squared() < nah * nah:
+                    bild = pygame.Vector2(ziel) - k.pos
+                    if bild.length_squared() < 1.0:
+                        bild = pygame.Vector2(0, -1)
+                    k.ziel = k.pos + bild.normalize() * nah
                 return
+
+    def _luft_fehler(self, k, fehl: float) -> pygame.Vector2:
+        """Der Zielfehler eines Bots auf ein Luftziel: alle `luft_fehler_takt` s
+        ein neuer Punkt im Kreis `fehl`, und dorthin gleitet er."""
+        b = K.BOTS
+        jetzt = float(getattr(self.welt, "zeit", 0.0))
+        d = k.__dict__
+        if jetzt >= d.get("_lf_bis", -1.0):
+            d["_lf_soll"] = pygame.Vector2(fehl * math.sqrt(random.random()), 0).rotate(random.uniform(0.0, 360.0))
+            d["_lf_bis"] = jetzt + b["luft_fehler_takt"]
+        ist = d.get("_lf_ist")
+        if ist is None:
+            ist = d["_lf_ist"] = pygame.Vector2(d["_lf_soll"])
+        dt = max(0.0, min(0.1, jetzt - d.get("_lf_zeit", jetzt)))
+        d["_lf_zeit"] = jetzt
+        ist += (d["_lf_soll"] - ist) * min(1.0, dt / max(0.01, b["luft_fehler_gleiten"]))
+        return pygame.Vector2(ist)
 
     def _vorhalten(self, k, lz) -> pygame.Vector2:
         """Flak haelt vor (seit 0.34.114): die Lafette zielt dorthin, wo das
@@ -596,7 +621,9 @@ class LuftTeil:
         ecke = self.kamera.ecke if ecke is None else ecke
         ebene = self.blick if ebene is None else ebene
         r = self.renderer
-        for b in self.fahrzeuge:
+        # Mit `nur` genau dieser Wagen, auch wenn er (noch) nicht in der Welt
+        # steht - die Fracht am Schirm (schlacht._fracht_ganz, seit 0.34.201).
+        for b in ((nur,) if nur is not None else self.fahrzeuge):
             if not self._aufbau_zeigen(b, "krad", ebene, nur):
                 continue
             k = self._beifahrer_im_krad(b)
@@ -622,7 +649,9 @@ class LuftTeil:
         from .art_werfer import gestell_zugeschnitten
         ecke = self.kamera.ecke if ecke is None else ecke
         ebene = self.blick if ebene is None else ebene
-        for b in self.fahrzeuge:
+        # Mit `nur` genau dieser Wagen, auch wenn er (noch) nicht in der Welt
+        # steht - die Fracht am Schirm (schlacht._fracht_ganz, seit 0.34.201).
+        for b in ((nur,) if nur is not None else self.fahrzeuge):
             if not self._aufbau_zeigen(b, "werfer", ebene, nur):
                 continue
             p = b.zeichenpos(misch) - ecke
@@ -644,7 +673,9 @@ class LuftTeil:
         from .art_funkmast import MITTE, funkmast_zugeschnitten, schatten_zugeschnitten
         ecke = self.kamera.ecke if ecke is None else ecke
         ebene = self.blick if ebene is None else ebene
-        for b in self.fahrzeuge:
+        # Mit `nur` genau dieser Wagen, auch wenn er (noch) nicht in der Welt
+        # steht - die Fracht am Schirm (schlacht._fracht_ganz, seit 0.34.201).
+        for b in ((nur,) if nur is not None else self.fahrzeuge):
             if not self._aufbau_zeigen(b, "funkwagen", ebene, nur):
                 continue
             p = b.zeichenpos(misch) - ecke
@@ -758,7 +789,12 @@ class LuftTeil:
         Muendungsfeuer. Alles faellt von seiner Hoehe auf den Boden: der
         Bildort ist der Bodenort minus die Hoehe, die mit dem Weg abnimmt."""
         f = b.werte
-        jetzt = pygame.time.get_ticks() / 1000.0
+        # Wo seine Raketen gerade im Bild stehen (Weltpunkte) - daraus baut
+        # _rauchspuren_zeichnen im naechsten Bild die Rauchfahnen (seit 0.34.201,
+        # gewuenscht: "wirklich was hinter sich herziehen an Rauch" statt des
+        # Fadens, der mit der Rakete mitlief).
+        punkte = self.__dict__.setdefault("_heli_raketen_punkte", [])
+        nr = int(getattr(b, "kennung", 0) or id(b) % 100000)
         lauf = pygame.Vector2(f["kanone_ort"]).rotate(b.winkel) + pygame.Vector2(
             f["kanone"]["lauf"], 0).rotate(b.kanone_winkel)
         mund = p + lauf - pygame.Vector2(0, h)
@@ -783,26 +819,21 @@ class LuftTeil:
                 pygame.draw.line(ziel, (255, 150, 60), hinten, jetzt_p, 3)
                 pygame.draw.line(ziel, (255, 240, 190), hinten + rich * 6.0, jetzt_p, 1)
             else:
-                # Rauchfaden: Wolken zurueck bis zum Kasten, hinten blasser
-                for k in range(1, 9):
-                    q = jetzt_p - rich * (k * 7.0)
-                    if (q - start).dot(rich) < 0.0:
-                        break
-                    g = 150 + k * 9
-                    pygame.draw.circle(ziel, (g, g - 4, g - 10), (int(q.x), int(q.y)), 1 + k // 3)
+                duese = jetzt_p - rich * 5.0
+                punkte.append((("kh", nr, int(e[2]), int(e[3])), duese.x + ecke.x, duese.y + ecke.y))
                 pygame.draw.circle(ziel, (255, 180, 70), (int(jetzt_p.x - rich.x * 4), int(jetzt_p.y - rich.y * 4)), 3)
                 pygame.draw.line(ziel, (40, 40, 34), jetzt_p - rich * 5.0, jetzt_p + rich * 3.0, 3)
                 pygame.draw.line(ziel, (150, 150, 130), jetzt_p - rich * 4.0, jetzt_p + rich * 2.0, 1)
         for fl in b.lenk_flug:
             q = pygame.Vector2(fl[0], fl[1] - fl[2]) - ecke
             rich = pygame.Vector2(1, 0).rotate(fl[3])
-            for k in range(1, 12):
-                w = q - rich * (k * 6.0) + pygame.Vector2(math.sin(jetzt * 9.0 + k) * 0.8, -k * 0.3)
-                g = 170 + k * 6
-                pygame.draw.circle(ziel, (g, g - 2, g - 8), (int(w.x), int(w.y)), 1 + k // 3)
             flamme = q - rich * 9.0
-            pygame.draw.circle(ziel, (255, 170, 60), (int(flamme.x), int(flamme.y)), 3)
-            pygame.draw.circle(ziel, (255, 240, 190), (int(flamme.x), int(flamme.y)), 1)
+            # Erst nach dem Zuenden (beim Gast: sofort) brennt der Motor und raucht.
+            if len(fl) <= 10 or fl[10] >= f["lenkraketen"]["fall"]:
+                if len(fl) > 9 and fl[9]:
+                    punkte.append((("kl", nr, int(fl[9])), flamme.x + ecke.x, flamme.y + ecke.y))
+                pygame.draw.circle(ziel, (255, 170, 60), (int(flamme.x), int(flamme.y)), 3)
+                pygame.draw.circle(ziel, (255, 240, 190), (int(flamme.x), int(flamme.y)), 1)
             s = self.renderer.bilder.gedreht("kampfheli_lenkrakete", fl[3])
             ziel.blit(s, s.get_rect(center=(int(q.x), int(q.y))))
         if b.muendung_rest > 0.0 and h > 2.0:

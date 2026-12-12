@@ -141,8 +141,8 @@ def einschlag(welt, pos, ebene: int, code: float) -> None:
     fx.blitz(welt, x, y, 4, ebene, R * 3.0, 0.09)
     welt.lichtblitz(pygame.Vector2(x, y), ebene, R * 2.6)
     fx.staubwand(welt, r, x, y, ebene, R * 1.1, 20, "staub", tempo=270.0, groesse=(6, 12), dauer=1.6)
-    fx.ring(welt, x, y, ebene, R * 0.8, R * 4.2, 0.45, (236, 220, 182))
-    fx.ring(welt, x, y, ebene, R * 0.6, R * 2.4, 0.28, (255, 236, 200))
+    # Keine Druckwelle mehr (seit 0.34.201, gewuenscht: "diese eine
+    # Schockwelle, die kommt, wenn Truppkapseln aufschlagen, die kann raus").
     fx.brockenwurf(welt, r, x, y, 4, ebene, 16, 210.0, "erde", (1, 3), hoch=(0.5, 1.4), liegen=4.0)
     fx.funken(welt, r, x, y, 6, ebene, 20, 300.0, 0.4, farbe=(255, 210, 140), hoch=0.5)
     fx.rauch(welt, r, x, y, 3, ebene, "staub", R * 0.5, R * 1.6, 1.8, vz=20.0, zaeh=2.0)

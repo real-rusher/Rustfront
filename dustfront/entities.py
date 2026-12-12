@@ -497,6 +497,23 @@ class Geschoss(Wesen):
         rest = self.pos.distance_to(lz.jetzt)
         return float(getattr(lz, "versatz", 0.0)) * max(0.0, min(1.0, 1.0 - rest / weg))
 
+    def bild_tempo(self) -> pygame.Vector2:
+        """Wie sie sich im Bild bewegt (seit 0.34.201, gemeldet: "Schuesse vom
+        Boden hoch zum Heli zeigen gerade nach links oder rechts, fliegen aber
+        fast komplett nach oben"): am Boden wie `tempo`; auf dem Weg zum Heli
+        kommt das Steigen dazu (die Aenderung von luft_hub je Sekunde). Danach
+        richten sich Spur und Bild."""
+        lz = getattr(self, "luft_ziel", None)
+        weg = getattr(self, "_luft_weg", 0.0)
+        if lz is None or weg <= 0.0:
+            return self.tempo
+        zu = pygame.Vector2(lz.jetzt) - self.pos
+        if zu.length_squared() < 1.0 or self.luft_hub >= float(getattr(lz, "versatz", 0.0)):
+            return self.tempo
+        naeher = self.tempo.dot(zu.normalize())
+        steig = float(getattr(lz, "versatz", 0.0)) / weg * max(0.0, naeher)
+        return pygame.Vector2(self.tempo.x, self.tempo.y - steig)
+
     def __init__(self, pos, richtung: float, daten: dict, ebene: int,
                  von=None, waffe: str = "") -> None:
         super().__init__(pos, ebene)
@@ -1658,6 +1675,22 @@ class Rakete(Wesen):
         # Abstand im Bild ist dann der, nach dem sie trifft oder verfehlt.
         anteil = (1.0 - rest / self._luft_weg) / K.LUFT_ZIELEN["rakete_oben"]
         return max(0.0, z.hoehe) * max(0.0, min(1.0, anteil))
+
+    def bild_tempo(self) -> pygame.Vector2:
+        """Wie Geschoss.bild_tempo (seit 0.34.201): das Steigen zum Heli zeigt
+        sich auch in der Richtung, in die sie im Bild zeigt."""
+        z = self._luft_ziel()
+        if z is None or self._luft_weg <= 0.0 or self._luft_frei > 0.0:
+            return self.tempo
+        zu = pygame.Vector2(z.pos) - self.pos
+        if zu.length_squared() < 1.0:
+            return self.tempo
+        anteil = (1.0 - zu.length() / self._luft_weg) / K.LUFT_ZIELEN["rakete_oben"]
+        if anteil >= 1.0:
+            return self.tempo
+        naeher = self.tempo.dot(zu.normalize())
+        steig = max(0.0, z.hoehe) / (self._luft_weg * K.LUFT_ZIELEN["rakete_oben"]) * max(0.0, naeher)
+        return pygame.Vector2(self.tempo.x, self.tempo.y - steig)
 
     def _luft_einschlag(self, z) -> None:
         """Am Heli dort oben: der Treffer wie am Boden (Hohlladung, Blech-

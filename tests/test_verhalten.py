@@ -1558,7 +1558,7 @@ def truppenkapsel():
                     raus[id(k)] = (pygame.Vector2(k.pos), tueren[id(k)])
         laufen(tm, TKM.offen_zeit() + 4.0, messen)
         reagiert = sum(1 for k in rote if getattr(k.hirn, "springer_gesehen", None) is not None)
-        pruef("Seed %d: vier Bots in der Kapsel; keiner ist Ziel, solange er sitzt, keiner schiesst vor dem Rampenende"
+        pruef("Seed %d: alle Bots in der Kapsel; keiner ist Ziel, solange er sitzt, keiner schiesst vor dem Rampenende"
               % seed, len(blaue) == K.TRUPPENKAPSEL["anzahl"] and zahl["ziel_drin"] == 0 and zahl["schuss_drin"] == 0,
               "%d Bots, %d / %d" % (len(blaue), zahl["ziel_drin"], zahl["schuss_drin"]))
         pruef("Seed %d: die Gegner haben sie gesehen (und gehen in Stellung)" % seed, reagiert >= 2,
@@ -1567,7 +1567,7 @@ def truppenkapsel():
         ueber = [p_.distance_to(ort) >= TKM.rampe_ende() - 2.0
                  and TKM.tuer_richtung(t_).dot((p_ - ort).normalize()) > 0.9
                  for p_, t_ in raus.values()]
-        pruef("Seed %d: alle vier laufen ueber ihre eigene Rampe hinaus" % seed,
+        pruef("Seed %d: alle laufen ueber ihre eigene Rampe hinaus" % seed,
               len(raus) == len(blaue) and blaue and all(ueber),
               str([(round(p_.distance_to(ort)), t_) for p_, t_ in raus.values()]))
         laufen(tm, 10.0)
@@ -2543,11 +2543,24 @@ def luft_beschuss():
         for k in fuss:
             k.leben = k.max_leben = 5000
         vorher = heli.leben
-        laufen(tm, 10.0)
+        # Wie schnell sie sich drehen (seit 0.34.201, gemeldet: Einheiten, die
+        # auf den Heli zielen, "drehen sich hin und her oder die ganze Zeit um
+        # sich rum"). Gemessen vorher 1100 bis 2300 Grad je Sekunde im Mittel.
+        dreh = {k.nummer: [0.0, k.winkel] for k in fuss}
+
+        def je():
+            for k in fuss:
+                d_ = dreh[k.nummer]
+                d_[0] += abs((k.winkel - d_[1] + 180.0) % 360.0 - 180.0)
+                d_[1] = k.winkel
+        laufen(tm, 10.0, je)
         tm.verlassen()
         pruef("Seed %d: fuenf Bots zu Fuss setzen dem Heli in 10 s zu" % seed,
               heli.kaputt or vorher - heli.leben > 100.0,
               "Leben %.0f -> %.0f" % (vorher, heli.leben))
+        mittel = max(d_[0] for d_ in dreh.values()) / 10.0
+        pruef("Seed %d: ... und drehen sich dabei ruhig (im Mittel unter 200 Grad je Sekunde)" % seed,
+              mittel < 200.0, "%.0f Grad/s" % mittel)
 
 
 def tragschrauber_jagd():

@@ -895,7 +895,7 @@ class BotHirn(Taktik):
                         * K.BOTS["fahren"]["dreh_kosten"]
                 d -= self.schutz_bonus(w, schuetzlinge)[0]
                 d -= self._ziel_bonus(w)
-                if getattr(w, "bot_ziel", False):
+                if getattr(w, "bot_ziel_schlecht", False):
                     d += K.STURMLANDUNG["bot_mast_abschlag"]     # ein Mensch in Sicht geht vor
                 if panzer and getattr(w, "im_fahrzeug", False):
                     d -= K.BOTS["fahren"]["panzer_blech_vorzug"]
@@ -1116,7 +1116,7 @@ class BotHirn(Taktik):
         staerke = getattr(self.g, "bot_staerke", None)
         if staerke is not None:
             fehler *= staerke(k)[0]
-        if getattr(z, "bot_ziel", False):
+        if getattr(z, "bot_ziel_schlecht", False):
             fehler *= K.STURMLANDUNG["bot_mast_fehler"]
         if k.ladung > 0.0 and k._waffe_lesen().get("art") == "strahl":
             # Wer die Spule laedt, zielt in Ruhe (seit 0.34.91): ein einzelner
@@ -1885,6 +1885,26 @@ class BotHirn(Taktik):
         sagen = getattr(self, "sagen", None)
         if sagen is not None and getattr(self, "trupp", None) is not None:
             sagen(text)
+
+    def _fahr_streifziel(self, b) -> None:
+        """Das Ziel eines Fahrers ohne Auftrag: neu, wenn er dort ist - und
+        seit 0.34.201 schwenkt er alle `fahrer_neu` Sekunden zu einem
+        gemeldeten Kampf um, wenn es einen gibt (Gefecht.fahrer_kampf_ziel).
+        Vorher galt ein Ziel, bis er es erreichte; ein gerufener Wagen fuhr
+        so quer ueber die Karte zu einem Zufallspunkt, waehrend anderswo
+        gekaempft wurde (gemeldet: "fahren einfach irgendwo hin auf der
+        Map"). Ohne Meldung bleibt sein Ziel, wie es ist - ein neuer
+        Zufallspunkt alle paar Sekunden liesse ihn nur noch mehr irren."""
+        jetzt = self.g.welt.zeit
+        if self.streif_ort is None or b.pos.distance_to(self.streif_ort[0]) < 80.0:
+            self.streif_ort = self._streifziel()
+            self._streif_bis = jetzt + K.SCHLACHT["fahrer_neu"]
+        elif jetzt >= self.__dict__.get("_streif_bis", 0.0):
+            self._streif_bis = jetzt + K.SCHLACHT["fahrer_neu"]
+            frage = getattr(self.g, "fahrer_kampf_ziel", None)
+            kampf = frage(self.k) if frage is not None else None
+            if kampf is not None and kampf[0].distance_to(self.streif_ort[0]) > 80.0:
+                self.streif_ort = kampf
 
     def _streifziel(self):
         """Irgendwohin, wo Gegner sein koennten: die Kreise und Spawnstellen
@@ -2684,8 +2704,7 @@ class BotHirn(Taktik):
             if b.art == "werfer":
                 ziel = self._werfer_zielen(b, ein, ziel)
         else:
-            if self.streif_ort is None or b.pos.distance_to(self.streif_ort[0]) < 80.0:
-                self.streif_ort = self._streifziel()
+            self._fahr_streifziel(b)
             wp = self._wegpunkt_fuer(b, self.streif_ort[0])
             gas, lenk = self._lenken(b, wp, weit=b.pos.distance_to(self.streif_ort[0]))
             if getattr(b, "abgesetzt", False) and abs(b.fahrt) > K.SCHLACHT["nach_absetzen_tempo"]:
@@ -3059,9 +3078,27 @@ class BotHirn(Taktik):
         orte = [o for o in orte if all(o.distance_to(q) > w["streu"] + w["radius"] + 30.0 for q in eigen)]
         if not orte:
             return ziel
-        bestes = max(orte, key=lambda o: sum(1 for q in orte if q.distance_to(o) < w["streu"] * 1.5))
+        # Was andere Werfer der Seite eben gewaehlt haben (seit 0.34.201): dorthin
+        # nicht noch einmal genau dieselbe Salve. Nur die mit kleinerer Nummer
+        # zaehlen - sonst wichen zwei Werfer einander Bild fuer Bild aus.
+        jetzt = self.g.welt.zeit
+        belegt_merk = self.g.__dict__.setdefault("_werfer_belegt", {})
+        nah = w["streu"] * 1.5
+        belegt = [p for (t_, wid), (p, zeit) in belegt_merk.items()
+                  if t_ == team and wid < id(b) and jetzt - zeit < w["belegt"]]
+
+        def wert(o):
+            dicht = sum(1 for q in orte if q.distance_to(o) < nah)
+            return dicht - w["belegt_abzug"] * sum(1 for p in belegt if p.distance_to(o) < nah)
+
+        bestes = pygame.Vector2(max(orte, key=wert))
+        if any(p.distance_to(bestes) < nah for p in belegt):
+            # Jeder Werfer in seine eigene Richtung daneben (fest je Werfer).
+            richtung = (id(b) // 16) % 360
+            bestes += pygame.Vector2(w["streu"] * w["versatz"], 0).rotate(richtung)
+        belegt_merk[(team, id(b))] = (pygame.Vector2(bestes), jetzt)
         ein["feuert"] = bool(getattr(b, "bereit", False))
-        return pygame.Vector2(bestes)
+        return bestes
 
     def _landeplatz_suchen(self, b, basis) -> pygame.Vector2:
         """Eine freie, offene Stelle bei der Basis, gross genug, dass ein
@@ -3450,8 +3487,7 @@ class BotHirn(Taktik):
             # Ohne Konvoi nicht stehen bleiben (seit 0.34.138, gemeldet: "die
             # Fahrer im Flakwagen fahren oft einfach nicht los"): wie die
             # anderen Fahrzeuge zu den Zielen der Seite.
-            if self.streif_ort is None or b.pos.distance_to(self.streif_ort[0]) < 80.0:
-                self.streif_ort = self._streifziel()
+            self._fahr_streifziel(b)
             wp = self._wegpunkt_fuer(b, self.streif_ort[0])
             gas, lenk = self._lenken(b, wp, weit=b.pos.distance_to(self.streif_ort[0]))
             return gas, lenk, wp - b.pos, ziel
@@ -3637,7 +3673,10 @@ class BotHirn(Taktik):
             art = getattr(w, "art", "")
             if getattr(w, "ist_ausruestung", False):
                 if art == "stacheldraht":
-                    raus.append((pygame.Vector2(w.pos), K.AUSRUESTUNG["stacheldraht"]["laenge"] / 2))
+                    # Mit Rand wie um Feuer (seit 0.34.201): genau die halbe Laenge
+                    # liess die Enden frei, und mit seinem Radius streifte er den
+                    # Draht beim Herumgehen (gemeldet: "Bots rennen immer wieder rein").
+                    raus.append((pygame.Vector2(w.pos), K.AUSRUESTUNG["stacheldraht"]["laenge"] / 2 + rand))
                 elif art == "sprengfalle" and getattr(w, "fraktion", "") != k.fraktion \
                         and (w.bild is not None or w.zuendet >= 0.0):
                     raus.append((pygame.Vector2(w.pos), K.AUSRUESTUNG["sprengfalle"]["spreng_radius"]
@@ -3875,7 +3914,8 @@ def luft_punkt(punkt, z):
     Pruefung "ist das Fadenkreuz nah genug" muss denselben Punkt nehmen,
     sonst schien er dem Bot nie ausgerichtet (gemessen 0.34.196: zwei von
     960 Bildern feuerte ein Gewehr auf den Heli)."""
-    if punkt is None or z is None or pygame.Vector2(punkt).distance_to(z.pos) >= 90.0:
+    if (punkt is None or z is None
+            or pygame.Vector2(punkt).distance_to(z.pos) >= K.LUFT_ZIELEN["bot_bild_weite"]):
         return punkt
     bild = luft_bild(z)
     return punkt if bild is None else bild

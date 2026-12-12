@@ -143,6 +143,9 @@ GOTT_ARTEN = (
     ("unsterblich", "UNSTERBLICH", "NIMMT SCHADEN, FÄLLT NIE UNTER 1 LEBEN"),
     ("unsichtbar", "UNSICHTBAR FÜR KI", "BOTS UND GEGNER NEHMEN DICH NICHT WAHR"),
     ("munition", "UNENDLICH MUNITION", "MAGAZIN UND VORRAT BLEIBEN VOLL"),
+    # Seit 0.34.201 (gewuenscht: "dass ich meine Faehigkeiten ohne Cooldown
+    # verwenden kann").
+    ("faehigkeiten", "FÄHIGKEITEN OHNE PAUSE", "TASTE C IST SOFORT WIEDER BEREIT"),
 )
 
 
@@ -152,6 +155,22 @@ GOTT_ARTEN = (
 
 def _team_text(v) -> str:
     return K.TEAMS["namen"][v] if 0 <= v < len(K.TEAMS["namen"]) else "FREI"
+
+
+def testmodus_waffen() -> list:
+    """Was eine Figur im Testmodus tragen kann (seit 0.34.201): jede Waffe zum
+    Schiessen - die waehlbaren, die Spezialwaffen aus dem Nachschub und der
+    Raketenwerfer. Wurfwaffen liegen bei ALLE in ihrer Gruppe."""
+    raus = list(K.LOADOUT["auswahl_waffen"]) + list(K.LOADOUT["nur_nachschub"]) + ["rakete"]
+    return [w for w in dict.fromkeys(raus)
+            if w in K.WAFFEN and K.WAFFEN[w].get("art") not in ("wurf", "nahkampf")]
+
+
+def testmodus_alle() -> list:
+    """ALLE im Testmodus (seit 0.34.201): jede Waffe aus K.ALLES_GRUPPEN, auch
+    die nur aus dem Nachschub - auf der Gruppen-Hotbar (1 bis 8, nochmal
+    druecken: naechste der Gruppe)."""
+    return [w for _n, waffen in K.ALLES_GRUPPEN for w in waffen if w in K.WAFFEN]
 
 
 # Einstellungen, die ein Eintrag haben kann: (Beschriftung, Werte, Text).
@@ -198,8 +217,10 @@ OPTIONEN = {
     "paket_waffe": ("WAFFE", lambda: list(K.PAKET_HAND), lambda v: K.PAKET_HAND[v]),
     # Seit 0.34.62: womit eine Spielerfigur anfaengt - ALLE ist die Hotbar
     # wie sonst, jede andere Wahl ein Loadout mit dieser Waffe vorn.
-    "waffe_figur": ("WAFFE", lambda: ["alle"] + list(K.LOADOUT["auswahl_waffen"]),
-                    lambda v: "ALLE (HOTBAR)" if v == "alle" else K.WAFFEN[v]["name"]),
+    # Seit 0.34.201 auch die Spezialwaffen aus dem Nachschub (gewuenscht:
+    # "dass auch Spezialwaffen dort einfach ausruestbar sind").
+    "waffe_figur": ("WAFFE", lambda: ["alle"] + testmodus_waffen(),
+                    lambda v: "ALLE WAFFEN" if v == "alle" else K.WAFFEN[v]["name"]),
     # Seit 0.34.131: wie gross ein Wasserfleck wird (Kacheln Radius).
     "radius": ("RADIUS", lambda: [2, 4, 7], lambda v: "%d KACHELN" % v),
     # Seit 0.34.161: Armeen (armee.py).
@@ -698,6 +719,7 @@ class Testmodus(Gefecht):
     """Ein Gefecht zum Ausprobieren. Siehe oben."""
 
     ki_stopp = False
+    LAGE_IMMER = True
 
     def __init__(self, app, karte: str = "staubtal", zustand: dict | None = None) -> None:
         z = dict(zustand or {})
@@ -969,7 +991,22 @@ class Testmodus(Gefecht):
                         and getattr(k, "_leiche_gelegt", None) is not k.tode):
                     k._leiche_gelegt = k.tode
                     self._einsetzen(Leiche(k.pos, k.ebene, k.team, k.winkel))
+        # Ein toter Bot kommt nur wieder, wenn NACHSCHUB AM KARTENRAND an ist
+        # (seit 0.34.201, gemeldet: "als ob die automatischen Respawns an der
+        # Karte immer noch an sind, obwohl das deaktiviert ist") - vorher stieg
+        # jeder gefallene Bot mit WIEDEREINSTIEG am Rand wieder ein, und das sah
+        # aus wie Nachschub. WIEDEREINSTIEG gilt jetzt fuer die eigene Figur.
+        if not self.rand_nachschub:
+            for nummer, k in list(self.kaempfer.items()):
+                if (not k.lebt and k.abgerechnet and getattr(k, "ist_bot", False)
+                        and k is not self.ich):
+                    self.kaempfer.pop(nummer, None)
         super()._tote_abrechnen(dt)
+        if not self.rand_nachschub:
+            for nummer, k in list(self.kaempfer.items()):
+                if (not k.lebt and k.abgerechnet and getattr(k, "ist_bot", False)
+                        and k is not self.ich):
+                    self.kaempfer.pop(nummer, None)
         if self.wiedereinstieg:
             return
         for nummer, k in list(self.kaempfer.items()):
@@ -1070,8 +1107,13 @@ class Testmodus(Gefecht):
                     pygame.draw.circle(ziel, K.C_AMBER, p,
                                        max(2, int(K.AUSRUESTUNG["sprengfalle"]["radius"] * z)), 1)
             elif isinstance(w, ausruestung_modul.Geschuetz):
-                pygame.draw.circle(ziel, (150, 60, 50), p,
-                                   int(K.AUSRUESTUNG["geschuetz"]["reichweite"] * z), 1)
+                # Ihr Bogen (seit 0.34.201): nur dort schiesst sie.
+                g_ = K.AUSRUESTUNG["geschuetz"]
+                r_ = g_["reichweite"] * z
+                halb_ = g_["bogen"] / 2.0
+                punkte_ = [p] + [p + pygame.Vector2(r_, 0).rotate(w.grund_winkel - halb_ + i_ * g_["bogen"] / 12.0)
+                                 for i_ in range(13)] + [p]
+                pygame.draw.lines(ziel, (150, 60, 50), False, punkte_, 1)
                 if w.ziel is not None and w.ziel.lebt:
                     pygame.draw.line(ziel, K.C_RED, p, kam.zu_bild(w.ziel.pos), 1)
                 text = "EMP" if w.emp_rest > 0 else ("LÄDT" if w.nachlade_rest > 0 else
@@ -1247,6 +1289,8 @@ class Testmodus(Gefecht):
                 if d.get("magazin"):
                     k.magazin[name] = d["magazin"]
                 k.vorrat[name] = max(k.vorrat.get(name, 0), k.vorrat_voll(name))
+        if "faehigkeiten" in self.gott and getattr(k, "faehigkeit_rest", None):
+            k.faehigkeit_rest.clear()
 
     def _gott_aufheben(self, k) -> None:
         if getattr(k, "_gott_unverwundbar", False):
@@ -1544,12 +1588,34 @@ class Testmodus(Gefecht):
         self.welt.neue.clear()
         return k
 
+    def _loadout_anlegen(self, k) -> None:
+        """Wie im Gefecht - aber JEDER HAT ALLES heisst hier auch die
+        Spezialwaffen aus dem Nachschub (seit 0.34.201)."""
+        super()._loadout_anlegen(k)
+        if k.ist_bot or self.mit_loadouts or getattr(k, "loadout", None) or getattr(k, "rpg", False):
+            return
+        alle = testmodus_alle()
+        if list(k.waffen) != alle and set(k.waffen) <= set(alle):
+            halten = k.waffe_name if k.waffen else ""
+            k.waffen = alle
+            k.waffe = alle.index(halten) if halten in alle else 0
+            for n in alle:
+                k.magazin.setdefault(n, K.WAFFEN[n]["magazin"])
+                k.vorrat.setdefault(n, k.vorrat_voll(n))
+
     def _waffe_geben(self, k, waffe: str) -> None:
         """Eine Spielerfigur mit dieser Waffe vorn (seit 0.34.62), dazu das
         Sturmgewehr (oder der Repetierer) und eine Granate - volle
         Magazine, voller Vorrat. Gemerkt als ihr Loadout, damit sie die
         Waffe nach dem Wiedereinstieg wieder hat."""
         if not waffe or waffe == "alle" or waffe not in K.WAFFEN:
+            # ALLE: wirklich alle, auch die Spezialwaffen (seit 0.34.201).
+            alle = testmodus_alle()
+            k.loadout = None
+            k.waffen = alle
+            k.waffe = 0
+            k.magazin = {n: K.WAFFEN[n]["magazin"] for n in alle}
+            k.vorrat = {n: k.vorrat_voll(n) for n in alle}
             return
         zweite = "sturm" if waffe != "sturm" else "repetierer"
         lo = {"name": "TEST", "waffen": [waffe, zweite], "wuerfe": ["granate"]}
@@ -2476,7 +2542,7 @@ class Testmodus(Gefecht):
             raus.append(("gott:" + schluessel, "GOTT: " + name,
                          "AN" if schluessel in self.gott else "AUS"))
         raus += [
-            ("wieder", "WIEDEREINSTIEG", "AN" if self.wiedereinstieg else "AUS"),
+            ("wieder", "WIEDEREINSTIEG (EIGENE FIGUR)", "AN" if self.wiedereinstieg else "AUS"),
             # Seit 0.34.170: was zerstoert (oder gesetzt) wurde, wieder wie auf der Karte.
             ("heilen", "KARTE HEILEN (ZERSTÖRTES ZURÜCK)", "%d KACHELN" % len(self.welt.kachel_log)),
             # Seit 0.34.172: Holzkisten im Bild brennen sofort (das neue Brandbild).
@@ -3312,6 +3378,14 @@ class Testmodus(Gefecht):
                 pygame.draw.line(ziel, K.C_AMBER, p, kam.zu_bild(h.taktik["ort"]), 1)
             if h.deckung_ort is not None:
                 pygame.draw.line(ziel, K.C_TEAL, p, kam.zu_bild(h.deckung_ort), 1)
+            # Fahrziel am Steuer (seit 0.34.201): wohin ein Fahrer ohne Auftrag
+            # faehrt - zum gemeldeten Kampf oder (ohne Meldung) auf Streife.
+            fz_ = getattr(k, "fahrzeug", None)
+            so_ = getattr(h, "streif_ort", None)
+            if fz_ is not None and so_ is not None and so_[1] == self.blick:
+                q = kam.zu_bild(so_[0])
+                pygame.draw.line(ziel, (120, 200, 255), p, q, 1)
+                pygame.draw.circle(ziel, (120, 200, 255), (int(q.x), int(q.y)), 5, 1)
             # Peilung (seit 0.34.164): von dort, wo die Kugel ankam, zur
             # geschaetzten Stelle des Schuetzen - eine Weile nach dem Schuss.
             if hasattr(h, "im_glas") and h.im_glas():

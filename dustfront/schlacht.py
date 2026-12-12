@@ -1565,8 +1565,10 @@ class SchlachtTeil:
             last = boden + pygame.Vector2(pendel, -hub)
             # Mit gekaufter Besatzung (seit 0.34.189) sitzt sie schon am Schirm
             # drin - so, wie der Wagen gleich unten steht.
+            besatzung = getattr(ab.zone, "besatzung", 0)
             self._fracht_zeichnen(ziel, ab.art, last, sturz,
-                                  team=ab.team if getattr(ab.zone, "besatzung", 0) > 0 else None)
+                                  team=ab.team if besatzung > 0 else None,
+                                  beifahrer=besatzung > 1)
             # Der Schirm - ab ist er nach dem Riss.
             gross = ab.art in fahrzeug_modul.ARTEN
             if ab.gerissen <= 0.0:
@@ -1592,9 +1594,15 @@ class SchlachtTeil:
             schirm = last + pygame.Vector2(pendel * 0.3, -a["schirm_ueber"] * 0.9)
             self._schirm_zeichnen(ziel, schirm, last, k.team, S["fallschirmjaeger_schirm"])
 
-    def _fracht_zeichnen(self, ziel, art: str, p, winkel: float, team=None) -> None:
+    # Was einen Aufbau ueber dem Wagenbild hat (luft.fahrzeug_aufbau_einzeln):
+    # am Schirm fehlte er (gemeldet 0.34.201: "nur der unterste Teil ist da").
+    FRACHT_MIT_AUFBAU = ("werfer", "funkwagen", "krad")
+
+    def _fracht_zeichnen(self, ziel, art: str, p, winkel: float, team=None,
+                         beifahrer: bool = False) -> None:
         """`team`: besetzt von dieser Mannschaft (seit 0.34.189) - dasselbe
-        Bild mit Fahrer, das der Wagen nach der Landung hat; None: leer."""
+        Bild mit Fahrer, das der Wagen nach der Landung hat; None: leer.
+        `beifahrer`: im Krad sitzt auch der Beifahrer (seit 0.34.201)."""
         bilder = self.renderer.bilder
         if art in ("munition", "medkit"):
             # Seit 0.34.138 so viele Kisten, wie unten liegen, und genau dort,
@@ -1606,8 +1614,9 @@ class SchlachtTeil:
                 q = pygame.Vector2(p) + pygame.Vector2(14, 0).rotate(i * 360.0 / n)
                 ziel.blit(s, s.get_rect(center=(int(q.x), int(q.y))))
             return
-        if not getattr(fahrzeug_modul.ARTEN.get(art), "rechteckig", False):
-            # Alles, was kein Rechteck mit Aufbau ist: das Bild der Art selbst.
+        if (not getattr(fahrzeug_modul.ARTEN.get(art), "rechteckig", False)
+                and art not in self.FRACHT_MIT_AUFBAU):
+            # Alles ohne Turm oder Aufbau: das Bild der Art selbst.
             s = bilder.gedreht(self._fracht_bildname(art, team), winkel)
             ziel.blit(s, s.get_rect(center=(int(p.x), int(p.y))))
             return
@@ -1616,12 +1625,13 @@ class SchlachtTeil:
         # (jedes mit seiner eigenen Rasterung) - die Luke und das Geschuetz
         # wanderten gegen den Rest. Jetzt wird einmal im Ruhezustand
         # zusammengesetzt und das ganze Bild gedreht.
-        ganz = self._fracht_ganz(art, team)
+        beifahrer = bool(beifahrer and team is not None and art == "krad")
+        ganz = self._fracht_ganz(art, team, beifahrer)
         k = int(round(winkel))
         gedreht = self.__dict__.setdefault("_fracht_gedreht", {})
-        s = gedreht.get((art, team, k))
+        s = gedreht.get((art, team, beifahrer, k))
         if s is None:
-            s = gedreht[(art, team, k)] = pygame.transform.rotate(ganz, -k)
+            s = gedreht[(art, team, beifahrer, k)] = pygame.transform.rotate(ganz, -k)
         ziel.blit(s, s.get_rect(center=(int(p.x), int(p.y))))
 
     @staticmethod
@@ -1652,24 +1662,45 @@ class SchlachtTeil:
             namen[(art, team)] = name
         return name
 
-    def _fracht_ganz(self, art: str, team=None) -> pygame.Surface:
+    def _fracht_ganz(self, art: str, team=None, beifahrer: bool = False) -> pygame.Surface:
         """Der Wagen mit seinem Aufbau, nach rechts gerichtet, ruhend - leer
         oder mit Besatzung (`team`, seit 0.34.189: im Turm sitzt dann der
         Fahrer wie nach der Landung) - auf einer Flaeche, die fuer jede
-        Drehung gross genug ist."""
+        Drehung gross genug ist. Seit 0.34.201 auch Werfer (Gestell),
+        Funkwagen (Mast) und Krad (Beifahrer)."""
         vorrat = self.__dict__.setdefault("_fracht_ganz_bilder", {})
-        s = vorrat.get((art, team))
+        s = vorrat.get((art, team, beifahrer))
         if s is None:
+            bilder = self.renderer.bilder
             v = self._fracht_wagen(art, team)
             v.winkel = 0.0
             v.aufbau = 0.0
             v.ruecklauf = v.ruck = 0.0
-            w = v._wanne_flaeche(self.renderer.bilder)
-            n = int(max(w.get_width(), w.get_height()) * 1.5)
+            if getattr(fahrzeug_modul.ARTEN.get(art), "rechteckig", False):
+                w = v._wanne_flaeche(bilder)
+            else:
+                w = bilder.gedreht(self._fracht_bildname(art, team), 0.0)
+            # Der Mast des Funkwagens und das Gestell ragen ueber den Wagen.
+            n = int(max(w.get_width(), w.get_height()) * (1.5 if art not in ("werfer", "funkwagen") else 2.2))
             s = pygame.Surface((n, n), pygame.SRCALPHA)
+            mitte = pygame.Vector2(n // 2, n // 2)
             s.blit(w, w.get_rect(center=(n // 2, n // 2)))
-            v.zeichnen_oben(self.renderer, s, pygame.Vector2(n // 2, n // 2))
-            vorrat[(art, team)] = s
+            if getattr(fahrzeug_modul.ARTEN.get(art), "rechteckig", False):
+                v.zeichnen_oben(self.renderer, s, mitte)
+            elif art == "krad":
+                if beifahrer:
+                    vorsatz = K.TEAMS["kombi"][int(team)]["name"].lower()
+                    for name in ("spieler_%s_%s" % (vorsatz, K.KRAD.get("beifahrer_waffe", "sturm")),
+                                 "spieler_%s_sturm" % vorsatz, "spieler_%s" % vorsatz):
+                        if name in K.BILD_MASS:
+                            fig = bilder.gedreht(name, 0.0)
+                            sitz = v.beifahrer_sitz(mitte, 0.0)
+                            s.blit(fig, fig.get_rect(center=(int(sitz.x), int(sitz.y))))
+                            break
+            else:
+                v.vorher = pygame.Vector2(v.pos)
+                self.fahrzeug_aufbau_einzeln(s, v, mitte, 1.0)
+            vorrat[(art, team, beifahrer)] = s
         return s
 
     @staticmethod

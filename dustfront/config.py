@@ -1672,7 +1672,7 @@ ABSPRUNG = dict(
 # als vorher am Schirm ("sie werden durch die reduzierte Anzahl halt etwas
 # schwaecher"). Alle Masse in Welt-Pixeln.
 TRUPPENKAPSEL = dict(
-    anzahl=4,                  # so viele Bots steigen aus (sechs Sitze)
+    anzahl=6,                  # so viele Bots steigen aus: einer je Rampe (seit 0.34.201, vorher 4)
     radius=27.0,               # Eckradius der sechseckigen Grundplatte
     sockel=3.0,                # so hoch ist die Grundplatte (der Boden innen)
     hoehe=44.0,                # so hoch reichen die Luken (der Kopfring)
@@ -1751,6 +1751,8 @@ SCHLACHT = dict(
     lage_alt=10.0,
     lage_weite=1100.0,         # seit 0.34.133 kleiner (vorher 1600: fast jeder kam zu jedem Kampf)
     kampf_zulauf=3,            # so viele Bots gehen hoechstens zugleich zu einem gemeldeten Kampf
+    fahrer_weite=4000.0,       # so weit faehrt ein Fahrer ohne Auftrag zu einem gemeldeten Kampf (seit 0.34.201)
+    fahrer_neu=6.0,            # so oft fragt ein Fahrer ohne Auftrag neu, wohin (s, seit 0.34.201)
     fahrzeug_zuletzt=20.0,     # so lange nach dem Aussteigen gehoert ein Wagen noch der Seite seines Fahrers (Punkte)
     zulauf_halten=25.0,        # so lange gilt die Zusage eines Bots fuer einen Kampf (s)
     stosstrupp=0.25,           # dieser Anteil zieht ohne Umweg ueber die Mitte zur Basis der anderen
@@ -2029,7 +2031,18 @@ LUFT_ZIELEN = dict(
     # Kanone und Raketen des Kampfhelis auf ein Luftziel (seit 0.34.196): so
     # viel ihres Schadens am Boden. Voll war ein Heli-Duell nach 3 s vorbei -
     # zu kurz, um es zu sehen oder auszuweichen.
-    heli_waffen=0.45)
+    heli_waffen=0.45,
+    # Bis zu diesem Abstand vom Heli am Boden zielt ein Bot auf sein Bild
+    # (bots.luft_punkt, wie seit 0.34.196). Gegen das wilde Drehen unter dem
+    # Heli (gemeldet 0.34.201) half das Weiterruecken nicht messbar - das tun
+    # der gleitende Zielfehler und `nah_mindest`; ein Punkt weit daneben
+    # bleibt, wo er ist.
+    bot_bild_weite=90.0,
+    # Steht der Heli fast ueber dem Schuetzen, liegt der Punkt am Boden unter
+    # ihm dicht vor seinen Fuessen - jede kleine Bewegung drehte die Figur
+    # einmal um sich selbst (gemeldet 0.34.201). Naeher als `nah_mindest` px
+    # wird er in Richtung des Bilds hinausgeschoben.
+    nah_mindest=44.0)
 
 # Fliegende Helis stossen aneinander (seit 0.34.196, gemeldet: "zwei Helis
 # fliegen einfach uebereinander, das ist sloppy"). Jeder ist ein Kreis von
@@ -2913,7 +2926,13 @@ WERFER = dict(
                sicht=420.0, verraten=6.0, hoch=150.0, pruefen=0.4,
                # Die Rohre laden einzeln wieder (seit 0.34.120): das erste `nachladen_ab`
                # Sekunden nach dem letzten Start, dann je `nachladen_je` Sekunden eines.
-               nachladen_ab=3.0, nachladen_je=1.75, reihenfolge=(0, 3, 1, 4, 2, 5)),
+               nachladen_ab=3.0, nachladen_je=1.75, reihenfolge=(0, 3, 1, 4, 2, 5),
+               # Mehrere Werfer einer Seite verteilen sich (seit 0.34.201, gemeldet:
+               # "schiessen immer auf die exakt selbe Position"): ein Ziel, das ein
+               # anderer Werfer der Seite vor hoechstens `belegt` s gewaehlt hat, zaehlt
+               # `belegt_abzug` Gegner weniger; liegt das beste trotzdem dort, schiesst
+               # er um `versatz` mal streu daneben, jeder Werfer in seine Richtung.
+               belegt=8.0, belegt_abzug=3.0, versatz=1.1),
     # Wohin er schiessen darf (seit 0.34.135, gewuenscht: "ueberall in die
     # aufgedeckten Bereiche des ganzen Teams", etwas ueber die Sicht hinaus):
     # um jeden eigenen Kaempfer SCHLACHT karte_sicht + sicht_rand, um jeden
@@ -3103,7 +3122,17 @@ KAMPFHELI = dict(
                      # Ein Volltreffer nimmt einem Panzer rund 600 von 950: zwei
                      # Lenkraketen fuer einen Panzer.
                      radius=36.0, schaden=110.0, fahrzeug=300.0, volltreffer=1.5,
-                     nachladen_luft=12.0, nachladen_boden=1.5),
+                     nachladen_luft=12.0, nachladen_boden=1.5,
+                     # [F] halten (seit 0.34.201, gewuenscht: "wie das Targeting vom
+                     # Raketenwerfer"): laenger als `tipp` gehalten erfasst er das
+                     # Fahrzeug am Zeiger (im Umkreis `fang`) in `dauer` Sekunden; beim
+                     # Loslassen fliegt die Rakete ihm nach. Kurz getippt wie bisher.
+                     # Ohne Sicht auf den Zeiger haelt die Erfassung noch `halten` s.
+                     erfassen=dict(tipp=0.22, dauer=0.8, fang=150.0, halten=0.45),
+                     # Abgeworfen faellt sie erst `fall` Sekunden vom Traeger, dann
+                     # zuendet der Motor - wie beim Werfer: sauber eindrehen statt
+                     # sofort scharf abzuknicken (lenken steigt in `eindrehen` s an).
+                     fall=0.12, eindrehen=0.35),
     # Wie gross die Einschlaege aussehen (seit 0.34.188, effekte.rakete_einschlag;
     # 1.0 = eine Rakete der Salve). Nur das Bild, nicht der Schaden.
     einschlag_rakete=1.0,
@@ -3590,6 +3619,10 @@ BOTS = dict(
     # Kreis von `luft_fehler` mal dem Zielradius (nicht zu stark).
     luft_weite=560.0, luft_takt=0.3, luft_reaktion=0.4, luft_stoss=(0.6, 0.9),
     luft_fehler=2.2,
+    # Der Fehler wandert (seit 0.34.201): alle `luft_fehler_takt` s ein neuer
+    # Punkt im Kreis, dorthin gleitet er in `luft_fehler_gleiten` s. Vorher je
+    # Schritt neu gewuerfelt - die Figur drehte sich dabei wild hin und her.
+    luft_fehler_takt=0.35, luft_fehler_gleiten=0.2,
     # Zielerfassung mit dem Einwegwerfer (seit 0.34.193): ein Bot haelt die
     # rechte Maustaste wie ein Mensch und schiesst erst, wenn sie steht. Ein
     # Fahrzeug am Boden nimmt er nach `erfassen_geduld` s auch ungelenkt; einen
@@ -5609,7 +5642,7 @@ WAFFEN = {
     "scharf": dict(
         art="schuss",
         name="SCHARFSCHÜTZE",
-        schaden=98.0,
+        schaden=80.0,                 # seit 0.34.201 (vorher 98, gewuenscht: "80 Schaden reicht")
         takt=1.20,
         magazin=5,
         nachladen=2.7,
@@ -6650,12 +6683,24 @@ TRUPP_VORLAGEN = {
 # darum stehen sie nur im Spawner und gehen nicht ueber das Netz.
 AUSRUESTUNG = dict(
     sandsack=dict(leben=320.0, radius=11.0, stuecke=3, abstand=20.0),
-    stacheldraht=dict(laenge=64.0, breite=10.0, tempo=0.35, schaden=12.0),
+    stacheldraht=dict(laenge=64.0, breite=10.0, tempo=0.35, schaden=12.0,
+                      # Gelegt wird er seit 0.34.201 am Zeiger (gemeldet: "beim
+                      # Placement wird man immer von ihm getroffen", die Reihe lag
+                      # laengs vor einem): hoechstens `weite` px weit, mindestens
+                      # `nah`, quer zur Linie dorthin - und nie, wo jemand steht.
+                      weite=150.0, nah=46.0),
     sprengfalle=dict(radius=14.0, verzoegerung=0.45, spreng_radius=82.0,
                      schaden=95.0, draht=80.0, sehen=70.0),
-    geschuetz=dict(leben=220.0, radius=10.0, reichweite=430.0, dreh=150.0,
-                   kegel=6.0, takt=0.16, streuung=3.0, schaden=10.0, tempo=640.0,
-                   magazin=60, nachladen=4.0),
+    # Die Selbstschussanlage. Seit 0.34.201 deutlich schwaecher (gemeldet: "viel
+    # zu stark, hat viel zu viele Leben und schiesst zu schnell, zu stark,
+    # kann sich zu viel drehen"; vorher leben 220, reichweite 430, dreh 150,
+    # takt 0.16, streuung 3, schaden 10, magazin 60, nachladen 4): sie deckt
+    # nur noch `bogen` Grad vor sich (wohin sie beim Aufstellen schaute) -
+    # von der Seite und von hinten kommt man an sie heran. Bots beschiessen
+    # sie wie einen Gegner (bot_ziel).
+    geschuetz=dict(leben=110.0, radius=10.0, reichweite=360.0, dreh=70.0,
+                   kegel=5.0, takt=0.3, streuung=5.0, schaden=7.0, tempo=640.0,
+                   magazin=24, nachladen=5.0, bogen=150.0),
     kanister=dict(leben=18.0, radius=7.0, brand_radius=74.0, schaden=40.0),
     # Seit 0.34.95 ein weiter Kreis und weiter Blick (vorher 90 und 260,
     # gemeldet: "bringt keinen Vorteil"): sie fliegt ueber ein ganzes
