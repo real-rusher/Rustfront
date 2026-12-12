@@ -3679,8 +3679,16 @@ class BotHirn(Taktik):
                     raus.append((pygame.Vector2(w.pos), K.AUSRUESTUNG["stacheldraht"]["laenge"] / 2 + rand))
                 elif art == "sprengfalle" and getattr(w, "fraktion", "") != k.fraktion \
                         and (w.bild is not None or w.zuendet >= 0.0):
-                    raus.append((pygame.Vector2(w.pos), K.AUSRUESTUNG["sprengfalle"]["spreng_radius"]
-                                 if w.zuendet >= 0.0 else K.AUSRUESTUNG["sprengfalle"]["radius"] + rand))
+                    if w.zuendet >= 0.0:
+                        raus.append((pygame.Vector2(w.pos), K.AUSRUESTUNG["sprengfalle"]["spreng_radius"]))
+                    elif getattr(w, "ausloeser", "") == "draht":
+                        # Den ganzen Draht meiden (seit 0.34.202): Kreise an
+                        # den Enden und dazwischen, nicht nur um die Mitte.
+                        p0, p1 = w.draht_enden()
+                        for t in (0.0, 0.25, 0.5, 0.75, 1.0):
+                            raus.append((p0 + (p1 - p0) * t, 12.0 + rand))
+                    else:
+                        raus.append((pygame.Vector2(w.pos), K.AUSRUESTUNG["sprengfalle"]["radius"] + rand))
                 continue
             d = getattr(w, "daten", None)
             if not isinstance(d, dict) or not hasattr(w, "zuenden"):

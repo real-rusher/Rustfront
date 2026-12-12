@@ -140,17 +140,54 @@ class Stacheldraht(Ausruestung):
                 a.schaden(d["schaden"] * dt, None, None)
 
 
-def stacheldraht_lage(pos, zeiger, winkel: float = 0.0):
-    """(Mitte, Winkel) des Drahts am Zeiger - ohne zu pruefen, ob er passt
-    (fuer die Vorschau, Gefecht._draht_vorschau)."""
-    d = A["stacheldraht"]
+def _quer_am_zeiger(pos, zeiger, winkel: float, nah: float, weite: float):
+    """(Mitte, Winkel quer zur Linie) fuer etwas, das man am Zeiger legt:
+    zwischen `nah` und `weite` Pixel vor einem."""
     pos = pygame.Vector2(pos)
     weg = pygame.Vector2(zeiger) - pos if zeiger is not None else pygame.Vector2(0, 0)
     if weg.length_squared() < 1.0:
         weg = pygame.Vector2(1, 0).rotate(winkel)
     richtung = weg.normalize()
-    mitte = pos + richtung * max(d["nah"], min(d["weite"], weg.length()))
+    mitte = pos + richtung * max(nah, min(weite, weg.length()))
     return mitte, math.degrees(math.atan2(richtung.y, richtung.x)) + 90.0
+
+
+def stacheldraht_lage(pos, zeiger, winkel: float = 0.0):
+    """(Mitte, Winkel) des Drahts am Zeiger - ohne zu pruefen, ob er passt
+    (fuer die Vorschau, Gefecht._draht_vorschau)."""
+    d = A["stacheldraht"]
+    return _quer_am_zeiger(pos, zeiger, winkel, d["nah"], d["weite"])
+
+
+def stolperdraht_lage(pos, zeiger, winkel: float = 0.0):
+    """(Mitte, Winkel der Sprengfalle) eines Stolperdrahts am Zeiger (seit
+    0.34.202). Der Draht der Falle liegt um 90 Grad zu ihrem Winkel gedreht
+    (Sprengfalle.draht_enden) - also ist ihr Winkel die Linie zum Zeiger."""
+    s = A["sprengfalle"]
+    mitte, quer = _quer_am_zeiger(pos, zeiger, winkel, s["draht_nah"], s["draht_weite"])
+    return mitte, quer - 90.0
+
+
+def stolperdraht_platz(welt, pos, ebene: int, zeiger, winkel: float = 0.0):
+    """Wo ein Stolperdraht hinkommt (seit 0.34.202): wie beim Stacheldraht am
+    Zeiger, quer zur Linie dorthin. (Mitte, Winkel) oder None: Wand oder Loch
+    unter dem Draht, keine Sicht, oder es steht schon jemand darauf."""
+    pos = pygame.Vector2(pos)
+    mitte, w = stolperdraht_lage(pos, zeiger, winkel)
+    probe = Sprengfalle(mitte, ebene, "neutral", w, "draht")
+    p0, p1 = probe.draht_enden()
+    for t in (0.0, 0.25, 0.5, 0.75, 1.0):
+        if not welt.frei(p0 + (p1 - p0) * t, 3.0, ebene, True):
+            return None
+    if not welt.sicht_frei(pos, mitte, ebene):
+        return None
+    for a in welt.nahe(mitte, A["sprengfalle"]["draht"], ebene):
+        if (not getattr(a, "lebt", False) or getattr(a, "ist_ausruestung", False)
+                or getattr(a, "fraktion", "") == "geschoss"):
+            continue
+        if probe._beruehrt(a):
+            return None
+    return mitte, w
 
 
 def stacheldraht_platz(welt, pos, ebene: int, zeiger, winkel: float = 0.0):
@@ -181,13 +218,18 @@ def stacheldraht_platz(welt, pos, ebene: int, zeiger, winkel: float = 0.0):
 # ── Fallen ─────────────────────────────────────────────────────────────
 
 class Sprengfalle(Ausruestung):
-    """Eine versteckte Ladung mit Ausloeser: Druckplatte im Boden oder ein
-    Draht. Aus der Naehe zu sehen (`sehen`), ein Schlag mit dem Brecheisen
-    entschaerft sie (Spieler.schlagen fragt `entschaerfen`). Wer den
-    Ausloeser spuert, hat einen Augenblick zum Wegspringen."""
+    """Eine versteckte Ladung mit Ausloeser: Druckplatte im Boden (eine
+    Tellermine) oder ein Stolperdraht zwischen zwei Pfloecken. Aus der Naehe
+    zu sehen (`sehen`, beim Draht vom ganzen Draht aus), frisch gelegt eine
+    Weile fuer alle (`zeigen`), ein Schlag mit dem Brecheisen entschaerft sie
+    (Spieler.schlagen fragt `entschaerfen`). Wer den Ausloeser spuert, hat
+    einen Augenblick zum Wegspringen - die Falle blinkt dann rot."""
 
     trefferbar = False
     schiebt = False
+    # Kein runder Schatten (seit 0.34.202): er lag auch unter der versteckten
+    # Falle und verriet sie - und flach im Boden wirft sie keinen.
+    schatten = False
 
     def __init__(self, pos, ebene: int, fraktion: str, winkel: float = 0.0,
                  ausloeser: str = "platte") -> None:
@@ -198,18 +240,29 @@ class Sprengfalle(Ausruestung):
         self.bild = None
         self.zuendet = -1.0          # >= 0: so lange noch bis zum Knall
         self.entschaerft = False
+        # Wer sie mit C legt, sieht sie eine Weile (klassen.faehigkeit_nutzen
+        # setzt `zeigen`); aus dem Spawner liegt sie gleich versteckt.
+        self.zeigen_rest = 0.0
 
     def draht_enden(self):
         h = pygame.Vector2(A["sprengfalle"]["draht"] / 2, 0).rotate(self.winkel + 90)
         return self.pos - h, self.pos + h
 
-    def _beruehrt(self, a) -> bool:
-        s = A["sprengfalle"]
+    def abstand(self, punkt) -> float:
+        """Wie weit `punkt` vom Ausloeser ist: bei der Platte von ihrer
+        Mitte, beim Draht vom naechsten Punkt des Drahts."""
+        punkt = pygame.Vector2(punkt)
         if self.ausloeser == "draht":
             p0, p1 = self.draht_enden()
             weg = p1 - p0
-            t = max(0.0, min(1.0, (a.pos - p0).dot(weg) / max(1.0, weg.length_squared())))
-            return (p0 + weg * t).distance_to(a.pos) <= a.radius + 2.0
+            t = max(0.0, min(1.0, (punkt - p0).dot(weg) / max(1.0, weg.length_squared())))
+            return (p0 + weg * t).distance_to(punkt)
+        return punkt.distance_to(self.pos)
+
+    def _beruehrt(self, a) -> bool:
+        s = A["sprengfalle"]
+        if self.ausloeser == "draht":
+            return self.abstand(a.pos) <= a.radius + 2.0
         return a.pos.distance_to(self.pos) <= s["radius"] + a.radius
 
     def entschaerfen(self) -> None:
@@ -220,16 +273,24 @@ class Sprengfalle(Ausruestung):
             self.welt.klang("aufheben", 0.6, self.pos, self.ebene)
 
     def gesehen(self) -> bool:
-        """Steht eine Figur nahe genug, um sie zu entdecken?"""
+        """Steht eine Figur nahe genug, um sie zu entdecken? Beim Draht zaehlt
+        der ganze Draht (seit 0.34.202; vorher nur die Ladung an seiner Mitte -
+        wer an ein Ende kam, sah nichts und lief hinein)."""
         s = A["sprengfalle"]
-        return any(hasattr(a, "medkits") and a.lebt and a.pos.distance_to(self.pos) <= s["sehen"]
-                   for a in self.welt.nahe(self.pos, s["sehen"], self.ebene))
+        weit = s["sehen"] + (s["draht"] / 2.0 if self.ausloeser == "draht" else 0.0)
+        return any(hasattr(a, "medkits") and a.lebt and self.abstand(a.pos) <= s["sehen"]
+                   for a in self.welt.nahe(self.pos, weit, self.ebene))
 
     def schritt(self, dt: float) -> None:
         super().schritt(dt)
         s = A["sprengfalle"]
-        # Versteckt: zu sehen nur aus der Naehe (und im Testmodus in INFO).
-        self.bild = self._bild if self.gesehen() or self.zuendet >= 0.0 else None
+        # Versteckt: zu sehen nur aus der Naehe (und im Testmodus in INFO),
+        # frisch gelegt eine Weile fuer alle. Scharf blinkt sie.
+        self.zeigen_rest = max(0.0, self.zeigen_rest - dt)
+        if self.zuendet >= 0.0:
+            self.bild = self._bild + ("_scharf" if int(self.zuendet / s["blinken"]) % 2 == 0 else "")
+        else:
+            self.bild = self._bild if self.zeigen_rest > 0.0 or self.gesehen() else None
         if self.zuendet >= 0.0:
             self.zuendet -= dt
             if self.zuendet <= 0.0:

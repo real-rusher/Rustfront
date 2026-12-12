@@ -755,8 +755,10 @@ BILD_MASS = {
     "funkmast_blau":    (30, 30),
     "kanister":         (12, 16),
     "stacheldraht":     (64, 10),
-    "sprengfalle_platte": (12, 12),
-    "sprengfalle_draht": (10, 8),
+    "sprengfalle_platte": (16, 16),        # seit 0.34.202 eine Tellermine (vorher 12 x 12)
+    "sprengfalle_platte_scharf": (16, 16),
+    "sprengfalle_draht": (12, 84),         # seit 0.34.202 mit dem Draht im Bild (vorher 10 x 8)
+    "sprengfalle_draht_scharf": (12, 84),
     "sanitasche":       (12, 10),
     "kugelblitz_flug":  (15, 15),   # Kugelblitz
     "haftladung_flug":  (9, 9),     # Haftladung im Flug und klebend (seit 0.34.65)
@@ -6565,7 +6567,7 @@ KLASSEN = {
                     waffen=("schrot", "autoschrot", "sturm", "nagler", "bolzer", "einwegwerfer"),
                     plaetze=("haupt", "seite", "spezial"),
                     wuerfe=("c4", "haftladung", "granate"), fahrzeug=1.2,
-                    faehigkeit=(("sprengfalle", 25.0), ("sandsackwand", 30.0))),
+                    faehigkeit=(("sprengfalle", 25.0), ("stolperdraht", 30.0), ("sandsackwand", 30.0))),
     "panzerjaeger": dict(name="PANZERJÄGER", text="Gegen Fahrzeuge gebaut",
                          waffen=("mp", "unterhebel", "repetierer", "panzerbuechse",
                                  "einwegwerfer", "raketenbuendel"),
@@ -6690,7 +6692,13 @@ AUSRUESTUNG = dict(
                       # `nah`, quer zur Linie dorthin - und nie, wo jemand steht.
                       weite=150.0, nah=46.0),
     sprengfalle=dict(radius=14.0, verzoegerung=0.45, spreng_radius=82.0,
-                     schaden=95.0, draht=80.0, sehen=70.0),
+                     schaden=95.0, draht=80.0, sehen=70.0,
+                     # Seit 0.34.202: der Stolperdraht wird am Zeiger gespannt
+                     # (quer zur Linie dorthin, `draht_nah` bis `draht_weite`
+                     # px weit), eine frisch gelegte Falle ist `zeigen` s lang
+                     # fuer alle zu sehen (man weiss, wo sie liegt), und scharf
+                     # blinkt sie alle `blinken` s.
+                     draht_weite=130.0, draht_nah=40.0, zeigen=3.0, blinken=0.1),
     # Die Selbstschussanlage. Seit 0.34.201 deutlich schwaecher (gemeldet: "viel
     # zu stark, hat viel zu viele Leben und schiesst zu schnell, zu stark,
     # kann sich zu viel drehen"; vorher leben 220, reichweite 430, dreh 150,
@@ -7175,7 +7183,7 @@ def alles_waffen() -> list:
 # Werkzeug die Pause bis zum naechsten (s), wie bei den Klassen.
 WERKZEUGE = (
     ("sandsackwand", 30.0), ("munitionskiste", 40.0), ("sanitasche", 25.0),
-    ("stacheldraht", 30.0), ("sprengfalle", 25.0), ("kraehenfuesse", 25.0),
+    ("stacheldraht", 30.0), ("sprengfalle", 25.0), ("stolperdraht", 30.0), ("kraehenfuesse", 25.0),
     ("kanister", 25.0), ("horchposten", 45.0), ("drohne", 45.0), ("geschuetz", 70.0),
 )
 

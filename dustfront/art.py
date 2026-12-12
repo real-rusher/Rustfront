@@ -1811,24 +1811,72 @@ def _stacheldraht():
     return s
 
 
+def _tellermine(scharf: bool) -> pygame.Surface:
+    """Die Druckplatte (seit 0.34.202 neu, gewuenscht: "Sprengfallen gefallen
+    mir visuell ueberhaupt nicht"): eine vergrabene Tellermine - ein Ring
+    aufgeworfener Erde, darin der Deckel mit Druckstift. Scharf leuchtet der
+    Stift rot."""
+    s = _flaeche(16, 16)
+    r = random.Random(69)
+    for _ in range(60):
+        a = r.uniform(0.0, 2.0 * math.pi)
+        d = r.uniform(5.0, 7.6)
+        farbe = r.choice(((92, 80, 58), (104, 90, 64), (80, 70, 50), (116, 102, 74)))
+        s.set_at((int(8 + math.cos(a) * d), int(8 + math.sin(a) * d)), farbe + (230,))
+    pygame.draw.circle(s, (58, 62, 46), (8, 8), 5)
+    pygame.draw.circle(s, (72, 78, 58), (8, 8), 4)
+    pygame.draw.circle(s, (48, 52, 38), (8, 8), 4, 1)
+    for p in ((6, 5), (5, 6), (7, 5)):
+        s.set_at(p, (98, 104, 80))                 # Lichtkante oben links
+    for p in ((10, 10), (4, 9), (11, 6)):
+        s.set_at(p, (96, 84, 60))                  # Erde auf dem Deckel
+    pygame.draw.rect(s, (230, 60, 40) if scharf else (40, 42, 32), (7, 7, 2, 2))
+    s.set_at((8, 7), (255, 200, 160) if scharf else (150, 150, 130))
+    return s
+
+
+def _stolperdraht(scharf: bool) -> pygame.Surface:
+    """Der Stolperdraht (seit 0.34.202 mit Draht im Bild - vorher sah man nur
+    die Ladung, und keiner verstand die Falle): zwei Pfloecke, dazwischen ein
+    duenner, leicht durchhaengender Draht, am einen Pflock die Ladung.
+    Senkrecht gezeichnet: um den Winkel der Falle gedreht liegt er dort, wo
+    er ausloest (ausruestung.Sprengfalle.draht_enden)."""
+    lang = int(K.AUSRUESTUNG["sprengfalle"]["draht"])
+    s = _flaeche(12, lang + 4)
+    x, oben, unten = 6, 2, lang + 1
+    for y in range(oben + 2, unten - 1):
+        dx = int(round(math.sin((y - oben) / float(unten - oben) * math.pi) * 0.8))
+        s.set_at((x + dx, y), (240, 240, 226, 220) if y % 7 == 0 else (196, 196, 184, 150))
+    for y in (oben, unten - 2):
+        pygame.draw.rect(s, (88, 64, 40), (x - 1, y, 3, 3))
+        s.set_at((x - 1, y), (120, 92, 60))
+    pygame.draw.rect(s, (70, 78, 48), (x + 1, oben, 5, 7))
+    pygame.draw.rect(s, (90, 98, 62), (x + 2, oben + 1, 2, 5))
+    pygame.draw.line(s, (40, 44, 30), (x + 1, oben + 3), (x + 5, oben + 3))
+    s.set_at((x + 3, oben), (255, 80, 50) if scharf else (150, 150, 130))
+    if scharf:
+        s.set_at((x + 4, oben), (230, 60, 40))
+    return s
+
+
 @platzhalter("sprengfalle_platte")
 def _sprengfalle_platte():
-    """Die Druckplatte im Boden (seit 0.34.69), nur aus der Naehe zu sehen."""
-    s = _flaeche(12, 12)
-    pygame.draw.rect(s, (74, 70, 52), (1, 1, 10, 10))
-    pygame.draw.rect(s, (96, 92, 70), (3, 3, 6, 6))
-    s.set_at((6, 6), (200, 60, 40))
-    return s
+    return _tellermine(False)
+
+
+@platzhalter("sprengfalle_platte_scharf")
+def _sprengfalle_platte_scharf():
+    return _tellermine(True)
 
 
 @platzhalter("sprengfalle_draht")
 def _sprengfalle_draht():
-    """Die Ladung des Stolperdrahts (seit 0.34.69)."""
-    s = _flaeche(10, 8)
-    pygame.draw.rect(s, (84, 92, 58), (0, 1, 10, 6))
-    pygame.draw.rect(s, (60, 66, 42), (2, 2, 6, 4))
-    s.set_at((9, 4), (200, 200, 190))
-    return _rand(s, (16, 12, 8))
+    return _stolperdraht(False)
+
+
+@platzhalter("sprengfalle_draht_scharf")
+def _sprengfalle_draht_scharf():
+    return _stolperdraht(True)
 
 
 @platzhalter("sanitasche")

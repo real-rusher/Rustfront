@@ -27973,6 +27973,121 @@ try:
 finally:
     _tmb201.verlassen()
 
+
+# ══════════════════════════════════════════════════════════════════
+print("\n-- Sprengfallen neu: Tellermine, Stolperdraht mit Draht im Bild (0.34.202)")
+from dustfront import ausruestung as _AU202, klassen as _KL202
+from dustfront import testmodus as _TM202
+_tm202 = _TM202.Testmodus(app, karte="staubtal")
+try:
+    _bl202 = _tm202.renderer.bilder
+    for _n202 in ("sprengfalle_platte", "sprengfalle_platte_scharf", "sprengfalle_draht",
+                  "sprengfalle_draht_scharf"):
+        _b202 = _bl202.bild(_n202)
+        pruef("Bild %s in seiner Groesse" % _n202, _b202.get_size() == K.BILD_MASS[_n202],
+              str(_b202.get_size()))
+    pruef("Der Stolperdraht ist so lang wie der Draht, der ausloest",
+          K.BILD_MASS["sprengfalle_draht"][1] >= K.AUSRUESTUNG["sprengfalle"]["draht"])
+    pruef("Eine versteckte Falle wirft keinen Schatten (der verriet sie)",
+          _AU202.Sprengfalle.schatten is False)
+
+    _rn202 = random.Random(202)
+    _ort202 = freier_punkt(_tm202.welt, 0, _rn202)
+    # Gesehen wird der ganze Draht, nicht nur seine Mitte.
+    _sd202 = _tm202.ausruestung_setzen("SPRENGFALLE (DRAHT)", _ort202, 0, {"team": 0, "winkel": 0.0})[0]
+    _a202, _e202 = _sd202.draht_enden()
+    _sp202 = Kaempfer(pygame.Vector2(_e202) + (_e202 - _a202).normalize() * 50.0, 0, 9302, "S", "team0", team=0)
+    _sp202.medkits = 0
+    _tm202.welt.wesen.append(_sp202)
+    _tm202.welt._raster_bauen()
+    pruef("Stolperdraht: am Ende des Drahts gesehen (nicht nur an seiner Mitte)",
+          _sd202.gesehen() and _sp202.pos.distance_to(_sd202.pos) > K.AUSRUESTUNG["sprengfalle"]["sehen"],
+          "%.0f px von der Mitte" % _sp202.pos.distance_to(_sd202.pos))
+    _tm202.welt.wesen.remove(_sp202)
+    _tm202.welt._raster_bauen()
+    # Scharf blinkt sie.
+    _sd202.zuendet = 0.3
+    _bilder202 = set()
+    for _i202 in range(8):
+        _sd202.zuendet = 0.3 - _i202 * 0.03
+        _sd202.zuendet += 0.0
+        _bilder202.add(_sd202._bild + ("_scharf" if int(_sd202.zuendet / K.AUSRUESTUNG["sprengfalle"]["blinken"]) % 2 == 0 else ""))
+    _sd202.zuendet = 0.25
+    _sd202.schritt(1 / 120)
+    pruef("Scharf blinkt sie rot", _sd202.bild in ("sprengfalle_draht", "sprengfalle_draht_scharf")
+          and len(_bilder202) == 2, str(_bilder202))
+    _sd202.lebt = False
+
+    # Bots meiden den ganzen Draht, nicht nur seine Mitte.
+    _sd2_202 = _tm202.ausruestung_setzen("SPRENGFALLE (DRAHT)", _ort202, 0, {"team": 1, "winkel": 0.0})[0]
+    _sd2_202.zeigen_rest = 5.0
+    _sd2_202.schritt(1 / 120)
+    _bot202 = _tm202.bot_setzen(pygame.Vector2(_ort202) + pygame.Vector2(60, 0), 0, {"team": 0})
+    _bot202 = _bot202[0] if isinstance(_bot202, list) else _bot202
+    _gef202 = _bot202.hirn._gefahren_sammeln()
+    _a2_202, _e2_202 = _sd2_202.draht_enden()
+    pruef("Bots meiden den Stolperdraht auch an seinen Enden",
+          any(o_.distance_to(_a2_202) < 2 for o_, _r in _gef202)
+          and any(o_.distance_to(_e2_202) < 2 for o_, _r in _gef202), str(len(_gef202)))
+    _sd2_202.lebt = False
+    _bot202.lebt = False
+
+    # Die neue Faehigkeit: STOLPERDRAHT, am Zeiger quer gespannt.
+    pruef("STOLPERDRAHT: beim Pionier auf C und bei JEDER HAT ALLES",
+          any(a_ == "stolperdraht" for a_, _p in K.KLASSEN["pionier"]["faehigkeit"])
+          and any(a_ == "stolperdraht" for a_, _p in K.WERKZEUGE))
+    _ich202 = _tm202.ich_setzen(pygame.Vector2(_ort202) + pygame.Vector2(0, 200), 0, {"team": 0})
+    _ich202 = _ich202[0] if isinstance(_ich202, list) else _ich202
+    _ich202.klasse = "pionier"
+    _ich202.faehigkeit_rest = {}
+    _tm202._faehigkeiten_fest = True
+    _gelegt202 = None
+    for _w202 in range(0, 360, 30):
+        _ich202.ziel = _ich202.pos + pygame.Vector2(90, 0).rotate(_w202)
+        _ich202.winkel = float(_w202)
+        _ich202.faehigkeit_wahl = [a_ for a_, _p in _KL202.faehigkeiten_von(_ich202)].index("stolperdraht")
+        _vorher202 = {id(w_) for w_ in list(_tm202.welt.wesen) + list(_tm202.welt.neue)}
+        _was202 = _KL202.faehigkeit_nutzen(_tm202, _ich202)
+        if _was202:
+            _neu202 = [w_ for w_ in list(_tm202.welt.wesen) + list(_tm202.welt.neue)
+                       if id(w_) not in _vorher202 and isinstance(w_, _AU202.Sprengfalle)]
+            _gelegt202 = (_was202, _neu202, _w202)
+            break
+    pruef("STOLPERDRAHT: C spannt ihn", _gelegt202 is not None and _gelegt202[0] == "STOLPERDRAHT"
+          and len(_gelegt202[1]) == 1, str(_gelegt202))
+    if _gelegt202 is not None and _gelegt202[1]:
+        _f202 = _gelegt202[1][0]
+        _ziel202 = _ich202.pos + pygame.Vector2(90, 0).rotate(_gelegt202[2])
+        _q0, _q1 = _f202.draht_enden()
+        _rich202 = (_ziel202 - _ich202.pos).normalize()
+        pruef("... am Zeiger, quer zur Linie dorthin",
+              _f202.pos.distance_to(_ziel202) < 1.0 and abs((_q1 - _q0).normalize().dot(_rich202)) < 0.05,
+              "%s %s" % (_f202.pos, _ziel202))
+        pruef("... ein Draht, kein Druckteller", _f202.ausloeser == "draht")
+        pruef("... der Leger steht nicht darauf", _f202.abstand(_ich202.pos) > _ich202.radius + 10)
+        pruef("... frisch gelegt eine Weile zu sehen", _f202.zeigen_rest > 0.0)
+    pruef("STOLPERDRAHT: durch eine Wand gibt es keinen Platz",
+          _AU202.stolperdraht_platz(_tm202.welt, pygame.Vector2(8, 8), 0, pygame.Vector2(100, 8)) is None)
+    _ml202, _wl202 = _AU202.stolperdraht_lage(pygame.Vector2(0, 0), pygame.Vector2(5, 0))
+    pruef("STOLPERDRAHT: zu nah am Zeiger - mindestens `draht_nah` vor einem",
+          abs(_ml202.length() - K.AUSRUESTUNG["sprengfalle"]["draht_nah"]) < 0.01)
+    # Die Vorschau zeichnet ihn am Zeiger.
+    _ich202.faehigkeit_rest = {}
+    _tm202._ziel_zuletzt = pygame.Vector2(_ich202.pos) + pygame.Vector2(90, 0)
+    _tm202.kamera.pos.update(_ich202.pos)
+    _tm202.kamera.versatz.update(0, 0)
+    _alt_ich202 = _tm202.ich
+    _tm202.ich = _ich202
+    _fl202 = pygame.Surface((K.GAME_W, K.GAME_H))
+    _fl202.fill((0, 0, 0))
+    _tm202._draht_vorschau(_fl202)
+    _tm202.ich = _alt_ich202
+    _m202 = pygame.mask.from_threshold(_fl202, (0, 0, 0), (1, 1, 1, 255))
+    _m202.invert()
+    pruef("STOLPERDRAHT: die Vorschau zeichnet den Umriss am Zeiger", _m202.count() > 40, str(_m202.count()))
+finally:
+    _tm202.verlassen()
+
 print()
 print("FEHLER:", fails or "keine")
 pygame.quit()

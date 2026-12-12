@@ -8781,30 +8781,41 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         self._draht_vorschau(ziel)
 
     def _draht_vorschau(self, ziel) -> None:
-        """Wo der Stacheldraht hinkaeme (seit 0.34.201): ist er die gewaehlte
-        Faehigkeit, liegt am Zeiger sein Umriss quer zur Linie - hell, wenn er
-        dort hinpasst, rot, wenn nicht (Wand, keine Sicht, jemand steht dort)."""
+        """Wo der Stacheldraht hinkaeme (seit 0.34.201) - oder der Stolperdraht
+        (seit 0.34.202): ist er die gewaehlte Faehigkeit, liegt am Zeiger sein
+        Umriss quer zur Linie - hell, wenn er dort hinpasst, rot, wenn nicht
+        (Wand, keine Sicht, jemand steht dort)."""
         ich = self.ich
         if (ich is None or not ich.lebt or getattr(ich, "am_boden", False)
                 or getattr(ich, "im_fahrzeug", False) or not getattr(self, "faehigkeiten_an", False)
                 or self._ziel_zuletzt is None):
             return
         wahl = klassen_modul.faehigkeit_gewaehlt(ich)
-        if not wahl or wahl[0] != "stacheldraht":
+        if not wahl or wahl[0] not in ("stacheldraht", "stolperdraht"):
             return
+        art = wahl[0]
         from . import ausruestung as ausruestung_modul
-        mitte, winkel = ausruestung_modul.stacheldraht_lage(ich.pos, self._ziel_zuletzt, ich.winkel)
-        passt = ausruestung_modul.stacheldraht_platz(self.welt, ich.pos, ich.ebene,
-                                                     self._ziel_zuletzt, ich.winkel) is not None
-        bereit = (getattr(ich, "faehigkeit_rest", {}) or {}).get("stacheldraht", 0.0) <= 0.0
-        d = K.AUSRUESTUNG["stacheldraht"]
+        if art == "stacheldraht":
+            mitte, winkel = ausruestung_modul.stacheldraht_lage(ich.pos, self._ziel_zuletzt, ich.winkel)
+            passt = ausruestung_modul.stacheldraht_platz(self.welt, ich.pos, ich.ebene,
+                                                         self._ziel_zuletzt, ich.winkel) is not None
+            d = K.AUSRUESTUNG["stacheldraht"]
+            lang, breit, laengs_winkel, bildname = d["laenge"], d["breite"], winkel, "stacheldraht"
+        else:
+            mitte, winkel = ausruestung_modul.stolperdraht_lage(ich.pos, self._ziel_zuletzt, ich.winkel)
+            passt = ausruestung_modul.stolperdraht_platz(self.welt, ich.pos, ich.ebene,
+                                                         self._ziel_zuletzt, ich.winkel) is not None
+            # Der Draht liegt um 90 Grad zum Winkel der Falle (Sprengfalle.draht_enden).
+            lang, breit = K.AUSRUESTUNG["sprengfalle"]["draht"], 8.0
+            laengs_winkel, bildname = winkel + 90.0, "sprengfalle_draht"
+        bereit = (getattr(ich, "faehigkeit_rest", {}) or {}).get(art, 0.0) <= 0.0
         p = self.kamera.zu_bild(mitte)
-        laengs = pygame.Vector2(d["laenge"] / 2.0, 0).rotate(winkel)
-        quer = pygame.Vector2(0, d["breite"] / 2.0).rotate(winkel)
+        laengs = pygame.Vector2(lang / 2.0, 0).rotate(laengs_winkel)
+        quer = pygame.Vector2(0, breit / 2.0).rotate(laengs_winkel)
         ecken = [p + laengs + quer, p + laengs - quer, p - laengs - quer, p - laengs + quer]
         farbe = (236, 220, 150) if passt and bereit else ((236, 178, 62) if passt else (230, 80, 60))
         if passt:
-            bild = self.renderer.bilder.gedreht("stacheldraht", winkel).copy()
+            bild = self.renderer.bilder.gedreht(bildname, winkel).copy()
             bild.set_alpha(110 if bereit else 60)
             ziel.blit(bild, bild.get_rect(center=(int(p.x), int(p.y))))
         pygame.draw.lines(ziel, farbe, True, [(int(e.x), int(e.y)) for e in ecken], 1)

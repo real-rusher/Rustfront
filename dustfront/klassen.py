@@ -215,6 +215,7 @@ FAEHIGKEIT_ARTEN = {
     "geschuetz": "SELBSTSCHUSSANLAGE",
     "horchposten": "HORCHPOSTEN",
     "sprengfalle": "SPRENGFALLE (PLATTE)",
+    "stolperdraht": "SPRENGFALLE (DRAHT)",
     "sandsackwand": "SANDSACKWAND",
     "kanister": "BENZINKANISTER",
     "drohne": "SPÄHDROHNE",
@@ -229,6 +230,7 @@ FAEHIGKEIT_NAMEN = {
     "sprengfalle": "SPRENGFALLE", "sandsackwand": "SANDSACKWAND",
     "kanister": "BENZINKANISTER", "drohne": "SPÄHDROHNE",
     "stacheldraht": "STACHELDRAHT", "kraehenfuesse": "KRÄHENFÜSSE",
+    "stolperdraht": "STOLPERDRAHT",
 }
 
 
@@ -256,11 +258,24 @@ def faehigkeit_nutzen(gefecht, k) -> str:
                 gefecht.hinweis = "STACHELDRAHT: KEIN PLATZ"
             return ""
         vorn, winkel = platz
+    if art == "stolperdraht":
+        # Wie der Stacheldraht am Zeiger, quer davor (seit 0.34.202): so sieht
+        # man, wohin der Draht kommt, und er liegt quer zum Weg der Gegner.
+        platz = ausruestung.stolperdraht_platz(gefecht.welt, k.pos, k.ebene, getattr(k, "ziel", None), k.winkel)
+        if platz is None:
+            if k is getattr(gefecht, "ich", None):
+                gefecht.hinweis = "STOLPERDRAHT: KEIN PLATZ"
+            return ""
+        vorn, winkel = platz
     if art == "kraehenfuesse":
         gefecht.welt.naegel.append(Nagelfeld(vorn, k.ebene, von=k))
     else:
         for ding in ausruestung.bauen(FAEHIGKEIT_ARTEN[art], vorn, k.ebene, k.fraktion, winkel):
             ding.besitzer = k          # die Drohne kreist um ihn (seit 0.34.96)
+            if hasattr(ding, "zeigen_rest"):
+                # Eine frisch gelegte Falle ist kurz zu sehen (seit 0.34.202):
+                # man weiss, wo sie liegt.
+                ding.zeigen_rest = K.AUSRUESTUNG["sprengfalle"]["zeigen"]
             gefecht.welt.dazu(ding)
     k.faehigkeit_rest[art] = pause
     gefecht.welt.klang("aufheben", 0.6, k.pos, k.ebene)
