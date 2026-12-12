@@ -3168,17 +3168,23 @@ class BotHirn(Taktik):
             if b.schuetze is None:
                 self._heli_waffen(b, ein, z)          # allein: er schiesst selbst
             return ein
+        ankommen = kb["ankommen"]
         if heim:
             ziel = pygame.Vector2(basis)
         else:
             ziel = self.__dict__.get("_flug_ziel")
             kgl = b.__dict__.get("kolonne")
             if kgl is not None and kgl.team == k.team:
-                # UEBERFALL (seit 0.34.195): ueber der Kolonne, ihr Platz kommt oft neu.
+                # UEBERFALL (seit 0.34.195): ueber der Kolonne, ihr Platz kommt oft
+                # neu. Seit 0.34.205 genauer an ihm (`luft_ankommen`, alle
+                # `luft_neu` s neu): er schwebte sonst irgendwo im Umkreis von
+                # 260 px, oft mitten ueber der Kolonne, und dort kreiste der
+                # Tragschrauber auf seiner Seite durch.
+                ankommen = K.KOLONNE["luft_ankommen"]
                 if ziel is None or jetzt >= self.__dict__.get("_flug_neu", 0.0):
                     ort = kgl.kolonne.luft_ziel(b)
                     self._flug_ziel = ziel = pygame.Vector2(ort if ort is not None else b.pos)
-                    self._flug_neu = jetzt + 2.0
+                    self._flug_neu = jetzt + K.KOLONNE["luft_neu"]
             elif ziel is None or jetzt >= self.__dict__.get("_flug_neu", 0.0):
                 ort = g.front_fahrziel(k) if getattr(g, "front_an", False) else None
                 if ort is None:
@@ -3189,7 +3195,7 @@ class BotHirn(Taktik):
         ziel = self._luft_ausweichen(b, ziel)
         weg = ziel - b.pos
         diff = _winkel_diff(b.winkel, math.degrees(math.atan2(weg.y, weg.x))) if weg.length() > 1.0 else 0.0
-        gas = 1.0 if weg.length() > kb["ankommen"] and abs(diff) < 60.0 else 0.0
+        gas = 1.0 if weg.length() > ankommen and abs(diff) < 60.0 else 0.0
         ein["gl"] = [gas, round(max(-1.0, min(1.0, diff / 20.0)), 2)]
         ein["will"] = [round(b.vorn.x, 2), round(b.vorn.y, 2)]
         ein["ziel"] = [round(b.pos.x + b.vorn.x * 200, 1), round(b.pos.y + b.vorn.y * 200, 1)]

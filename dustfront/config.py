@@ -1558,18 +1558,29 @@ UEBERFALL = dict(
 KOLONNE = dict(
     takt=0.5,                  # so oft beurteilt die Fuehrung die Lage (s)
     # Die Aufstellung von vorn nach hinten: (Rolle, Art). "trupp" ist ein
-    # Trupp zu Fuss, alles andere ein Fahrzeug mit Fahrer.
+    # Trupp zu Fuss, alles andere ein Fahrzeug mit Fahrer. Seit 0.34.205
+    # darf ein Eintrag auch eine REIHE sein - mehrere (Rolle, Art)
+    # nebeneinander, von links nach rechts: jeder Zielwagen faehrt in der
+    # Mitte, links und rechts ein Begleiter. Gewuenscht: "dass diese
+    # Fahrzeuge wirklich immer ... nicht umringt, aber dass halt immer noch
+    # Fahrzeuge neben ihnen fahren" - einspurig schoss ein Jagdpanzer von
+    # der Seite jedes Ziel frei ab. In einer Spur (SPUR HALTEN) fahren die
+    # Reihen wieder hintereinander, links zuerst.
     aufstellung=(
         ("spitze", "krad"), ("spitze", "buggy"),
-        ("vorhut", "trupp"), ("vorhut", "panzer"), ("vorhut", "schreiter"),
-        ("geleit", "panzerwagen"), ("ziel", "trosswagen"), ("flanke", "trupp"),
-        ("flak", "flakwagen"), ("ziel", "funkwagen"), ("reserve", "trupp"),
-        ("schwer", "brecher"), ("geleit", "spulenwagen"), ("ziel", "werfer"), ("flanke", "trupp"),
+        ("vorhut", "trupp"), (("vorhut", "panzer"), ("vorhut", "schreiter")),
+        (("geleit", "panzerwagen"), ("ziel", "trosswagen"), ("geleit", "spulenwagen")),
+        ("flanke", "trupp"),
+        (("flak", "flakwagen"), ("ziel", "funkwagen"), ("schwer", "brecher")),
+        ("reserve", "trupp"),
         # Der Flakpanzer (seit 0.34.203) deckt die hintere Haelfte gegen Flieger.
-        ("flak", "flakpanzer"), ("schwer", "glutstampfer"),
-        ("nachhut", "jagdpanzer"), ("nachhut", "bollwerk"), ("nachhut", "trupp"),
+        (("flak", "flakpanzer"), ("ziel", "werfer"), ("schwer", "glutstampfer")),
+        ("flanke", "trupp"),
+        (("nachhut", "jagdpanzer"), ("nachhut", "bollwerk")), ("nachhut", "trupp"),
         ("luft", "kampfheli"), ("luft", "tragschrauber"),
     ),
+    reihe_quer=80.0,           # so weit nebeneinander fahren die Wagen einer Reihe (Mitte zu Mitte)
+    reihe_abstand=150.0,       # ... und so weit hinter der Reihe davor (Wagen sind bis 96 px lang)
     trupp=5,                   # so viele Mann je Trupp (nach Schwierigkeit mehr oder weniger)
     trupp_je_spieler=0.15,     # ... und so viel Anteil mehr je weiterem Menschen
     # Abstaende in der Reihe (px auf der Route, nach hinten) und zur Seite.
@@ -1578,7 +1589,10 @@ KOLONNE = dict(
     spitze_vor=(300.0, 430.0), # so weit vor der Kolonne fahren Krad und Buggy
     flanke_seite=150.0,        # so weit neben der Strasse gehen die Flankentrupps
     trupp_quer=60.0,           # die Leute eines Trupps in zwei Reihen, so weit auseinander
-    luft_hoehe=260.0,          # so weit seitlich kreisen die Hubschrauber
+    luft_hoehe=260.0,          # so weit seitlich kreisen die Hubschrauber (jeder auf seiner Seite)
+    luft_abstand=320.0,        # ... und so weit nebeneinander fliegen sie zum Feind hin (seit 0.34.205)
+    luft_ankommen=90.0,        # so nah faehrt der Kampfheli an seinen Platz heran (seit 0.34.205) ...
+    luft_neu=0.5,              # ... und holt ihn so oft neu (s)
     # Tempo (px/s), auf das die Spitze der Kolonne zugeht.
     tempo=46.0,                # Marsch
     tempo_kontakt=30.0,        # mit Kontakt an der Seite oder hinten (durchziehen)
@@ -1595,6 +1609,7 @@ KOLONNE = dict(
     abstand_halten=22.0,      # px Rand zu Rand: weniger vor der Nase, und der Wagen wartet
     aufmarsch_dehnung=0.72,   # so eng steht die Reihe am Anfang (1 = Marschabstand)
     platz_nah=26.0,            # so nah am Platz: halten
+    platz_vor=70.0,            # ... und im Fahren auf einen Punkt so weit vor dem Platz zu (seit 0.34.205)
     # Lage: wen die Kolonne kennt und wie gefaehrlich er ist.
     gedaechtnis=9.0,           # so lange bleibt ein gesehener Gegner in der Lage (s)
     fern_ab=650.0,             # weiter weg: ein Schuetze auf Distanz (Scharfschuetze)
@@ -1616,7 +1631,8 @@ KOLONNE = dict(
     feuer_merken=8.0,          # so lange gilt ein Einschlag ohne Schuetzen als Artillerie (s)
     minen_merken=25.0,         # so lange faehrt sie nach einer Sprengfalle vorsichtig (s)
     schirm=170.0,              # so weit ruecken die Begleiter zur bedrohten Seite
-    schirm_ziel=50.0,          # ... und die Zielwagen davon weg
+    schirm_ziel=50.0,          # ... und die Zielwagen davon weg (mit ihrer ganzen Reihe)
+    schirm_reihe=40.0,         # ... der Begleiter neben dem Ziel nur so weit: er bleibt dicht daneben
     # Gegenstoss, Jagd und Verfolgung: wer geht, wie weit, wie lange.
     gegenstoss_weite=520.0,    # Gegner so nah an der Kolonne: die Reserve greift an
     gegenstoss_staerke=1.6,    # ... wenn sie nicht staerker als so viel mal die Reserve sind

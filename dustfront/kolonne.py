@@ -18,7 +18,10 @@ oder ein Trupp zu Fuss), wo sein Platz ist.
 * **Die Reihe**: von vorn nach hinten nach `K.KOLONNE["aufstellung"]`, jedes
   Glied mit Rolle (Spitze, Vorhut, Geleit, Ziel, Flanke, Flak, Reserve,
   Schwer, Nachhut, Luft). Sein Platz ist ein Abstand hinter dem **Kopf** auf
-  der Route und eine Seite quer dazu.
+  der Route und eine Seite quer dazu. Seit 0.34.205 fahren Wagen auch in
+  **Reihen nebeneinander**: jeder Zielwagen in der Mitte, links und rechts
+  ein Begleiter. In einer Spur (Breite 0, SPUR HALTEN) faedeln sie sich
+  hintereinander ein (`einzeln`), fliessend dazwischen.
 * **Fliessend**: Dehnung (Abstaende), Breite (Seiten) und Schirm (wohin die
   Begleiter ruecken) gleiten zu ihrem Soll - nichts springt. Ein Zielwagen,
   der viel abbekommen hat, rueckt in die Mitte der Reihe.
@@ -140,6 +143,8 @@ class Glied:
         self.ziel_name = ""           # ein Zielfahrzeug: sein Name (MUNITIONSTROSS ...)
         self.versatz = 0.0            # so weit hinter dem Kopf (px auf der Route, bei Dehnung 1)
         self.seite = 0.0              # quer zur Strasse (px, + rechts in Fahrtrichtung)
+        self.einzeln = 0.0            # ... und hinter dem Kopf, wenn alle in einer Spur fahren
+        self.reihe = -1               # Nummer der Reihe nebeneinander (-1: allein)
         self.platz = None             # wo er jetzt sein soll
         self.blick = None             # wohin er dort schauen soll
         self.s_platz = 0.0            # sein Platz auf der Route
@@ -260,6 +265,7 @@ class Kolonne:
         self.bedrohung_mitte = None   # wo der Feind im Schnitt steht (fuer die Anzeige)
         self.angekuendigt = ""        # was zuletzt laut gesagt wurde
         self.laenge_reihe = 1.0       # so lang ist die Reihe bei Dehnung 1 (aufstellen)
+        self.laenge_einzeln = 1.0     # ... und in einer Spur hintereinander
         self.sperre_versuche: dict = {}   # Stelle (s, gerundet) -> wie oft dort schon geraeumt wurde
 
     # ══════════════════════════════════════════════════════════════
@@ -271,37 +277,60 @@ class Kolonne:
         aufstellung = aufstellung or KO["aufstellung"]
         ziele = dict(ziele or {})
         trupp_groesse = int(trupp_groesse or KO["trupp"])
-        versatz = 0.0
+        versatz = 0.0                 # die Plaetze der Reihen (nebeneinander, wie aufgestellt)
+        einzeln = 0.0                 # ... und in einer Spur (alle hintereinander)
         vorne = [0.0]
         flanke = [1.0]
         nr = 0
-        for rolle, art in aufstellung:
-            gl = Glied(self, nr, rolle, art)
-            nr += 1
-            if rolle == "spitze":
-                gl.versatz = -self.rnd.uniform(*KO["spitze_vor"]) + vorne[0]
-                vorne[0] += 70.0
-                gl.seite = 26.0 if nr % 2 else -26.0
-            elif rolle == "luft":
-                gl.versatz = versatz * 0.5
-                gl.seite = 0.0
-            else:
-                lang = KO["abstand_trupp"] if art == "trupp" else KO["abstand"]
-                gl.versatz = versatz + lang * 0.5
-                versatz += lang
-                if rolle == "flanke":
-                    gl.seite = KO["flanke_seite"] * flanke[0]
-                    flanke[0] = -flanke[0]
-                elif art != "trupp":
-                    gl.seite = 18.0 if nr % 2 else -18.0
-            if art in ziele and not any(x.ziel_name == ziele[art] for x in self.glieder):
-                gl.ziel_name = ziele[art]
-            self.glieder.append(gl)
+        for reihe_nr, eintrag in enumerate(aufstellung):
+            # (Rolle, Art) allein oder eine Reihe solcher Paare nebeneinander.
+            reihe = [eintrag] if isinstance(eintrag[0], str) else list(eintrag)
+            breit = len(reihe) > 1
+            # Eine Reihe Wagen braucht mehr Platz nach hinten als ein Wagen in
+            # der Spur: der Begleiter vorn hielt sonst dem Ziel dahinter die
+            # Strasse zu, und es hing staendig hinter seinem Platz.
+            lang_reihe = max(KO["abstand_trupp"] if a == "trupp" else KO["reihe_abstand" if breit else "abstand"]
+                             for _r, a in reihe)
+            # Zu zweit auf die aeusseren Bahnen: die Mitte bleibt den Zielwagen.
+            quer = KO["reihe_quer"] * (2.0 if len(reihe) == 2 else 1.0)
+            in_der_reihe = False
+            for i, (rolle, art) in enumerate(reihe):
+                gl = Glied(self, nr, rolle, art)
+                nr += 1
+                if rolle == "spitze":
+                    gl.versatz = -self.rnd.uniform(*KO["spitze_vor"]) + vorne[0]
+                    gl.einzeln = gl.versatz
+                    vorne[0] += 70.0
+                    gl.seite = 26.0 if nr % 2 else -26.0
+                elif rolle == "luft":
+                    gl.versatz = versatz * 0.5
+                    gl.einzeln = einzeln * 0.5
+                    gl.seite = 0.0
+                else:
+                    in_der_reihe = True
+                    lang = KO["abstand_trupp"] if art == "trupp" else KO["abstand"]
+                    gl.versatz = versatz + lang_reihe * 0.5
+                    gl.einzeln = einzeln + lang * 0.5
+                    einzeln += lang
+                    if breit:
+                        gl.reihe = reihe_nr
+                        gl.seite = (i - (len(reihe) - 1) / 2.0) * quer
+                    elif rolle == "flanke":
+                        gl.seite = KO["flanke_seite"] * flanke[0]
+                        flanke[0] = -flanke[0]
+                    elif art != "trupp":
+                        gl.seite = 18.0 if nr % 2 else -18.0
+                if art in ziele and not any(x.ziel_name == ziele[art] for x in self.glieder):
+                    gl.ziel_name = ziele[art]
+                self.glieder.append(gl)
+            if in_der_reihe:
+                versatz += lang_reihe
         self.laenge_reihe = versatz
+        self.laenge_einzeln = einzeln
         # Der Aufmarsch: die Reihe zusammengeschoben am Anfang der Route; sie
         # zieht sich beim Anfahren auseinander (der Kopf faehrt, das Ende wartet).
         self.dehnung = KO["aufmarsch_dehnung"]
-        self.kopf = self.laenge_reihe * self.dehnung + 60.0
+        self.kopf = self.laenge() * self.dehnung + 60.0
         for gl in self.glieder:
             self._platz_rechnen(gl)
         for gl in self.glieder:
@@ -313,6 +342,34 @@ class Kolonne:
         self.staerke_start = max(1.0, sum(gl.staerke() for gl in self.glieder))
         self._fuehrer_waehlen(still=True)
         self.form_seit = self.g.welt.zeit
+
+    def _spur(self) -> float:
+        """0 = alle in einer Spur hintereinander, 1 = in Reihen nebeneinander
+        (seit 0.34.205): aus der Breite, fliessend dazwischen."""
+        return max(0.0, min(1.0, self.breite))
+
+    def laenge(self) -> float:
+        """So lang ist die Kolonne jetzt bei Dehnung 1."""
+        return self.laenge_einzeln + (self.laenge_reihe - self.laenge_einzeln) * self._spur()
+
+    def _versatz(self, gl) -> float:
+        """So weit hinter dem Kopf ist der Platz des Glieds (bei Dehnung 1):
+        in der Reihe, in einer Spur - oder dazwischen, waehrend die Kolonne
+        sich in eine Spur einfaedelt (gestaffelt, links zuerst)."""
+        return gl.einzeln + (gl.versatz - gl.einzeln) * self._spur()
+
+    def _reihe_mit_ziel(self, nr: int) -> bool:
+        return nr >= 0 and any(x.reihe == nr and x.ist_ziel and x.lebt() and not x.durch for x in self.glieder)
+
+    @staticmethod
+    def _tauschen(a, b, nur_spur: bool = False) -> None:
+        """Zwei Glieder tauschen die Plaetze - mit `nur_spur` nur den in der
+        Spur, sonst auch den in der Reihe (Abstand, Seite, Reihe)."""
+        a.einzeln, b.einzeln = b.einzeln, a.einzeln
+        if not nur_spur:
+            a.versatz, b.versatz = b.versatz, a.versatz
+            a.seite, b.seite = b.seite, a.seite
+            a.reihe, b.reihe = b.reihe, a.reihe
 
     def _fahrzeug_bauen(self, gl) -> None:
         from . import fahrzeug as fahrzeug_modul
@@ -444,7 +501,7 @@ class Kolonne:
                 if gl.trupp is not None and gl.lebt():
                     self._trupp_befehlen(gl)
         self._fliessen(dt)
-        self.kopf = min(self.kopf + self.tempo * dt, self.weg.laenge + self.laenge_reihe * 2.0 + 400.0)
+        self.kopf = min(self.kopf + self.tempo * dt, self.weg.laenge + self.laenge() * 2.0 + 400.0)
         for gl in self.glieder:
             if gl.lebt():
                 self._platz_rechnen(gl)
@@ -900,14 +957,24 @@ class Kolonne:
                 self._in_die_mitte(gl)
 
     def _in_die_mitte(self, gl) -> None:
+        """Der Zielwagen tauscht mit dem Wagen auf dem Platz in der Mitte der
+        Strasse, der der Mitte der Kolonne am naechsten ist. Seit 0.34.205
+        nur mit einem solchen: in den Reihen ist das die Mitte einer Reihe,
+        und die Begleiter daneben bleiben ihm (vorher bekam er auch den
+        Platz eines Begleiters am Rand)."""
         reihe = sorted((x for x in self.glieder if x.rolle not in ("spitze", "luft") and x.lebt()),
-                       key=lambda x: x.versatz)
+                       key=self._versatz)
         if len(reihe) < 3:
             return
-        mitte = reihe[len(reihe) // 2]
-        if mitte is gl:
+        mitte_v = self._versatz(reihe[len(reihe) // 2])
+        plaetze = [x for x in reihe if x.fahrzeug is not None and abs(x.seite) < 30.0 and not x.fahrer_feind()]
+        if not plaetze:
             return
-        gl.versatz, mitte.versatz = mitte.versatz, gl.versatz
+        mitte = min(plaetze, key=lambda x: abs(self._versatz(x) - mitte_v))
+        if mitte is gl:
+            self.melden("%s GETROFFEN - BLEIBT IN DER MITTE" % gl.ziel_name)
+            return
+        self._tauschen(gl, mitte)
         self.melden("%s GETROFFEN - IN DIE MITTE" % gl.ziel_name)
 
     def _plaetze_tauschen(self) -> None:
@@ -916,20 +983,40 @@ class Kolonne:
         der Stabsfunk ueberholte beim Anfahren den Flakwagen; der hing dann
         hinter ihm und zwischen den Trupps, kam nie an seinen Platz, und die
         Kolonne wartete auf ihn. Spitze, Nachhut und Hubschrauber bleiben,
-        wo sie sind (die Reihenfolge Spitze - Ziele - Nachhut haelt)."""
+        wo sie sind (die Reihenfolge Spitze - Ziele - Nachhut haelt).
+        In Reihen (seit 0.34.205) nur auf derselben Bahn - links, Mitte,
+        rechts: ein Zielwagen bleibt in der Mitte zwischen seinen
+        Begleitern. In einer Spur tauschen sie nur die Plaetze darin. Ein
+        angeschlagenes Ziel (`in_mitte`) tauscht nicht mehr."""
         if self.form in ("igel", "verfolgung", "depot", "raeumen"):
             return
-        wagen = sorted((gl for gl in self.glieder
-                        if gl.lebt() and gl.fahrzeug is not None and gl.trupp is None
-                        and gl.rolle not in ("spitze", "nachhut", "luft") and gl.auftrag == "marsch"
-                        and gl.s > 0.0 and gl.quer_ab < 130.0 and not gl.fahrer_feind()),
-                       key=lambda x: x.versatz)
-        for vorn, hinten in zip(wagen, wagen[1:]):
-            if hinten.s - vorn.s > KO["tauschen_ab"]:
-                vorn.versatz, hinten.versatz = hinten.versatz, vorn.versatz
-                vorn.warten_seit = hinten.warten_seit = None
-                self.melden("%s VOR %s" % (hinten.name(), vorn.name()))
-                return                  # einer je Takt: die Plaetze springen sonst
+        spur = self._spur() < 0.5
+        wagen = [gl for gl in self.glieder
+                 if gl.lebt() and gl.fahrzeug is not None and gl.trupp is None
+                 and gl.rolle not in ("spitze", "nachhut", "luft") and gl.auftrag == "marsch"
+                 and gl.s > 0.0 and gl.quer_ab < 130.0 and not gl.fahrer_feind()]
+
+        def bahn(gl):
+            if spur or abs(gl.seite) < 30.0:
+                return 0
+            return 1 if gl.seite > 0.0 else -1
+        for b in (0, -1, 1):
+            liste = sorted((gl for gl in wagen if bahn(gl) == b), key=self._versatz)
+            for vorn, hinten in zip(liste, liste[1:]):
+                if self._versatz(hinten) - self._versatz(vorn) < 1.0:
+                    continue            # nebeneinander in einer Reihe
+                if vorn.in_mitte or hinten.in_mitte:
+                    # Ein angeschlagenes Ziel behaelt seinen Platz in der Mitte:
+                    # nach dem Tausch faehrt es erst hin, und der Wagen, der ihm
+                    # Platz machte, ist noch vor ihm - das Ueberholen tauschte
+                    # sonst im selben Takt zurueck (gesehen in tests/test_spiel.py
+                    # 0.34.195: "STABSFUNK VOR RAKETENWERFER").
+                    continue
+                if hinten.s - vorn.s > KO["tauschen_ab"]:
+                    self._tauschen(vorn, hinten, nur_spur=spur)
+                    vorn.warten_seit = hinten.warten_seit = None
+                    self.melden("%s VOR %s" % (hinten.name(), vorn.name()))
+                    return              # einer je Takt: die Plaetze springen sonst
 
     def _warten_pruefen(self, jetzt: float) -> None:
         """Wer weit hinter seinem Platz ist, haelt die Spitze an - ein
@@ -1286,16 +1373,23 @@ class Kolonne:
         self.tempo += max(-schritt * 2.0, min(schritt, tempo - self.tempo))
         # Die Dehnung waechst hoechstens so schnell, dass das Ende der Reihe
         # nicht zurueckfaehrt; sie schrumpft so schnell, wie hinten aufgeholt wird.
-        lang = max(1.0, self.laenge_reihe)
+        lang = max(1.0, self.laenge())
         auf = max(0.004, self.tempo / lang * 0.9) * dt
         ab = 0.012 * dt
         self.dehnung += max(-ab, min(auf, dehnung - self.dehnung))
-        self.breite += max(-0.5 * dt, min(0.5 * dt, breite - self.breite))
+        # Aus einer Spur zurueck in die Reihen (seit 0.34.205) nur so schnell,
+        # wie die hinteren aufholen: ihre Plaetze ruecken dabei nach vorn, und
+        # sprangen sie, hielt die Spitze an, bis alle wieder dran waren.
+        breiter = 0.5
+        if self.breite < 1.0:
+            mehr = max(1.0, (self.laenge_einzeln - self.laenge_reihe) * self.dehnung)
+            breiter = min(0.5, KO["aufholen"] * 0.6 / mehr)
+        self.breite += max(-0.5 * dt, min(breiter * dt, breite - self.breite))
         self.schirm.x += max(-0.6 * dt, min(0.6 * dt, schirm.x - self.schirm.x))
 
     # ── Plaetze ────────────────────────────────────────────────────
     def _marschplatz(self, gl) -> pygame.Vector2:
-        s = self.kopf - gl.versatz * self.dehnung
+        s = self.kopf - self._versatz(gl) * self.dehnung
         p, r = self.weg.punkt(min(s, self.weg.laenge))
         quer = pygame.Vector2(-r.y, r.x)
         return p + quer * gl.seite * self.breite
@@ -1307,23 +1401,23 @@ class Kolonne:
         if auftrag in ("stoss", "jagd", "verfolgung", "raeumen") and gl.auftrag_ort is not None:
             gl.platz = pygame.Vector2(gl.auftrag_ort)
             gl.blick = pygame.Vector2(gl.auftrag_ort)
-            gl.s_platz = self.kopf - gl.versatz * self.dehnung
+            gl.s_platz = self.kopf - self._versatz(gl) * self.dehnung
             return
         if self.form == "igel" and gl.rolle != "luft":
             p = self._igel_platz(gl)
             if p is not None:
                 gl.platz, gl.blick = p
-                gl.s_platz = self.kopf - gl.versatz * self.dehnung
+                gl.s_platz = self.kopf - self._versatz(gl) * self.dehnung
                 return
         if gl.rolle == "luft":
             gl.platz = self._luft_platz(gl)
             gl.blick = None
-            gl.s_platz = self.kopf - gl.versatz * self.dehnung
+            gl.s_platz = self.kopf - self._versatz(gl) * self.dehnung
             return
         dehnung = self.dehnung
-        versatz = gl.versatz
+        versatz = self._versatz(gl)
         if gl.rolle == "spitze" and self.form in ("halt", "kontakt", "igel"):
-            versatz = gl.versatz * 0.25          # die Spitze faellt auf die Vorhut zurueck
+            versatz = versatz * 0.25             # die Spitze faellt auf die Vorhut zurueck
         s = self.kopf - versatz * dehnung
         gl.s_platz = s
         if s > self.weg.laenge and self.depot is not None:
@@ -1333,7 +1427,16 @@ class Kolonne:
         p, r = self.weg.punkt(max(0.0, s))
         quer = pygame.Vector2(-r.y, r.x)
         seite = gl.seite * self.breite
-        if gl.rolle in SCHIRM_ROLLEN and gl.rolle != "flanke":
+        if self._reihe_mit_ziel(gl.reihe):
+            # In einer Reihe mit Zielwagen (seit 0.34.205) rueckt die ganze
+            # Reihe vom Feind weg, und der Begleiter auf der bedrohten Seite
+            # nur ein Stueck hin: er bleibt dicht neben dem Ziel, zwischen ihm
+            # und dem Feind. Wie bei den anderen (unten) rueckte er 170 px
+            # hinaus, und ein Jagdpanzer schoss an ihm vorbei auf das Ziel.
+            seite -= self.schirm.x * KO["schirm_ziel"]
+            if not gl.ist_ziel and gl.seite * self.schirm.x > 0.0:
+                seite += self.schirm.x * KO["schirm_reihe"]
+        elif gl.rolle in SCHIRM_ROLLEN and gl.rolle != "flanke":
             seite += self.schirm.x * KO["schirm"]
         elif gl.ist_ziel:
             seite -= self.schirm.x * KO["schirm_ziel"]
@@ -1474,11 +1577,19 @@ class Kolonne:
         if self.form == "verfolgung" and self.verfolgung is not None:
             return pygame.Vector2(self.verfolgung.fahrzeug.pos)
         mitte = self.mitte() or self.weg.punkt(self.kopf)[0]
+        # Jeder Hubschrauber auf seiner Seite (seit 0.34.205): mit der kuerzeren
+        # Kolonne in Reihen kreuzten sich ihre Kreise, und der schnelle
+        # Tragschrauber rammte den Kampfheli.
+        luft = [x for x in self.glieder if x.rolle == "luft" and x.lebt()]
+        i = luft.index(gl) if gl in luft else 0
+        n = max(1, len(luft))
         if self.bedrohung_mitte is not None and self.form in ("kontakt", "halt", "igel"):
             hin = self.bedrohung_mitte - mitte
             if hin.length_squared() > 1.0:
-                return mitte + hin.normalize() * min(hin.length(), KO["luft_hoehe"] * 1.5)
-        winkel = (self.g.welt.zeit * 9.0 + gl.nr * 137.0) % 360.0
+                quer = pygame.Vector2(-hin.y, hin.x).normalize()
+                return mitte + hin.normalize() * min(hin.length(), KO["luft_hoehe"] * 1.5) \
+                    + quer * (i - (n - 1) / 2.0) * KO["luft_abstand"]
+        winkel = (self.g.welt.zeit * 9.0 + 360.0 * i / n) % 360.0
         return mitte + pygame.Vector2(KO["luft_hoehe"], 0).rotate(winkel)
 
     # ── Trupps ────────────────────────────────────────────────────
@@ -1606,7 +1717,15 @@ class Kolonne:
         quer = pygame.Vector2(-r.y, r.x)
         ort = p + quer * gl.__dict__.get("seite_jetzt", gl.seite)
         if hinten < KO["platz_nah"] and hinten > -30.0:
-            ort = platz if b.pos.distance_to(platz) > 8.0 else ort
+            if self.tempo > 2.0:
+                # Im Fahren auf einen Punkt vor dem Platz, nicht auf ihn selbst
+                # (seit 0.34.205): lag er eine Handbreit neben dem Wagen, schlug
+                # der quer ein - in einer Reihe auf den Nachbarn zu, wich ihm
+                # aus und fuhr von der Strasse (gesehen: der Spulenwagen im Dorf
+                # in einem Autowrack).
+                ort = platz + r * KO["platz_vor"]
+            else:
+                ort = platz if b.pos.distance_to(platz) > 8.0 else ort
         return dict(ort=ort, tempo=tempo, halten=stehen, blick=b.pos + r * 200.0, frei=False)
 
     def luft_ziel(self, b):
@@ -1661,6 +1780,17 @@ class Kolonne:
             pygame.draw.circle(ziel, f, (int(q.x), int(q.y)), 4, 1)
             SCHRIFT.zeichnen(ziel, gl.name()[:12] + ("" if gl.auftrag == "marsch" else " " + gl.auftrag.upper()),
                              int(q.x) + 6, int(q.y) - 3, f, 1)
+        # Die Reihen nebeneinander (seit 0.34.205): eine Linie quer durch ihre
+        # Plaetze, rosa mit einem Zielwagen darin.
+        reihen = {}
+        for gl in self.glieder:
+            if gl.reihe >= 0 and gl.lebt() and gl.platz is not None and gl.auftrag == "marsch":
+                reihen.setdefault(gl.reihe, []).append(gl)
+        for nr, liste in reihen.items():
+            if len(liste) > 1:
+                liste.sort(key=lambda x: x.seite)
+                pygame.draw.lines(ziel, (255, 90, 200) if self._reihe_mit_ziel(nr) else (150, 150, 170), False,
+                                  [tuple(zu_bild(x.platz)) for x in liste], 1)
         for w, e in self.lage.items():
             q = zu_bild(e["ort"])
             pygame.draw.line(ziel, (255, 70, 60), (q.x - 5, q.y - 5), (q.x + 5, q.y + 5), 2)
@@ -1672,7 +1802,9 @@ class Kolonne:
             q = zu_bild(self.igel["mitte"])
             pygame.draw.circle(ziel, (255, 230, 120), (int(q.x), int(q.y)), 10, 1)
         kopf = zu_bild(self.weg.punkt(min(self.kopf, self.weg.laenge))[0])
-        text = "%s  %d PX/S  DEHNUNG %.2f" % (self.form_text(), int(self.tempo), self.dehnung)
+        spur = self._spur()
+        reihen_text = "IN REIHEN" if spur > 0.97 else ("EINE SPUR" if spur < 0.03 else "EINFÄDELN %d%%" % int(spur * 100))
+        text = "%s  %d PX/S  DEHNUNG %.2f  %s" % (self.form_text(), int(self.tempo), self.dehnung, reihen_text)
         SCHRIFT.zeichnen(ziel, text, int(kopf.x), int(kopf.y) - 22, (255, 236, 160), 1, ausrichtung="mitte")
         if self.form_grund:
             SCHRIFT.zeichnen(ziel, self.form_grund, int(kopf.x), int(kopf.y) - 13, (255, 200, 160), 1,

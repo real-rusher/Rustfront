@@ -50,13 +50,16 @@ STRASSE_STUETZ = [(5, 96), (24, 96), (44, 93), (60, 87), (80, 85), (100, 86), (1
                   (128, 76), (142, 72), (157, 71), (172, 75), (186, 77), (200, 76), (214, 73),
                   (228, 67), (242, 64), (256, 70), (268, 78), (282, 82), (296, 79),
                   (308, 71), (320, 64), (334, 60), (348, 58)]
-STRASSE_BREIT = 7
-# Die Umgehungen (Feldwege, schmaler - ein Panzer passt durch).
+# Seit 0.34.205 9 Kacheln (vorher 7): die Kolonne faehrt in Reihen zu dritt
+# nebeneinander (K.KOLONNE aufstellung), und die Begleiter brauchen Luft.
+STRASSE_BREIT = 9
+# Die Umgehungen (Feldwege, schmaler; seit 0.34.205 7 Kacheln statt 5, damit
+# die Reihen dort gestaffelt durchkommen).
 NORD_STUETZ = [(104, 85), (106, 70), (110, 52), (122, 38), (140, 32), (162, 31), (182, 36),
                (196, 42), (206, 44), (218, 46), (230, 52), (238, 60), (243, 64)]
 SUED_STUETZ = [(186, 77), (190, 92), (196, 108), (204, 118), (216, 122), (236, 124),
                (258, 128), (280, 130), (298, 124), (306, 108), (310, 90), (312, 72)]
-UMWEG_BREIT = 5
+UMWEG_BREIT = 7
 
 DEPOT = (338, 46, 357, 70)            # Kacheln x0 y0 x1 y1 (Mauer eingeschlossen)
 AUFMARSCH = (22, 96)
@@ -145,7 +148,7 @@ def bauen() -> Leinwand:
         unten = sy + 26 + 5 * math.sin(x / 9.0 + 1.0)
         # Am Anfang und Ende laeuft der Fels aus.
         rand = min(x - 112, 183 - x)
-        enge = 5 if rand > 6 else 5 + (6 - rand)
+        enge = 6 if rand > 6 else 6 + (6 - rand)
         for y in range(int(oben), int(unten) + 1):
             d = abs(y - sy)
             if d <= enge:
@@ -159,7 +162,7 @@ def bauen() -> Leinwand:
     for i, x in enumerate(range(122, 178, 9)):
         sy = int(round(strasse_y(x)))
         seite = 1 if i % 2 == 0 else -1
-        y0 = sy + seite * 6
+        y0 = sy + seite * 7
         for dx in range(-1, 3):
             for dy in range(0, 4):
                 lw.setze(x + dx, y0 + seite * dy, ".")
@@ -167,7 +170,7 @@ def bauen() -> Leinwand:
     # Findlinge in der Enge (Deckung, aber die Mitte bleibt frei).
     for x in range(118, 180, 5):
         sy = strasse_y(x)
-        y = int(round(sy + r.choice((-5, 5))))
+        y = int(round(sy + r.choice((-6, 6))))
         lw.setze(x, y, "b", nur=set('.";:'))
     # Zwei Fusspfade durch den Fels (nur zu Fuss: zwei Kacheln breit).
     for punkte in ([(134, 68), (132, 58), (136, 50), (132, 42)],
@@ -263,7 +266,7 @@ def bauen() -> Leinwand:
     for y in range(y0, y1 + 1):
         lw.setze(x0, y, "#")
         lw.setze(x1, y, "#")
-    for y in range(53, 64):             # das Tor nach Westen, breit genug fuer die Kolonne
+    for y in range(52, 67):             # das Tor nach Westen, breit genug fuer die Kolonne (in Reihen)
         lw.setze(x0, y, "_")
     for (x, y) in ((342, 49), (343, 49), (344, 49), (352, 49), (353, 49), (342, 67), (343, 67),
                    (352, 67), (353, 67), (354, 67)):
@@ -296,7 +299,7 @@ def bauen() -> Leinwand:
                 if i not in (4, 5):
                     lw.setze(gx + i, y + r.randint(0, 1), "k", nur=set('.";'))
     # Autowracks am Strassenrand.
-    for (x, y) in ((64, 92), (92, 81)):
+    for (x, y) in ((64, 93), (92, 79)):
         lw.setze(x, y, "w")
         lw.setze(x + 1, y, "w")
 
@@ -348,7 +351,7 @@ def bauen() -> Leinwand:
     for (px, py) in strasse_punkte()[8::11]:
         seite = r.choice((-1, 1))
         lw.kreis(px + r.uniform(-2, 2), py + seite * (STRASSE_BREIT / 2.0 + 3), 1.6, ";")
-    for (x, y) in ((186, 82), (187, 82), (262, 70), (300, 86)):
+    for (x, y) in ((186, 83), (187, 83), (262, 70), (300, 86)):
         lw.setze(x, y, "w", nur=set('.";'))
 
     # ── Strassen: die Heerstrasse und die Umgehungen ─────────────────────

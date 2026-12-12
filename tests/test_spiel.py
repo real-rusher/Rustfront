@@ -17519,6 +17519,14 @@ pruef("Die Kugel eines Gasts bekommt seinen Rueckblick mit, die eines Bots keine
 w305.verlassen(); g305.verlassen()
 # Im Gefecht bei 150 ms Ping: auf einen Laufenden zielen, wo man ihn sieht.
 def _schiessen305(rueck_an_):
+    # Beide Laeufe mit demselben Zufall (seit 0.34.205): sonst verglich die
+    # Pruefung zwei verschiedene Streuungen, und ihr Ausgang hing davon ab,
+    # wie viel Zufall die Abschnitte davor verbraucht hatten (gesehen: 12
+    # gegen 12 im ganzen Lauf, 13 gegen 10 allein; mit gleichem Zufall in
+    # acht von acht Seeds deutlich mehr Treffer). Danach geht der Zufall
+    # weiter, wo er war - die Abschnitte danach merken nichts davon.
+    zufall_ = (random.getstate(), EN.RND.getstate())
+    random.seed(5); EN.RND.seed(5)
     K.NETZ["rueck_an"] = rueck_an_
     K.NETZ["puffer_an"] = True
     w_, g_ = _paar303(0.15, 0.03, seed_=5)
@@ -17561,6 +17569,7 @@ def _schiessen305(rueck_an_):
     w_.verlassen(); g_.verlassen()
     K.NETZ["rueck_an"] = True
     K.NETZ["puffer_an"] = False
+    random.setstate(zufall_[0]); EN.RND.setstate(zufall_[1])
     return zahl_[0]
 _ohne305, _mit305 = _schiessen305(False), _schiessen305(True)
 pruef("150 ms Ping, Ziel laeuft hin und her: mit Rueckrechnung deutlich mehr Treffer",
@@ -28313,6 +28322,159 @@ try:
 finally:
     wl204.verlassen()
     gl204.verlassen()
+
+
+# ══════════════════════════════════════════════════════════════════
+print("\n-- UEBERFALL: die Kolonne in Reihen, breitere Heerstrasse (0.34.205)")
+from dustfront import kolonne as _KL205, ueberfall as _UF205
+_KO205 = K.KOLONNE
+_auf205 = _KO205["aufstellung"]
+_reihen205 = [e_ for e_ in _auf205 if not isinstance(e_[0], str)]
+pruef("Aufstellung: jeder Zielwagen faehrt in einer Reihe, in der Mitte, links und rechts ein Begleiter",
+      all(len(e_) == 3 and e_[1][0] == "ziel" and e_[0][0] != "ziel" and e_[2][0] != "ziel"
+          and "trupp" not in (e_[0][1], e_[2][1])
+          for e_ in _reihen205 if any(r_ == "ziel" for r_, _a in e_))
+      and sum(1 for e_ in _auf205 if isinstance(e_[0], str) and e_[0] == "ziel") == 0
+      and sum(1 for e_ in _reihen205 for r_, _a in e_ if r_ == "ziel") == len(K.UEBERFALL["ziele"]),
+      str(_reihen205))
+_tm205 = _TM59.Testmodus(app, karte="heerstrasse")
+try:
+    for b_ in list(_tm205.fahrzeuge):
+        _tm205.loeschen(b_)
+    _umwege205 = [_UF205.strecke_lesen(_tm205._uf_kopf().get("umweg%d" % i_)) for i_ in range(1, 5)]
+    _kol205 = _KL205.Kolonne(_tm205, 1, _tm205.uf_strasse(), [u_ for u_ in _umwege205 if len(u_) >= 2],
+                             _tm205.uf_depot(), random.Random(205))
+    _kol205.aufstellen(_auf205, _KO205["trupp"], {a_: n_ for a_, n_ in K.UEBERFALL["ziele"]})
+    _ziele205 = _kol205.ziele()
+
+    def _nachbarn205(z_):
+        return sorted((x_ for x_ in _kol205.glieder if x_.reihe == z_.reihe and x_ is not z_),
+                      key=lambda x_: x_.seite)
+
+    pruef("Aufgestellt: die drei Ziele in der Mitte ihrer Reihe, je ein Wagen links und rechts daneben",
+          len(_ziele205) == 3 and all(
+              z_.reihe >= 0 and z_.seite == 0.0 and len(_nachbarn205(z_)) == 2
+              and _nachbarn205(z_)[0].seite == -_KO205["reihe_quer"] and _nachbarn205(z_)[1].seite == _KO205["reihe_quer"]
+              and all(x_.versatz == z_.versatz and x_.fahrzeug is not None for x_ in _nachbarn205(z_))
+              for z_ in _ziele205),
+          str([(z_.ziel_name, [(x_.art, x_.seite) for x_ in _nachbarn205(z_)]) for z_ in _ziele205]))
+    pruef("... und stehen dort wirklich nebeneinander (die Wagen am Start an ihren Plaetzen)",
+          all(abs((x_.fahrzeug.pos - z_.fahrzeug.pos).length() - _KO205["reihe_quer"]) < 40.0
+              for z_ in _ziele205 for x_ in _nachbarn205(z_)),
+          str([[int((x_.fahrzeug.pos - z_.fahrzeug.pos).length()) for x_ in _nachbarn205(z_)] for z_ in _ziele205]))
+    _zu_zweit205 = [x_ for x_ in _kol205.glieder if x_.reihe >= 0
+                    and sum(1 for y_ in _kol205.glieder if y_.reihe == x_.reihe) == 2]
+    pruef("Zu zweit (Vorhut, Nachhut) fahren sie aussen - die Mitte bleibt frei",
+          _zu_zweit205 and all(abs(x_.seite) == _KO205["reihe_quer"] for x_ in _zu_zweit205),
+          str([(x_.art, x_.seite) for x_ in _zu_zweit205]))
+    pruef("In Reihen ist die Kolonne kuerzer als in einer Spur",
+          _kol205.laenge_reihe < _kol205.laenge_einzeln * 0.75 and abs(_kol205.laenge() - _kol205.laenge_reihe) < 1.0,
+          "%.0f / %.0f" % (_kol205.laenge_reihe, _kol205.laenge_einzeln))
+    # SPUR HALTEN (Breite 0): alle hintereinander, jeder auf der Route.
+    _kol205.breite = 0.0
+    for gl_ in _kol205.glieder:
+        _kol205._platz_rechnen(gl_)
+    _boden205 = [gl_ for gl_ in _kol205.glieder if gl_.rolle not in ("luft", "spitze")]
+    _sp205 = sorted(_kol205._versatz(gl_) for gl_ in _boden205)
+    pruef("Eine Spur: jeder hat einen eigenen Platz hintereinander (keiner neben einem anderen)",
+          all(_kol205._versatz(gl_) == gl_.einzeln for gl_ in _boden205)
+          and all(b_ - a_ >= _KO205["abstand"] - 0.5 for a_, b_ in zip(_sp205, _sp205[1:]))
+          and abs(_kol205.laenge() - _kol205.laenge_einzeln) < 1.0, str([int(x_) for x_ in _sp205]))
+    pruef("... und ein Zielwagen faehrt auch dort zwischen seinen beiden Begleitern",
+          all(min(_kol205._versatz(x_) for x_ in _nachbarn205(z_)) < _kol205._versatz(z_)
+              < max(_kol205._versatz(x_) for x_ in _nachbarn205(z_)) for z_ in _ziele205))
+    _kol205.breite = 0.5
+    pruef("Halb breit: gestaffelt (zwischen Reihe und Spur)",
+          all(min(gl_.versatz, gl_.einzeln) - 0.01 <= _kol205._versatz(gl_) <= max(gl_.versatz, gl_.einzeln) + 0.01
+              for gl_ in _boden205)
+          and any(abs(_kol205._versatz(gl_) - gl_.versatz) > 10.0 for gl_ in _boden205))
+    _kol205.breite = 1.0
+    for gl_ in _kol205.glieder:
+        _kol205._platz_rechnen(gl_)
+    # Ein angeschlagener Zielwagen rueckt in die Mitte - und bleibt dort zwischen Begleitern.
+    _hinten205 = max(_ziele205, key=lambda z_: z_.versatz)
+    _mitte205 = sorted(_ziele205, key=lambda z_: z_.versatz)[1]
+    _vor205 = _mitte205.versatz
+    _kol205._in_die_mitte(_hinten205)
+    pruef("Ein angeschlagener Zielwagen tauscht mit dem Ziel in der mittleren Reihe, nicht mit einem Begleiter",
+          _hinten205.versatz == _vor205 and _hinten205.seite == 0.0 and _mitte205.seite == 0.0
+          and all(len(_nachbarn205(z_)) == 2 for z_ in _ziele205),
+          "%s %.0f %.0f" % (_hinten205.ziel_name, _hinten205.versatz, _vor205))
+    # Plaetze tauschen nur auf derselben Bahn.
+    for gl_ in _kol205.glieder:
+        gl_.s = _kol205.kopf - _kol205._versatz(gl_) * _kol205.dehnung
+        gl_.quer_ab = abs(gl_.seite)
+    _z205 = sorted(_ziele205, key=lambda z_: z_.versatz)[0]
+    _links205 = sorted((x_ for x_ in _kol205.glieder if x_.fahrzeug is not None and x_.seite < -30.0
+                        and x_.rolle not in ("spitze", "nachhut", "luft")), key=lambda x_: x_.versatz)
+    _l1_205, _l2_205 = _links205[1], _links205[2]
+    _l2_205.s = max(_z205.s, _l1_205.s) + 200.0        # ein Begleiter weiter hinten ueberholt
+    _vz205 = (_z205.versatz, _z205.seite)
+    _v1_205 = (_l1_205.versatz, _l1_205.seite)
+    _kol205._plaetze_tauschen()
+    pruef("Ueberholt ein Begleiter: er tauscht mit dem Begleiter auf seiner Bahn, das Ziel bleibt in der Mitte",
+          (_z205.versatz, _z205.seite) == _vz205 and (_l2_205.versatz, _l2_205.seite) == _v1_205,
+          "%s %s / %s %s" % ((_z205.versatz, _z205.seite), _vz205, (_l2_205.versatz, _l2_205.seite), _v1_205))
+    # Nach dem Tausch in die Mitte faehrt der Angeschlagene erst hin; der
+    # Wagen, der ihm Platz machte, ist noch vor ihm. Das Ueberholen tauschte
+    # sonst gleich zurueck (gesehen: "STABSFUNK VOR RAKETENWERFER").
+    _hinten205.in_mitte = True
+    _mitte205.s = _hinten205.s + 200.0
+    _kol205._plaetze_tauschen()
+    pruef("... und das Ueberholen schickt ihn nicht gleich wieder aus der Mitte zurueck",
+          _hinten205.versatz == _vor205 and _hinten205.seite == 0.0 and _mitte205.versatz != _vor205,
+          "%s %.0f %.0f %s" % (_hinten205.ziel_name, _hinten205.versatz, _vor205, _kol205.angekuendigt))
+    _vm205 = _kol205.angekuendigt
+    _kol205._in_die_mitte(_hinten205)
+    pruef("... und wer schon in der Mitte ist, bleibt dort (und es wird gesagt)",
+          _hinten205.versatz == _vor205 and "MITTE" in _kol205.angekuendigt, "%s / %s" % (_vm205, _kol205.angekuendigt))
+    # Im Fahren steuert ein Wagen auf einen Punkt vor seinem Platz, nicht quer auf ihn.
+    _gl205 = _nachbarn205(_ziele205[0])[1]
+    _kol205._platz_rechnen(_gl205)
+    _gl205.fahrzeug.pos.update(_gl205.platz + pygame.Vector2(0, 0))
+    _kol205.tempo = 40.0
+    _fa205 = _kol205.fahrauftrag(_gl205.fahrzeug)
+    _p205, _r205 = _kol205.weg.punkt(_gl205.s_platz)
+    pruef("Im Fahren: am eigenen Platz auf einen Punkt davor zu (nicht quer auf den Platz)",
+          abs(_fa205["ort"].distance_to(_gl205.platz) - _KO205["platz_vor"]) < 5.0
+          and (_fa205["ort"] - _gl205.platz).normalize().dot(_r205) > 0.9,
+          "%s %s" % (_fa205["ort"], _gl205.platz))
+    _kol205.tempo = 0.0
+    _bild205 = pygame.Surface((K.GAME_W, K.GAME_H))
+    _kol205.info_zeichnen(_bild205, lambda p_: pygame.Vector2(p_) - _kol205.mitte() + pygame.Vector2(320, 180))
+    pruef("INFO-Ansicht zeichnet die Reihen", True)
+finally:
+    _tm205.verlassen()
+# Die Karte: die Heerstrasse 9 Kacheln breit, die Umwege 7.
+_zeilen205 = [z_ for z_ in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "karten", "heerstrasse.txt"),
+                                encoding="utf-8").read().splitlines()]
+_kopf205 = dict(z_.split(":", 1) for z_ in _zeilen205 if ":" in z_[:12] and not z_.startswith("#"))
+_raster205 = [z_ for z_ in _zeilen205 if len(z_) == 360]
+
+
+def _breit205(text_, halb_):
+    pts_ = [tuple(int(v_) for v_ in q_.split(",")) for q_ in text_.split()]
+    gut_, alle_ = 0, 0
+    for (x0_, y0_), (x1_, y1_) in zip(pts_, pts_[1:]):
+        for t_ in (0.25, 0.5, 0.75):
+            x_, y_ = x0_ + (x1_ - x0_) * t_, y0_ + (y1_ - y0_) * t_
+            lang_ = math.hypot(x1_ - x0_, y1_ - y0_) or 1.0
+            qx_, qy_ = -(y1_ - y0_) / lang_, (x1_ - x0_) / lang_
+            if not (2 < x_ < 357 and 5 < y_ < 145):
+                continue
+            alle_ += 1
+            if all(_raster205[int(round(y_ + qy_ * o_))][int(round(x_ + qx_ * o_))] in ":_|;"
+                   for o_ in range(-halb_, halb_ + 1)):
+                gut_ += 1
+    return gut_, alle_
+
+
+_g205, _a205 = _breit205(_kopf205["strasse"], 3)
+pruef("HEERSTRASSE: die Strasse ist ueberall mindestens 7 Kacheln frei befahrbar (9 breit)",
+      _a205 > 50 and _g205 >= _a205 * 0.97, "%d / %d" % (_g205, _a205))
+_gu205 = [_breit205(_kopf205["umweg%d" % i_], 2) for i_ in (1, 2)]
+pruef("... und die Umwege mindestens 5 Kacheln (7 breit)",
+      all(a_ > 20 and g_ >= a_ * 0.95 for g_, a_ in _gu205), str(_gu205))
 
 print()
 print("FEHLER:", fails or "keine")

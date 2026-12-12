@@ -2071,12 +2071,29 @@ def ueberfall_marsch():
     Fahrzeugen (alle sollen vertreten sein und laufende Bots), die sich in
     einer Formation bewegt". Ohne Feind: sie faehrt an, die Reihe zieht sich
     auseinander, jeder bleibt an seinem Platz, die Reihenfolge stimmt, die
-    Hubschrauber kreisen ueber ihr, und keiner faehrt einem anderen ins Blech."""
+    Hubschrauber kreisen ueber ihr, und keiner faehrt einem anderen ins Blech.
+    Seit 0.34.205 (gewuenscht: "dass halt immer noch Fahrzeuge neben ihnen
+    fahren"): jeder Zielwagen faehrt zwischen zwei Begleitern."""
     print("\n-- UEBERFALL: die Kolonne marschiert in Formation")
     for seed in UF_SEEDS:
         tm, kol = _uf_neu(seed)
         kopf0 = kol.kopf
-        laufen(tm, 45.0)
+        neben = []
+
+        def messen(tm=tm, kol=kol, neben=neben):
+            # Seit 0.34.205 in Reihen: steht neben jedem Zielwagen links und
+            # rechts ein Begleiter (quer weg, laengs nicht weit davor/dahinter)?
+            if tm.welt.zeit < 20.0 or int(tm.welt.zeit / DT) % 30:
+                return
+            for z in kol.ziele():
+                if not z.lebt() or z.reihe < 0:
+                    continue
+                _p, r, q = _uf_quer(kol, z.fahrzeug.pos)
+                for x in kol.glieder:
+                    if x is not z and x.reihe == z.reihe and x.lebt():
+                        rel = x.fahrzeug.pos - z.fahrzeug.pos
+                        neben.append(abs(rel.dot(r)) < 70.0 and abs(rel.dot(q)) > 45.0)
+        laufen(tm, 45.0, messen)
         boden = [gl for gl in kol.glieder if gl.fahrzeug is not None and gl.rolle != "luft"]
         am_platz = [gl.fahrzeug.pos.distance_to(gl.platz) < 260.0 for gl in boden]
         trupps = [gl for gl in kol.glieder if gl.trupp is not None]
@@ -2098,6 +2115,8 @@ def ueberfall_marsch():
         pruef("Seed %d: die Wagen an ihren Plaetzen, die Trupps bei ihrem Platz" % seed,
               anteil(am_platz) >= 0.8 and max(trupp_ab) < 160.0,
               "%.2f, %s" % (anteil(am_platz), [int(x) for x in trupp_ab]))
+        pruef("Seed %d: jeder Zielwagen faehrt zwischen seinen Begleitern (links und rechts daneben)" % seed,
+              len(neben) > 100 and anteil(neben) >= 0.85, "%.2f von %d" % (anteil(neben), len(neben)))
         pruef("Seed %d: die Hubschrauber fliegen ueber der Kolonne; keiner hat Blechschaden" % seed,
               all(getattr(b, "luft", False) and b.pos.distance_to(kol.mitte()) < 900.0 for b in luft)
               and not beschaedigt,
