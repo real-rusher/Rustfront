@@ -586,6 +586,26 @@ with sync_playwright() as pw:
     pruef("Die Einstellungen aus dem Profil stehen als Einstellungen da",
           "keine Zaehler" in s.inner_text("body") or "keine Einstellungen" in s.inner_text("body"))
 
+    # Seit 0.34.207 hat jede Spielart ihre Art (K.MODUS_ART). Runden von
+    # vorher (STELLUNG ohne schuesse_pve) zaehlen nachtraeglich mit - nach
+    # derselben Regel wie konto.werte_mit_art im Spiel.
+    server.gefechte = [
+        runde(200, "pve", "0.31.0", "regulaer",
+              {"runden": 1, "schuesse": 40, "treffer": 10, "schuesse_pve": 40, "treffer_pve": 10}),
+        runde(201, "stellung", "0.34.206", "regulaer", {"runden": 1, "schuesse": 60, "treffer": 35}),
+        runde(202, "schlacht", "0.34.206", "regulaer", {"runden": 1, "schuesse": 20, "treffer": 5}),
+    ]
+    s.reload()
+    s.get_by_role("button", name="ÜBERSICHT").click()
+    warten(s, "document.body.innerText.includes('AUF EINEN BLICK')")
+    pruef("Alte Runden von STELLUNG und SCHLACHT zaehlen bei PVE und PVP mit (0.34.207)",
+          kachel("QUOTE PVE") == "45.0 %" and kachel("QUOTE PVP") == "25.0 %",
+          "%s / %s" % (kachel("QUOTE PVE"), kachel("QUOTE PVP")))
+    s.locator(".filter select").nth(1).select_option("pve")
+    pruef("... und der Filter NUR PVE nimmt STELLUNG mit",
+          kachel(namen["runden"]) == "2", kachel(namen["runden"]))
+    s.locator(".filter select").nth(1).select_option("")
+
     # Mehr als eine Seite: alle Runden muessen ankommen.
     server.gefechte = [runde(100 + i, "pvp", "0.31.0", "regulaer",
                              {"abschuesse": 1, "runden": 1}) for i in range(2345)]

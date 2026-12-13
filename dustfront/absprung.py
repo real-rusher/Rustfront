@@ -442,9 +442,10 @@ class AbsprungTeil:
                 spur.append((pygame.Vector2(ort), anteil, zeit))
                 del spur[:-A["spur_laenge"]]
             boden = ort - ecke
-            if not (-200 < boden.x < breite + 200 and -200 < boden.y < hoehe + 300):
-                continue
             eigen = k is ich
+            hub_px = A["hub"] if eigen else A["hub_fremd"]
+            if not (-200 < boden.x < breite + 200 and -200 < boden.y < hoehe + hub_px + 100):
+                continue
             if eigen:
                 start = k.__dict__.get("kapsel_start")
                 if start is not None:
@@ -452,7 +453,7 @@ class AbsprungTeil:
             liste = [((p.x - ecke.x, p.y - ecke.y), an, zeit - t) for p, an, t in spur[:-1]]
             art_kapsel.fall(ziel, (boden.x, boden.y), anteil, A["laenge"], k.team,
                             k.__dict__.get("kapsel_winkel", 0.0), zeit, liste, eigen=eigen,
-                            hub_px=A["hub"], person=True)
+                            hub_px=hub_px, person=True)
         for n in [n for n in spuren if n not in da]:
             del spuren[n]
 

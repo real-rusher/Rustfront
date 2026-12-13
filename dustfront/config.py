@@ -299,6 +299,15 @@ ZOOM = dict(
     nebel_rand=(96, 78, 56),  # die Kante des normalen Bildes
 )
 
+# Aus so vielen Weltpixeln ueber ihrer Stelle (im Bild) kommt jede Kapsel -
+# Waffen-, Truppen- und Hoellenkapsel (seit 0.34.207, gemeldet: sie "spawnen
+# so auf halber Hoehe", im Testmodus mitten im Bild): mehr als das hoechste
+# Bild (groesste Zoomstufe mal Bildhoehe) samt Kapsel und Rauch. So sieht
+# niemand, wo sie anfaengt, wo auch immer ihre Stelle im Bild liegt. Dafuer
+# fallen sie etwas laenger (gewuenscht: "okay, wenn man dafuer ein bisschen
+# laenger zum Droppen braucht").
+KAPSEL_START_BILD = max(ZOOM["stufen"]) * GAME_H + 110.0
+
 # Kameraruckeln.
 #
 # Hier lag einer der haesslichsten gemeldeten Fehler: beim Gastgeber
@@ -1678,6 +1687,10 @@ ABSPRUNG = dict(
     # vergangene Anteil der Fallzeit) - am Ende rund 400 Bildpixel je Sekunde.
     dauer=2.4,                 # so lange faellt die Kapsel (s)
     hub=320.0,                 # so hoch (Bildpixel) beginnt sie ueber ihrer Stelle am Boden
+    # So hoch beginnt sie fuer alle anderen (seit 0.34.207): ueber jedem
+    # Bildrand. Wer selbst faellt, behaelt `hub` - seine Kamera springt zur
+    # Kapsel und zoomt hinaus, so steht sie anfangs knapp ueber seinem Bild.
+    hub_fremd=KAPSEL_START_BILD,
     kurve=3.0,                 # wie stark sie beschleunigt (2 = wie im freien Fall)
     lenk_tempo=230.0,          # so schnell wandert die Stelle beim Lenken (px/s)
     lenk_weite=440.0,          # so weit hoechstens von der Abwurfstelle (px)
@@ -1726,9 +1739,12 @@ TRUPPENKAPSEL = dict(
     kopf=9.0,                  # Eckradius oben, wo die Luken anliegen
     flosse=68.0,               # so hoch ragen die Flossen an den Ecken
     luke_dicke=2.2,
-    fall=dict(hoehe=900.0, tempo=300.0, beschl=600.0),   # gut 1,3 s Fall
+    # Seit 0.34.207 hoeher (KAPSEL_START_BILD): gut 1,8 s Fall statt 1,3 s.
+    fall=dict(hoehe=1400.0, tempo=300.0, beschl=500.0),
     perspektive=1.6,           # so viel groesser erscheint sie ganz oben (wie ABSPRUNG)
-    bild_hoch=70.0,            # so weit ueber ihrem Ziel steht sie im Bild ganz oben
+    # So weit ueber ihrem Ziel steht sie im Bild ganz oben - seit 0.34.207
+    # ueber jedem Bildrand (vorher 70: man sah sie mitten im Bild erscheinen).
+    bild_hoch=KAPSEL_START_BILD,
     vorlauf=1.8,               # so lange steht die Markierung, bevor sie faellt (s)
     fuss=30.0,                 # so viel Platz braucht der Rumpf (px, Radius)
     bahn_frei=8.0,             # ... und jede Rampe so breit frei
@@ -1892,7 +1908,9 @@ SCHLACHT = dict(
         ("funkwagen", 6, "DROPZONE: FUNKWAGEN"),
         ("werfer", 10, "DROPZONE: WERFER"),
         ("tragschrauber", 9, "DROPZONE: TRAGSCHRAUBER"),
-        ("kampfheli", 16, "DROPZONE: KAMPFHELI"),      # seit 0.34.187
+        # Seit 0.34.207 24 statt 16 (gewuenscht: "Macht den Heli mal deutlich
+        # teurer, der ist nämlich wirklich sehr, sehr stark").
+        ("kampfheli", 24, "DROPZONE: KAMPFHELI"),      # seit 0.34.187
         ("flakwagen", 5, "DROPZONE: FLAKWAGEN"),
         ("flakpanzer", 11, "DROPZONE: FLAKPANZER"),     # seit 0.34.203: schwer gepanzert, teuer
         # Schwere Waffen am Fallschirm (seit 0.34.154, gewuenscht: "ueber das
@@ -1982,11 +2000,13 @@ SCHLACHT = dict(
     waffen_abwurf=dict(vorrat=1.0, kiste_fuellt=True),
     # Die Abwurfkapsel der gerufenen Waffen (seit 0.34.155, kapsel.py):
     # so lange stehen die Fackeln, aus dieser Hoehe faellt sie mit diesem
-    # Anfangstempo und dieser Beschleunigung (zusammen gut 0,5 s), so lange
+    # Anfangstempo und dieser Beschleunigung, so lange
     # steckt sie zu im Boden, so lange liegen Ring und Klappen. `groesse`:
     # Laenge der Kapsel je Waffe (Pixel), `fuss`: wen sie beim Einschlag
     # beiseitestoesst.
-    kapsel=dict(vorlauf=1.5, hoehe=520.0, tempo=380.0, beschl=2300.0, auf_nach=0.6,
+    # Seit 0.34.207 aus 2000 statt 520 (mal abwurf.bild_hub 0,55 = 1100 Bild-
+    # pixel, KAPSEL_START_BILD) und sanfter beschleunigt: gut 1,6 s statt 0,5 s.
+    kapsel=dict(vorlauf=1.5, hoehe=2000.0, tempo=380.0, beschl=1000.0, auf_nach=0.6,
                 liegen=9.0, fuss=16.0, groesse_vorgabe=28,
                 groesse=dict(minigun=30, raketenbuendel=30, panzerbuechse=34,
                              flammenwerfer=28, spule=28, munition=32, medkit=32),
@@ -3844,6 +3864,40 @@ BOTS = dict(
     fehler_start=48.0,        # Zielfehler beim ersten Sehen, auf 250 px (px)
     fehler_min=13.0,          # bestenfalls, nach langem Verfolgen
     fehler_abbau=1.6,         # Sekunden, bis er sich deutlich gefangen hat
+    # Der Zielfehler schwankt (seit 0.34.207, gemeldet: Bots schossen "mehrere
+    # Salven lang ... immer um einen perfekten Abstand neben" einem laufenden
+    # Gegner - "als wuerden sie extra daneben schiessen"). Vorher lag der
+    # Zielpunkt immer genau `fehler` weit neben dem Ziel, nur die Richtung
+    # wanderte langsam. Jetzt: alle `fehler_takt` s ein neuer Punkt, gleich
+    # verteilt in einer Scheibe von `fehler_scheibe` mal dem Fehler (im Mittel
+    # so weit daneben wie vorher), dorthin gleitet er in `fehler_gleiten` s.
+    fehler_takt=(0.3, 0.6),
+    fehler_scheibe=1.85,
+    fehler_gleiten=0.18,
+    # Aus der Naehe kleiner (seit 0.34.207, gemeldet: Bots "schwingen ihre
+    # Waffe von links nach rechts", auch wenn der Gegner direkt hinter ihnen
+    # steht): der Fehler wuchs mit der Weite nur bis hinunter auf die Haelfte
+    # (`fehler_nah_mass`, vorher 0.5) - auf 40 px waren das 30 bis 50 Grad
+    # Ausschlag. Und nie mehr als `fehler_winkel` Grad neben dem Ziel.
+    fehler_nah_mass=0.2,
+    fehler_winkel=20.0,
+    # Schreck (seit 0.34.207, gemeldet: Bots liefen "mit dem Ruecken zum
+    # Gegner um eine Ecke ... an ihn ran, machen also nichts"): taucht ein
+    # Gegner naeher als `schreck_weite` seitlich oder hinter ihm auf (mehr als
+    # `schreck_winkel` Grad), bleibt er `schreck_dauer` s stehen und dreht
+    # sich `schreck_dreh` mal so schnell zu ihm herum.
+    schreck_weite=260.0, schreck_winkel=70.0, schreck_dauer=0.6, schreck_dreh=2.2,
+    # Blickgedaechtnis (seit 0.34.207): wer einen Gegner aus den Augen
+    # verloren hat, schaut noch `blick_gedaechtnis` s lang zu dessen letzter
+    # Stelle, solange sie hoechstens `blick_erinnern_weite` px weg ist -
+    # statt nach `gedaechtnis_taktik` s nur noch in die Laufrichtung.
+    blick_gedaechtnis=12.0, blick_erinnern_weite=650.0,
+    # Vorhalt mit jeder Waffe, deren Kugel fliegt (seit 0.34.207): vorher nur
+    # mit Zielfernrohr auf Weite - auf einen Laeufer quer lagen die Kugeln so
+    # immer gleich weit hinter ihm (auf 250 px gut 35 px). Wie gut er die
+    # Strecke schaetzt, wuerfelt er mit jedem neuen Fehlerpunkt: so viel
+    # (Anteil) der Strecke, die das Ziel in der Flugzeit laeuft.
+    vorhalt_schaetzung=(0.1, 0.9),
     feuerstoss=(0.25, 0.6),   # so lange haelt er den Abzug ...
     feuerpause=(0.3, 0.65),   # ... und so lange laesst er los
     # Je Waffe (seit 0.34.38): (Stoss, Pause, so oft steht er still).
@@ -3854,7 +3908,9 @@ BOTS = dict(
                sturm=((0.35, 0.9), (0.25, 0.55), 0.5)),
     dauerfeuer=1.7,           # x Stoss, wenn er auf eine Gruppe haelt
     flaeche_weite=95.0,       # so nah beieinander sind Gegner eine Gruppe (px)
-    flaeche_schwenk=1.6,      # so schnell schwenkt er beim Flaechenfeuer hin und her (1/s)
+    # Seit 0.34.207 0.7 statt 1.6 (gemeldet: Bots "schwingen" die Waffe hin
+    # und her) - und nur ueber Gegner, die er gerade sieht.
+    flaeche_schwenk=0.7,      # so schnell schwenkt er beim Flaechenfeuer hin und her (1/s)
     still_beim_schiessen=0.45,  # so oft bleibt er beim Schiessen stehen
     gehoer=460.0,             # Schuesse in dieser Entfernung hoert er
     gehoer_knall=820.0,       # Explosionen (seit 0.34.38)
@@ -4262,9 +4318,19 @@ BOTS = dict(
     sturm_weite=320.0,        # so nah muessen die Bots beieinander sein
     sturm_ueberzahl=1.5,      # so viel mehr muessen sie sein als die Gegner, die sie kennen
     sturm_sammel=(70.0, 110.0, 150.0),  # Sammelpunkt so weit vom Ziel, ausser Sicht
+    sturm_weg_faktor=1.8,     # ... und zu Fuss hoechstens so viel weiter als die Luftlinie (seit 0.34.207)
     sturm_sammeln_zeit=7.0,   # laenger wird nicht gewartet
     sturm_rein_zeit=4.5,      # so lange stuermen sie
-    sturm_pause=12.0,         # danach so lange kein neuer Sturm in der Mannschaft
+    sturm_pause=9.0,          # danach so lange kein neuer Sturm in der Mannschaft (0.34.207: 12 -> 9, "das moechte ich oefter sehen")
+    sturm_leute=4,            # so viele stuermen hoechstens zusammen
+    # Die Zange (seit 0.34.207): ab so vielen sammelt sich jeder Zweite auf
+    # einer anderen Seite, wenigstens so weit um das Ziel herum (Grad), und
+    # dafuer wird so viel laenger gewartet (der Weg dorthin ist weiter).
+    # Weiter gesucht als der erste Sammelpunkt: mit (70, 110, 150) und 80
+    # Grad fand sich auf STAUBTAL nur fuer ein Viertel der Ziele einer, so
+    # fuer gut zwei Drittel.
+    sturm_zange_ab=3, sturm_zange_winkel=70.0, sturm_zange_mehr=4.0,
+    sturm_zange_radien=(90.0, 130.0, 170.0, 210.0, 250.0),
     stockt_nach=1.2,          # so lange kaum vom Fleck: er weicht aus
     verwalten_takt=1.0,       # so oft wird nachgezaehlt, ob Bots fehlen
 )
@@ -7436,9 +7502,18 @@ WERTE = (
 )
 
 # Welche Spielart zu welcher Seite der Statistik gehoert (WERTE, *_pvp
-# und *_pve). PVPVE ist beides und darum keines.
+# und *_pve). PVPVE ist beides und darum keines. Seit 0.34.207 jede
+# Spielart (gewuenscht: "die Statistik wieder vervollstaendigen" - die
+# neueren standen in keinem von beiden): Seite gegen Seite ist PVP, auch
+# wenn Bots die Reihen fuellen (wie TEAM schon immer); alle Menschen gegen
+# Bots oder Zombies ist PVE; BEUTEZUG (Teams gegeneinander und dazu
+# Zombies) ist wie PVPVE. Aeltere Runden dieser Spielarten ergaenzen
+# konto.werte_mit_art und die Kontoseite (Auswertung.werte) beim Rechnen.
 MODUS_ART = {"pvp": "pvp", "team": "pvp", "versus": "pvp", "huegel": "pvp",
-             "pve": "pve", "pvpve": "pvpve"}
+             "pve": "pve", "pvpve": "pvpve",
+             "schlacht": "pvp", "mechkoenig": "pvp", "konvoi": "pvp", "sturmlandung": "pvp",
+             "stellung": "pve", "evakuierung": "pve", "ueberfall": "pve",
+             "beutezug": "pvpve"}
 
 # Je Waffe wird getrennt gezaehlt, sonst laesst sich nie sagen, womit
 # jemand wirklich spielt. Genau das braucht die Siegtafel spaeter fuer

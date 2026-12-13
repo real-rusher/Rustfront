@@ -1907,6 +1907,24 @@ class Testmodus(Gefecht):
         self.welt.partikel.clear()
         self.welt.flammen.clear()
         self.welt.muendungen.clear()
+        # Seit 0.34.207 auch alles, was liegen blieb (gemeldet: LEEREN soll
+        # "Hoellenkapseln, die noch stehen, Flecken auf dem Boden und Wracks"
+        # loeschen): Kapselteile, Truemmer und Wrackbrocken (Effekte),
+        # Feuerbaelle, fliegende Leichen, Blut-, Brand- und Kraterflecken,
+        # Schneespuren, und die Kapseln und Abwuerfe der SCHLACHT.
+        for name in ("effekte", "feuerbaelle", "flugleichen", "ringe", "aufschriften",
+                     "lichtblitze", "entladungen", "schneespuren"):
+            liste = getattr(self.welt, name, None)
+            if isinstance(liste, list):
+                liste.clear()
+        self.welt.brennt.clear()
+        for e in self.welt.ebenen:
+            e.dekale.clear()
+        for name in ("abwuerfe", "kapseln", "truppenkapseln", "ueberfluege", "luftangriffe"):
+            if isinstance(getattr(self, name, None), list):
+                setattr(self, name, [])
+        if isinstance(self.__dict__.get("_bot_geraeusche"), list):
+            self._bot_geraeusche = []
         self.gegner_offen = []
         self.welle_rest = []
         self.boss = None
@@ -3212,6 +3230,9 @@ class Testmodus(Gefecht):
             zustand = "DECKUNG"
         if h.sturm is not None:
             zustand = "STURM:%s" % h.sturm["phase"].upper()
+            # Die Zange (seit 0.34.207): von welcher Seite er kommt.
+            if h.k.nummer in h.sturm.get("zange_leute", ()):
+                zustand += " ZANGE"
         return zustand
 
     def aktion_text(self, w) -> str:
@@ -3426,7 +3447,11 @@ class Testmodus(Gefecht):
                         b_ = p + (q - p) * ((i_ + 1) / 10.0)
                         pygame.draw.line(ziel, (200, 140, 220), a_, b_, 1)
             if h.sturm is not None:
-                pygame.draw.line(ziel, (120, 170, 255), p, kam.zu_bild(h.sturm["sammel"]), 1)
+                # In der Zange (seit 0.34.207) zu seinem eigenen Sammelpunkt,
+                # und vom Sammelpunkt weiter zum Ziel: man sieht beide Seiten.
+                sammel_ = h.sturm.get("plaetze", {}).get(w.nummer, h.sturm["sammel"])
+                pygame.draw.line(ziel, (120, 170, 255), p, kam.zu_bild(sammel_), 1)
+                pygame.draw.line(ziel, (70, 110, 200), kam.zu_bild(sammel_), kam.zu_bild(h.sturm["ziel"]), 1)
             gehirn = getattr(h, "gehirn", None)
             if gehirn is not None:
                 # GOAP: was er will und was er dafuer gerade tut.

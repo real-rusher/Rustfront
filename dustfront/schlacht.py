@@ -1526,7 +1526,8 @@ class SchlachtTeil:
                 alter = ab.alter
                 if not self.ist_gastgeber:
                     alter += max(0.0, min(0.2, self._zeit_jetzt() - getattr(ab, "empfangen", self._zeit_jetzt())))
-                if not (-260 < boden.x < ziel.get_width() + 260 and -260 < boden.y < ziel.get_height() + 360):
+                if not (-260 < boden.x < ziel.get_width() + 260
+                        and -260 < boden.y < ziel.get_height() + K.TRUPPENKAPSEL["bild_hoch"] + 120):
                     continue
                 ich = getattr(self, "ich", None)
                 art_truppenkapsel.fall(ziel, (boden.x, boden.y), truppenkapsel.anteil(alter), ab.team,

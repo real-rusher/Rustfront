@@ -319,21 +319,45 @@ class Taktik:
                     bestes, beste = p, wert
         return bestes
 
-    def sammelpunkt(self, ort, ebene: int):
+    def sammelpunkt(self, ort, ebene: int, von=None, weg_von=None):
         """Wo sich der Trupp vor dem Sturm sammelt: nah am Ziel, aber
-        ausser Sicht (eine Mauer dazwischen), und auf seiner Seite."""
+        ausser Sicht (eine Mauer dazwischen), und auf seiner Seite.
+        Mit `weg_von` (seit 0.34.207) die zweite Seite einer Zange: so weit
+        um das Ziel herum, dass sie von einer anderen Seite kommen."""
         k = self.k
         welt = self.g.welt
         ort = pygame.Vector2(ort)
+        von = k.pos if von is None else pygame.Vector2(von)
+        # Zu Fuss nicht viel weiter als die Luftlinie (seit 0.34.207): hinter
+        # einer Mauer, um die der Weg weit herum fuehrt, sammelten sie sich
+        # sonst - und liefen auf REIN alle zusammen um die Mauer, vom
+        # Eingang weg und wieder zurueck (gesehen in der Probe zur Zange).
+        # Ein eigenes Feld, nicht wege.feld_zu: das rechnet hoechstens eins
+        # je Bild und gibt sonst das einer anderen Stelle. Es breitet sich
+        # nur so weit aus, wie hier gefragt wird (ein paar hundert Kacheln).
+        from .wege import Feld
+        wege = welt.wege
+        breite, hoehe = wege.breite[ebene], wege.hoehe[ebene]
+        tx0, ty0 = wege.kachel(ort)
+        feld = Feld(breite * hoehe, ty0 * breite + tx0 if 0 <= tx0 < breite and 0 <= ty0 < hoehe else -1,
+                    wege._nachbarn(ebene), wege.gebiet[ebene])
+        umweg = K.BOTS["sturm_weg_faktor"]
         bestes, beste = None, 1e9
-        for r in K.BOTS["sturm_sammel"]:
+        for r in K.BOTS["sturm_zange_radien" if weg_von is not None else "sturm_sammel"]:
             for i in range(16):
                 p = ort + pygame.Vector2(r, 0).rotate(i * 22.5)
+                if (weg_von is not None and _winkel_abstand(p - ort, pygame.Vector2(weg_von) - ort)
+                        < K.BOTS["sturm_zange_winkel"]):
+                    continue
                 if not welt.frei(p, k.radius + 6, ebene, True):
                     continue
                 if welt.sicht_frei(p, ort, ebene):
                     continue
-                wert = p.distance_to(k.pos)
+                tx, ty = wege.kachel(p)
+                schritte = feld[ty * breite + tx] if 0 <= tx < breite and 0 <= ty < hoehe else -1
+                if schritte < 0 or schritte * K.TILE > r * umweg + 2 * K.TILE:
+                    continue
+                wert = p.distance_to(von)
                 if wert < beste:
                     bestes, beste = p, wert
             if bestes is not None:
@@ -566,10 +590,15 @@ class Taktik:
             return None
         ziel = pygame.Vector2(plan["ziel"])
         if plan["phase"] == "sammeln":
-            # Jeder etwas versetzt, damit sie nicht aufeinander stehen.
+            # Jeder etwas versetzt, damit sie nicht aufeinander stehen -
+            # in der Zange je an seinem Sammelpunkt (seit 0.34.207).
             nr = plan["mitglieder"].index(k)
-            ort = plan["sammel"] + (pygame.Vector2(16, 0).rotate(nr * 120.0)
-                                    if nr else pygame.Vector2(0, 0))
+            sammel = plan.get("plaetze", {}).get(k.nummer, plan["sammel"])
+            dort = [x for x in plan["mitglieder"]
+                    if plan.get("plaetze", {}).get(x.nummer, plan["sammel"]) == sammel]
+            nr_dort = dort.index(k) if k in dort else nr
+            ort = sammel + (pygame.Vector2(16, 0).rotate(nr_dort * 120.0)
+                            if nr_dort else pygame.Vector2(0, 0))
             if k.pos.distance_to(ort) < 18.0:
                 bereit = plan.setdefault("bereit", set())
                 if k.nummer not in bereit:
@@ -597,6 +626,13 @@ class Taktik:
 # ══════════════════════════════════════════════════════════════════
 # Die Mannschaft: gemeinsam stuermen
 # ══════════════════════════════════════════════════════════════════
+
+def _winkel_abstand(a, b) -> float:
+    """Wie weit zwei Richtungen auseinander liegen, 0 bis 180 Grad."""
+    if a.length_squared() < 1e-6 or b.length_squared() < 1e-6:
+        return 0.0
+    return abs((a.angle_to(b) + 180.0) % 360.0 - 180.0)
+
 
 def stuerme_fuehren(g, dt: float) -> None:
     """Beim Gastgeber, einmal je Schritt: laufende Stuerme weiterschalten,
@@ -655,15 +691,31 @@ def stuerme_fuehren(g, dt: float) -> None:
                 bekannt = len(a.hirn.feind_orte())          # GOAP: auch gehoert und gesagt
             else:
                 bekannt = sum(1 for w in a.hirn.gesehen if kampffaehig(w))
-            if max(1, bekannt) * b["sturm_ueberzahl"] > len(mit[:3]) + 1:
+            if max(1, bekannt) * b["sturm_ueberzahl"] > len(mit[:b["sturm_leute"] - 1]) + 1:
                 continue
             sammel = a.hirn.sammelpunkt(ort, ebene)
             if sammel is None:
                 continue
-            plan = dict(team=team, mitglieder=[a] + mit[:3], alle=[a] + mit[:3], ziel=pygame.Vector2(ort),
-                        ebene=ebene, sammel=sammel, phase="sammeln",
-                        sammeln_bis=jetzt + b["sturm_sammeln_zeit"],
-                        bis=jetzt + b["sturm_sammeln_zeit"] + b["sturm_rein_zeit"] + 2.0)
+            leute = [a] + mit[:b["sturm_leute"] - 1]
+            # Die Zange (seit 0.34.207, gewuenscht: "mehr zusammen agieren
+            # und mit ihrem Trupp von mehreren Seiten stuermen"): ab drei
+            # Leuten sammelt sich jeder Zweite auf einer anderen Seite des
+            # Ziels, ausser Sicht - und auf REIN kommen alle zugleich.
+            plaetze = {}
+            zange = None
+            if len(leute) >= b["sturm_zange_ab"]:
+                zweite = leute[1::2]
+                mitte = sum((x.pos for x in zweite), pygame.Vector2()) / len(zweite)
+                zange = a.hirn.sammelpunkt(ort, ebene, von=mitte, weg_von=sammel)
+                if zange is not None:
+                    for i, x in enumerate(leute):
+                        plaetze[x.nummer] = pygame.Vector2(zange if i % 2 else sammel)
+            sammeln = b["sturm_sammeln_zeit"] + (b["sturm_zange_mehr"] if zange is not None else 0.0)
+            plan = dict(team=team, mitglieder=leute, alle=list(leute), ziel=pygame.Vector2(ort),
+                        ebene=ebene, sammel=sammel, zange=zange, plaetze=plaetze,
+                        zange_leute={x.nummer for x in zweite} if zange is not None else set(),
+                        phase="sammeln", sammeln_bis=jetzt + sammeln,
+                        bis=jetzt + sammeln + b["sturm_rein_zeit"] + 2.0)
             for x in plan["mitglieder"]:
                 x.hirn.sturm = plan
                 x.hirn.wegpunkt = None

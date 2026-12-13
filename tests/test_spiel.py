@@ -22050,8 +22050,10 @@ pruef("Die Nachschubtafel passt auch mit 20 Zeilen (Zeilenhoehe aus dem Platz ge
       and _SL107.SchlachtTeil._zeilen_schritt() >= 10, str(_SL107.SchlachtTeil._zeilen_schritt()))
 
 print("\n-- 0.34.155: die Abwurfkapsel")
-pruef("Die Kapsel faellt in gut einer halben Sekunde, die Fackeln stehen nur kurz",
-      0.35 < _KA155.fallzeit() < 0.8 and K.SCHLACHT["kapsel"]["vorlauf"] < K.SCHLACHT["abwurf"]["vorlauf_kauf"],
+# Seit 0.34.207 faellt sie aus groesserer Hoehe (ueber jedem Bildrand) und
+# braucht dafuer laenger - gewuenscht, siehe den Abschnitt 0.34.207.
+pruef("Die Kapsel faellt in unter zwei Sekunden, die Fackeln stehen nur kurz",
+      1.0 < _KA155.fallzeit() < 2.0 and K.SCHLACHT["kapsel"]["vorlauf"] < K.SCHLACHT["abwurf"]["vorlauf_kauf"],
       "%.2f s" % _KA155.fallzeit())
 pruef("Groesse, Seite und Richtung kommen heil durch die Zahl, die ans Netz geht (auf 0,1 gerundet)",
       _KA155.dekodieren(round(_KA155.kodieren(34, 1, 136.0), 1)) == (34, 1, 136.0)
@@ -28681,6 +28683,383 @@ _aus206 = [m_ for m_ in _a206b.leute() if not _tm206.welt.in_karte(m_.pos, 0, K.
 pruef("Eine Armee dicht am Kartenrand: keiner steht hinter dem Rand (vorher ein ganzer Trupp)",
       _a206b.leute() and not _aus206, str([[round(v_) for v_ in m_.pos] for m_ in _aus206]))
 _tm206.verlassen()
+
+
+print("\n-- 0.34.207: Kapseln ueber jedem Bildrand, LEEREN raeumt alles, Heli teurer")
+_KS207 = K.KAPSEL_START_BILD
+_hoch207 = max(K.ZOOM["stufen"]) * K.GAME_H
+pruef("Jede Kapsel beginnt hoeher, als das groesste Bild hoch ist (samt Kapsel)",
+      _KS207 > _hoch207 + 60
+      and K.SCHLACHT["kapsel"]["hoehe"] * K.SCHLACHT["abwurf"]["bild_hub"] >= _KS207
+      and K.TRUPPENKAPSEL["bild_hoch"] >= _KS207 and K.ABSPRUNG["hub_fremd"] >= _KS207,
+      "%.0f / %.0f" % (_KS207, _hoch207))
+from dustfront import truppenkapsel as _TK207, kapsel as _KA207
+pruef("... dafuer fallen sie etwas laenger, aber hoechstens zwei Sekunden",
+      1.0 < _KA207.fallzeit() < 2.0 and 1.0 < _TK207.fallzeit() < 2.0,
+      "%.2f / %.2f" % (_KA207.fallzeit(), _TK207.fallzeit()))
+
+
+class _Ziel207:
+    """Merkt sich, wo gezeichnet wird (nur die Hoehe zaehlt)."""
+    def __init__(self, b_, h_):
+        self.b_, self.h_, self.ys_ = b_, h_, []
+
+    def get_width(self):
+        return self.b_
+
+    def get_height(self):
+        return self.h_
+
+    def blit(self, bild_, ort_, *a_, **k_):
+        y_ = ort_[1] if not hasattr(ort_, "y") else ort_.y
+        self.ys_.append(y_ + bild_.get_height())
+        return pygame.Rect(0, 0, 1, 1)
+
+    def fill(self, *a_, **k_):
+        return pygame.Rect(0, 0, 1, 1)
+
+
+# Die Waffenkapsel ganz oben, mit ihrer Stelle am unteren Rand des groessten
+# Bildes: nichts von ihr (ausser Schatten und Marke am Boden) reicht ins Bild.
+from dustfront import art_kapsel as _AK207
+_z207 = pygame.Surface((int(K.GAME_W * max(K.ZOOM["stufen"])), int(_hoch207)), pygame.SRCALPHA)
+_d207 = K.SCHLACHT["kapsel"]
+_hub207 = _KA207.hoehe(0.0) * K.SCHLACHT["abwurf"]["bild_hub"]
+_boden207 = (_z207.get_width() / 2, _z207.get_height() - 2)
+_KA207.flug_zeichnen(_z207, _boden207, _hub207, 30, 0, 0.0, 0.0)
+_oben207 = [_z207.get_at((x_, y_))[3] for y_ in range(0, int(_z207.get_height() - 140), 4)
+            for x_ in range(int(_boden207[0] - 40), int(_boden207[0] + 40), 4)]
+pruef("Die Waffenkapsel ist beim Start nicht im Bild, auch wenn ihre Stelle ganz unten im weitesten Bild liegt",
+      max(_oben207) == 0 and _boden207[1] - _hub207 < -20, "hub %.0f" % _hub207)
+_z207b = pygame.Surface(_z207.get_size(), pygame.SRCALPHA)
+from dustfront import art_truppenkapsel as _ATK207
+_ATK207.fall(_z207b, _boden207, 1.0, 0, 0.0, 0.0)
+_oben207b = [_z207b.get_at((x_, y_))[3] for y_ in range(0, int(_z207b.get_height() - 80), 4)
+             for x_ in range(int(_boden207[0] - 60), int(_boden207[0] + 60), 4)]
+pruef("... die Truppenkapsel ebenso (vorher stand sie 70 Pixel ueber ihrer Stelle im Bild)",
+      max(_oben207b) == 0)
+
+# Die Hoellenkapsel eines anderen kommt ueber jedem Bildrand, die eigene wie bisher.
+_tm207 = _TM59.Testmodus(app, karte="staubtal_offen")
+_e207 = _tm207.welt.ebene(0)
+_m207 = pygame.Vector2(_e207.breite, _e207.hoehe) * K.TILE / 2
+_bot207 = _tm207.kapsel_bot(_m207 + pygame.Vector2(0, -150), 0, {"team": 1})
+pruef("Ein Bot in der Hoellenkapsel faellt (Testmodus: HOELLENKAPSEL: BOT)",
+      _bot207 is not None and getattr(_bot207, "kapsel_rest", 0.0) > 0.0)
+_gez207 = []
+_alt_fall207 = _AK207.fall
+_AK207.fall = lambda *a_, **k_: _gez207.append(k_.get("hub_px"))
+try:
+    _tm207.kamera.pos.update(_bot207.pos)
+    _tm207.absprung_zeichnen(pygame.Surface((K.GAME_W, K.GAME_H)), 1.0)
+finally:
+    _AK207.fall = _alt_fall207
+pruef("... und wird fuer jeden anderen aus KAPSEL_START_BILD gezeichnet",
+      _gez207 == [K.ABSPRUNG["hub_fremd"]], str(_gez207))
+
+# LEEREN: Fahrzeuge (zu Wracks geschossen), eine Hoellenkapsel, eine Truppenkapsel
+# und eine Waffenkapsel - danach liegt nichts mehr.
+for i_, art_ in enumerate(("panzer", "kampfheli", "schreiter", "buggy")):
+    _tm207.fahrzeug_setzen(art_, _m207 + pygame.Vector2(-300 + 150 * i_, 120), 0, {})
+_tm207.nachschub_setzen("truppenkapsel", _m207 + pygame.Vector2(250, -150), {"team": 0})
+_tm207.nachschub_setzen("waffe_minigun", _m207 + pygame.Vector2(-250, -150), {"team": 0})
+for _ in range(int(6 / K.FIXED_DT)):
+    _tm207.schritt(K.FIXED_DT)
+for b_ in list(_tm207.fahrzeuge):
+    if hasattr(b_, "_zerstoeren") and not getattr(b_, "kaputt", False):
+        b_._zerstoeren(None)
+for _ in range(int(1 / K.FIXED_DT)):
+    _tm207.schritt(K.FIXED_DT)
+_w207 = _tm207.welt
+
+
+def _rest207():
+    return dict(effekte=len(_w207.effekte), feuerbaelle=len(_w207.feuerbaelle),
+                flecken=sum(len(e_.dekale) for e_ in _w207.ebenen),
+                truppenkapseln=len(_tm207.truppenkapseln), fahrzeuge=len(_tm207.fahrzeuge),
+                wesen=len(_w207.wesen))
+
+
+_vor207 = _rest207()
+_tm207.alles_weg()
+_tm207.schritt(K.FIXED_DT)
+_nach207 = _rest207()
+pruef("Vorher liegt einiges: Kapselteile, Truemmer, Flecken, die Truppenkapsel, Wracks",
+      _vor207["effekte"] > 0 and _vor207["flecken"] > 0 and _vor207["truppenkapseln"] == 1
+      and _vor207["fahrzeuge"] > 0, str(_vor207))
+pruef("LEEREN loescht alles davon (gemeldet: Hoellenkapseln, Flecken und Wracks blieben)",
+      not any(_nach207.values()), str(_nach207))
+_tm207.verlassen()
+
+_preis207 = dict((a_, p_) for a_, p_, _n in K.SCHLACHT["belohnungen"])
+pruef("Der Kampfheli kostet deutlich mehr (24 statt 16) - mehr als jedes andere Fahrzeug",
+      _preis207["kampfheli"] == 24
+      and all(p_ < 24 for a_, p_ in _preis207.items() if a_ != "kampfheli"), str(_preis207["kampfheli"]))
+
+
+print("\n-- 0.34.207: Liegen alle Bots einer Seite, sterben sie sofort")
+_tm207b = _TM59.Testmodus(app, karte="staubtal_offen")
+_e207b = _tm207b.welt.ebene(0)
+_m207b = pygame.Vector2(_e207b.breite, _e207b.hoehe) * K.TILE / 2
+
+
+def _bot207(p_, team_):
+    b_ = _tm207b.bot_setzen(p_, 0, {"team": team_, "anzahl": 1})
+    return b_[0] if isinstance(b_, list) else b_
+
+
+_rot207 = [_bot207(_m207b + pygame.Vector2(40 * i_, 0), 1) for i_ in range(3)]
+_blau207 = _bot207(_m207b + pygame.Vector2(0, 400), 0)
+_tm207b.verwundete = True
+for b_ in _rot207[:2]:
+    _tm207b.toeten(b_)
+_tm207b.schritt(K.FIXED_DT)
+pruef("Zwei von drei liegen: sie bleiben liegen, der dritte kann ihnen aufhelfen",
+      all(b_.lebt and b_.am_boden for b_ in _rot207[:2]) and _rot207[2].lebt and not _rot207[2].am_boden,
+      str([(b_.lebt, b_.am_boden) for b_ in _rot207]))
+_tm207b.toeten(_rot207[2])
+pruef("Der dritte geht zu Boden", _rot207[2].lebt and _rot207[2].am_boden)
+_tm207b.schritt(K.FIXED_DT)
+pruef("Steht keiner der Seite mehr, sterben alle Liegenden sofort (gemeldet: man musste warten, bis sie verbluten)",
+      not any(b_.lebt for b_ in _rot207), str([(b_.lebt, b_.am_boden) for b_ in _rot207]))
+pruef("... die andere Seite bleibt, wie sie ist", _blau207.lebt and not _blau207.am_boden)
+_tm207b.alles_weg()
+# Ein Mensch der Seite steht noch: er koennte helfen, die Bots bleiben liegen.
+_ich207 = _tm207b.ich_setzen(_m207b + pygame.Vector2(0, -60), 0, {"team": 1})
+_rot207b = [_bot207(_m207b + pygame.Vector2(40 * i_, 0), 1) for i_ in range(2)]
+for b_ in _rot207b:
+    _tm207b.toeten(b_)
+_tm207b.schritt(K.FIXED_DT)
+pruef("Steht noch ein Mensch der Seite, bleiben die Bots liegen (er kann ihnen aufhelfen)",
+      all(b_.lebt and b_.am_boden for b_ in _rot207b) and _ich207.team == 1,
+      str([(b_.lebt, b_.am_boden) for b_ in _rot207b]))
+_tm207b.verlassen()
+
+
+print("\n-- 0.34.207: Jede Spielart zaehlt in der Statistik bei PVP oder PVE")
+_ohne207 = [m_ for m_ in K.MODI if m_ != "lobby" and m_ not in K.MODUS_ART]
+pruef("Jede Spielart hat ihre Art (vorher fehlten SCHLACHT, STELLUNG, UEBERFALL ...)",
+      not _ohne207 and all(v_ in ("pvp", "pve", "pvpve") for v_ in K.MODUS_ART.values()), str(_ohne207))
+pruef("Seite gegen Seite ist PVP, alle gegen Bots PVE, BEUTEZUG wie PVPVE",
+      [K.MODUS_ART[m_] for m_ in ("schlacht", "mechkoenig", "konvoi", "sturmlandung")] == ["pvp"] * 4
+      and [K.MODUS_ART[m_] for m_ in ("stellung", "evakuierung", "ueberfall")] == ["pve"] * 3
+      and K.MODUS_ART["beutezug"] == "pvpve")
+from dustfront import konto as _KO207
+_alt207 = {"modus": "stellung", "werte": {"schuesse": 60, "treffer": 35}}
+_neu207 = {"modus": "stellung", "werte": {"schuesse": 60, "treffer": 35, "schuesse_pve": 50, "treffer_pve": 30}}
+pruef("Eine alte STELLUNG-Runde zaehlt nachtraeglich bei PVE (gerechnet, nicht gespeichert)",
+      _KO207.werte_mit_art(_alt207)["schuesse_pve"] == 60 and _KO207.werte_mit_art(_alt207)["treffer_pve"] == 35
+      and "schuesse_pve" not in _alt207["werte"])
+pruef("... was schon dasteht, bleibt, wie es ist; PVPVE bekommt nichts dazu",
+      _KO207.werte_mit_art(_neu207)["schuesse_pve"] == 50
+      and "schuesse_pvp" not in _KO207.werte_mit_art({"modus": "beutezug", "werte": {"schuesse": 3}})
+      and "schuesse_pve" not in _KO207.werte_mit_art({"modus": "beutezug", "werte": {"schuesse": 3}}))
+_jo207 = _KO207.Journal.__new__(_KO207.Journal)
+_jo207.eintraege = [_alt207, {"modus": "schlacht", "werte": {"schuesse": 20, "treffer": 5}}]
+_su207 = _jo207.summe()
+pruef("Die Uebersicht im Spiel rechnet damit (wie die Kontoseite)",
+      _su207["schuesse_pve"] == 60 and _su207["treffer_pvp"] == 5, str((_su207["schuesse_pve"], _su207["treffer_pvp"])))
+_vorl207 = open(os.path.join(os.path.dirname(os.path.abspath(K.__file__)), "..", "kontoseite_vorlage.html"),
+                encoding="utf-8").read()
+pruef("Die Kontoseite hat dieselbe Regel (Auswertung.werte) und rechnet die Summe damit",
+      "werte(g){" in _vorl207 and "Object.entries(this.werte(g))" in _vorl207)
+
+print("\n-- 0.34.207: Bots zielen ehrlich daneben, fahren herum, schauen zum Gegner, stuermen in der Zange")
+from dustfront import wesen_daten as _WD207, bottaktik as _BT207
+_tm207z = _TM59.Testmodus(app, karte="staubtal_offen")
+_e207z = _tm207z.welt.ebene(0)
+for ty_ in range(1, _e207z.hoehe - 1):
+    for tx_ in range(1, _e207z.breite - 1):
+        _e207z.setzen(tx_, ty_, K.BODEN)
+_tm207z.welt._raster_bauen()
+_m207z = pygame.Vector2(_e207z.breite, _e207z.hoehe) * K.TILE / 2
+_b207z = _tm207z.bot_setzen(_m207z, 0, {"team": 1, "anzahl": 1, "waffe": "sturm"})
+_b207z = _b207z[0] if isinstance(_b207z, list) else _b207z
+_h207z = _b207z.hirn
+# Gemeldet: "schiessen sie mehrere Salven lang ... immer um einen perfekten
+# Abstand neben ihnen". Der Fehler lag immer auf dem Kreis mit Laenge 1.
+_r207z = []
+for _ in range(600):
+    _h207z._fehler_wuerfeln()
+    _r207z.append(_h207z._fehler_soll.length())
+pruef("Der Zielfehler liegt irgendwo in einer Scheibe, nicht immer gleich weit daneben (vorher immer 1)",
+      max(_r207z) <= K.BOTS["fehler_scheibe"] + 1e-6
+      and sum(1 for r_ in _r207z if r_ < 0.8) > 0.1 * len(_r207z)
+      and sum(1 for r_ in _r207z if r_ > 1.2) > 0.4 * len(_r207z),
+      "kleiner 0,8: %d, groesser 1,2: %d von %d" % (sum(1 for r_ in _r207z if r_ < 0.8),
+                                                   sum(1 for r_ in _r207z if r_ > 1.2), len(_r207z)))
+_h207z.fehler.update(0, 0)
+_spr207z, _lg207z = 0.0, []
+_vor207z = pygame.Vector2(_h207z.fehler)
+for _ in range(int(3.0 / K.FIXED_DT)):
+    _h207z._fehler_gleiten(K.FIXED_DT)
+    _spr207z = max(_spr207z, _h207z.fehler.distance_to(_vor207z))
+    _vor207z = pygame.Vector2(_h207z.fehler)
+    _lg207z.append(_h207z.fehler.length())
+pruef("... er gleitet von Punkt zu Punkt: kein Sprung, aber nie lange gleich",
+      _spr207z < 0.3 and max(_lg207z[60:]) - min(_lg207z[60:]) > 0.5,
+      "groesster Schritt %.2f, Spanne %.2f" % (_spr207z, max(_lg207z[60:]) - min(_lg207z[60:])))
+_p207z = _tm207z.puppe_setzen(_m207z + pygame.Vector2(250, 0), 0, {"team": 0, "waffe_figur": "sturm"})
+_p207z.tempo = pygame.Vector2(0, 100)
+_h207z.ziel = _p207z
+_h207z.gesehen[_p207z] = (pygame.Vector2(_p207z.pos), 0, _tm207z.welt.zeit)
+_h207z._vorhalt_anteil = 0.6
+_v207z = _h207z._vorhalt(pygame.Vector2(_p207z.pos))
+pruef("Auch mit dem Sturmgewehr haelt er auf ein laufendes Ziel vor (vorher nur mit Fokus auf Weite)",
+      _v207z is not None and _v207z.y > _p207z.pos.y + 5.0, str(_v207z))
+_h207z._vorhalt_anteil = 0.2
+_v207k = _h207z._vorhalt(pygame.Vector2(_p207z.pos))
+pruef("... mal mehr, mal weniger - wie gut, wuerfelt er mit dem Fehler neu",
+      _v207k.y < _v207z.y and K.BOTS["vorhalt_schaetzung"][0] < K.BOTS["vorhalt_schaetzung"][1],
+      "%.1f / %.1f" % (_v207k.y - _p207z.pos.y, _v207z.y - _p207z.pos.y))
+_tm207z.verlassen()
+
+
+def _schreck207(seed_, winkel_):
+    tm_ = _TM59.Testmodus(app, karte="staubtal_offen")
+    random.seed(seed_)
+    tm_._bot_rnd.seed(seed_)
+    e_ = tm_.welt.ebene(0)
+    for ty_ in range(1, e_.hoehe - 1):
+        for tx_ in range(1, e_.breite - 1):
+            e_.setzen(tx_, ty_, K.BODEN)
+    tm_.welt._raster_bauen()
+    m_ = pygame.Vector2(e_.breite, e_.hoehe) * K.TILE / 2
+    b_ = tm_.bot_setzen(m_, 0, {"team": 1, "anzahl": 1})
+    b_ = b_[0] if isinstance(b_, list) else b_
+    p_ = tm_.puppe_setzen(m_ + pygame.Vector2(3000, 0), 0, {"team": 0, "waffe_figur": "sturm"})
+    for _ in range(int(2.0 / K.FIXED_DT)):
+        p_.pos.update(m_ + pygame.Vector2(3000, 0))
+        tm_.schritt(K.FIXED_DT)
+    ort_ = b_.pos + pygame.Vector2(1, 0).rotate(b_.hirn.blick + winkel_) * 140
+    d0_ = b_.pos.distance_to(ort_)
+    t_, gedreht_, naeher_, schreck_ = 0.0, 3.0, 0.0, False
+    while t_ < 3.0:
+        p_.pos.update(ort_)
+        p_.vorher.update(ort_)
+        p_.leben = 100.0
+        tm_.schritt(K.FIXED_DT)
+        t_ += K.FIXED_DT
+        schreck_ = schreck_ or b_.hirn.__dict__.get("_schreck_bis", 0.0) > tm_.welt.zeit
+        hin_ = math.degrees(math.atan2(p_.pos.y - b_.pos.y, p_.pos.x - b_.pos.x))
+        if gedreht_ >= 3.0 and abs((b_.hirn.blick - hin_ + 180.0) % 360.0 - 180.0) < 15.0:
+            gedreht_ = t_
+            naeher_ = d0_ - b_.pos.distance_to(ort_)
+    tm_.verlassen()
+    return gedreht_, naeher_, schreck_
+
+
+_sch207 = [_schreck207(s_, 180) for s_ in (1, 2, 3, 4)]
+pruef("Taucht einer 140 px hinter ihm auf, erschrickt er (Schreck)",
+      all(x_[2] for x_ in _sch207), str([x_[2] for x_ in _sch207]))
+pruef("... und faehrt herum: im Mittel in unter 0,6 s zugewandt (vorher 0,8 s)",
+      sum(x_[0] for x_ in _sch207) / 4 < 0.6, "%.2f s" % (sum(x_[0] for x_ in _sch207) / 4))
+pruef("... ohne dabei mit dem Ruecken weiter auf ihn zuzugehen (im Mittel keine 15 px naeher)",
+      sum(x_[1] for x_ in _sch207) / 4 < 15.0, "%.0f px" % (sum(x_[1] for x_ in _sch207) / 4))
+
+# Blickgedaechtnis (GOAP): auch wenn der Gegner fuer die Taktik zu alt ist.
+_tm207g = _TM59.Testmodus(app, karte="staubtal_offen")
+_e207g = _tm207g.welt.ebene(0)
+_m207g = pygame.Vector2(_e207g.breite, _e207g.hoehe) * K.TILE / 2
+_b207g = _tm207g.bot_setzen(_m207g, 0, {"team": 1, "anzahl": 1, "hirn": "goap"})
+_b207g = _b207g[0] if isinstance(_b207g, list) else _b207g
+_p207g = _tm207g.puppe_setzen(_m207g + pygame.Vector2(400, 0), 0, {"team": 0, "waffe_figur": "sturm"})
+_b207g.hirn.gesehen[_p207g] = (pygame.Vector2(_p207g.pos), 0, _tm207g.welt.zeit - 8.0)
+_er207g = _b207g.hirn._erinnerter_feind()
+pruef("Wen er vor 8 s zuletzt sah, an dessen Stelle schaut er beim Gehen (Blickgedaechtnis)",
+      _er207g is not None and _er207g.distance_to(_p207g.pos) < 1.0, str(_er207g))
+_b207g.hirn.gesehen[_p207g] = (pygame.Vector2(_p207g.pos), 0, _tm207g.welt.zeit - K.BOTS["blick_gedaechtnis"] - 1.0)
+pruef("... nach K.BOTS blick_gedaechtnis nicht mehr", _b207g.hirn._erinnerter_feind() is None)
+_tm207g.verlassen()
+
+# Weniger offen angreifen: erst ab Mut 0,8 lieber im Freien als aus der Deckung.
+_ang207 = _WD207.daten().aktionen["angreifen"].kosten
+_dek207 = _WD207.daten().aktionen["deckung"].kosten
+_aus207 = _WD207.daten().aktionen["aus_deckung_feuern"].kosten
+pruef("Offen angreifen ist erst ab Mut 0,8 billiger als Deckung und von dort feuern (vorher ab 0,7)",
+      _ang207.wert({"mut": 0.75}) > _dek207.wert({"mut": 0.75}) + _aus207.wert({})
+      and _ang207.wert({"mut": 0.85}) < _dek207.wert({"mut": 0.85}) + _aus207.wert({}),
+      "%.2f / %.2f" % (_ang207.wert({"mut": 0.75}), _dek207.wert({"mut": 0.75}) + _aus207.wert({})))
+
+# Die Zange: vier Bots, die wissen, wo einer steckt.
+_w207s = Gefecht(app, "WIRT", gastgeber=netz.Gastgeber(_neuer_port()), modus="team",
+                 karte="staubtal", seed=1, regeln={"bots_t0": 0, "bots_t1": 4})
+_ich207s = _w207s.ich
+_vier207 = [b_ for b_ in _w207s._bots() if b_.team != _ich207s.team]
+_rnd207s = random.Random(1)
+_plan207 = None
+for _ in range(300):
+    ort_ = freier_punkt(_w207s.welt, 0, _rnd207s)
+    s_ = _vier207[0].hirn.sammelpunkt(ort_, 0)
+    if s_ is None:
+        continue
+    _ich207s.pos.update(ort_)
+    _ich207s.ebene = 0
+    for i_, b_ in enumerate(_vier207):
+        b_.pos.update(s_ + pygame.Vector2(20 * i_, 0))
+        b_.vorher.update(b_.pos)
+        b_.ebene = 0
+        b_.hirn.neues_leben()
+        b_.hirn.gesehen[_ich207s] = (pygame.Vector2(ort_), 0, _w207s.welt.zeit)
+    _w207s._sturm_pause = {}
+    _w207s._sturm_takt = 0.0
+    _BT207.stuerme_fuehren(_w207s, K.FIXED_DT)
+    if _w207s._stuerme and _w207s._stuerme[0].get("zange") is not None:
+        _plan207 = _w207s._stuerme[0]
+        break
+    for x_ in list(_w207s._stuerme):
+        _BT207._sturm_ende(_w207s, x_)
+pruef("Vier Bots, die wissen, wo einer steckt: sie planen einen Sturm in der Zange (ab drei)",
+      _plan207 is not None and len(_plan207["mitglieder"]) == 4)
+if _plan207 is not None:
+    _z207 = pygame.Vector2(_plan207["ziel"])
+    _seiten207 = sorted(set((round(p_.x), round(p_.y)) for p_ in _plan207["plaetze"].values()))
+    pruef("... je zwei sammeln sich an einem von zwei Punkten",
+          len(_seiten207) == 2 and len(_plan207["zange_leute"]) == 2
+          and sum(1 for p_ in _plan207["plaetze"].values() if p_ == _plan207["zange"]) == 2, str(_seiten207))
+    pruef("... die Punkte liegen wenigstens K.BOTS sturm_zange_winkel um das Ziel auseinander",
+          _BT207._winkel_abstand(_plan207["sammel"] - _z207, _plan207["zange"] - _z207)
+          >= K.BOTS["sturm_zange_winkel"],
+          "%.0f Grad" % _BT207._winkel_abstand(_plan207["sammel"] - _z207, _plan207["zange"] - _z207))
+    pruef("... beide ausser Sicht des Gegners",
+          not _w207s.welt.sicht_frei(_plan207["sammel"], _z207, 0)
+          and not _w207s.welt.sicht_frei(_plan207["zange"], _z207, 0))
+    pruef("... und fuer den weiteren Weg wird laenger gewartet",
+          _plan207["sammeln_bis"] - _w207s.welt.zeit >= K.BOTS["sturm_sammeln_zeit"] + K.BOTS["sturm_zange_mehr"] - 0.1)
+    _zweit207 = next(b_ for b_ in _plan207["mitglieder"] if b_.nummer in _plan207["zange_leute"])
+    _ein207 = {"knoepfe": [], "waffe": -1}
+    _will207, _, _ = _zweit207.hirn.taktik_sturm(K.FIXED_DT, _ein207)
+    _hin207 = _zweit207.hirn._weg_richtung(_plan207["zange"], 0, _ein207)
+    pruef("... wer zur Zange gehoert, geht zu seinem Punkt, nicht zum ersten",
+          _will207.length_squared() > 0.1 and _will207.dot(_hin207) > 0.5, "%s / %s" % (_will207, _hin207))
+    pruef("... und die INFO-Ansicht sagt es (STURM:SAMMELN ZANGE)",
+          "ZANGE" in _TM59.Testmodus._klassisch_zustand(_zweit207.hirn),
+          _TM59.Testmodus._klassisch_zustand(_zweit207.hirn))
+# Der Sammelpunkt liegt nicht hinter einer Mauer, um die der Weg weit herum fuehrt.
+_ok207, _n207 = 0, 0
+_rnd207w = random.Random(7)
+_wege207 = _w207s.welt.wege
+for _ in range(200):
+    ort_ = freier_punkt(_w207s.welt, 0, _rnd207w)
+    s_ = _vier207[0].hirn.sammelpunkt(ort_, 0)
+    if s_ is None:
+        continue
+    _n207 += 1
+    _schl207, _feld207 = None, None
+    from dustfront.wege import Feld as _Feld207
+    tx_, ty_ = _wege207.kachel(ort_)
+    _br207 = _wege207.breite[0]
+    _feld207 = _Feld207(_br207 * _wege207.hoehe[0], ty_ * _br207 + tx_, _wege207._nachbarn(0), _wege207.gebiet[0])
+    sx_, sy_ = _wege207.kachel(s_)
+    _weg207 = _feld207[sy_ * _br207 + sx_] * K.TILE
+    if 0 <= _weg207 <= s_.distance_to(ort_) * K.BOTS["sturm_weg_faktor"] + 3 * K.TILE:
+        _ok207 += 1
+    if _n207 >= 25:
+        break
+pruef("Der Sammelpunkt ist zu Fuss nicht viel weiter vom Ziel als in Luftlinie (gesehen: hinter einer Mauer, weit herum)",
+      _n207 >= 10 and _ok207 == _n207, "%d / %d" % (_ok207, _n207))
+_w207s.verlassen()
+
 
 print()
 print("FEHLER:", fails or "keine")

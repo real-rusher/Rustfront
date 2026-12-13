@@ -5900,6 +5900,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         # verbluten koennen.
         if not self.bergen_an():
             return
+        self._niemand_hilft()
         # Wer hilft wem? Erst sammeln, dann anwenden - sonst haengt das
         # Ergebnis an der Reihenfolge im Woerterbuch.
         hilfe: dict[int, int] = {}
@@ -5948,6 +5949,23 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                 if k.boden_rest <= 0:
                     k.am_boden = False
                     Spieler.sterben(k, k.toeter)
+
+    def _niemand_hilft(self) -> None:
+        """Liegt von einer Seite jeder, der noch lebt, am Boden, kann ihnen
+        keiner mehr aufhelfen: liegende Bots sterben dann sofort (seit 0.34.207,
+        gemeldet: "Wenn kein Bot mehr am Leben und am Stehen ist ... sollen sie
+        alle sofort sterben" - in STELLUNG wartete man nach jeder Welle, bis der
+        letzte verblutet war). Wie beim Verbluten zaehlt der Abschuss fuer den,
+        der ihn umgeworfen hat. Ein Mensch behaelt seinen Countdown (er kann
+        aufgeben); er zaehlt aber als Helfer fuer die Bots seiner Seite. Ohne
+        Teams (jeder gegen jeden) bleibt alles wie bisher."""
+        if not self.mit_teams:
+            return
+        stehen = {k.team for k in self.kaempfer.values() if k.lebt and not k.am_boden}
+        for k in list(self.kaempfer.values()):
+            if k.lebt and k.am_boden and getattr(k, "ist_bot", False) and k.team not in stehen:
+                k.am_boden = False
+                Spieler.sterben(k, k.toeter)
 
     def aufgeben(self, k) -> None:
         """Aufgeben bzw. RESPAWN (seit 0.34.129, gewuenscht): tot, und dann

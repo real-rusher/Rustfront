@@ -2687,12 +2687,131 @@ def tragschrauber_jagd():
                   zahl["nah"], zahl["bombe"]))
 
 
+def zielen_quer():
+    """Gemeldet (0.34.207): "schiessen sie mehrere Salven lang, waehrend der
+    Gegner sich bewegt, immer um einen perfekten Abstand neben ihnen. Das hat
+    nichts mit Ungenauigkeit zu tun." Der Fehler lag immer auf einem Kreis
+    gleicher Laenge, und auf ein bewegtes Ziel hielt nur das Scharfschuetzen-
+    gewehr vor - die Kugeln lagen Salve um Salve gleich weit dahinter.
+    Gemessen (Sturmgewehr, 250 px, 6 Seeds): quer mit 100 px/s vorher 13 %
+    Treffer, danach 21 %; im Stand vorher 35 %, danach 32 % - fair bleibt
+    es, nur das Danebenschiessen sieht nicht mehr gewollt aus."""
+    print("\n-- Zielen: auf ein quer laufendes Ziel nicht Salven lang gleich weit daneben")
+
+    def lauf(tempo, seed, sek=15.0):
+        tm = TM.Testmodus(app, karte="staubtal_offen")
+        random.seed(seed)
+        ENT.RND.seed(seed)
+        tm._bot_rnd.seed(seed)
+        e = tm.welt.ebene(0)
+        for ty in range(1, e.hoehe - 1):
+            for tx in range(1, e.breite - 1):
+                e.setzen(tx, ty, K.BODEN)
+        tm.welt._raster_bauen()
+        m = pygame.Vector2(e.breite, e.hoehe) * K.TILE / 2
+        b = tm.bot_setzen(m, 0, {"team": 1, "anzahl": 1, "waffe": "sturm"})
+        b = b[0] if isinstance(b, list) else b
+        p = tm.puppe_setzen(m + pygame.Vector2(250, 0), 0, {"team": 0, "waffe_figur": "sturm"})
+        bpos = pygame.Vector2(b.pos)
+        y0 = p.pos.y
+        t = 0.0
+        while t < sek:
+            if tempo > 0:
+                phase = (t * tempo) % 480.0
+                p.pos.update(m.x + 250, y0 - 120 + (phase if phase < 240 else 480 - phase))
+                p.tempo = pygame.Vector2(0, (1 if phase < 240 else -1) * tempo)
+            p.leben = getattr(p, "max_leben", 100.0)
+            b.pos.update(bpos)
+            tm.schritt(DT)
+            t += DT
+        s, h = b.zaehler.get("schuesse", 0), b.zaehler.get("treffer", 0)
+        tm.verlassen()
+        return s, h
+
+    quoten = {}
+    for tempo in (0, 100):
+        S = H = 0
+        for seed in (1, 2, 3, 4):
+            s, h = lauf(tempo, seed)
+            S += s
+            H += h
+        quoten[tempo] = H / max(1, S)
+    pruef("Quer mit 100 px/s trifft er wenigstens 17 von 100 Schuessen (vorher 13)",
+          quoten[100] >= 0.17, "%.2f" % quoten[100])
+    pruef("... im Stand nicht oefter als vorher (hoechstens 38 von 100)",
+          quoten[0] <= 0.38, "%.2f" % quoten[0])
+
+
+def zange():
+    """Gewuenscht (0.34.207): "mehr zusammen agieren und mit ihrem Trupp von
+    mehreren Seiten stuermen". Vier Bots wissen, wo einer steckt: ab drei
+    sammelt sich jeder Zweite an einem zweiten verdeckten Punkt auf einer
+    anderen Seite, und auf REIN kommen sie von beiden Seiten. Vorher kamen
+    alle von einer Seite (Spreizung unter 20 Grad)."""
+    print("\n-- Sturm in der Zange: von zwei Seiten")
+    from dustfront.mehrspieler import Gefecht
+    from dustfront import netz
+    from dustfront import bottaktik as BT
+    from dustfront.world import freier_punkt
+    zangen, spreiz = 0, []
+    for seed in (1, 3, 5, 6, 7):
+        random.seed(seed)
+        ENT.RND.seed(seed)
+        w = Gefecht(app, "WIRT", gastgeber=netz.Gastgeber(47470 + seed), modus="team",
+                    karte="staubtal", seed=seed, regeln={"bots_t0": 0, "bots_t1": 4})
+        ich = w.ich
+        trupp = [b for b in w._bots() if b.team != ich.team]
+        rnd = random.Random(seed)
+        plan = None
+        for _ in range(300):
+            ort = freier_punkt(w.welt, 0, rnd)
+            s = trupp[0].hirn.sammelpunkt(ort, 0)
+            if s is None:
+                continue
+            ich.pos.update(ort)
+            ich.ebene = 0
+            for i, b in enumerate(trupp):
+                b.pos.update(s + pygame.Vector2(20 * i, 0))
+                b.vorher.update(b.pos)
+                b.ebene = 0
+                b.hirn.neues_leben()
+                b.hirn.gesehen[ich] = (pygame.Vector2(ort), 0, w.welt.zeit)
+            w._sturm_pause = {}
+            w._sturm_takt = 0.0
+            BT.stuerme_fuehren(w, DT)
+            if w._stuerme:
+                plan = w._stuerme[0]
+                break
+        if plan is None or plan.get("zange") is None:
+            w.verlassen()
+            continue
+        zangen += 1
+        nahe = {}
+        for _ in range(int(20.0 / DT)):
+            ich.pos.update(plan["ziel"])
+            ich.leben = ich.max_leben
+            ich.lebt = True
+            w.schritt(DT)
+            if plan["phase"] == "rein" or plan.get("aus"):
+                for b in plan["alle"]:
+                    if b.nummer not in nahe and (b.hirn.ziel is ich or b.pos.distance_to(plan["ziel"]) < 60):
+                        nahe[b.nummer] = (b.pos - plan["ziel"]).angle_to(plan["sammel"] - plan["ziel"])
+        ws = sorted((x + 180.0) % 360.0 - 180.0 for x in nahe.values())
+        spreiz.append(ws[-1] - ws[0] if len(ws) > 1 else 0.0)
+        w.verlassen()
+    pruef("In wenigstens drei von fuenf Szenen sammelt sich der Sturm in der Zange",
+          zangen >= 3, str(zangen))
+    pruef("... und in den meisten kommen sie von Seiten wenigstens 60 Grad auseinander",
+          sum(1 for x in spreiz if x >= 60.0) * 2 > len(spreiz), str([round(x) for x in spreiz]))
+
+
 TEILE = [nach_der_schlacht, kein_fehlfeuer, deckung_dicht, abschnitte, bergen, feuerschutz, mauern,
          planer, bergen_fluessig, drehen, keine_flucht, marsch, grosse_trupps, gefahren,
          panzer_bot, schreiter_bot, mechs_bot, durchs_loch, sniper_finden, sniper_anlegen, mg_niederhalten_weit, spuren, feuer_umweg, fahrzeug_bots, vorstoss, fallschirmjaeger, truppenkapsel, napalm, front, verteilung, ausweichen, kolonne,
          krad_zu_zweit, panzerbuechse_schuetze, besatzung, einweg_erfassen,
          armee_raeumen, armee_kolonne, armee_vip, armee_verteidigen, armee_menschen, armee_schlacht,
          ueberfall_marsch, ueberfall_hinterhalt, ueberfall_sperre_falle, ueberfall_kapern, ueberfall_luft_igel,
+         zielen_quer, zange,
          luft_beschuss, tragschrauber_jagd]
 #
 # Ohne Angabe laufen die Szenen seit 0.34.94 gleichzeitig, je eine in einem

@@ -353,7 +353,11 @@ macht: feind_besiegt, gruppe_getroffen
 # fuer die Mutigen, fuer den, der das MG am Laufen hat, und wenn der
 # Gegner gleich fertig ist: "Sie sollen schon priorisieren, in Deckung zu
 # gehen."
-kosten: 1.5 + 4 * (1 - mut) * (1 - eingeschossen * waffe_mg) * (1 - ziel_fast_tot)
+# Seit 0.34.207 noch etwas teurer (2 statt 1,5): gemeldet "Sie sollten
+# nicht so oft riskieren, in den Gegner reinzulaufen". Mit 1,5 kaempfte
+# jeder ab Mut 0,7 lieber im Freien als aus der Deckung (gut ein Viertel
+# der Bots), jetzt erst ab 0,8.
+kosten: 2 + 4 * (1 - mut) * (1 - eingeschossen * waffe_mg) * (1 - ziel_fast_tot)
 tut: kaempfen
 info: Kaempfen wie die klassische KI: Abstand, Ausweichen, Feuerstoesse, Granate.
 

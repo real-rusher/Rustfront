@@ -187,6 +187,22 @@ def hotbar_aus_loadout(lo: dict) -> list[str]:
 
 # ══════════════════════════════════════════════════ Journal
 
+
+def werte_mit_art(eintrag: dict) -> dict:
+    """Die Werte einer Runde, ergaenzt um Schuesse und Treffer nach ihrer
+    Art (K.MODUS_ART), wo sie fehlen (seit 0.34.207): Runden der Spielarten,
+    die vorher keiner Art zugeordnet waren (SCHLACHT, STELLUNG, UEBERFALL
+    ...), zaehlen so nachtraeglich mit. Gespeichert wird nichts davon.
+    Dieselbe Regel steht in kontoseite_vorlage.html (Auswertung.werte) -
+    die Seite und das Spiel duerfen nie verschiedene Zahlen zeigen."""
+    werte = dict(eintrag.get("werte") or {})
+    art = K.MODUS_ART.get(str(eintrag.get("modus") or ""), "")
+    if art in ("pvp", "pve"):
+        for s in ("schuesse", "treffer"):
+            if s + "_" + art not in werte and s in werte:
+                werte[s + "_" + art] = werte[s]
+    return werte
+
 class Journal:
     """Was in den Runden passiert ist, auf der Platte, mit Haken dran.
 
@@ -326,7 +342,7 @@ class Journal:
                 abbrueche += 1
                 if not abgebrochene:
                     continue
-            werte = e.get("werte") or {}
+            werte = werte_mit_art(e)
             for s, a in art.items():
                 try:
                     wert = float(werte.get(s, 0) or 0)

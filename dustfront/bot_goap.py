@@ -302,7 +302,31 @@ class GoapHirn(BotHirn):
         v = self.verdacht
         if v is not None and v[1] == k.ebene and v[2] >= self.g.welt.zeit and k.pos.distance_to(v[0]) > nah:
             return pygame.Vector2(v[0])
+        erinnert = self._erinnerter_feind()
+        if erinnert is not None:
+            return erinnert
         return super()._blick_ohne_ziel(will)
+
+    def _erinnerter_feind(self):
+        """Die letzte Stelle des Gegners, den er zuletzt sah - auch wenn er fuer
+        die Taktik schon zu alt ist (seit 0.34.207, K.BOTS blick_gedaechtnis):
+        dorthin schaut er beim Gehen, statt in die Laufrichtung. Gemeldet:
+        Bots liefen "mit dem Ruecken zum Gegner um eine Ecke rum"."""
+        k = self.k
+        b = K.BOTS
+        jetzt = self.g.welt.zeit
+        bestes = None
+        for w, (ort, ebene, zeit) in self.gesehen.items():
+            if ebene != k.ebene or jetzt - zeit > b["blick_gedaechtnis"]:
+                continue
+            if not getattr(w, "lebt", False) or getattr(w, "am_boden", False):
+                continue
+            d = k.pos.distance_to(ort)
+            if d <= b["blick_gefahr_nah"] or d > b["blick_erinnern_weite"]:
+                continue
+            if bestes is None or zeit > bestes[1]:
+                bestes = (ort, zeit)
+        return pygame.Vector2(bestes[0]) if bestes is not None else None
 
     def druck_pause_faktor(self) -> float:
         """Feuerschutz fuer einen Retter (seit 0.34.54): kurze Pausen, damit

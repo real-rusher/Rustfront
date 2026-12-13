@@ -673,6 +673,21 @@ const Auswertung = {
 
   art(g){ return (DATEN.modus_art || {})[g.modus] || ""; },
 
+  // Die Werte einer Runde, ergaenzt um Schuesse und Treffer nach ihrer Art,
+  // wo sie fehlen (seit 0.34.207: Runden der Spielarten, die vorher keiner
+  // Art zugeordnet waren, zaehlen so nachtraeglich mit). Dieselbe Regel wie
+  // konto.werte_mit_art im Spiel - sonst zeigten beide verschiedene Zahlen.
+  werte(g){
+    const w = Object.assign({}, g.werte || {});
+    const a = this.art(g);
+    if (a === "pvp" || a === "pve"){
+      for (const s of ["schuesse", "treffer"]){
+        if (!((s + "_" + a) in w) && (s in w)) w[s + "_" + a] = w[s];
+      }
+    }
+    return w;
+  },
+
   // Ohne Version heisst: gespielt vor 0.31. Eine eigene Wahl im Filter,
   // statt sie still unter "alle" zu verstecken.
   version(g){ return String(g.version || ""); },
@@ -710,7 +725,7 @@ const Auswertung = {
     for (const d of DATEN.werte) werte[d.schluessel] = 0;
     const fremd = {};
     for (const g of zeilen){
-      for (const [k, v] of Object.entries(g.werte || {})){
+      for (const [k, v] of Object.entries(this.werte(g))){
         const n = Number(v) || 0;
         const d = DATEN.werte.find(x => x.schluessel === k);
         if (!d){ fremd[k] = (fremd[k] || 0) + n; continue; }

@@ -272,6 +272,9 @@ class BotHirn(Taktik):
         self.peilung = None
         self.reaktion_rest = 0.0
         self.fehler = pygame.Vector2(0, 0)
+        self._fehler_soll = pygame.Vector2(0, 0)   # dorthin gleitet der Fehler (seit 0.34.207)
+        self._fehler_neu = 0.0                     # so lange, bis er einen neuen Punkt waehlt
+        self._vorhalt_anteil = 0.75                # wie gut er gerade vorhaelt (K.BOTS vorhalt_schaetzung)
         self.fehler_zeit = 0.0        # so lange verfolgt er das Ziel schon
         self.blick = float(k.winkel)  # wohin sein Fadenkreuz zeigt
         self._drall = 0.0             # wie weit er sich zuletzt in eine Richtung drehte (Grad, klingt ab)
@@ -443,6 +446,7 @@ class BotHirn(Taktik):
         if raus is not None:
             will = raus
 
+        will = self._schreck_lenken(will)
         will = self._sicher(will)
         will = self._nicht_stecken(dt, will)
 
@@ -468,6 +472,8 @@ class BotHirn(Taktik):
         else:
             self._kehrt = 0.0
         schritt = K.BOTS["dreh"] * dt
+        if self.__dict__.get("_schreck_bis", 0.0) > self.g.welt.zeit and z is not None:
+            schritt *= K.BOTS["schreck_dreh"]
         dreh = max(-schritt, min(schritt, ab))
         if (dreh * self._drall > 0.0 and abs(self._drall) >= K.BOTS["drall_bremse"]
                 and not (z is not None and self.ziel_ok(z))):
@@ -973,9 +979,15 @@ class BotHirn(Taktik):
             self.reaktion_rest *= staerke(self.k)[1]
         if abs(_winkel_diff(self.blick, _winkel_zu(self.k.pos, w.pos))) > 100:
             self.reaktion_rest += b["reaktion_hinten"]
+        if (self.k.pos.distance_to(w.pos) < b["schreck_weite"]
+                and abs(_winkel_diff(self.blick, _winkel_zu(self.k.pos, w.pos))) > b["schreck_winkel"]):
+            # Schreck (seit 0.34.207): stehen bleiben und herumfahren, statt
+            # mit dem Ruecken zu ihm weiterzugehen (_schreck_lenken).
+            self._schreck_bis = self.g.welt.zeit + b["schreck_dauer"]
         if self.wach_faktor != 1.0:
             self.reaktion_rest *= self.wach_faktor
-        self.fehler.from_polar((1.0, self.rnd.uniform(0, 360)))
+        self._fehler_wuerfeln()
+        self.fehler.update(self._fehler_soll)
         self.fehler_zeit = 0.0
         self.verdacht = None
         self.pause_rest = self.reaktion_rest
@@ -1074,6 +1086,45 @@ class BotHirn(Taktik):
         return (self.rnd.uniform(*stoss), self.rnd.uniform(*pause),
                 self.rnd.random() < still)
 
+    def _schreck_lenken(self, will):
+        """Im Schreck (seit 0.34.207, _neues_ziel) bleibt er stehen, solange er
+        nicht in Deckung oder auf der Flucht ist - so laeuft er nicht mit dem
+        Ruecken weiter auf einen Gegner zu, der neben oder hinter ihm auftaucht."""
+        if self.__dict__.get("_schreck_bis", 0.0) <= self.g.welt.zeit:
+            return will
+        innen = getattr(self, "innen", None)
+        if innen is not None and getattr(innen, "panik", False):
+            return will
+        z = self.ziel
+        if z is None or not getattr(z, "lebt", False):
+            return will
+        hin = z.pos - self.k.pos
+        if hin.length_squared() < 1.0 or will.length_squared() < 1e-4:
+            return will
+        # Nur der Teil, der auf ihn zu fuehrt, faellt weg: zur Seite oder
+        # zurueck (in Deckung) darf er weiter.
+        hin = hin.normalize()
+        vor = will.dot(hin)
+        return will - hin * vor if vor > 0.0 else will
+
+    def _fehler_wuerfeln(self) -> None:
+        """Ein neuer Fehlerpunkt (seit 0.34.207): gleich verteilt in der Scheibe
+        (K.BOTS fehler_scheibe, im Mittel Laenge 1), dazu wie gut er gerade
+        vorhaelt. Vorher lag er immer auf dem Kreis mit Laenge 1."""
+        b = K.BOTS
+        r = b["fehler_scheibe"] * math.sqrt(self.rnd.random())
+        self._fehler_soll.from_polar((r, self.rnd.uniform(0, 360)))
+        self._fehler_neu = self.rnd.uniform(*b["fehler_takt"])
+        self._vorhalt_anteil = self.rnd.uniform(*b["vorhalt_schaetzung"])
+
+    def _fehler_gleiten(self, dt: float) -> None:
+        """Der Fehler gleitet zum Punkt, alle paar Zehntel ein neuer - so springt
+        das Fadenkreuz nicht, steht aber auch nie Salven lang gleich weit daneben."""
+        self._fehler_neu -= dt
+        if self._fehler_neu <= 0.0:
+            self._fehler_wuerfeln()
+        self.fehler += (self._fehler_soll - self.fehler) * min(1.0, dt / max(0.01, K.BOTS["fehler_gleiten"]))
+
     def fehler_faktor(self) -> float:
         """x Zielfehler aus dem Zustand des Schuetzen - hier immer 1, das
         GOAP-Hirn rechnet den Stress dazu (bot_goap.py)."""
@@ -1105,7 +1156,7 @@ class BotHirn(Taktik):
         sichtbar = z in self.gesehen and self.gesehen[z][2] >= self.g.welt.zeit - 0.15
 
         # Zielfehler: gross beim ersten Sehen, wird kleiner, wackelt etwas.
-        massstab = max(0.5, min(2.0, abstand / 250.0))
+        massstab = max(b["fehler_nah_mass"], min(2.0, abstand / 250.0))
         fehler = max(b["fehler_min"], b["fehler_start"]
                      * math.exp(-self.fehler_zeit / b["fehler_abbau"]))
         if self.unterdrueckt > 0.0:
@@ -1139,11 +1190,20 @@ class BotHirn(Taktik):
             # Vorhalt rechnet _anlegen, fuer jede Aktion gleich.
             if self._weit_weg(z) and self.traut_sich():
                 fehler *= b["anlegen"]["fehler_mutig"]
-        self.fehler.rotate_ip(self.rnd.uniform(-40, 40) * dt * 3)
-        ziel_punkt = mitte_ziel + self.fehler * (fehler * massstab)
+        self._fehler_gleiten(dt)
+        versatz = self.fehler * (fehler * massstab)
+        grenze = abstand * math.tan(math.radians(b["fehler_winkel"]))
+        if versatz.length_squared() > grenze * grenze > 0.0:
+            versatz.scale_to_length(grenze)
+        ziel_punkt = mitte_ziel + versatz
         # Mehrere dicht beieinander: ungefaehr in die Richtung, hin und her
         # ueber die Gruppe statt genau auf einen (seit 0.34.38).
         gruppe = self.gruppe_um(z) if k.waffe_name in b["feuer"] else [z]
+        if len(gruppe) >= 2:
+            # Nur ueber die, die er gerade sieht (seit 0.34.207): die eben
+            # gesehenen zogen den Schwenk sonst ueber eine leere Stelle.
+            frisch = self.g.welt.zeit - 0.2
+            gruppe = [w for w in gruppe if w is z or (w in self.gesehen and self.gesehen[w][2] >= frisch)]
         if len(gruppe) >= 2:
             mitte = sum((pygame.Vector2(w.pos) for w in gruppe), pygame.Vector2(0, 0)) / len(gruppe)
             breite = max(w.pos.distance_to(mitte) for w in gruppe) + 10.0
@@ -3918,8 +3978,9 @@ class BotHirn(Taktik):
         liegt nah bei ihm) - um die Strecke, die es in der Flugzeit laeuft."""
         k, z = self.k, self.ziel
         d = k._waffe_lesen()
-        if ziel_punkt is None or z is None or not d.get("fokus_dauer") or not self._weit_weg(z):
+        if ziel_punkt is None or z is None:
             return ziel_punkt
+        fokus = bool(d.get("fokus_dauer")) and self._weit_weg(z)
         g = self.gesehen.get(z)
         if g is None or g[2] < self.g.welt.zeit - 0.15:
             return ziel_punkt
@@ -3928,7 +3989,11 @@ class BotHirn(Taktik):
         if v is None or flug <= 0.0 or pygame.Vector2(ziel_punkt).distance_to(z.pos) > 80.0:
             return ziel_punkt
         zeit = k.pos.distance_to(z.pos) / flug
-        return pygame.Vector2(ziel_punkt) + pygame.Vector2(v) * (zeit * K.BOTS["anlegen"]["vorhalt"])
+        # Mit Fokus auf Weite wie seit 0.34.169; sonst (seit 0.34.207) mit dem
+        # gewuerfelten Anteil - mal zu kurz, mal fast genau, nie Salven lang
+        # gleich weit dahinter.
+        anteil = K.BOTS["anlegen"]["vorhalt"] if fokus else self._vorhalt_anteil
+        return pygame.Vector2(ziel_punkt) + pygame.Vector2(v) * (zeit * anteil)
 
     def _nicht_stecken(self, dt: float, will):
         """Kommt er nicht vom Fleck, obwohl er will: kurz anders herum."""
