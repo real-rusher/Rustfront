@@ -26507,7 +26507,9 @@ _SCH189.zeichnen = lambda z_, text_, x_, y_, *a_, **k_: (_gemalt189.append((text
 try:
     _tm189._namen_zeichnen(pygame.Surface((K.GAME_W, K.GAME_H)))
 finally:
-    del _SCH189.zeichnen
+    # Zurueck auf das, was vorher dort stand - nicht `del`: das nahm seit
+    # 0.34.189 auch den Mitschreiber der Gastprobe weg (0.34.207).
+    _SCH189.zeichnen = _alt_schrift189
 _ny189 = dict((t_, y_) for t_, x_, y_ in _gemalt189)
 pruef("... gezeichnet: beide Namen (auch der des Schuetzen), ueber dem Heli, SCHUETZE ueber PILOT",
       "PILOT" in _ny189 and "SCHUETZE" in _ny189 and _ny189["SCHUETZE"] < _ny189["PILOT"] < _oben189,
@@ -26521,7 +26523,9 @@ _SCH189.zeichnen = lambda z_, text_, x_, y_, *a_, **k_: (_gemalt189.append((text
 try:
     _tm189._namen_zeichnen(pygame.Surface((K.GAME_W, K.GAME_H)))
 finally:
-    del _SCH189.zeichnen
+    # Zurueck auf das, was vorher dort stand - nicht `del`: das nahm seit
+    # 0.34.189 auch den Mitschreiber der Gastprobe weg (0.34.207).
+    _SCH189.zeichnen = _alt_schrift189
 pruef("... und von jeder Ebene aus zu lesen, solange er hoch oben fliegt",
       any(t_ == "PILOT" for t_, _x, _y in _gemalt189), str(_gemalt189))
 _tm189.blick = _kh189.ebene
@@ -26535,7 +26539,9 @@ _SCH189.zeichnen = lambda z_, text_, x_, y_, *a_, **k_: (_gemalt189.append((text
 try:
     _tm189._namen_zeichnen(pygame.Surface((K.GAME_W, K.GAME_H)))
 finally:
-    del _SCH189.zeichnen
+    # Zurueck auf das, was vorher dort stand - nicht `del`: das nahm seit
+    # 0.34.189 auch den Mitschreiber der Gastprobe weg (0.34.207).
+    _SCH189.zeichnen = _alt_schrift189
 _ny191 = dict((t_, y_) for t_, x_, y_ in _gemalt189)
 pruef("0.34.191: bei Zoom 2 steht PILOT knapp ueber dem gezeichneten Heli (nicht doppelt so hoch)",
       "PILOT" in _ny191 and _mitte191 - 60 < _ny191["PILOT"] < _mitte191 and _ny191["SCHUETZE"] < _ny191["PILOT"],
@@ -29464,14 +29470,16 @@ pruef("... Zeiger vor ihm - nach dem Ausrichten BEREIT", "BEREIT" in _tx207,
 _fk207, _vf207 = _wagen207(_p207a, "flakpanzer", 0, _rnd207, 400)
 _drin207 = _einsteigen207(_p207a, _gk207, _fk207)
 _ziel207 = _fk207.pos + _vf207.rotate(50) * 320
-_fl207 = set()
+# Die Granaten selbst festhalten, nicht nur id(): ist eine weg, kann die
+# naechste dieselbe id bekommen und zaehlte nicht mit.
+_fl207 = {}
 
 
 def _flak207(pr_):
     pr_.gast.maus_auf(_ziel207)
     for w_ in pr_.w.welt.wesen + pr_.w.welt.neue:
         if isinstance(w_, _FZ207g.Flakgranate) and w_.traeger is _fk207:
-            _fl207.add(id(w_))
+            _fl207[id(w_)] = w_
 
 
 _p207a.laufen(1.5, je=_flak207)

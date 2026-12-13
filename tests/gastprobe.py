@@ -64,7 +64,10 @@ def _schrift_mitschreiben() -> None:
     """Was ein Rechner beim Zeichnen schreibt, merkt er sich (Hinweise wie
     "[E] HALTEN: STEUER UEBERNEHMEN")."""
     from dustfront.font import SCHRIFT
-    if getattr(SCHRIFT, "_probe_an", False):
+    # Am Haken selbst erkannt, nicht an einer Marke an der Schrift: ein Test,
+    # der seinen eigenen Haken mit `del SCHRIFT.zeichnen` wieder wegnahm,
+    # nahm diesen mit, und jede Probe danach las keinen Text mehr (0.34.207).
+    if getattr(SCHRIFT.zeichnen, "_probe", False):
         return
     alt = SCHRIFT.zeichnen
 
@@ -72,8 +75,8 @@ def _schrift_mitschreiben() -> None:
         if _TEXTE and _TEXTE[-1] is not None:
             _TEXTE[-1].append(str(text))
         return alt(ziel, text, *a, **kw)
+    zeichnen._probe = True
     SCHRIFT.zeichnen = zeichnen
-    SCHRIFT._probe_an = True
 
 
 class Rechner:
