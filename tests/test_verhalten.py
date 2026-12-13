@@ -174,7 +174,11 @@ def nach_der_schlacht():
         W.kennen(rot, blau, tm)
         W.kennen(blau, rot, tm)
         laufen(tm, 0.5)
-        for x in blau:
+        # Einer von BLAU bleibt stehen (und unverwundbar): sonst stuende
+        # keiner mehr, der helfen koennte, und die Liegenden stuerben seit
+        # 0.34.207 sofort (Gefecht._niemand_hilft) - es gaebe nichts zu messen.
+        blau[0].unverwundbar = 1e9
+        for x in blau[1:]:
             if x.lebt and not x.am_boden:
                 tm.toeten(x)
         laufen(tm, 0.5)
@@ -411,7 +415,11 @@ def bergen():
                 # Zum Feuerschutz darf er sich herauslehnen (seit 0.34.54,
                 # gemeldet: "dass sie Gegner davon abhalten, die Person, die
                 # gerade am Bergen ist, anzugreifen") - sonst nicht offen.
-                lehnt = (m.hirn._lehnen is not None and m.hirn._lehnen["phase"] == "raus") or m.feuert
+                # Der Schritt zurueck in die Deckung gehoert dazu (seit
+                # 0.34.207): gezaehlt wurde nur "raus", und wer oft Feuerschutz
+                # gab, sammelte die Rueckwege an (gemessen bis 1,8 s in 20 s) -
+                # mehr als die Zeit, die er wirklich offen stand.
+                lehnt = (m.hirn._lehnen is not None and m.hirn._lehnen["phase"] in ("raus", "zurueck")) or m.feuert
                 if offen(m) and not lehnt:
                     st["offen"][m.nummer] = st["offen"].get(m.nummer, 0.0) + DT
                 if m.zieht == opfer.nummer:
@@ -1674,12 +1682,19 @@ def verteilung():
     Kampf, sondern haben eigene Ziele und stossen an verschiedenen Stellen
     vor. STAUBTAL - OFFEN ohne Front, 14 je Seite, 2 Minuten: wie viele einer
     Seite (ausser an der Basis) stehen im groessten Knaeuel (500 px)? Vor
-    0.34.133 gemessen im Mittel 0,68-0,75, in der Spitze 0,95."""
+    0.34.133 gemessen im Mittel 0,68-0,75, in der Spitze 0,95.
+
+    Seit 0.34.207 vier Seeds und deren Mittel: ueber 16 Seeds gemessen liegt
+    ein Seed bei 0,47 im Mittel, streut aber um 0,08 - mit "jeder von zwei
+    Seeds hoechstens 0,58" fiel schon 0.34.205 bei 1 von 16 Seeds durch, und
+    jede Aenderung am Zufall der Bots machte die Pruefung rot oder gruen. Das
+    Mittel aus vier streut um 0,04; 0,55 faengt einen Rueckfall auf 0,68
+    sicher und schlaegt ohne einen kaum je falsch an."""
     print("\n-- SCHLACHT ohne Front: kein grosses Knaeuel, Kaempfe an mehreren Stellen")
     from dustfront.mehrspieler import Gefecht
     from dustfront import netz, regeln
     mittel, orte = [], []
-    for seed in (1, 2):
+    for seed in (1, 2, 3, 4):
         random.seed(seed)
         ENT.RND.seed(seed)
         w = Gefecht(app, "WIRT", gastgeber=netz.Gastgeber(47450 + seed), modus="schlacht", seed=seed,
@@ -1712,8 +1727,9 @@ def verteilung():
         mittel.append(sum(anteile) / max(1, len(anteile)))
         orte.append(sum(n_orte) / max(1, len(n_orte)))
         w.verlassen()
-    pruef("Im groessten Knaeuel steht im Mittel hoechstens gut die Haelfte einer Seite (2 Seeds)",
-          all(m_ <= 0.58 for m_ in mittel), str([round(m_, 2) for m_ in mittel]))
+    pruef("Im groessten Knaeuel steht im Mittel hoechstens gut die Haelfte einer Seite (4 Seeds, Mittel <= 0,55)",
+          sum(mittel) / len(mittel) <= 0.55,
+          "%.2f aus %s" % (sum(mittel) / len(mittel), [round(m_, 2) for m_ in mittel]))
     pruef("... und gekaempft wird an mehreren Stellen (im Mittel wenigstens 4 Orte)",
           all(o_ >= 4.0 for o_ in orte), str([round(o_, 1) for o_ in orte]))
 
@@ -2511,14 +2527,13 @@ def armee_verteidigen():
           all(r_ is not None for _a, r_ in werte), str(werte))
 
 
-def armee_menschen():
-    """Zwei Armeen im Modus MENSCH gegeneinander: sie kaempfen - und es gibt
-    Menschen, die zoegern, verweigern, in Panik geraten oder gehen. Im Modus
-    PERFEKT nichts davon."""
-    print("\n-- Armeen MENSCH gegen MENSCH (je 40), dann PERFEKT gegen PERFEKT")
+def _armeen_gegeneinander(modi):
+    """Zwei Armeen (je 40) im Modus MENSCH oder PERFEKT gegeneinander, je
+    zwei Seeds: Zustaende der Seelen und Verluste je Lauf."""
     from dustfront.armee import Befehl
-    werte = {"mensch": [], "perfekt": []}
-    for modus in ("mensch", "perfekt"):
+    werte = {}
+    for modus in modi:
+        werte[modus] = []
         for seed in ARMEE_SEEDS[:2]:
             tm = neu(seed)
             tx, ty, v = W.flaeche(tm, random.Random(seed), 24, 16)
@@ -2540,12 +2555,32 @@ def armee_menschen():
             verluste = (38 - rot.staerke(), 38 - blau.staerke())
             werte[modus].append((sorted(zustaende), verluste))
             tm.verlassen()
+    return werte
+
+
+# Zwei Szenen statt einer (seit 0.34.207): die vier Laeufe zusammen dauerten
+# gut 6 Minuten und waren allein schon die ganze Laufzeit der Testreihe auf
+# einem Rechner mit vielen Kernen. Gleiche Laeufe, gleiche Pruefungen.
+def armee_menschen():
+    """Zwei Armeen im Modus MENSCH gegeneinander: sie kaempfen - und es gibt
+    Menschen, die zoegern, verweigern, in Panik geraten oder gehen."""
+    print("\n-- Armeen MENSCH gegen MENSCH (je 40)")
+    werte = _armeen_gegeneinander(("mensch",))
     print("   MENSCH (Zustaende, Verluste rot/blau):", werte["mensch"])
-    print("   PERFEKT:", werte["perfekt"])
-    pruef("Armeen kaempfen gegeneinander: beide Seiten haben Verluste (jeder Lauf)",
-          all(v_[0] > 0 and v_[1] > 0 for m_ in werte.values() for _z, v_ in m_), str(werte))
+    pruef("Armeen kaempfen gegeneinander: beide Seiten haben Verluste (jeder Lauf, MENSCH)",
+          all(v_[0] > 0 and v_[1] > 0 for _z, v_ in werte["mensch"]), str(werte))
     pruef("MENSCH: es gibt Menschen, die zoegern, verweigern, in Panik geraten, erstarren oder gehen (jeder Lauf)",
           all(z_ for z_, _v in werte["mensch"]), str(werte["mensch"]))
+
+
+def armee_perfekt():
+    """Zwei Armeen im Modus PERFEKT gegeneinander: sie kaempfen, aber keine
+    Seele zoegert, verweigert oder geht."""
+    print("\n-- Armeen PERFEKT gegen PERFEKT (je 40)")
+    werte = _armeen_gegeneinander(("perfekt",))
+    print("   PERFEKT:", werte["perfekt"])
+    pruef("Armeen kaempfen gegeneinander: beide Seiten haben Verluste (jeder Lauf, PERFEKT)",
+          all(v_[0] > 0 and v_[1] > 0 for _z, v_ in werte["perfekt"]), str(werte))
     pruef("PERFEKT: keine Seele, nichts davon", all(not z_ for z_, _v in werte["perfekt"]))
 
 
@@ -2809,7 +2844,7 @@ TEILE = [nach_der_schlacht, kein_fehlfeuer, deckung_dicht, abschnitte, bergen, f
          planer, bergen_fluessig, drehen, keine_flucht, marsch, grosse_trupps, gefahren,
          panzer_bot, schreiter_bot, mechs_bot, durchs_loch, sniper_finden, sniper_anlegen, mg_niederhalten_weit, spuren, feuer_umweg, fahrzeug_bots, vorstoss, fallschirmjaeger, truppenkapsel, napalm, front, verteilung, ausweichen, kolonne,
          krad_zu_zweit, panzerbuechse_schuetze, besatzung, einweg_erfassen,
-         armee_raeumen, armee_kolonne, armee_vip, armee_verteidigen, armee_menschen, armee_schlacht,
+         armee_raeumen, armee_kolonne, armee_vip, armee_verteidigen, armee_menschen, armee_perfekt, armee_schlacht,
          ueberfall_marsch, ueberfall_hinterhalt, ueberfall_sperre_falle, ueberfall_kapern, ueberfall_luft_igel,
          zielen_quer, zange,
          luft_beschuss, tragschrauber_jagd]

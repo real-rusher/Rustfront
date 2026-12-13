@@ -1634,9 +1634,10 @@ Innenleben (innenleben.py), das jeder GOAP-Bot hat:
 | Rache | faellt ein Freund, wird der Toeter sein Ziel (`_ziel_bonus`) |
 | Verrat | kein Vertrauen, Groll, keine Treue: er laeuft ueber und gibt der anderen Seite die Stellungen seiner alten Kameraden |
 
-Gemessen (`tests/test_verhalten.py armee_menschen`, zwei Seeds, je 40
-gegen 40, 50 s): im Modus MENSCH kommen alle Zustaende vor (zoegern,
-verweigern, Panik, erstarren, desertieren), im Modus PERFEKT keiner. Vor
+Gemessen (`tests/test_verhalten.py armee_menschen` und, seit 0.34.207
+eine eigene Szene, `armee_perfekt`; zwei Seeds, je 40 gegen 40, 50 s):
+im Modus MENSCH kommen alle Zustaende vor (zoegern, verweigern, Panik,
+erstarren, desertieren), im Modus PERFEKT keiner. Vor
 dem Glaetten der Angst und der Verzweiflung desertierten 13 von 100 in
 einer Minute, mit Panik bei bis zu 17 gleichzeitig - jetzt einige
 wenige, spaet, wenn die Schlacht kippt.
