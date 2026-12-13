@@ -2822,14 +2822,48 @@ TEILE = [nach_der_schlacht, kein_fehlfeuer, deckung_dicht, abschnitte, bergen, f
 # laufen (zum Vergleichen, oder wo es nur einen Kern gibt).
 
 
+# Die laengsten Szenen zuerst (seit 0.34.207): sonst startete eine lange
+# Szene, die hinten in TEILE steht, erst, wenn die anderen fertig waren, und
+# lief dann allein auf einem Kern weiter, waehrend die anderen Kerne nichts
+# taten. Wie lange jede dauert, merkt sich der letzte Lauf in DAUER_DATEI
+# (nicht im Repo); ohne sie gilt die Reihenfolge von TEILE.
+DAUER_DATEI = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".verhalten_dauer.json")
+
+
+def _dauern_lesen() -> dict:
+    import json
+    try:
+        with open(DAUER_DATEI, encoding="utf-8") as f:
+            d = json.load(f)
+        return {str(k): float(v) for k, v in d.items()}
+    except (OSError, ValueError, TypeError, AttributeError):
+        return {}
+
+
+def _dauern_schreiben(dauer: dict) -> None:
+    import json
+    try:
+        with open(DAUER_DATEI, "w", encoding="utf-8") as f:
+            json.dump({k: round(v, 1) for k, v in dauer.items()}, f, indent=0, sort_keys=True)
+    except OSError:
+        pass
+
+
 def _alle_gleichzeitig():
     import ast
     import subprocess
     from concurrent.futures import ThreadPoolExecutor
 
+    alt = _dauern_lesen()
+    # Unbekannte (neue) Szenen zuerst: sie koennten die laengsten sein.
+    reihe = sorted(TEILE, key=lambda tl: -alt.get(tl.__name__, 1e9))
+    dauer = {}
+
     def eine(teil):
+        anfang = time.time()
         lauf = subprocess.run([sys.executable, os.path.abspath(__file__), teil.__name__],
                               capture_output=True, text=True)
+        dauer[teil.__name__] = time.time() - anfang
         text = lauf.stdout
         fehler = []
         for zeile in reversed(text.splitlines()):
@@ -2842,13 +2876,20 @@ def _alle_gleichzeitig():
             text += lauf.stderr[-2000:]
         return text, fehler
 
+    anfang = time.time()
     with ThreadPoolExecutor(max_workers=max(1, min(len(TEILE), os.cpu_count() or 1))) as pool:
-        ergebnisse = list(pool.map(eine, TEILE))
-    for text, fehler in ergebnisse:
+        ergebnisse = dict(zip(reihe, pool.map(eine, reihe)))
+    _dauern_schreiben(dauer)
+    # Ausgegeben wird in der Reihenfolge von TEILE, wie immer.
+    for teil in TEILE:
+        text, fehler = ergebnisse[teil]
         # Nur die Pruefungen der Szene, nicht ihr eigenes Schlusswort.
         print("\n".join(z for z in text.splitlines()
                         if not z.startswith("FEHLER:") and not z.startswith("pygame")).rstrip())
         fails.extend(fehler)
+    lang = sorted(dauer.items(), key=lambda x: -x[1])[:8]
+    print("\nDAUER: %.0f s gesamt; am laengsten: %s" % (
+        time.time() - anfang, ", ".join("%s %.0f s" % (n, d) for n, d in lang)))
 
 
 NUR = [a for a in sys.argv[1:] if not a.startswith("--")]

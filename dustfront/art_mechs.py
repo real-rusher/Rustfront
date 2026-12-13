@@ -36,7 +36,7 @@ import pygame
 from . import art
 from . import config as K
 from .art_fahrzeuge import (GROESSE, N, PZ_DK, _ROST, _SS, _Blatt, _kombi_fahrer, _merken,
-                            _raster, _schatten, _schrumpfen, _staub, _wrack)
+                            _merken_sparsam, _raster, _schatten, _schrumpfen, _staub, _wrack)
 from .art_mech import GELENK, STAHL, STAHL_DK, STAHL_HELL, _STAUB_FARBEN, _streifen
 from .core import drehen_mittig, platzhalter
 
@@ -738,12 +738,16 @@ def beine_bild(bilder, name: str, winkel: float, u: float, weite: float) -> pyga
         return bilder.gedreht(name, winkel)
     w = werte(name)
     schluessel = (name, su, sw)
-    roh = _ROH.get(schluessel)
-    if roh is None:
-        roh = beine(name, su / float(w["phasen"]), sw / float(w["weiten"]))
-        _ROH[schluessel] = roh
     k = _raster(winkel)
-    return _merken(schluessel + (k,), lambda: drehen_mittig(roh, -k))
+
+    def bauen():
+        roh = _ROH.get(schluessel)
+        if roh is None:
+            roh = beine(name, su / float(w["phasen"]), sw / float(w["weiten"]))
+            _ROH[schluessel] = roh
+        return drehen_mittig(roh, -k)
+    return _merken_sparsam(schluessel + (k,), name, k, bauen,
+                           lambda: bilder.gedreht(name, winkel))
 
 
 # ──────────────────────────────── Fussabdruecke

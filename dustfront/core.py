@@ -264,6 +264,13 @@ def platzhalter_muster(anfang: str, zeichner, mass=None) -> None:
         _MUSTER_MASS.append((anfang, mass))
 
 
+# Wie viele Bilder waehrend eines Bildes der Welt schon neu gedreht wurden
+# (seit 0.34.207). render.welt_zeichnen setzt "an" und zaehlt von vorn;
+# ausserhalb davon gilt keine Grenze. "neu" zaehlt die Wannen und Beine
+# (art_fahrzeuge), "neu_bilder" alles, was ueber Bilder.gedreht geht.
+SPARSAM = {"an": False, "neu": 0, "neu_bilder": 0}
+
+
 def drehen_mittig(bild: pygame.Surface, grad: float) -> pygame.Surface:
     """Wie pygame.transform.rotate(bild, grad), aber die Mitte des Bildes
     liegt bei jedem Winkel genau auf dem mittleren Pixel, und Breite und Hoehe
@@ -281,6 +288,9 @@ def drehen_mittig(bild: pygame.Surface, grad: float) -> pygame.Surface:
     k = grad % 360
     f = max(1, int(d["fein"]))
     w, h = bild.get_size()
+    quelle = bild.get_bounding_rect()
+    if quelle.width == 0 or quelle.height == 0:
+        return pygame.transform.rotate(bild, grad)
     gross = pygame.transform.scale(bild, (w * f, h * f))
     gedreht = pygame.transform.rotate(gross, k) if k else gross
     gw, gh = gedreht.get_size()
@@ -290,11 +300,19 @@ def drehen_mittig(bild: pygame.Surface, grad: float) -> pygame.Surface:
     # und gedreht ebenso fest.
     cx = gw / 2.0 - (f / 2.0 if w % 2 == 0 else 0.0)
     cy = gh / 2.0 - (f / 2.0 if h % 2 == 0 else 0.0)
-    rahmen = gedreht.get_bounding_rect()
-    if rahmen.width == 0 or rahmen.height == 0:
-        return pygame.transform.rotate(bild, grad)
-    hx = int(math.ceil(max(cx - rahmen.left, rahmen.right - cx) / f))
-    hy = int(math.ceil(max(cy - rahmen.top, rahmen.bottom - cy) / f))
+    # Wie weit das Gedrehte hoechstens reicht, aus den Ecken des deckenden
+    # Rechtecks gerechnet (seit 0.34.207). Vorher suchte get_bounding_rect
+    # das im 16-mal groesseren gedrehten Bild - die Haelfte der Zeit, und an
+    # der Kolonne in UEBERFALL wird mit laufenden Ketten und Beinen fast jedes
+    # Bild neu gedreht. Das hier ist eher zu gross; beschnitten wird unten,
+    # auf dem kleinen Ergebnis. Der halbe Pixel der geraden Breite und ein
+    # ganzer fuer das Runden von rotate kommen dazu.
+    bogen = math.radians(k)
+    c, s = abs(math.cos(bogen)), abs(math.sin(bogen))
+    mx = max(abs(quelle.left - w / 2.0), abs(quelle.right - w / 2.0)) * f
+    my = max(abs(quelle.top - h / 2.0), abs(quelle.bottom - h / 2.0)) * f
+    hx = int(math.ceil((mx * c + my * s + 1.5 * f) / f))
+    hy = int(math.ceil((mx * s + my * c + 1.5 * f) / f))
     bw, bh = 2 * hx + 1, 2 * hy + 1
     # Abgetastet wird je Pixel die Stelle seiner Mitte: der mittlere Pixel
     # (hx, hy) bei (cx, cy), die anderen im Abstand von `f`.
@@ -305,7 +323,18 @@ def drehen_mittig(bild: pygame.Surface, grad: float) -> pygame.Surface:
     flaeche = pygame.Surface((bw * f, bh * f), pygame.SRCALPHA, gedreht)
     flaeche.fill((0, 0, 0, 0))
     flaeche.blit(gedreht, (-x0, -y0))
-    return pygame.transform.scale(flaeche, (bw, bh))
+    klein = pygame.transform.scale(flaeche, (bw, bh))
+    # Auf das Deckende beschneiden, gleich weit um den mittleren Pixel: die
+    # Mitte bleibt, wo sie war, und kein Rand ist breiter als noetig (jedes
+    # Bild wird je Bild der Anzeige gezeichnet).
+    rahmen = klein.get_bounding_rect()
+    if rahmen.width == 0 or rahmen.height == 0:
+        return pygame.transform.rotate(bild, grad)
+    nx = max(hx - rahmen.left, rahmen.right - 1 - hx)
+    ny = max(hy - rahmen.top, rahmen.bottom - 1 - hy)
+    if nx < hx or ny < hy:
+        klein = klein.subsurface((hx - nx, hy - ny, 2 * nx + 1, 2 * ny + 1)).copy()
+    return klein
 
 
 def _zusammenfassen(stuecke: list, abstand: int = 6) -> list:
@@ -355,6 +384,7 @@ class Bilder:
         self.ordner = ordner
         self._cache: dict[str, pygame.Surface] = {}
         self._dreh: dict[tuple, pygame.Surface] = {}
+        self._winkel: dict[str, list] = {}      # Name -> gedrehte Winkel
         self.aus_datei: set[str] = set()
         self.fehler: list[str] = []
 
@@ -445,15 +475,36 @@ class Bilder:
         key = (name, k)
         hit = self._dreh.get(key)
         if hit is None:
+            # Waehrend eines Bildes der Welt nur wenige neue Drehungen
+            # (SPARSAM, seit 0.34.207): kommen auf einmal viele Figuren ins
+            # Bild, die sich drehen, zeigt eine fuer dieses eine Bild den
+            # naechsten schon gedrehten Winkel - hoechstens `naechster` Grad
+            # daneben. Gibt es keinen, wird gedreht.
+            if SPARSAM["an"] and SPARSAM["neu_bilder"] >= K.DREHEN["neu_je_bild"]:
+                nah = self._naechster(name, k)
+                if nah is not None:
+                    return nah
+            if SPARSAM["an"]:
+                SPARSAM["neu_bilder"] += 1
             hit = drehen_mittig(self.bild(name), -k)
             self._dreh[key] = hit
+            self._winkel.setdefault(name, []).append(k)
         return hit
+
+    def _naechster(self, name: str, k: int):
+        beste, abstand = None, K.DREHEN["naechster"] + 0.5
+        for w in self._winkel.get(name, ()):
+            d = abs((w - k + 180) % 360 - 180)
+            if d < abstand:
+                beste, abstand = w, d
+        return None if beste is None else self._dreh.get((name, beste))
 
     def vergessen(self) -> None:
         """Alles neu laden. Fuer den Fall, dass jemand im laufenden Spiel
         eine Datei dazulegt oder austauscht."""
         self._cache.clear()
         self._dreh.clear()
+        self._winkel.clear()
         self.aus_datei.clear()
         self.fehler.clear()
 

@@ -158,8 +158,7 @@ class KonvoiTeil:
             self.kv_erreicht += 1
             self.kv_rest += KV["zeit_bonus"]
             self.welt.klang("aufheben", 1.0, pygame.Vector2(ort), 0)
-            self._meldung = "KONTROLLPUNKT %d - +%d S" % (self.kv_erreicht, int(KV["zeit_bonus"]))
-            self._meldung_rest = 3.0
+            self.ansagen("KONTROLLPUNKT %d - +%d S" % (self.kv_erreicht, int(KV["zeit_bonus"])), 3.0)
             for k in self.kaempfer.values():
                 if k.team == 0 and hasattr(k, "zaehlen"):
                     k.zaehlen("erobert")

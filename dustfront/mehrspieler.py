@@ -1044,6 +1044,12 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         # passiert (jemand wurde abgewiesen), waere er sofort wieder weg.
         self._meldung = ""
         self._meldung_rest = 0.0
+        # Ansagen der Spielart an alle (seit 0.34.207): [Nummer, Text, Dauer].
+        # Bis dahin sah sie nur der Gastgeber - "WELLE 3 VON 10", "STABSFUNK
+        # ZERSTOERT", "DER MECH IST GELANDET" kamen beim Gast nie an.
+        self._spielansage: list | None = None
+        self._spielansage_bis = -1.0
+        self._spielansage_gesehen = 0
 
         # Im Spiel ohne Seed, damit jede Runde anders ausfaellt. Die Tests
         # geben einen festen mit - ohne ihn haengt jede Pruefung daran, wo
@@ -5167,6 +5173,16 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         self._meldung_rest = float(dauer)
         self.hinweis = self._meldung
 
+    def ansagen(self, text: str, dauer: float = 4.0) -> None:
+        """Eine Ansage der Spielart, die alle lesen (seit 0.34.207). Anders
+        als `melden` (das nur den eigenen Bildschirm meint, etwa "+20 PUNKTE")
+        geht sie mit der Weltmeldung an jeden Gast."""
+        self._meldung = str(text)
+        self._meldung_rest = float(dauer)
+        nr = (self._spielansage[0] if self._spielansage else 0) + 1
+        self._spielansage = [nr, self._meldung, round(float(dauer), 1)]
+        self._spielansage_bis = self._zeit + float(dauer)
+
     def sichtbar_fuer_jemanden(self, pos) -> bool:
         """Liegt die Stelle im Bild irgendeines Spielers?
 
@@ -6823,6 +6839,8 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                 # ein Paket verpasst), holt die ganze Liste ("kacheln_bitte").
                 "kz": self._kacheln_delta(),
                 "spieler": spieler, "schuesse": flug, "beute": beute,
+                # Ansage der Spielart, solange sie steht (seit 0.34.207).
+                "an": self._spielansage if self._zeit < self._spielansage_bis else None,
                 "gs": gerade,
                 "gegner": gegner, "welle": self.welle,
                 "pause": round(self.pause_rest, 1),
@@ -7140,6 +7158,19 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         vergangen = self._seit_paket + max(0.0, min(1.0, alpha)) * K.FIXED_DT
         return max(0.0, vergangen / max(1e-4, self._paket_takt))
 
+    def _spielansage_lesen(self, an) -> None:
+        """Beim Gast: eine neue Ansage des Gastgebers einmal zeigen."""
+        try:
+            nr, text, dauer = an
+            nr = int(nr)
+        except (TypeError, ValueError):
+            return
+        if nr == self._spielansage_gesehen:
+            return
+        self._spielansage_gesehen = nr
+        self._meldung = str(text)
+        self._meldung_rest = float(dauer)
+
     def _welt_uebernehmen(self, meldung: dict) -> None:
         # Wo die Wagen gerade gezeichnet stehen (seit 0.34.153): von dort aus
         # gleiten sie zur neuen Meldung (_fahrzeuge_uebernehmen).
@@ -7397,6 +7428,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         if meldung.get("ev"):
             self.evak_uebernehmen(meldung["ev"])
             self.nachschub_an = True       # Kapseln und Dropzonen zeichnen
+        self._spielansage_lesen(meldung.get("an"))
         self._wirkung_nachspielen(meldung.get("wirkung", []))
         self._kacheln_lesen(meldung.get("kz"))
         self._fremde_beute = [tuple(b) for b in meldung.get("beute", [])

@@ -61,6 +61,5 @@ class BeutezugTeil:
         zone.rest = K.SCHLACHT["abwurf"]["vorlauf_kauf"]
         self.dropzonen.append(zone)
         self.welt.klang("anflug", 1.0)
-        self._meldung = "%s ERLEGT DEN BOSS - %s KOMMT" % (
-            K.TEAMS["namen"][team], K.MECHS.get(art, {}).get("name", "EIN MECH"))
-        self._meldung_rest = 4.0
+        self.ansagen("%s ERLEGT DEN BOSS - %s KOMMT" % (
+            K.TEAMS["namen"][team], K.MECHS.get(art, {}).get("name", "EIN MECH")), 4.0)

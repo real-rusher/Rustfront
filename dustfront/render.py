@@ -2663,9 +2663,22 @@ class Renderer:
                     nummern.update(drin)
         return [kanten[i] for i in sorted(nummern)]
 
-    def welt_zeichnen(self, ziel, welt, kamera, alpha, blick_hoehe=None,
-                      boden=None, blick=None, oben_aus=False,
-                      figuren=None, luft=None, anzeige=None) -> None:
+    def welt_zeichnen(self, *args, **kwargs) -> None:
+        """Wie `_welt_zeichnen` (dort steht alles). Waehrend eines Bildes der
+        Welt duerfen nur wenige Bilder neu gedreht werden (core.SPARSAM, seit
+        0.34.207): kommt man an die Kolonne in UEBERFALL, fahren und drehen
+        sich auf einmal Dutzende Ketten, Beine und Figuren in neue Winkel."""
+        from .core import SPARSAM
+        SPARSAM["neu"] = SPARSAM["neu_bilder"] = 0
+        SPARSAM["an"] = True
+        try:
+            self._welt_zeichnen(*args, **kwargs)
+        finally:
+            SPARSAM["an"] = False
+
+    def _welt_zeichnen(self, ziel, welt, kamera, alpha, blick_hoehe=None,
+                       boden=None, blick=None, oben_aus=False,
+                       figuren=None, luft=None, anzeige=None) -> None:
         """Zeichnet alle Ebenen relativ zu einer Ansichtshoehe.
 
         Die Ansicht haengt bewusst nicht an der Ebene der Figur, sondern an

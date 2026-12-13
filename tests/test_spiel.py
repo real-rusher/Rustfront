@@ -7157,6 +7157,8 @@ pruef("Wer zieht, geht langsamer",
       "%.0f px/s" % tempo_z)
 # Seit 0.34.43: er haelt ihn sichtbar und schaut zu ihm. Seit 0.34.48 bleibt
 # sein Bild (der Skin), dazu kommen Arme bis zum Gefallenen (_haende_zeichnen).
+# Seit 0.34.207 in der Kantenfarbe seiner eigenen Figur (vorher das Grau der
+# alten Grundfigur, C_HULL_SH), und sein Skin hat dann keine Arme (greifen).
 _zu_z = liegt.pos - zieher.pos
 _ab_z = (zieher.winkel - math.degrees(math.atan2(_zu_z.y, _zu_z.x)) + 180) % 360 - 180
 _hb_z = pygame.Surface((K.GAME_W, K.GAME_H))
@@ -7164,7 +7166,8 @@ wz.kamera.pos.update(zieher.pos)
 wz.kamera.ruckeln = 0.0
 wz._haende_zeichnen(_hb_z)
 _mitte_z = wz.kamera.zu_bild((zieher.pos + liegt.pos) / 2)
-_arm_z = any(tuple(_hb_z.get_at((int(_mitte_z.x) + dx_, int(_mitte_z.y) + dy_)))[:3] == K.C_HULL_SH
+_armfarbe_z = tuple(wz._arm_farben(zieher)[0])
+_arm_z = any(tuple(_hb_z.get_at((int(_mitte_z.x) + dx_, int(_mitte_z.y) + dy_)))[:3] == _armfarbe_z
              for dx_ in range(-4, 5) for dy_ in range(-4, 5)
              if 0 <= int(_mitte_z.x) + dx_ < K.GAME_W and 0 <= int(_mitte_z.y) + dy_ < K.GAME_H)
 pruef("Wer zieht, schaut zu ihm (nicht zur Maus); sein Bild bleibt, Arme reichen bis zum Gefallenen",
@@ -10591,21 +10594,31 @@ _bot80.hirn.neues_leben()
 _bot80.hirn.blick = _winkel80 = math.degrees(math.atan2(*(reversed(list(_frei80 - _bot80.pos))))) + 180
 _erster80 = None
 _dreh80 = 0.0
+_dreh80s = 0.0          # waehrend er erschrickt (seit 0.34.207, K.BOTS schreck_*)
 _alt80 = _bot80.hirn.blick
 for i_ in range(int(3.0 / K.FIXED_DT)):
     _ich80.pos.update(_frei80)
     _ich80.tempo.update(0, 0)
     vor_ = _bot80.zaehler.get("schuesse", 0)
     w80.schritt(K.FIXED_DT)
-    _dreh80 = max(_dreh80, abs((_bot80.hirn.blick - _alt80 + 180) % 360 - 180) / K.FIXED_DT)
+    _d80 = abs((_bot80.hirn.blick - _alt80 + 180) % 360 - 180) / K.FIXED_DT
+    if _bot80.hirn.__dict__.get("_schreck_bis", 0.0) > w80.welt.zeit - K.FIXED_DT:
+        _dreh80s = max(_dreh80s, _d80)
+    else:
+        _dreh80 = max(_dreh80, _d80)
     _alt80 = _bot80.hirn.blick
     if _erster80 is None and _bot80.zaehler.get("schuesse", 0) > vor_:
         _erster80 = i_ * K.FIXED_DT
 pruef("Ein Bot schiesst nicht sofort: erst nach seiner Reaktionszeit",
       _erster80 is not None and _erster80 >= K.BOTS["reaktion"][0],
       "erster Schuss nach %s s" % _erster80)
+# Seit 0.34.207 (gemeldet: Bots laufen "mit dem Ruecken zum Gegner um eine
+# Ecke ... sie sollten den Gegner ja probieren anzuschauen"): taucht einer
+# hinter ihm auf, erschrickt er und dreht `schreck_dreh` mal so schnell -
+# auch das mit fester Grenze, nie ein Schnappen.
 pruef("Sein Fadenkreuz schwenkt nicht schneller als erlaubt (kein Schnappen)",
-      _dreh80 <= K.BOTS["dreh"] + 1.0, "%.0f Grad/s" % _dreh80)
+      _dreh80 <= K.BOTS["dreh"] + 1.0 and _dreh80s <= K.BOTS["dreh"] * K.BOTS["schreck_dreh"] + 1.0,
+      "%.0f Grad/s, erschrocken %.0f Grad/s" % (_dreh80, _dreh80s))
 
 
 def _quote80(quer, sekunden=12.0):
@@ -13821,6 +13834,10 @@ _tm.ki_stopp = False
 _steht99.pos.update(_v99(5, 4))
 _sim87(int(1.0 / _D87))
 _plan99 = bool(_steht99.hirn.gehirn.plan)
+# Seit 0.34.207 sterben Liegende sofort, wenn von ihrer Seite keiner mehr
+# steht (`_niemand_hilft`) - hier steht weit weg noch einer, der helfen koennte.
+_helfer99 = _tm.bot_setzen(_v99(-30, -30), 0, {"team": 1, "hirn": "goap"})
+_helfer99.unverwundbar = 1e9
 _tm.toeten(_steht99)
 _sim87(int(0.5 / _D87))
 pruef("Wer zu Boden geht, hat kein Ziel und keinen Plan mehr; ueber ihm steht VERWUNDET",
@@ -18821,7 +18838,11 @@ _ex118.clear()
 # Schirm und platzte mit einem Flaktreffer, 'luft_kiste'.)
 _tm118.nachschub_setzen("medkit", _z118(20, 20), {"team": 1})
 _luft118 = False
-for _ in range(int(2.6 / K.FIXED_DT)):
+# Seit 0.34.207 faellt sie von hoeher (ueber jedem Bildrand, gewuenscht: "Das
+# ist auch okay, wenn man dafuer ein bisschen laenger zum Droppen braucht"):
+# gewartet wird Vorlauf und Fallzeit, nicht mehr eine feste Zeit.
+from dustfront import kapsel as _KP118
+for _ in range(int((K.SCHLACHT["kapsel"]["vorlauf"] + _KP118.fallzeit() + 0.8) / K.FIXED_DT)):
     _tm118.schritt(K.FIXED_DT)
     _luft118 = _luft118 or bool([x_ for x_ in _tm118.luft_ziele() if x_.art == "abwurf"])
 pruef("Abwurf Medkit: in der Kapsel nie ein Luftziel (Flak trifft sie nicht), die Kisten kommen an",
@@ -23236,13 +23257,15 @@ def _z164(x_, y_):
     return pygame.Vector2((_tx164 + x_ + 0.5) * K.TILE, (_ty164 + y_ + 0.5) * K.TILE)
 _tm164.nachschub_setzen("medkit", _z164(4, 0), {"team": 0})
 _fall164 = []
-for _i in range(int(3.0 / K.FIXED_DT)):
+for _i in range(int((K.SCHLACHT["kapsel"]["vorlauf"] + _KP164.fallzeit() + 1.0) / K.FIXED_DT)):
     _tm164.schritt(K.FIXED_DT)
     if _tm164.abwuerfe:
         _fall164.append(_i * K.FIXED_DT)
 _kisten164 = [w_ for w_ in _tm164.welt.wesen if type(w_).__name__ == "KampfBeute" and w_.art == "medkit"]
-pruef("... sie faellt in einer halben Sekunde (statt am Schirm) und laesst die Kisten im Ring",
-      _fall164 and _fall164[-1] - _fall164[0] < 1.0
+# Seit 0.34.207 hoechstens zwei Sekunden statt einer halben: sie kommt von
+# ueber dem Bildrand (K.KAPSEL_START_BILD), damit niemand sie auftauchen sieht.
+pruef("... sie faellt schnell (statt am Schirm, hoechstens zwei Sekunden) und laesst die Kisten im Ring",
+      _fall164 and _fall164[-1] - _fall164[0] < 2.0
       and len(_kisten164) == K.SCHLACHT["abwurf"]["kisten"]
       and all(b_.pos.distance_to(_z164(4, 0)) < 30 for b_ in _kisten164),
       "Fall %.2f s, %d Kisten" % ((_fall164[-1] - _fall164[0]) if _fall164 else -1, len(_kisten164)))
@@ -23621,8 +23644,18 @@ pruef("Vorhalt: auf ein laufendes Ziel um die Strecke, die es in der Flugzeit la
       "%.1f soll %.1f" % ((_vp169 - _ziel169.pos).y, _soll169))
 _nah169.tempo.update(0, 150)
 _h169.ziel = _nah169
-pruef("... auf kurze Weite haelt er nicht vor (wie bisher)",
-      _h169._vorhalt(pygame.Vector2(_nah169.pos)) == _nah169.pos)
+# Bis 0.34.206 hielt er auf kurze Weite gar nicht vor - jede Salve lag dann
+# gleich weit hinter einem laufenden Gegner (gemeldet: "immer um einen
+# perfekten Abstand neben ihnen ... als wuerden sie extra daneben schiessen").
+# Seitdem schaetzt er: ein gewuerfelter Anteil der Strecke, mal zu kurz, mal
+# fast genau - nie mehr als mit vollem Fokus.
+_vn169 = _h169._vorhalt(pygame.Vector2(_nah169.pos)) - _nah169.pos
+_sn169 = 300.0 / K.WAFFEN["scharf"]["tempo"] * 150.0
+_lo169, _hi169 = K.BOTS["vorhalt_schaetzung"]
+pruef("... auf kurze Weite haelt er geschaetzt vor (ein Teil der Strecke, in Laufrichtung, nie zu weit)",
+      abs(_vn169.x) < 0.5 and _sn169 * _lo169 - 0.5 <= _vn169.y <= _sn169 * _hi169 + 0.5
+      and abs(_vn169.y - _sn169 * _h169._vorhalt_anteil) < 0.5,
+      "%.1f (zwischen %.1f und %.1f)" % (_vn169.y, _sn169 * _lo169, _sn169 * _hi169))
 _h169.ziel = _fern169
 _weit169 = _tm169.puppe_setzen(_bot169.pos + pygame.Vector2(800, 0), 0, {"team": 1})
 _h169.druck_gegen = _weit169
@@ -28933,7 +28966,7 @@ def _schreck207(seed_, winkel_):
         tm_.schritt(K.FIXED_DT)
     ort_ = b_.pos + pygame.Vector2(1, 0).rotate(b_.hirn.blick + winkel_) * 140
     d0_ = b_.pos.distance_to(ort_)
-    t_, gedreht_, naeher_, schreck_ = 0.0, 3.0, 0.0, False
+    t_, gedreht_, naeher_, schreck_, info_ = 0.0, 3.0, 0.0, False, False
     while t_ < 3.0:
         p_.pos.update(ort_)
         p_.vorher.update(ort_)
@@ -28941,12 +28974,13 @@ def _schreck207(seed_, winkel_):
         tm_.schritt(K.FIXED_DT)
         t_ += K.FIXED_DT
         schreck_ = schreck_ or b_.hirn.__dict__.get("_schreck_bis", 0.0) > tm_.welt.zeit
+        info_ = info_ or "DREHT SICH UM" in tm_._klassisch_zustand(b_.hirn)
         hin_ = math.degrees(math.atan2(p_.pos.y - b_.pos.y, p_.pos.x - b_.pos.x))
         if gedreht_ >= 3.0 and abs((b_.hirn.blick - hin_ + 180.0) % 360.0 - 180.0) < 15.0:
             gedreht_ = t_
             naeher_ = d0_ - b_.pos.distance_to(ort_)
     tm_.verlassen()
-    return gedreht_, naeher_, schreck_
+    return gedreht_, naeher_, schreck_, info_
 
 
 _sch207 = [_schreck207(s_, 180) for s_ in (1, 2, 3, 4)]
@@ -28956,6 +28990,8 @@ pruef("... und faehrt herum: im Mittel in unter 0,6 s zugewandt (vorher 0,8 s)",
       sum(x_[0] for x_ in _sch207) / 4 < 0.6, "%.2f s" % (sum(x_[0] for x_ in _sch207) / 4))
 pruef("... ohne dabei mit dem Ruecken weiter auf ihn zuzugehen (im Mittel keine 15 px naeher)",
       sum(x_[1] for x_ in _sch207) / 4 < 15.0, "%.0f px" % (sum(x_[1] for x_ in _sch207) / 4))
+pruef("Testmodus INFO (Taste 8): waehrend des Schrecks steht DREHT SICH UM unter ihm",
+      all(x_[3] for x_ in _sch207), str([x_[3] for x_ in _sch207]))
 
 # Blickgedaechtnis (GOAP): auch wenn der Gegner fuer die Taktik zu alt ist.
 _tm207g = _TM59.Testmodus(app, karte="staubtal_offen")
@@ -29189,6 +29225,483 @@ _tm207a._greifen_ausrichten()
 pruef("... laesst er los, dreht er sich wieder mit seinem Blick",
       "_greif_winkel" not in _zieher207.__dict__ and abs(_RE207._gezeigter_winkel(_zieher207) - 90.0) < 1.0)
 _tm207a.verlassen()
+
+
+# ══════════════════════════════════════════════════════════════════
+print("\n-- 0.34.207: UEBERFALL an der Kolonne - weniger neu drehen")
+# Gemeldet: "Bei Ueberfall wird die Leistung extrem viel schlechter, wenn
+# man an der Kolonne dran ist." Gemessen: an der Kolonne wurde fast jedes
+# Bild der fahrenden Ketten und laufenden Beine neu gedreht (der Speicher
+# hatte 96 Plaetze, gebraucht wurden rund 150 je Sekunde), und jedes Drehen
+# suchte den Rand im 16-mal groesseren Bild.
+from dustfront import core as _CO207, art_fahrzeuge as _AFZ207
+_r207 = random.Random(207)
+_eng207, _gerade207 = 0, 0
+for _i207 in range(30):
+    _q207 = pygame.Surface((_r207.randint(4, 50), _r207.randint(4, 50)), pygame.SRCALPHA)
+    for _j207 in range(_r207.randint(1, 5)):
+        _q207.fill((200, 60, 30, 255), (_r207.randint(0, _q207.get_width() - 1), _r207.randint(0, _q207.get_height() - 1),
+                                        _r207.randint(1, 6), _r207.randint(1, 6)))
+    for _g207 in range(0, 360, 9):
+        _d207 = _CO207.drehen_mittig(_q207, _g207)
+        _bw207, _bh207 = _d207.get_size()
+        _gerade207 += (_bw207 % 2 == 0) + (_bh207 % 2 == 0)
+        _ra207 = _d207.get_bounding_rect()
+        _hx207, _hy207 = _bw207 // 2, _bh207 // 2
+        # Eng: auf jeder Achse reicht das Gedeckte auf einer Seite bis an den Rand.
+        _eng207 += (max(_hx207 - _ra207.left, _ra207.right - 1 - _hx207) == _hx207
+                    and max(_hy207 - _ra207.top, _ra207.bottom - 1 - _hy207) == _hy207)
+pruef("Gedrehte Bilder: ungerade Masse und kein leerer Rand (aus den Ecken gerechnet, dann beschnitten)",
+      _gerade207 == 0 and _eng207 == 30 * 40, "%d gerade, %d von %d eng" % (_gerade207, _eng207, 30 * 40))
+_kreuz207 = pygame.Surface((21, 11), pygame.SRCALPHA)
+_kreuz207.fill((255, 0, 0, 255), (10, 5, 1, 1))
+_kreuz207.fill((90, 90, 90, 255), (0, 0, 3, 3))
+_d207 = _CO207.drehen_mittig(_kreuz207, 90)
+pruef("... die Mitte bleibt der mittlere Pixel, eine Ecke ganz aussen bleibt drin",
+      tuple(_d207.get_at((_d207.get_width() // 2, _d207.get_height() // 2))) == (255, 0, 0, 255)
+      and _d207.get_size() == (11, 21), str(_d207.get_size()))
+pruef("Der Speicher fuer gedrehte Wannen, Tuerme und Beine fasst, was die Kolonne je Sekunde braucht",
+      K.FAHRZEUG_BILD["gedreht_speicher"] >= 600, str(K.FAHRZEUG_BILD["gedreht_speicher"]))
+# Waehrend eines Bildes der Welt: hoechstens so viele neue Drehungen.
+_b207 = _CO207.Bilder(None)
+_b207.gedreht("wand", 0)
+_vor207 = len(_b207._dreh)
+_CO207.SPARSAM.update(an=True, neu=0, neu_bilder=0)
+_fl207 = [_b207.gedreht("wand", 3 * i_) for i_ in range(1, 4 + K.DREHEN["neu_je_bild"])]
+_CO207.SPARSAM["an"] = False
+pruef("Waehrend eines Bildes dreht Bilder.gedreht hoechstens neu_je_bild neu",
+      len(_b207._dreh) - _vor207 == K.DREHEN["neu_je_bild"], "%d neu" % (len(_b207._dreh) - _vor207))
+pruef("... die uebrigen zeigen den naechsten schon gedrehten Winkel (hoechstens `naechster` Grad daneben)",
+      all(any(f_ is v_ for v_ in _b207._dreh.values()) for f_ in _fl207)
+      and _fl207[-1] is _b207._dreh[("wand", 3 * K.DREHEN["neu_je_bild"])])
+pruef("... ausserhalb eines Bildes der Welt gilt keine Grenze",
+      _b207.gedreht("wand", 90) is _b207._dreh[("wand", 90)])
+_CO207.SPARSAM.update(an=True, neu=K.FAHRZEUG_BILD["neu_je_bild"], neu_bilder=0)
+_wn207 = len(_AFZ207._WANNEN)
+_ge207 = len(_AFZ207._GEDREHT)
+_ws207 = _AFZ207.wanne_bild(_b207, "panzer", 33.0, 0.37, 0.71)
+_CO207.SPARSAM["an"] = False
+pruef("Ist die Grenze erreicht, zeigt eine laufende Kette fuer ein Bild eine vorige Fassung - ohne Zeichnen und Drehen",
+      len(_AFZ207._WANNEN) == _wn207 and len(_AFZ207._GEDREHT) == _ge207 and _ws207 is not None)
+_ws207b = _AFZ207.wanne_bild(_b207, "panzer", 33.0, 0.37, 0.71)
+pruef("... im naechsten Bild (oder ausserhalb) wird sie gedreht", _ws207b is not _ws207
+      and len(_AFZ207._GEDREHT) == _ge207 + 1)
+# Ein ganzes Bild der Kolonne: die Zahl der neuen Drehungen bleibt begrenzt.
+_tm207u = _TM59.Testmodus(app, karte="heerstrasse")
+_tm207u.ki_stopp = True
+_rufe207 = []
+_dm_alt207 = _CO207.drehen_mittig
+
+
+def _dm207(b_, g_):
+    _rufe207.append(1)
+    return _dm_alt207(b_, g_)
+
+
+_CO207.drehen_mittig = _dm207
+_AFZ207.drehen_mittig = _dm207
+try:
+    _tm207u.zeichnen(app.flaeche, 1.0)
+    _rufe207.clear()
+    _CO207.SPARSAM.update(an=True, neu=0, neu_bilder=0)
+    _turm207 = [_b207.gedreht("panzer_turm", _i207 * 3.0) for _i207 in range(40)]
+    _CO207.SPARSAM["an"] = False
+finally:
+    _CO207.drehen_mittig = _dm_alt207
+    _AFZ207.drehen_mittig = _dm_alt207
+_daneben207 = 0
+for _i207, _f207 in enumerate(_turm207):
+    _k207 = [k_ for (n_, k_), v_ in _b207._dreh.items() if n_ == "panzer_turm" and v_ is _f207]
+    _daneben207 = max(_daneben207, min(abs((k_ - 3 * _i207 + 180) % 360 - 180) for k_ in _k207) if _k207 else 999)
+# Gedreht wird nur, was erlaubt ist - und wo kein Winkel nah genug liegt
+# (alle naechster+3 Grad einer); sonst waeren es 40.
+_soll207 = K.DREHEN["neu_je_bild"] + 40 * 3 // (K.DREHEN["naechster"] + 3) + 1
+pruef("40 neue Winkel eines Turms in einem Bild: nur ein Teil wird gedreht, die anderen nehmen einen nahen",
+      len(_rufe207) <= _soll207 and _daneben207 <= K.DREHEN["naechster"],
+      "%d gedreht (hoechstens %d), bis %d Grad daneben" % (len(_rufe207), _soll207, _daneben207))
+_tm207u.verlassen()
+
+
+# ══════════════════════════════════════════════════════════════════
+print("\n-- 0.34.207: Gastprobe fuer die neueren Sachen (Heli, Erfassen, Flakpanzer, Jagdpanzer)")
+# Gewuenscht: "Mach die Gastprobe dann wieder fuer alle neueren Sachen."
+# Seit 0.34.201 kam vieles dazu, das nur beim Gastgeber geprueft war. Hier
+# jeweils ein Gast mit eigener Tastatur, eigenem Bildtakt und Ping
+# (tests/gastprobe.py), so wie im Spiel: er drueckt die Tasten selbst.
+import gastprobe as _GP207
+from dustfront import fahrzeug as _FZ207g
+from dustfront.world import freier_punkt as _fp207
+
+
+def _wagen207(p_, art_, winkel_, rnd_, laenge_=400):
+    """Ein Wagen beim Gastgeber auf freiem Feld (davor und dahinter frei)."""
+    w_ = p_.w
+    b_ = _FZ207g.ARTEN[art_](pygame.Vector2(0, 0), 0, winkel=float(winkel_))
+    b_.welt = w_.welt
+    vorn_ = pygame.Vector2(1, 0).rotate(winkel_)
+    q_ = None
+    for _ in range(8000):
+        q_ = _fp207(w_.welt, 0, rnd_)
+        if all(b_._mauer_frei(q_ + vorn_ * d_, float(winkel_)) for d_ in range(-250, laenge_ + 1, 15)):
+            break
+    b_.welt = None
+    b_.pos.update(q_); b_.vorher.update(q_)
+    w_.fahrzeuge.append(b_); w_.welt.dazu(b_)
+    return b_, vorn_
+
+
+def _druck207(p_, taste_, dauer_=0.08):
+    p_.gast.taste(taste_, True); p_.laufen(dauer_); p_.gast.taste(taste_, False)
+
+
+def _einsteigen207(p_, k_, b_):
+    """Der Kaempfer des Gasts neben den Wagen (beim Gastgeber), dann drueckt
+    der Gast E. Gibt zurueck, ob er drin sitzt."""
+    if k_.fahrzeug is not None:
+        p_.w._aussteigen(k_)
+        p_.laufen(0.4)
+    k_.pos.update(b_.ausstiegsorte(k_.radius)[0]); k_.vorher.update(k_.pos)
+    p_.laufen(0.6)
+    _druck207(p_, "nutzen")
+    p_.laufen(0.8)
+    return k_.fahrzeug is b_
+
+
+def _beim_gast207(p_, b_):
+    return next((x_ for x_ in p_.g.fahrzeuge if getattr(x_, "netz_kennung", None) == b_.kennung), None)
+
+
+_p207a = _GP207.Probe(app, "team", karte="staubtal_offen", ping=0.12, schwank=0.03, seed=2071, regeln={"bots": 0})
+_p207a.wirt.zeichnen_an = False
+_gk207 = _p207a.wirt_von()
+_gk207.unverwundbar = 999.0
+_rnd207 = random.Random(2071)
+# Kampfheli: einsteigen, abheben, mit [F] erfassen, mit [E] gehalten landen (0.34.201).
+_kh207, _vk207 = _wagen207(_p207a, "kampfheli", 0, _rnd207, 500)
+_drin207 = _einsteigen207(_p207a, _gk207, _kh207)
+_p207a.gast.taste("vor", True); _p207a.laufen(1.5); _p207a.gast.taste("vor", False)
+_p207a.laufen(3.0)
+pruef("Gast: steigt mit E in den Kampfheli und hebt mit W ab",
+      _drin207 and _kh207.luft and _kh207.hoehe > K.KAMPFHELI["hoehe"] * 0.8,
+      "drin %s, luft %s, hoehe %.0f" % (_drin207, _kh207.luft, _kh207.hoehe))
+_lk207 = None
+for _w207 in range(0, 360, 20):
+    _q207 = _kh207.pos + pygame.Vector2(430, 0).rotate(_kh207.winkel + _w207)
+    _b207t = _FZ207g.ARTEN["panzer"](pygame.Vector2(_q207), 0, winkel=0.0)
+    _b207t.welt = _p207a.w.welt
+    if _b207t._mauer_frei(_q207, 0.0):
+        _b207t.welt = None
+        _lk207 = _b207t
+        break
+if _lk207 is not None:
+    _lk207.basis_team = 1 - _gk207.team
+    _p207a.w.fahrzeuge.append(_lk207); _p207a.w.welt.dazu(_lk207)
+_ek207 = K.KAMPFHELI["lenkraketen"]["erfassen"]
+_vor207 = _kh207.lenkraketen
+_gs207 = {"ring": 0.0}
+
+
+def _zeig207(pr_):
+    if _lk207 is not None:
+        pr_.gast.maus_auf(_lk207.pos)
+    gh_ = _beim_gast207(pr_, _kh207)
+    if gh_ is not None and _lk207 is not None and getattr(gh_, "_lenk_erfasst_kennung", None) == _lk207.kennung:
+        _gs207["ring"] = max(_gs207["ring"], float(getattr(gh_, "lenk_erfassung", 0.0)))
+
+
+_p207a.laufen(0.5, je=_zeig207)
+_p207a.gast.taste("nahkampf", True)
+_p207a.laufen(_ek207["tipp"] + _ek207["dauer"] + 0.5, je=_zeig207)
+pruef("Gast: [F] gehalten erfasst den Panzer unter dem Zeiger (beim Gastgeber eingerastet, noch keine Rakete)",
+      _lk207 is not None and _kh207.lenk_erfasst is _lk207 and _kh207.lenk_erfassung >= 1.0
+      and _kh207.lenkraketen == _vor207 and not _kh207.lenk_flug,
+      "%s %.2f" % (_kh207.lenk_erfasst, _kh207.lenk_erfassung))
+pruef("... der Gast sieht die Erfassung auf diesem Panzer wachsen (fuer den Ring)", _gs207["ring"] >= 1.0,
+      "%.2f" % _gs207["ring"])
+_p207a.gast.taste("nahkampf", False)
+_p207a.laufen(0.4, je=_zeig207)
+pruef("... losgelassen: die Lenkrakete fliegt dem erfassten Panzer nach",
+      _kh207.lenkraketen == _vor207 - 1 and any(f_[6] is _lk207 for f_ in _kh207.lenk_flug),
+      "%d %s" % (_kh207.lenkraketen, [f_[6] for f_ in _kh207.lenk_flug]))
+_p207a.laufen(3.0)
+_p207a.gast.taste("nutzen", True); _p207a.laufen(0.3); _p207a.gast.taste("nutzen", False)
+_p207a.laufen(0.6)
+pruef("Gast: E nur kurz - die Landung bricht ab, er bleibt oben (0.34.201)",
+      _kh207.luft and not _kh207.landen and _gk207.fahrzeug is _kh207, "luft %s landen %s" % (_kh207.luft, _kh207.landen))
+_p207a.gast.taste("nutzen", True); _p207a.laufen(4.5); _p207a.gast.taste("nutzen", False)
+_p207a.laufen(0.6)
+_gh207 = _beim_gast207(_p207a, _kh207)
+pruef("... E gehalten: er setzt auf, beim Gastgeber und beim Gast",
+      not _kh207.luft and _kh207.hoehe == 0.0 and not _kh207.kaputt and _gh207 is not None and not _gh207.luft,
+      "luft %s hoehe %.0f, Gast %s" % (_kh207.luft, _kh207.hoehe, _gh207 and _gh207.luft))
+# Jagdpanzer: der Gast sieht sein Schussfeld (0.34.207).
+_jp207, _vj207 = _wagen207(_p207a, "jagdpanzer", 0, _rnd207, 400)
+_drin207 = _einsteigen207(_p207a, _gk207, _jp207)
+_p207a.gast.zeichnen_an = True
+_tx207 = set()
+
+
+def _hinten207(pr_):
+    pr_.gast.maus_auf(_jp207.pos - _vj207 * 260)
+    _tx207.update(pr_.gast.texte)
+
+
+_p207a.laufen(1.2, je=_hinten207)
+pruef("Gast im Jagdpanzer: Zeiger hinter ihm - er sieht WANNE DREHEN (ausserhalb des Schussfelds)",
+      _drin207 and "WANNE DREHEN" in _tx207, "drin %s %s" % (_drin207, sorted(t_ for t_ in _tx207 if len(t_) < 20)[:12]))
+_tx207.clear()
+
+
+def _vorn207(pr_):
+    pr_.gast.maus_auf(_jp207.pos + _vj207 * 300)
+    _tx207.update(pr_.gast.texte)
+
+
+_p207a.laufen(3.0, je=_vorn207)
+pruef("... Zeiger vor ihm - nach dem Ausrichten BEREIT", "BEREIT" in _tx207,
+      str(sorted(t_ for t_ in _tx207 if len(t_) < 20)[:12]))
+# Flakpanzer: der Gast schiesst mit dem Vierling (0.34.203).
+_fk207, _vf207 = _wagen207(_p207a, "flakpanzer", 0, _rnd207, 400)
+_drin207 = _einsteigen207(_p207a, _gk207, _fk207)
+_ziel207 = _fk207.pos + _vf207.rotate(50) * 320
+_fl207 = set()
+
+
+def _flak207(pr_):
+    pr_.gast.maus_auf(_ziel207)
+    for w_ in pr_.w.welt.wesen + pr_.w.welt.neue:
+        if isinstance(w_, _FZ207g.Flakgranate) and w_.traeger is _fk207:
+            _fl207.add(id(w_))
+
+
+_p207a.laufen(1.5, je=_flak207)
+_p207a.gast.taste("feuer", True); _p207a.laufen(2.0, je=_flak207); _p207a.gast.taste("feuer", False)
+_p207a.laufen(0.4, je=_flak207)
+_gf207 = _beim_gast207(_p207a, _fk207)
+_soll207 = (_ziel207 - _fk207.pos).angle_to(pygame.Vector2(1, 0))
+pruef("Gast im Flakpanzer: der Turm dreht zum Zeiger, der Vierling schiesst Flakgranaten",
+      _drin207 and len(_fl207) >= 2 and abs((_fk207.aufbau + _soll207 + 180) % 360 - 180) < 12.0,
+      "drin %s, %d Granaten, Turm %.0f soll %.0f" % (_drin207, len(_fl207), _fk207.aufbau, -_soll207))
+pruef("... und beim Gast steht der Turm ebenso", _gf207 is not None
+      and abs((_gf207.aufbau - _fk207.aufbau + 180) % 360 - 180) < 8.0,
+      "%s / %.0f" % (_gf207 and round(_gf207.aufbau), _fk207.aufbau))
+_p207a.verlassen()
+
+
+# Stacheldraht und Stolperdraht am Zeiger (0.34.201/202): der Gast waehlt mit
+# X, zielt mit der Maus und legt mit C.
+print("\n-- 0.34.207: Gastprobe - Stacheldraht und Stolperdraht am Zeiger")
+from dustfront import ausruestung as _AU207g, klassen as _KL207g
+_p207b = _GP207.Probe(app, "team", karte="staubtal_offen", ping=0.12, schwank=0.03, seed=2072,
+                      regeln={"bots": 0, "faehigkeiten": True, "loadouts": False})
+_p207b.wirt.zeichnen_an = False
+_gk207b = _p207b.wirt_von()
+_gk207b.unverwundbar = 999.0
+_gelegt207 = {}
+for _art207 in ("stacheldraht", "stolperdraht"):
+    # Mit X durchschalten, bis das Werkzeug gewaehlt ist (beim Gastgeber nachgesehen).
+    for _ in range(len(K.WERKZEUGE) + 1):
+        _wahl207 = _KL207g.faehigkeit_gewaehlt(_gk207b)
+        if _wahl207 is not None and _wahl207[0] == _art207:
+            break
+        _druck207(_p207b, "werkzeug"); _p207b.laufen(0.3)
+    _gk207b.faehigkeit_rest = {}
+    # Eine Richtung, in der am Zeiger Platz ist.
+    _zeiger207 = None
+    for _w207 in range(0, 360, 30):
+        _z207 = _gk207b.pos + pygame.Vector2(110, 0).rotate(_w207)
+        _platz207 = (_AU207g.stacheldraht_platz if _art207 == "stacheldraht" else _AU207g.stolperdraht_platz)(
+            _p207b.w.welt, _gk207b.pos, _gk207b.ebene, _z207, _w207)
+        if _platz207 is not None:
+            _zeiger207 = _z207
+            break
+    _vorher207 = {id(w_) for w_ in list(_p207b.w.welt.wesen) + list(_p207b.w.welt.neue)}
+    _p207b.laufen(0.4, je=lambda pr_: pr_.gast.maus_auf(_zeiger207))
+    _p207b.gast.maus_auf(_zeiger207)
+    _druck207(_p207b, "faehigkeit")
+    _p207b.laufen(0.8, je=lambda pr_: pr_.gast.maus_auf(_zeiger207))
+    _neu207 = [w_ for w_ in list(_p207b.w.welt.wesen) + list(_p207b.w.welt.neue)
+               if id(w_) not in _vorher207 and getattr(w_, "bild", "").startswith(
+                   "stacheldraht" if _art207 == "stacheldraht" else "sprengfalle_draht")]
+    _beim207 = [e_ for e_ in _p207b.g.__dict__.get("_fremde_geraete", ())
+                if _neu207 and pygame.Vector2(e_[0], e_[1]).distance_to(_neu207[0].pos) < 3.0]
+    _gelegt207[_art207] = (_zeiger207 is not None, len(_neu207),
+                           round(_neu207[0].pos.distance_to(_zeiger207)) if _neu207 and _zeiger207 else -1,
+                           len(_beim207))
+pruef("Gast: X waehlt, C legt den STACHELDRAHT am Zeiger (nicht vor die Fuesse), und er sieht ihn",
+      _gelegt207["stacheldraht"][1] == 1 and 0 <= _gelegt207["stacheldraht"][2] < 30
+      and _gelegt207["stacheldraht"][3] >= 1, str(_gelegt207))
+pruef("... ebenso den STOLPERDRAHT (0.34.202), frisch gelegt sieht er ihn",
+      _gelegt207["stolperdraht"][1] == 1 and 0 <= _gelegt207["stolperdraht"][2] < 30
+      and _gelegt207["stolperdraht"][3] >= 1, str(_gelegt207))
+_p207b.verlassen()
+
+# STELLUNG: der Gast zieht einen Gefallenen (die Arme der Figur, 0.34.207),
+# sieht Kapseln von oben kommen, und die Welle endet, sobald alle Feinde
+# liegen (0.34.207).
+print("\n-- 0.34.207: Gastprobe - Ziehen, Kapseln von oben, Wellenende in STELLUNG")
+from dustfront import art_kapsel as _AK207g, art_truppenkapsel as _ATK207g, truppenkapsel as _TK207g
+_p207c = _GP207.Probe(app, "stellung", karte="stellung", ping=0.12, schwank=0.03, seed=2073, regeln={"bots": 0})
+_p207c.wirt.zeichnen_an = False
+_gk207c = _p207c.wirt_von()
+_wk207 = _p207c.w.ich
+_gk207c.unverwundbar = 999.0
+# Der Gastgeber geht zu Boden, der Gast steht neben ihm und zieht mit G.
+_wk207.pos.update(_gk207c.pos + pygame.Vector2(26, 0)); _wk207.vorher.update(_wk207.pos)
+_wk207.unverwundbar = 0.0
+_p207c.laufen(0.4)
+_wk207.sterben(None)
+_p207c.laufen(0.5)
+_gz207 = {"zieht": False, "greifen": False, "winkel": None}
+
+
+def _zieh207(pr_):
+    gi_ = pr_.g.ich
+    if gi_ is None:
+        return
+    if gi_.zieht == _wk207.nummer:
+        _gz207["zieht"] = True
+        _gz207["greifen"] = _gz207["greifen"] or gi_.bild.endswith("_greifen")
+        if "_greif_winkel" in gi_.__dict__:
+            _gz207["winkel"] = gi_._greif_winkel
+
+
+_p207c.gast.zeichnen_an = True
+_p207c.gast.taste("ziehen", True)
+_p207c.laufen(0.4, je=_zieh207)
+_p207c.gast.taste("zurueck", True)
+_start207 = pygame.Vector2(_wk207.pos)
+_p207c.laufen(1.2, je=_zieh207)
+_p207c.gast.taste("zurueck", False)
+_p207c.gast.taste("ziehen", False)
+_p207c.laufen(0.3)
+pruef("Gast: haelt G und zieht den Gefallenen (beim Gastgeber bewegt er sich mit)",
+      _wk207.am_boden and _gz207["zieht"] and _wk207.pos.distance_to(_start207) > 15.0,
+      "%s, %.0f px" % (_gz207, _wk207.pos.distance_to(_start207)))
+pruef("... er sieht sich dabei mit dem Bild ohne Arme (greifen) und zum Gefallenen gedreht",
+      _gz207["greifen"] and _gz207["winkel"] is not None, str(_gz207))
+_wk207.am_boden = False
+_wk207.leben = _wk207.max_leben
+_p207c.laufen(0.5)
+# Kapseln von oben: was der Gast zeichnet, beginnt ueber dem Bildrand.
+_kz207 = {"truppe": [], "hoelle": []}
+_alt_fall207 = _ATK207g.fall
+_alt_hf207 = _AK207g.fall
+
+
+def _tf207(ziel_, boden_, anteil_, *a_, **k_):
+    # Gezeichnet wird nur beim Gast (der Gastgeber zeichnet in dieser Probe nicht).
+    _kz207["truppe"].append((float(boden_[1]), float(anteil_)))
+    return _alt_fall207(ziel_, boden_, anteil_, *a_, **k_)
+
+
+def _hf207(ziel_, boden_, anteil_, *a_, **k_):
+    _kz207["hoelle"].append((float(boden_[1]), float(anteil_), float(k_.get("hub_px", 0.0))))
+    return _alt_hf207(ziel_, boden_, anteil_, *a_, **k_)
+
+
+_ATK207g.fall = _tf207
+_AK207g.fall = _hf207
+try:
+    _ort207 = _p207c.w.freie_landestelle("truppenkapsel", _gk207c.pos + pygame.Vector2(170, 0))
+    _p207c.w.nachschub_an = True
+    # Als Teil der Welle (wie STELLUNG sie ruft): sonst stuenden ihre sechs
+    # Bots spaeter noch und koennten den Liegenden helfen.
+    _p207c.w.truppenkapsel_rufen(_ort207, 1, vorlauf=0.5, st_welle=True)
+    _hz207 = None
+    for _w207 in range(0, 360, 30):
+        _q207 = _gk207c.pos + pygame.Vector2(200, 0).rotate(_w207)
+        if _p207c.w.kapsel_platz_ok(_q207):
+            _hz207 = _q207
+            break
+    _wk207.pos.update(_gk207c.pos + pygame.Vector2(0, 1200)); _wk207.vorher.update(_wk207.pos)
+    if _hz207 is not None:
+        _p207c.w.absprung_starten(_wk207, _hz207)
+    _p207c.laufen(0.5 + _TK207g.fallzeit() + 0.5)
+finally:
+    _ATK207g.fall = _alt_fall207
+    _AK207g.fall = _alt_hf207
+_tk_erst207 = _kz207["truppe"][0] if _kz207["truppe"] else None
+_hk_erst207 = _kz207["hoelle"][0] if _kz207["hoelle"] else None
+pruef("Gast: die Truppenkapsel erscheint ueber dem oberen Bildrand, nicht mitten im Bild",
+      _tk_erst207 is not None and _tk_erst207[0] - _tk_erst207[1] * K.TRUPPENKAPSEL["bild_hoch"] < 0.0,
+      "%s" % (_tk_erst207,))
+pruef("... ebenso die Hoellenkapsel eines anderen Spielers",
+      _hk_erst207 is not None and _hk_erst207[0] - _hk_erst207[1] * _hk_erst207[2] < 0.0,
+      "%s" % (_hk_erst207,))
+_p207c.gast.zeichnen_an = False
+# Welle: anfangen lassen, warten, bis Feinde da sind, dann alle umwerfen.
+_p207c.w.st_rest = 0.0
+_feinde207 = []
+for _ in range(60):
+    _p207c.laufen(1.0)
+    _feinde207 = _p207c.w.stellung_feinde()
+    if _feinde207 and not _p207c.w.st_plan and not _p207c.w._stellung_unterwegs() \
+            and all(not getattr(k_, "kapsel_steckt", 0.0) and "tk_ort" not in k_.__dict__ for k_ in _feinde207):
+        break
+_welle207 = _p207c.w.st_welle
+for k_ in _feinde207:
+    k_.sterben(_gk207c)
+_liegen207 = sum(1 for k_ in _feinde207 if k_.lebt and k_.am_boden)
+_tg207 = set()
+_p207c.gast.zeichnen_an = True
+_p207c.laufen(1.5, je=lambda pr_: _tg207.update(pr_.gast.texte))
+_gl207 = [pr_k for pr_k in (_p207c.g.kaempfer.get(k_.nummer) for k_ in _feinde207) if pr_k is not None]
+pruef("STELLUNG: alle Feinde der Welle liegen - sie sterben sofort, die Welle ist gehalten (Gastgeber)",
+      _feinde207 and not any(k_.lebt for k_ in _feinde207) and _p207c.w.st_phase == "bau"
+      and _p207c.w.st_welle == _welle207,
+      "%d Feinde, %d lagen, Phase %s" % (len(_feinde207), _liegen207, _p207c.w.st_phase))
+pruef("... der Gast sieht keinen mehr liegen und liest, dass die Welle gehalten ist",
+      not any(getattr(k_, "am_boden", False) and getattr(k_, "lebt", False) for k_ in _gl207)
+      and any(("WELLE %d GEHALTEN" % _welle207) in t_ for t_ in _tg207),
+      str(sorted(t_ for t_ in _tg207 if "WELLE" in t_)[:6]))
+_p207c.verlassen()
+
+print("\n-- 0.34.207: Gastprobe - UEBERFALL beim Gast, Ansagen der Spielart im Netz")
+# Bis 0.34.206 sah nur der Gastgeber die Ansagen der Spielarten ("WELLE 3 VON
+# 10", "STABSFUNK ZERSTOERT - NOCH 2", "DER MECH IST GELANDET"): sie standen
+# in seinem eigenen Hinweis und gingen nie ins Netz.
+# Ohne Vorlauf: die Ansage zum Start steht 4 s, gezaehlt ab dem Start der Runde.
+_p207d = _GP207.Probe(app, "ueberfall", karte="heerstrasse", ping=0.12, schwank=0.03, seed=2074,
+                      regeln={"bots": 0}, vorlauf=0.0)
+_tg207d = set()
+_p207d.laufen(1.0, je=lambda pr_: _tg207d.update(pr_.gast.texte))
+_UF207 = K.UEBERFALL
+pruef("UEBERFALL: der Gast liest die Ansage zum Start (die Kolonne rueckt an)",
+      any("DIE KOLONNE RÜCKT AN" in t_ for t_ in _tg207d), str(sorted(_tg207d)[:8]))
+pruef("... oben: ZIELE 0 VON 3, darunter die eigenen Wiedereinstiege",
+      any("ZIELE 0 VON 3" in t_ for t_ in _tg207d)
+      and any(("WIEDEREINSTIEG: NOCH %d" % _UF207["leben"]) in t_ for t_ in _tg207d),
+      str(sorted(t_ for t_ in _tg207d if "ZIELE" in t_ or "WIEDER" in t_)[:4]))
+_kol207d = _p207d.w.uf_kolonne
+_gl207d = _kol207d.ziele()[0]
+_gk207d = _p207d.wirt_von()
+_gl207d.fahrzeug.schaden(_gl207d.fahrzeug.leben + 1000.0, None, _gk207d)
+_tg207d = set()
+_p207d.laufen(1.5, je=lambda pr_: _tg207d.update(pr_.gast.texte))
+pruef("Ein Ziel faellt beim Gastgeber: der Gast liest die Ansage (NAME ZERSTÖRT - NOCH 2)",
+      any(("%s ZERSTÖRT - NOCH 2" % _gl207d.ziel_name) in t_ for t_ in _tg207d),
+      str(sorted(t_ for t_ in _tg207d if "ZERST" in t_)[:4]))
+pruef("... oben steht ZIELE 1 VON 3, und das Ziel ist als ZERSTÖRT markiert",
+      any("ZIELE 1 VON 3" in t_ for t_ in _tg207d)
+      and any((_gl207d.ziel_name + " ZERSTÖRT") in t_ and "NOCH" not in t_ for t_ in _tg207d),
+      str(sorted(t_ for t_ in _tg207d if "ZIELE" in t_ or "ZERST" in t_)[:4]))
+pruef("... und der Gast hat die Punkte dafuer (fuer alle von ROT, fuer ihn als Schuetzen mehr)",
+      _gk207d.schlacht_punkte >= _UF207["punkte_start"] + _UF207["punkte"]["ziel"] + _UF207["punkte"]["ziel_selbst"],
+      "%d" % _gk207d.schlacht_punkte)
+# Eine Ansage geht nur einmal: dieselbe Nummer zeigt der Gast nicht noch einmal.
+_p207d.g._meldung_rest = 0.0
+_p207d.laufen(0.5)
+pruef("... dieselbe Ansage kommt nicht ein zweites Mal",
+      _p207d.g._meldung_rest == 0.0 and _p207d.g._spielansage_gesehen == _p207d.w._spielansage[0],
+      "%.1f %s %s" % (_p207d.g._meldung_rest, _p207d.g._spielansage_gesehen, _p207d.w._spielansage))
+# Ein eigener Hinweis des Gastgebers (melden) bleibt bei ihm.
+_p207d.w.melden("NUR FUER DEN GASTGEBER", 3.0)
+_tg207d = set()
+_p207d.laufen(0.8, je=lambda pr_: _tg207d.update(pr_.gast.texte))
+pruef("... ein eigener Hinweis des Gastgebers (melden) geht nicht an den Gast",
+      not any("NUR FUER DEN GASTGEBER" in t_ for t_ in _tg207d))
+_p207d.verlassen()
 
 
 print()

@@ -217,7 +217,16 @@ KAMERA = dict(
 # wird ein `fein`-fach vergroessertes Bild gedreht und genau um die Mitte herum
 # wieder abgetastet: ungerade Breite und Hoehe, die Mitte immer auf demselben
 # Pixel. `an`: aus = wie vor 0.34.141.
-DREHEN = dict(an=True, fein=4)
+DREHEN = dict(
+    an=True, fein=4,
+    # Hoechstens so viele Bilder (Figuren, Tuerme, Hubschrauber ...) werden je
+    # Bild der Welt neu gedreht; die uebrigen zeigen fuer dieses Bild den
+    # naechsten schon gedrehten Winkel, wenn einer hoechstens `naechster` Grad
+    # daneben liegt (seit 0.34.207, core.SPARSAM). Kam man in UEBERFALL an
+    # die Kolonne, drehten sich 40 Bots in neue Winkel: rund zehn Drehungen
+    # je Bild, ueber 10 ms.
+    neu_je_bild=4, naechster=12,
+)
 
 # BESTE QUALITAET (core._welt_hoch_auflegen): die Anzeige wird in so vielen
 # Stuecken hochgezogen, wie sie zusammenhaengende Flecken hat; sind es mehr,
@@ -2425,7 +2434,16 @@ FAHRZEUG_BILD = dict(
     ring_flaeche=64,          # Bildmass des MG-Rings
     kette_teilung=2.6,        # Entwurfspixel je Kettenglied
     phasen=12,                # Stufen je Kettenglied (im Video so)
-    gedreht_speicher=96,      # so viele gedrehte Wannen und Tuerme merkt er sich
+    # So viele gedrehte Wannen, Tuerme und Mechbeine merkt er sich (je etwa
+    # 25 KB). Seit 0.34.207 768 statt 96: an der Kolonne in UEBERFALL
+    # brauchen die fahrenden Ketten und laufenden Beine rund 150 verschiedene
+    # je Sekunde - bei 96 flog jedes heraus, bevor es wieder dran war, und
+    # wurde je Bild neu gedreht.
+    gedreht_speicher=768,
+    # Hoechstens so viele laufende Wannen und Beine werden je Bild der Welt
+    # neu gedreht (je etwa 1 ms); die uebrigen zeigen fuer ein Bild die
+    # letzte Fassung im selben Winkel (seit 0.34.207, core.SPARSAM).
+    neu_je_bild=2,
 )
 
 PANZER = dict(

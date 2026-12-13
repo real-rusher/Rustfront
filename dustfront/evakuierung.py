@@ -159,8 +159,7 @@ class EvakuierungTeil:
         r.stand = 1.0
         self.welt.klang("aufheben", 1.0, r.pos, 0)
         n = sum(1 for x in self.ev_relais if x.oben)
-        self._meldung = "RELAIS %d VON %d OBEN - NACHSCHUB KOMMT" % (n, len(self.ev_relais))
-        self._meldung_rest = 3.0
+        self.ansagen("RELAIS %d VON %d OBEN - NACHSCHUB KOMMT" % (n, len(self.ev_relais)), 3.0)
         # Belohnung: zwei Hoellenkapseln neben dem Relais.
         from . import kapsel as kapsel_modul
         from .schlacht import Dropzone
@@ -184,8 +183,7 @@ class EvakuierungTeil:
         self.ev_phase = "ruf"
         self.ev_rest = float(E["ruf"]) / self._ev_stufe("zeit")
         self.welt.klang("anflug", 0.9)
-        self._meldung = "TRAGSCHRAUBER GERUFEN - ZUR LANDEZONE!"
-        self._meldung_rest = 4.0
+        self.ansagen("TRAGSCHRAUBER GERUFEN - ZUR LANDEZONE!", 4.0)
 
     def _evak_landung(self) -> None:
         from . import fahrzeug as fahrzeug_modul
@@ -198,8 +196,7 @@ class EvakuierungTeil:
         self.welt.dazu(b)
         self.fahrzeuge.append(b)
         self.welt.klang("buggy_tuer", 1.0, pygame.Vector2(self.ev_zone), 0)
-        self._meldung = "ER IST DA - ALLE IN DIE ZONE!"
-        self._meldung_rest = 4.0
+        self.ansagen("ER IST DA - ALLE IN DIE ZONE!", 4.0)
 
     def _evak_ende(self, gerettet: bool) -> None:
         self.ev_phase = "ende"

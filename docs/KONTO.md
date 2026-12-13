@@ -575,6 +575,16 @@ Treffer auf Spieler und auf Zombies, Zombie- und Bossabschuesse, und je
 Waffe die Abschuesse. Das sind Werte in der Spalte `werte` und brauchen
 keine eigene Spalte.
 
+**Jede Spielart hat seit 0.34.207 ihre Art** (`K.MODUS_ART`): Seite gegen
+Seite ist PVP, auch wenn Bots die Reihen fuellen (TEAM, SCHLACHT,
+MECHKÖNIG, KONVOI, STURMLANDUNG); alle Menschen gegen Bots oder Zombies
+ist PVE (KOOP, STELLUNG, EVAKUIERUNG, ÜBERFALL); BEUTEZUG ist wie PVPVE
+keines von beiden. Runden dieser Spielarten von vor 0.34.207 haben nur
+`schuesse`/`treffer`; beim Rechnen zaehlen sie zu ihrer Art
+(`konto.werte_mit_art`, in der Kontoseite `Auswertung.werte` - dieselbe
+Regel, damit Spiel und Seite nie verschiedene Zahlen zeigen). In der
+Ablage wird nichts umgeschrieben.
+
 ### 5.8 Das ADMIN-Konto (seit 0.31)
 
 Ein Konto, das alle anderen sieht und verwalten kann: alle Profile, die

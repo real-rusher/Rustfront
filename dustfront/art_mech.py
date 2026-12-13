@@ -34,8 +34,8 @@ import pygame
 from . import art
 from . import config as K
 from .art_fahrzeuge import (GROESSE, N, PZ_DK, PZ_HELL, PZ_LACK, PZ_SCHATTEN, _ROST, _SS, _Blatt,
-                            _kombi_fahrer, _merken, _raster, _schatten, _schrumpfen, _staub,
-                            _wrack)
+                            _kombi_fahrer, _merken, _merken_sparsam, _raster, _schatten,
+                            _schrumpfen, _staub, _wrack)
 from .core import drehen_mittig, platzhalter
 
 _S = K.SCHREITER
@@ -263,12 +263,16 @@ def beine_bild(bilder, winkel: float, u: float, weite: float) -> pygame.Surface:
     if sw == 0:
         return bilder.gedreht("schreiter", winkel)
     schluessel = ("schreiter", su, sw)
-    roh = _ROH.get(schluessel)
-    if roh is None:
-        roh = beine(su / float(_S["phasen"]), sw / float(_S["weiten"]))
-        _ROH[schluessel] = roh
     k = _raster(winkel)
-    return _merken(schluessel + (k,), lambda: drehen_mittig(roh, -k))
+
+    def bauen():
+        roh = _ROH.get(schluessel)
+        if roh is None:
+            roh = beine(su / float(_S["phasen"]), sw / float(_S["weiten"]))
+            _ROH[schluessel] = roh
+        return drehen_mittig(roh, -k)
+    return _merken_sparsam(schluessel + (k,), "schreiter", k, bauen,
+                           lambda: bilder.gedreht("schreiter", winkel))
 
 
 def rumpf_schatten(bilder, name: str, winkel: float) -> pygame.Surface:

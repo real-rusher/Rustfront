@@ -62,13 +62,11 @@ class MechkoenigTeil:
             b.leben = b.max_leben
             b.mk_koenig = True
             self.mk_zone = None
-            self._meldung = "DER MECH IST GELANDET"
-            self._meldung_rest = 2.5
+            self.ansagen("DER MECH IST GELANDET", 2.5)
         if b is not None and (getattr(b, "kaputt", False) or not getattr(b, "lebt", True)):
             self.mk_mech = None
             self.mk_rest = float(MK["pause"])
-            self._meldung = "DER MECH IST GEFALLEN - DER NAECHSTE KOMMT"
-            self._meldung_rest = 2.5
+            self.ansagen("DER MECH IST GEFALLEN - DER NAECHSTE KOMMT", 2.5)
             b = None
         if b is None and self.mk_zone is None:
             self.mk_rest -= dt
@@ -146,8 +144,7 @@ class MechkoenigTeil:
         self.dropzonen.append(zone)
         self.mk_zone = zone
         self.welt.klang("anflug", 0.9)
-        self._meldung = "%s IM ANFLUG" % K.MECHS[art]["name"] if art in K.MECHS else "MECH IM ANFLUG"
-        self._meldung_rest = 3.0
+        self.ansagen("%s IM ANFLUG" % K.MECHS[art]["name"] if art in K.MECHS else "MECH IM ANFLUG", 3.0)
 
     def _mk_landeplatz(self) -> pygame.Vector2:
         """Frei und erreichbar, im mittleren Teil der Karte, nicht da, wo

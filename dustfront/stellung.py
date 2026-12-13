@@ -220,8 +220,7 @@ class StellungTeil:
         self.st_plan = list(reversed(plan))            # pop() nimmt von hinten
         self.st_schub_rest = 0.0
         self.welt.klang("rundenstart", 0.8)
-        self._meldung = "WELLE %d VON %d" % (w, T["wellen"])
-        self._meldung_rest = 3.0
+        self.ansagen("WELLE %d VON %d" % (w, T["wellen"]), 3.0)
 
     def _welle_gehalten(self) -> None:
         self.st_phase = "bau"
@@ -247,8 +246,7 @@ class StellungTeil:
                 self.schlacht_punkte(k, p["ohne_verluste"], "OHNE VERLUSTE")
         self.st_trupps = {}
         self.welt.klang("aufheben", 0.9)
-        self._meldung = "  -  ".join(teile) + "  -  BAUZEIT"
-        self._meldung_rest = 4.0
+        self.ansagen("  -  ".join(teile) + "  -  BAUZEIT", 4.0)
 
     def _stellung_ende(self, gehalten: bool) -> None:
         self.sieger_team = 0 if gehalten else 1
@@ -327,8 +325,7 @@ class StellungTeil:
             self.__dict__.setdefault("st_trupps", {})[l["nr"]] = dict(n=int(wert), leute=[], durch=False,
                                                                       fertig=False)
         self.welt.klang("funk_durch", 0.9)
-        self._meldung = "%s: %s IN %d S" % (landung_was(l), l["name"], int(T["vorwarnung"]))
-        self._meldung_rest = 3.0
+        self.ansagen("%s: %s IN %d S" % (landung_was(l), l["name"], int(T["vorwarnung"])), 3.0)
         return l
 
     def landungen_schritt(self, dt: float) -> None:
@@ -420,8 +417,7 @@ class StellungTeil:
                 if self.welt.zeit >= self.__dict__.get("_st_alarm_bis", -1.0):
                     self._st_alarm_bis = self.welt.zeit + T["alarm_takt"]
                     self.welt.klang("piepen", 1.0)
-                    self._meldung = "DURCHBRUCH - FEIND IM LAGER"
-                    self._meldung_rest = 3.0
+                    self.ansagen("DURCHBRUCH - FEIND IM LAGER", 3.0)
         for nr, t in trupps.items():
             if t["fertig"] or len(t["leute"]) < t["n"]:
                 continue

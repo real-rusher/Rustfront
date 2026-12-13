@@ -17,3 +17,7 @@ daten/
 /ios/build/
 # Videos von "python werkzeug_aufnahme.py", jederzeit neu herstellbar
 /aufnahmen/
+# Bilder der Tests (cwd tests/) und die Laufzeiten der Verhaltensszenen
+/tests/spiel_*.png
+/tests/menue_*.png
+/tests/.verhalten_dauer.json

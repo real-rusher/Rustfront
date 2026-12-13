@@ -126,8 +126,7 @@ class UeberfallTeil:
         self._uf_bepunktet = set()
         self.welt.explosion_log = []
         self.welt.klang("rundenstart", 0.8)
-        self._meldung = "ÜBERFALL: DIE KOLONNE RÜCKT AN - ZERSTÖRT %d ZIELE" % len(self.uf_status)
-        self._meldung_rest = 4.0
+        self.ansagen("ÜBERFALL: DIE KOLONNE RÜCKT AN - ZERSTÖRT %d ZIELE" % len(self.uf_status), 4.0)
 
     # ---- Schritt (Gastgeber) -------------------------------------------------------
     def ueberfall_schritt(self, dt: float) -> None:
@@ -208,13 +207,11 @@ class UeberfallTeil:
                         if hasattr(von, "zaehlen"):
                             von.zaehlen("erobert")
                     offen = sum(1 for s in self.uf_status.values() if s == UNTERWEGS)
-                    self._meldung = "%s ZERSTÖRT - NOCH %d" % (gl.ziel_name, offen)
-                    self._meldung_rest = 3.5
+                    self.ansagen("%s ZERSTÖRT - NOCH %d" % (gl.ziel_name, offen), 3.5)
                     self.welt.klang("aufheben", 1.0)
                 elif alt == UNTERWEGS and gl.durch:
                     self.uf_status[gl.ziel_name] = DURCH
-                    self._meldung = "%s HAT DAS DEPOT ERREICHT" % gl.ziel_name
-                    self._meldung_rest = 3.5
+                    self.ansagen("%s HAT DAS DEPOT ERREICHT" % gl.ziel_name, 3.5)
                     self.welt.klang("piepen", 1.0)
             elif b.kaputt and id(b) not in self._uf_begleiter:
                 self._uf_begleiter.add(id(b))
@@ -240,8 +237,7 @@ class UeberfallTeil:
     def _uf_ende(self, rot_gewinnt: bool, grund: str) -> None:
         self.uf_ende = grund
         self.sieger_team = 0 if rot_gewinnt else 1
-        self._meldung = grund
-        self._meldung_rest = 5.0
+        self.ansagen(grund, 5.0)
         self._runde_beenden(gewonnen=rot_gewinnt)
 
     # ---- Leben und Stationen -------------------------------------------------------

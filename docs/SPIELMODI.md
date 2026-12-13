@@ -48,8 +48,12 @@ trägt ein, was fertig ist (Version, Tests, Testmodus).
   gesehene Ziele schießt, ab 7 Mechs per Höllenkapsel *hinter* der Mauer, Welle
   10 Endkampf (BOLLWERK + Panzer). Angreifer tragen C4 und sprengen Mauern auf –
   die Zerstörung wird zur Mechanik. Seit 0.34.186 landen in den Wellen 5, 8, 9
-  und 10 außerdem Truppenkapseln mit je vier Soldaten (vorher Fallschirmtrupps,
+  und 10 außerdem Truppenkapseln mit je sechs Soldaten (seit 0.34.201; vorher vier, davor Fallschirmtrupps,
   `K.STELLUNG["kapseln"]`).
+* **Wellenende** (seit 0.34.207): Liegen alle Angreifer am Boden und steht keiner
+  mehr, der ihnen aufhelfen könnte, sterben sie sofort - die Welle ist gehalten,
+  man wartet nicht mehr, bis der letzte verblutet ist. Die Ansagen (WELLE n,
+  GEHALTEN, DURCHBRUCH) sieht seitdem auch der Gast.
 * **Bauphase** zwischen den Wellen (Vorgabe 40 s): Punkte aus Abschüssen kaufen
   Nachschub (Tafel wie SCHLACHT, eigene Liste): SANDSACKWAND, MAUER AUSBESSERN
   (setzt zerstörte Mauerkacheln der Basis aus `kachel_log` zurück), MG-NEST

@@ -3233,6 +3233,11 @@ class Testmodus(Gefecht):
             # Die Zange (seit 0.34.207): von welcher Seite er kommt.
             if h.k.nummer in h.sturm.get("zange_leute", ()):
                 zustand += " ZANGE"
+        # Schreck (seit 0.34.207): ein Gegner tauchte nah seitlich oder hinter
+        # ihm auf - er bleibt kurz stehen und dreht sich schnell zu ihm.
+        g_ = getattr(h, "g", None)
+        if g_ is not None and h.__dict__.get("_schreck_bis", 0.0) > g_.welt.zeit:
+            zustand += " DREHT SICH UM"
         return zustand
 
     def aktion_text(self, w) -> str:

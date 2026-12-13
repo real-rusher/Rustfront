@@ -638,6 +638,30 @@ def _merken(schluessel, bauen):
     return hit
 
 
+# Sparsam drehen (seit 0.34.207): waehrend eines Bildes der Welt (an, von
+# render.welt_zeichnen gesetzt) duerfen hoechstens `neu_je_bild` laufende
+# Wannen und Beine neu gedreht werden. Wer darueber hinaus kommt, bekommt fuer
+# dieses eine Bild die zuletzt gedrehte Fassung im selben Winkel - die Kette
+# steht dann einen Augenblick. An der Kolonne in UEBERFALL brauchten sonst
+# zwanzig fahrende Ketten im ersten Moment je Bild ein Dutzend Drehungen.
+from .core import SPARSAM
+_LETZTER: dict = {}          # (Art, Winkel) -> Schluessel der letzten Drehung
+
+
+def _merken_sparsam(schluessel, art, k: int, bauen, ersatz):
+    hit = _GEDREHT.get(schluessel)
+    if hit is not None:
+        _GEDREHT.move_to_end(schluessel)
+        return hit
+    if SPARSAM["an"]:
+        if SPARSAM["neu"] >= _FB["neu_je_bild"]:
+            hit = _GEDREHT.get(_LETZTER.get((art, k)))
+            return hit if hit is not None else ersatz()
+        SPARSAM["neu"] += 1
+    _LETZTER[(art, k)] = schluessel
+    return _merken(schluessel, bauen)
+
+
 def _raster(winkel: float) -> int:
     schritt = 3                        # wie Bilder.DREH_SCHRITT
     return int(round(winkel / schritt)) * schritt % 360
@@ -662,22 +686,28 @@ def wanne_bild(bilder, art_name: str, winkel: float, ph_links: float,
         schluessel = (art_name, st, st, bool(unscharf))
     if schluessel == (art_name, 0, 0, False):
         return bilder.gedreht(art_name, winkel)
-    roh = _WANNEN.get(schluessel)
-    if roh is None:
-        q = float(_FB["phasen"])
-        if art_name == "panzer":
-            roh = panzer_wanne(schluessel[1] / q, schluessel[2] / q)
-        elif art_name == "jagdpanzer":
-            from .art_neue_fahrzeuge import jagdpanzer_wanne
-            roh = jagdpanzer_wanne(schluessel[1] / q, schluessel[2] / q)
-        elif art_name == "flakpanzer":
-            from .art_flakpanzer import flakpanzer_wanne      # seit 0.34.203
-            roh = flakpanzer_wanne(schluessel[1] / q, schluessel[2] / q)
-        else:
-            roh = panzerwagen_wanne(schluessel[1] / q, schluessel[2] / q, unscharf)
-        _WANNEN[schluessel] = roh
     k = _raster(winkel)
-    return _merken(schluessel + (k,), lambda: drehen_mittig(roh, -k))
+
+    def bauen():
+        # Auch die ungedrehte Wanne einer neuen Phase kostet einige ms: sie
+        # wird erst gezeichnet, wenn sie gebraucht und nicht gespart wird.
+        roh = _WANNEN.get(schluessel)
+        if roh is None:
+            q = float(_FB["phasen"])
+            if art_name == "panzer":
+                roh = panzer_wanne(schluessel[1] / q, schluessel[2] / q)
+            elif art_name == "jagdpanzer":
+                from .art_neue_fahrzeuge import jagdpanzer_wanne
+                roh = jagdpanzer_wanne(schluessel[1] / q, schluessel[2] / q)
+            elif art_name == "flakpanzer":
+                from .art_flakpanzer import flakpanzer_wanne      # seit 0.34.203
+                roh = flakpanzer_wanne(schluessel[1] / q, schluessel[2] / q)
+            else:
+                roh = panzerwagen_wanne(schluessel[1] / q, schluessel[2] / q, unscharf)
+            _WANNEN[schluessel] = roh
+        return drehen_mittig(roh, -k)
+    return _merken_sparsam(schluessel + (k,), (art_name, schluessel[3]), k, bauen,
+                           lambda: bilder.gedreht(art_name, winkel))
 
 
 # Wer im Aufbau sitzt: Name des Bildes -> Farben.
@@ -721,4 +751,7 @@ def aufbau_bild(bilder, name: str, winkel: float, rueckstoss: float) -> pygame.S
             roh = zeichner(_fahrer_zu(name), rk)
             _WANNEN[(name, rk)] = roh
         return drehen_mittig(roh, -k)
-    return _merken((name, rk, k), bauen)
+    # Auch der Ruecklauf zaehlt zu den sparsamen Drehungen (seit 0.34.207):
+    # schiesst die ganze Kolonne, laufen ueberall Rohre zurueck.
+    return _merken_sparsam((name, rk, k), (name, "ruecklauf"), k, bauen,
+                           lambda: bilder.gedreht(name, winkel))
