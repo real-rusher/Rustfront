@@ -29061,6 +29061,136 @@ pruef("Der Sammelpunkt ist zu Fuss nicht viel weiter vom Ziel als in Luftlinie (
 _w207s.verlassen()
 
 
+print("\n-- 0.34.207: Der Jagdpanzer zeigt sein Schussfeld")
+from dustfront import mehrspieler as _MS207
+# Gemeldet: "man scoped irgendwo hin, schiesst, aber der Jagdpanzer schiesst
+# ganz woanders hin. Sollte klar gezeigt werden, ob dahin ueberhaupt gerade
+# geschossen werden kann, ob die Kanone schon darauf ausgerichtet ist."
+_tm207j = _TM59.Testmodus(app, karte="staubtal_offen")
+app.schieben(_tm207j)
+_e207j = _tm207j.welt.ebene(0)
+_m207j = pygame.Vector2(_e207j.breite, _e207j.hoehe) * K.TILE / 2
+_j207 = _tm207j.fahrzeug_setzen("jagdpanzer", _m207j, 0, {"team": 0, "winkel": 0})
+_ich207j = _tm207j.ich_setzen(_j207.pos + pygame.Vector2(0, 60), 0, {"team": 0})
+_tm207j._einsteigen(_ich207j, _j207)
+_j207.aufbau = _j207.winkel
+pruef("Weit neben dem Schwenkbereich: WANNE DREHEN (ausserhalb)",
+      _j207.schussfeld_lage(_j207.pos + pygame.Vector2(100, 200)) == "ausserhalb")
+pruef("Im Bereich, aber das Rohr zeigt noch nicht hin: RICHTET AUS",
+      _j207.schussfeld_lage(_j207.pos + pygame.Vector2(300, 40)) == "richtet")
+pruef("Das Rohr zeigt darauf: BEREIT", _j207.schussfeld_lage(_j207.pos + pygame.Vector2(300, 0)) == "bereit")
+
+
+def _maus207(welt_):
+    q_ = _tm207j.kamera.zu_bild(welt_)
+    app.eingabe.maus = pygame.Vector2(int(q_.x), int(q_.y))
+
+
+_zp207 = _j207.pos + pygame.Vector2(300, 40)
+for _ in range(int(1.5 / K.FIXED_DT)):
+    _maus207(_zp207)
+    _tm207j.schritt(K.FIXED_DT)
+pruef("... nach dem Schwenk ist es BEREIT (das Rohr folgt dem Zeiger im Bereich)",
+      _j207.schussfeld_lage(app.eingabe.ziel_welt(_tm207j.kamera, _ich207j.pos)) == "bereit",
+      "Rohr %.1f Grad" % _j207.aufbau)
+_texte207 = []
+_alt_z207 = _MS207.SCHRIFT.zeichnen
+
+
+def _merk207(z_, text_, *a_, **k_):
+    _texte207.append(text_)
+    return _alt_z207(z_, text_, *a_, **k_)
+
+
+_MS207.SCHRIFT.zeichnen = _merk207
+try:
+    app.flaeche.fill((0, 0, 0))
+    _tm207j.zeichnen(app.flaeche, 0.0)
+    _bereit207 = "BEREIT" in _texte207
+    _texte207.clear()
+    _zp207 = _j207.pos + pygame.Vector2(-100, 250)
+    _maus207(_zp207)
+    app.flaeche.fill((0, 0, 0))
+    _tm207j.zeichnen(app.flaeche, 0.0)
+    _drehen207 = "WANNE DREHEN" in _texte207
+finally:
+    _MS207.SCHRIFT.zeichnen = _alt_z207
+pruef("Am Zeiger steht BEREIT - und WANNE DREHEN, wenn er ausserhalb liegt",
+      _bereit207 and _drehen207, "%s %s" % (_bereit207, _drehen207))
+_tm207j._aussteigen(_ich207j) if hasattr(_tm207j, "_aussteigen") else None
+_texte207.clear()
+_MS207.SCHRIFT.zeichnen = _merk207
+try:
+    app.flaeche.fill((0, 0, 0))
+    _tm207j.zeichnen(app.flaeche, 0.0)
+finally:
+    _MS207.SCHRIFT.zeichnen = _alt_z207
+pruef("... und ausgestiegen nichts davon",
+      not any(t_ in ("BEREIT", "RICHTET AUS", "WANNE DREHEN") for t_ in _texte207) and not _ich207j.im_fahrzeug,
+      str(_ich207j.im_fahrzeug))
+app.stapel.pop() if getattr(app, "stapel", None) and app.stapel[-1] is _tm207j else None
+_tm207j.verlassen()
+
+
+print("\n-- 0.34.207: Ziehen und Aufhelfen mit den eigenen Armen der Figur")
+# Gemeldet: "Mach mal diese Arme neu, die man sieht, wenn Leute am Boden
+# gezogen werden. Die passen ueberhaupt nicht zum Stil und haben nichts mit
+# den Charakteren zu tun. Ausserdem sieht man dann auch noch die normalen
+# Arme der Figur."
+from dustfront import render as _RE207, art_figuren as _AF207
+from dustfront.core import Bilder as _BI207
+_tm207a = _TM59.Testmodus(app, karte="staubtal_offen")
+_tm207a.verwundete_setzen(True)
+_e207a = _tm207a.welt.ebene(0)
+_m207a = pygame.Vector2(_e207a.breite, _e207a.hoehe) * K.TILE / 2
+
+
+def _bot207a(p_, team_):
+    b_ = _tm207a.bot_setzen(p_, 0, {"team": team_, "anzahl": 1})
+    return b_[0] if isinstance(b_, list) else b_
+
+
+_zieher207 = _bot207a(_m207a, 0)
+_liegt207 = _bot207a(_m207a + pygame.Vector2(-20, 0), 0)
+_tm207a.ki_stopp = True
+_tm207a.toeten(_liegt207)
+_vorher207 = _zieher207.bild
+_zieher207.zieht = _liegt207.nummer
+_zieher207.winkel = 90.0                 # er schaut woandershin - gezeichnet wird er zum Liegenden
+pruef("Wer zieht, hat ein eigenes Bild: ohne Arme, die Waffe umgehaengt (greifen)",
+      _zieher207.bild.endswith("_greifen") and not _vorher207.endswith("_greifen")
+      and _BI207.mass(_zieher207.bild) is not None,
+      "%s -> %s" % (_vorher207, _zieher207.bild))
+_zieher207.zieht = None
+_zieher207.hilft = _liegt207.nummer
+pruef("... ebenso, wer aufhilft", _zieher207.bild.endswith("_greifen"), _zieher207.bild)
+_zieher207.hilft = None
+pruef("... und danach wieder das alte", _zieher207.bild == _vorher207, _zieher207.bild)
+pruef("Jeder Skin und jede Mannschaft hat das Bild (auch mit Schild oder Pistole)",
+      all(_BI207.mass(_AF207.bildname(s_, v_, "greifen")) is not None
+          for s_ in K.FIGUREN for v_ in ("", "rot_", "blau_"))
+      and all(("spieler_%sgreifen" % v_) in K.BILD_MASS for v_ in ("", "rot_", "blau_")))
+_g207 = _AF207.figur(K.FIGUREN[sorted(K.FIGUREN)[0]], None, "ROT", 28, greifen=True)
+_w207 = _AF207.figur(K.FIGUREN[sorted(K.FIGUREN)[0]], "sturm", "ROT", 56)
+pruef("... es ist so gross wie die Figur ohne Waffe (keine Waffe ragt hinaus)",
+      _g207.get_size() == tuple(K.BILD_MASS["spieler"]) and _w207.get_width() > _g207.get_width())
+_zieher207.zieht = _liegt207.nummer
+_tm207a._greifen_ausrichten()
+pruef("Beim Zeichnen schaut er zum Liegenden, auch wenn sein Blick woanders ist",
+      abs((_RE207._gezeigter_winkel(_zieher207) - 180.0 + 180.0) % 360.0 - 180.0) < 1.0,
+      "%.1f" % _RE207._gezeigter_winkel(_zieher207))
+_kante207, _aermel207, _hand207 = _tm207a._arm_farben(_zieher207)
+_soll207 = (K.FIGUREN[_zieher207.skin]["kante"] if getattr(_zieher207, "skin", "") in K.FIGUREN
+            else K.TEAMS["kombi"][_zieher207.team]["kante"])
+pruef("Die Arme haben die Kantenfarbe seiner Figur, nicht mehr das Grau der alten Grundfigur",
+      tuple(_kante207) == tuple(_soll207), "%s / %s" % (_kante207, _soll207))
+_zieher207.zieht = None
+_tm207a._greifen_ausrichten()
+pruef("... laesst er los, dreht er sich wieder mit seinem Blick",
+      "_greif_winkel" not in _zieher207.__dict__ and abs(_RE207._gezeigter_winkel(_zieher207) - 90.0) < 1.0)
+_tm207a.verlassen()
+
+
 print()
 print("FEHLER:", fails or "keine")
 pygame.quit()

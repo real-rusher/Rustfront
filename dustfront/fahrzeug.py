@@ -3798,6 +3798,23 @@ class Jagdpanzer(Panzer):
         if self.feuer and self.takt.get("kanone", 0.0) <= 0.0:
             self._kanone()
 
+    def schussfeld_lage(self, ziel) -> str:
+        """Wie die Kanone zu einem Punkt steht (seit 0.34.207, fuer die
+        Anzeige des Schussfelds): "ausserhalb" - er liegt nicht im
+        Schwenkbereich, die Wanne muss drehen; "richtet" - im Bereich, aber
+        das Rohr ist noch unterwegs; "bereit" - das Rohr zeigt darauf."""
+        d = pygame.Vector2(ziel) - self.aufbau_mitte()
+        if d.length_squared() < 16.0:
+            return "bereit"
+        richtung = math.degrees(math.atan2(d.y, d.x))
+        rel = (richtung - self.winkel + 180.0) % 360.0 - 180.0
+        if abs(rel) > self.werte["schwenk"] + 0.5:
+            return "ausserhalb"
+        ab = (richtung - self.aufbau + 180.0) % 360.0 - 180.0
+        if abs(ab) > self.werte["schussfeld"]["ausgerichtet"]:
+            return "richtet"
+        return "bereit"
+
 
 class Flakwagen(Panzerwagen):
     """Ein Panzerwagen mit einem Flak-Vierling statt des MG-Rings (seit

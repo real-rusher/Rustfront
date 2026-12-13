@@ -268,6 +268,10 @@ class Kaempfer(Spieler):
         # Beim Anlegen eines Medkits haelt die Figur das Medkit, nicht die
         # Waffe - fuer alle sichtbar, der Gast bekommt heilt_rest mit.
         gehalten = "medkit" if self.heilt_rest > 0 else self.waffe_name
+        if self.zieht is not None or self.hilft is not None:
+            # Beide Haende am Kameraden (seit 0.34.207): die Figur ohne
+            # Arme, die Waffe umgehaengt - die Arme zeichnet _haende_zeichnen.
+            gehalten = "greifen"
         if skin:
             # Ohne Bild fuer diese Waffe (C4) die Figur mit dem Stummel -
             # aber im eigenen Aussehen, nicht ploetzlich die alte.
@@ -8588,6 +8592,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         # Die Kamera laeuft hier wie dort mit den eigenen Rechenschritten -
         # also mit dem Bildanteil, nicht mit dem Anteil der Meldungen.
         self.kamera.alpha = alpha
+        self._greifen_ausrichten()
         # Wem die Kamera folgt, der steht ruhig im Bild (seit 0.34.95,
         # render.Kamera.fest_im_bild) - die eigene Figur oder ihr Wagen.
         fest = []
@@ -8635,6 +8640,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         self._kreispfeil(ziel)
         self._randpfeile(ziel)
         self._erfassung_zeichnen(ziel)
+        self._schussfeld_text(ziel)          # seit 0.34.207, im Jagdpanzer
         if self.menue is None:
             # Am Zeiger, also dort, wo man hinschaut (render.Trefferzeichen).
             self.trefferzeichen.zeichnen(ziel, self.app.eingabe.maus)
@@ -8804,7 +8810,74 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         # dann schiesst man nicht, und eine Linie saehe aus, als ob.
         if not self.__dict__.get("_zielhilfen_spaeter"):
             self._zielhilfen_zeichnen(ziel)
+            self._schussfeld_zeichnen(ziel)
         self._draht_vorschau(ziel)
+
+    def _schussfeld_zeichnen(self, ziel) -> None:
+        """Im Jagdpanzer (seit 0.34.207): sein Schwenkbereich als zwei Linien
+        vor der Wanne, mit einem Bogen dazwischen, das Rohr als hellere Linie
+        bis auf die Hoehe des Zeigers, dort ein Ring in der Farbe des
+        Zustands; der Text dazu steht am Zeiger (_schussfeld_text). Gemeldet:
+        "man scoped irgendwo hin, schiesst, aber der Jagdpanzer schiesst ganz
+        woanders hin"."""
+        wagen = self._schussfeld_wagen()
+        if wagen is None:
+            return
+        ich = self.ich
+        f = wagen.werte
+        sf = f["schussfeld"]
+        ecke = self.kamera.ecke
+        mitte = wagen.aufbau_mitte()
+        zeiger = self.app.eingabe.ziel_welt(self.kamera, ich.pos)
+        weite = max(sf["bogen"] + 20.0, min(K.FAHRZEUG_WAFFEN[f["kanone"]]["reichweite"],
+                                           mitte.distance_to(zeiger) + 40.0))
+        lage = wagen.schussfeld_lage(zeiger)
+        farbe = {"bereit": sf["bereit"], "richtet": sf["richtet"]}.get(lage, sf["ausserhalb"])
+        linie = self.renderer._linie
+        linie.fill((0, 0, 0, 0))
+        a = mitte - ecke
+        for vz in (-1, 1):
+            b = a + pygame.Vector2(weite, 0).rotate(wagen.winkel + f["schwenk"] * vz)
+            pygame.draw.line(linie, (*sf["linie"], sf["deckung"]), a, b, 1)
+        # Der Bogen: dort sieht man auf einen Blick, wie schmal das Feld ist.
+        punkte = [a + pygame.Vector2(sf["bogen"], 0).rotate(wagen.winkel + w_)
+                  for w_ in range(-int(f["schwenk"]), int(f["schwenk"]) + 1, 2)]
+        if len(punkte) >= 2:
+            # Der Bogen in der Farbe des Zustands: liegt der Zeiger draussen,
+            # leuchtet das Feld rot.
+            pygame.draw.lines(linie, (*farbe, min(255, sf["deckung"] + 60)), False, punkte, 2)
+        # Das Rohr: wohin der naechste Schuss geht.
+        rohr = a + pygame.Vector2(min(weite, mitte.distance_to(zeiger)), 0).rotate(wagen.aufbau)
+        pygame.draw.line(linie, (*sf["rohr"], 150), a + pygame.Vector2(f["muendung"], 0).rotate(wagen.aufbau),
+                         rohr, 1)
+        pygame.draw.circle(linie, (*farbe, 230), (int(rohr.x), int(rohr.y)), 3, 1)
+        ziel.blit(linie, (0, 0))
+
+    def _schussfeld_wagen(self):
+        """Der Jagdpanzer, den man selbst faehrt - sonst None."""
+        ich = self.ich
+        if ich is None or not ich.lebt or ich.am_boden or self.blick != ich.ebene:
+            return None
+        wagen = self._mein_wagen()
+        if wagen is None or wagen.art != "jagdpanzer" or wagen.kaputt:
+            return None
+        if getattr(ich, "fahrzeug", None) is not wagen and getattr(wagen, "fahrer_nummer", -2) != ich.nummer:
+            return None
+        return wagen
+
+    def _schussfeld_text(self, ziel) -> None:
+        """Der Zustand am Zeiger, in Bildpunkten (nach dem Zoom - so bleibt
+        er lesbar, wie weit man auch hinausschaut)."""
+        wagen = self._schussfeld_wagen()
+        if wagen is None or self.menue is not None:
+            return
+        sf = wagen.werte["schussfeld"]
+        zeiger = self.app.eingabe.ziel_welt(self.kamera, self.ich.pos)
+        lage = wagen.schussfeld_lage(zeiger)
+        farbe = {"bereit": sf["bereit"], "richtet": sf["richtet"]}.get(lage, sf["ausserhalb"])
+        text = {"bereit": "BEREIT", "richtet": "RICHTET AUS"}.get(lage, "WANNE DREHEN")
+        q = self.kamera.zu_bild(zeiger)        # auch mit dem Stick dort, wo gezielt wird
+        SCHRIFT.zeichnen(ziel, text, int(q.x), int(q.y) + 12, farbe, 1, ausrichtung="mitte")
 
     def _draht_vorschau(self, ziel) -> None:
         """Wo der Stacheldraht hinkaeme (seit 0.34.201) - oder der Stolperdraht
@@ -9833,15 +9906,47 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             wolke(self.welt, hinten, 2, 26, 0.45, K.C_SAND_KORN, k.ebene, 2,
                   streuung=70.0, richtung=richtung)
 
+    def _greifen_ausrichten(self) -> None:
+        """Wer zieht oder aufhilft, wird zum Liegenden hin gezeichnet (seit
+        0.34.207, render._gezeigter_winkel) - auch beim Gast und auch die
+        eigene Figur, deren Blick sonst der Maus folgt: seine Arme gehen
+        dorthin, und die Schultern muessen zu ihnen passen."""
+        for k in self.kaempfer.values():
+            nr = k.zieht if k.zieht is not None else k.hilft
+            opfer = self.kaempfer.get(nr) if nr is not None and k.lebt and not k.am_boden else None
+            if opfer is None or opfer.ebene != k.ebene or opfer.pos.distance_squared_to(k.pos) < 1.0:
+                k.__dict__.pop("_greif_winkel", None)
+                continue
+            d = opfer.pos - k.pos
+            k._greif_winkel = math.degrees(math.atan2(d.y, d.x))
+
+    def _arm_farben(self, k) -> tuple:
+        """(Kante, Aermel oder None, Hand) - die Farben seiner Figur: der
+        Skin, sonst die Mannschaft, sonst die alte Grundfigur. Dieselben
+        Farben, mit denen art_figuren._arme die Arme der Figur malt."""
+        from .art_figuren import _HAUT
+        skin = getattr(k, "skin", "")
+        d = K.FIGUREN.get(skin) if skin else None
+        if d is not None:
+            return d["kante"], d.get("aermel"), d.get("handschuh", d.get("haut", _HAUT))
+        team = getattr(k, "team", -1)
+        if self.mit_teams and 0 <= team < len(K.TEAMS["kombi"]):
+            return K.TEAMS["kombi"][team]["kante"], None, _HAUT
+        return K.C_HULL_SH, None, _HAUT
+
     def _haende_zeichnen(self, ziel) -> None:
         """Wer zieht oder aufhilft, haelt den Gefallenen mit beiden Haenden
-        (seit 0.34.48): zwei Arme von ihm zum Liegenden, beim Aufhelfen mit
-        einem Verband dazwischen, der im Takt drueckt; um den Liegenden ein
-        Ring, wie weit es ist, und ein Kreuz. Ueber der Figur und nicht
-        statt ihr - das Bild der Figur ist ihr Skin und bleibt (gemeldet:
-        "eine neue kniende Animation geht nicht ... was nur die Arme von dem
-        Helfer veraendert")."""
+        (seit 0.34.48). Seit 0.34.207 neu (gemeldet: "Die passen ueberhaupt
+        nicht zum Stil und haben nichts mit den Charakteren zu tun. Ausserdem
+        sieht man dann auch noch die normalen Arme der Figur"): die Figur
+        selbst hat dann keine Arme und die Waffe auf dem Ruecken (Bild
+        "greifen", art_figuren._umgehaengt), und hier kommen ihre Arme dazu -
+        von ihren Schultern, in ihrer Kantenfarbe, mit Handschuhen wie im
+        Bild der Figur. Beim Ziehen fassen sie den Liegenden am Kragen, beim
+        Aufhelfen druecken sie im Takt auf einen Verband. Um den Liegenden
+        ein Ring, wie weit es ist."""
         z = 1.0 / max(0.5, self.kamera.zoom)
+        zi = K.ZIEHEN
         for k in self.kaempfer.values():
             nr = k.zieht if k.zieht is not None else k.hilft
             if nr is None or not k.lebt or k.am_boden or k.ebene != self.blick:
@@ -9859,17 +9964,30 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             r = d.normalize()
             q = pygame.Vector2(-r.y, r.x)
             hilft = k.zieht is None
-            reich = min(d.length() - 2.0 * z, 17.0 * z)
+            # Bis zum Kragen (ziehen) oder zur Brust (helfen), hoechstens so
+            # weit, wie ein Arm reicht.
+            bis = d.length() - (zi["griff_vor"] * z if not hilft else 2.0 * z)
+            reich = max(4.0 * z, min(bis, zi["arm_reich"] * z))
             if hilft:
                 reich -= 2.5 * z * abs(math.sin(k.hilf_zeit * K.REVIVE["takt"]))
+            kante, aermel, hand_farbe = self._arm_farben(k)
+            vor, seit = zi["arm_schulter"]
+            breit = zi["hand_helfen" if hilft else "hand_ziehen"]
+            dick = max(2, int(round(3 * z)))
             haende = []
             for seite in (-1.0, 1.0):
-                schulter = a + q * (seite * 4.5 * z) + r * (2.0 * z)
-                hand = a + q * (seite * (2.5 if hilft else 3.5) * z) + r * reich
-                pygame.draw.line(ziel, K.C_HULL_SH, schulter, hand, max(2, int(3 * z)))
+                schulter = a + q * (seite * seit * z) + r * (vor * z)
+                hand = a + q * (seite * breit * z) + r * reich
+                if aermel is not None:
+                    pygame.draw.line(ziel, kante, schulter, hand, dick + 1)
+                    pygame.draw.line(ziel, aermel, schulter, hand, max(1, dick - 1))
+                else:
+                    pygame.draw.line(ziel, kante, schulter, hand, dick)
                 haende.append(hand)
+            gross = max(2, int(round(2 * z)))
             for hand in haende:
-                pygame.draw.circle(ziel, K.C_HULL, (int(hand.x), int(hand.y)), max(1, int(2 * z)))
+                pygame.draw.circle(ziel, kante, (int(hand.x), int(hand.y)), gross)
+                pygame.draw.circle(ziel, hand_farbe, (int(hand.x), int(hand.y)), max(1, gross - 1))
             if hilft:
                 m = (haende[0] + haende[1]) / 2 + r * (1.5 * z)
                 g = max(3, int(3 * z))

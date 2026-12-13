@@ -604,12 +604,24 @@ def _kopf_grund(s, c, d, t, f, haut, grund) -> None:
 
 # ──────────────────────────────── Die Figur
 
+def _umgehaengt(s, c, d) -> None:
+    """Die Waffe auf dem Ruecken, schraeg am Riemen (seit 0.34.207, beim
+    Ziehen und Aufhelfen): ein dunkler Lauf mit hellem Grat und ein Riemen
+    quer ueber die Brust."""
+    k = d["kante"]
+    draw.line(s, (30, 25, 19), (c - 8, c + 6), (c - 1, c - 8), 3)
+    draw.line(s, (86, 72, 52), (c - 7, c + 5), (c - 1, c - 7), 1)
+    draw.line(s, _misch(k, _SCHWARZ, 0.3), (c - 2, c - 6), (c + 3, c + 5), 1)
+
+
 def figur(d: dict, waffe=None, team=None, groesse=None, stummel: bool = True,
-          arme_an: bool = True, schwung=None, nahkampf=None) -> pygame.Surface:
+          arme_an: bool = True, schwung=None, nahkampf=None, greifen: bool = False) -> pygame.Surface:
     """Eine Figur aus K.FIGUREN (`d` ist ihr Eintrag). `team` "ROT" oder
     "BLAU" legt die Neon-Markierung darauf, sonst keine. `groesse` wie bei
     art._figur: 28, mit Waffe 56. `schwung`: der Winkel des Brecheisens
-    mitten im Schlag (art.schwung_arme) statt der Waffe."""
+    mitten im Schlag (art.schwung_arme) statt der Waffe. `greifen` (seit
+    0.34.207): ohne Arme, die Waffe umgehaengt - die Arme zum Liegenden
+    zeichnet das Gefecht."""
     groesse = groesse or (64 if schwung is not None else 56 if waffe else 28)
     s = pygame.Surface((groesse, groesse), pygame.SRCALPHA)
     c = groesse // 2
@@ -622,7 +634,9 @@ def figur(d: dict, waffe=None, team=None, groesse=None, stummel: bool = True,
     neon = K.FIGUREN_NEON.get(team) if team else None
     if neon:
         _markierung(s, c, d, *neon)
-    if schwung is not None:
+    if greifen:
+        _umgehaengt(s, c, d)
+    elif schwung is not None:
         art.schwung_arme(s, c, d["kante"], schwung, nahkampf)
     else:
         _arme(s, c, d, waffe, stummel, arme_an)
@@ -649,10 +663,11 @@ def standard(rumpf, kante, akzent) -> dict:
 
 
 def standard_figur(rumpf, kante, akzent, waffe=None, team=None, groesse=None,
-                   schwung=None, stummel: bool = True, nahkampf=None) -> pygame.Surface:
+                   schwung=None, stummel: bool = True, nahkampf=None,
+                   greifen: bool = False) -> pygame.Surface:
     """Die Standardfigur im Stil der Skins (siehe `standard`)."""
     return figur(standard(rumpf, kante, akzent), waffe, team, groesse, stummel=stummel,
-                 schwung=schwung, nahkampf=nahkampf)
+                 schwung=schwung, nahkampf=nahkampf, greifen=greifen)
 
 
 def mit_fester_hand(skin: str) -> bool:
@@ -695,7 +710,9 @@ def bildname(skin: str, team_vorsatz: str = "", gehalten: str = "") -> str:
     name = "skin_%s" % skin
     if team_vorsatz:
         name += "_" + team_vorsatz.rstrip("_")
-    if gehalten and not mit_fester_hand(skin):
+    # Greifen (seit 0.34.207) auch mit fester Hand: Schild, Pistole und
+    # Klemmbrett kommen zum Ziehen weg.
+    if gehalten and (gehalten == "greifen" or not mit_fester_hand(skin)):
         name += "_" + gehalten
     return name
 
@@ -748,6 +765,8 @@ def _zerlegen(name: str):
             return None
         rest = ""
     waffe = rest or None
+    if waffe == "greifen":
+        return skin, team, waffe, None
     if waffe is not None and (waffe not in K.WAFFEN_HAND or mit_fester_hand(skin)):
         return None
     return skin, team, waffe, (schwung, nahkampf) if nahkampf else schwung
@@ -764,6 +783,8 @@ def skin_mass(name: str):
         schwung = schwung[0]
     if schwung is not None:
         return K.BILD_MASS["spieler_schwung_%d" % schwung]
+    if waffe == "greifen":
+        return K.BILD_MASS["spieler_greifen"]
     return K.BILD_MASS["spieler_" + waffe] if waffe else K.BILD_MASS["spieler"]
 
 
@@ -775,6 +796,8 @@ def _skin_zeichnen(name: str):
     nahkampf = None
     if isinstance(schwung, tuple):
         schwung, nahkampf = schwung
+    if waffe == "greifen":
+        return figur(K.FIGUREN[skin], None, team, skin_mass(name)[0], greifen=True)
     winkel = None if schwung is None else art.schwung_winkel(schwung)
     return figur(K.FIGUREN[skin], waffe, team, skin_mass(name)[0], schwung=winkel,
                  nahkampf=nahkampf)

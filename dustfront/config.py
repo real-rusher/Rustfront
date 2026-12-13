@@ -2646,6 +2646,14 @@ JAGDPANZER = dict(
     schwenk=12.0,             # Grad, die die Kanone von der Wanne abweichen darf
     turm_dreh=40.0,           # Grad je Sekunde, mit denen sie schwenkt
     zielfernrohr=True,
+    # Das Schussfeld (seit 0.34.207, gemeldet: "man scoped irgendwo hin,
+    # schiesst, aber der Jagdpanzer schiesst ganz woanders hin"): der
+    # Schwenkbereich als zwei Linien vor der Wanne, das Rohr als Linie, am
+    # Zeiger der Zustand. "Ausgerichtet" heisst: das Rohr weicht hoechstens
+    # so viele Grad vom Zeiger ab.
+    schussfeld=dict(ausgerichtet=1.0, linie=(214, 196, 150), rohr=(255, 230, 170),
+                    bereit=(120, 220, 140), richtet=(255, 190, 80), ausserhalb=(235, 80, 60),
+                    deckung=130, bogen=150.0),
     # Dicker vorn, duenner hinten als der Panzer (PANZER_SEITEN).
     seiten=dict(vorn=0.5, seite=1.1, hinten=1.6),
     fahrer_anteil=0.15,
@@ -4957,6 +4965,13 @@ ZIEHEN = dict(
     tempo=0.52,               # so viel Lauftempo bleibt dem Ziehenden
     leine=20.0,               # so weit hinter ihm liegt der Gezogene
     reisst=64.0,              # weiter weg, und er laesst los
+    # Die Arme (seit 0.34.207, im Bildmass der Figur): von den Schultern
+    # (so weit vor und neben der Mitte) bis hoechstens so weit nach vorn, die
+    # Haende so weit auseinander - beim Aufhelfen enger, auf dem Verband.
+    arm_schulter=(1.0, 5.0), arm_reich=17.0, hand_ziehen=3.5, hand_helfen=2.5,
+    # Beim Ziehen fassen sie den Liegenden so weit vor seiner Mitte (an
+    # Kragen und Weste), nicht in seiner Mitte.
+    griff_vor=4.0,
 )
 
 REVIVE = dict(
@@ -7190,6 +7205,16 @@ for _team in TEAMS["kombi"]:
     BILD_MASS["leiche_%s" % _kurz] = BILD_MASS["spieler_boden"]
     for _w in WAFFEN_HAND:
         BILD_MASS["spieler_%s_%s" % (_kurz, _w)] = BILD_MASS["spieler_" + _w]
+
+# Ziehen und Aufhelfen (seit 0.34.207, gemeldet: "die Arme ... passen
+# ueberhaupt nicht zum Stil und haben nichts mit den Charakteren zu tun.
+# Ausserdem sieht man dann auch noch die normalen Arme der Figur"): die
+# Figur ohne Arme, die Waffe umgehaengt auf dem Ruecken. Die Arme zeichnet
+# das Gefecht zum Liegenden hin, in den Farben der Figur
+# (mehrspieler._haende_zeichnen, ZIEHEN arm_*).
+BILD_MASS["spieler_greifen"] = BILD_MASS["spieler"]
+for _team in TEAMS["kombi"]:
+    BILD_MASS["spieler_%s_greifen" % _team["name"].lower()] = BILD_MASS["spieler"]
 
 # Der Schlag mit dem Brecheisen als Figur (seit 0.32.8): die Gestalt haelt
 # das Eisen mit beiden Haenden und schwingt es - je ein Bild fuer einen

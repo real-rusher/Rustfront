@@ -206,6 +206,12 @@ def _gezeigter_winkel(w) -> float:
     Erst wer sich weiter dreht, bekommt das neue Bild."""
     alt = w.__dict__.get("_winkel_gezeigt")
     jetzt = w.winkel
+    greif = w.__dict__.get("_greif_winkel")
+    if greif is not None:
+        # Wer zieht oder aufhilft, schaut zum Liegenden (seit 0.34.207,
+        # mehrspieler._greifen_ausrichten) - seine Arme gehen dorthin.
+        w._winkel_gezeigt = greif
+        return greif
     if alt is not None and abs((jetzt - alt + 180.0) % 360.0 - 180.0) < K.FIGUR_DREH_RUHE:
         return alt
     w._winkel_gezeigt = jetzt

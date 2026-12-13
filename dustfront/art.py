@@ -1024,12 +1024,12 @@ def schwung_winkel(i: int) -> float:
 
 
 def _standard(rumpf, kante, akzent, waffe=None, team=None, groesse=None, schwung=None,
-              stummel=True, nahkampf=None):
+              stummel=True, nahkampf=None, greifen=False):
     """Die Spielerfigur im Stil der Skins (seit 0.34.77, art_figuren.standard).
     Spaet importiert: art_figuren braucht selbst dieses Modul."""
     from . import art_figuren
     return art_figuren.standard_figur(rumpf, kante, akzent, waffe, team, groesse, schwung,
-                                      stummel, nahkampf=nahkampf)
+                                      stummel, nahkampf=nahkampf, greifen=greifen)
 
 
 def _schwung_bild(i, kombi=None, nahkampf=None):
@@ -1078,6 +1078,22 @@ def _spieler_mit(waffe):
 
 for _waffe in K.WAFFEN_HAND:
     platzhalter("spieler_" + _waffe)(_spieler_mit(_waffe))
+
+
+# Beim Ziehen und Aufhelfen (seit 0.34.207): ohne Arme, die Waffe umgehaengt.
+def _spieler_greifen(kombi=None):
+    def zeichner():
+        gross = K.BILD_MASS["spieler_greifen"][0]
+        if kombi is None:
+            return _standard(K.C_HULL, K.C_HULL_SH, K.C_TEAL, groesse=gross, greifen=True)
+        return _standard(kombi["rumpf"], kombi["kante"], kombi["akzent"], team=kombi["name"],
+                         groesse=gross, greifen=True)
+    return zeichner
+
+
+platzhalter("spieler_greifen")(_spieler_greifen())
+for _kombi in K.TEAMS["kombi"]:
+    platzhalter("spieler_%s_greifen" % _kombi["name"].lower())(_spieler_greifen(_kombi))
 
 
 # ── Mannschaftsfarben ─────────────────────────────────────────────
