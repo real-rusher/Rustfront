@@ -15651,6 +15651,13 @@ _fa177.schaden(30.0, None, _gg177)
 pruef("Im Fahrzeug kein Schaden: Treffer am Wagen und an der Figur kommen nicht an",
       _fa177.im_fahrzeug and _fa177.leben == 100.0, "%.1f" % _fa177.leben)
 
+# Der Bot soll unten auf der Minikarte stehen. In den 2 s Panzerprobe
+# kaempft er mit dem Schildtraeger und fiel dabei je nach Zufall schon
+# vorher (auch in 0.34.207 bei etwa jedem vierten Startwert, und selbst
+# bei gleichem Startwert nicht jedes Mal gleich) - die Probe galt dann
+# einem Toten.
+_gg177.leben = _gg177.max_leben = 9999.0
+
 # Ein Panzer ohne Fahrer steht still, wie lange die Zeit auch laeuft.
 _pz177 = _tm.fahrzeug_setzen("panzer", _fp177(_tm.welt, 0, _rnd177), 0, {"winkel": 30.0})
 _lagen177 = set()
@@ -20225,6 +20232,9 @@ _bots135 = w134._bots()
 _staffel_alt135 = K.BOTS["staffel"]
 K.BOTS["staffel"] = ((min(len(_bots135), 5), 2),)
 _jede135 = 2
+# Gestaffelt nach Zahl: seit 0.34.208 gilt das mit DENKTAKT NACH LAGE aus -
+# mit an denkt ein ruhiger Bot seltener (Abschnitt 0.34.208).
+w134.denktakt_lage = False
 _ruf135 = {}
 _alt135 = _BO135.BotHirn.eingabe
 def _zaehl135(self, dt):
@@ -20237,6 +20247,7 @@ try:
 finally:
     _BO135.BotHirn.eingabe = _alt135
     K.BOTS["staffel"] = _staffel_alt135
+    w134.__dict__.pop("denktakt_lage", None)
 _mit135 = [v_ for n_, v_ in _ruf135.items()]
 pruef("Gestaffelt: ab K.BOTS staffel denkt jeder Bot nur jeden 2. Schritt (%d Bots)" % len(_bots135),
       _jede135 > 1 and _mit135 and all(v_[0] == 6 for v_ in _mit135),
@@ -20879,6 +20890,9 @@ _ich142 = w142.ich
 _alt_k142 = (K.BOTS["staffel"], K.BOTS["fern_ab_bots"])
 K.BOTS["staffel"] = ((1, 4),)
 K.BOTS["fern_ab_bots"] = 1
+# Nach Zahl und Abstand: seit 0.34.208 mit DENKTAKT NACH LAGE aus - mit an
+# denkt ein ruhiger Bot seltener, einer in Not oefter (Abschnitt 0.34.208).
+w142.denktakt_lage = False
 _nah142 = _bots142[0]
 _nah142.pos.update(_ich142.pos + pygame.Vector2(60, 0))
 for b_ in _bots142[1:]:
@@ -20988,6 +21002,11 @@ _weg143 = _tm143.puppe_setzen(_fl143.pos + pygame.Vector2(110, 0).rotate(-40.0),
 for p_ in (_rand143, _weg143):
     p_.leben = p_.max_leben = 9999.0
 _feuer_vor143 = len(_tm143.welt.feuer)
+# Wo entlang der Flamme ein Fleck liegt, wuerfelt EN.RND - mit dem Stand,
+# den die Pruefungen davor hinterlassen haben (seit 0.34.208 denken Bots in
+# grossen Szenen seltener, dann ist es ein anderer). Fester Stand, sonst
+# waere das Glueckssache: alle fuenf hinten liegt etwa jedes 300. Mal.
+random.seed(143); EN.RND.seed(143); _tm143._bot_rnd.seed(143)
 for _ in range(int(1.0 / K.FIXED_DT)):
     _tm143._anwenden(_fl143, {"will": [0, 0], "ziel": [_fl143.pos.x + 200, _fl143.pos.y], "knoepfe": [],
                               "feuert": True})
@@ -29710,6 +29729,401 @@ _p207d.laufen(0.8, je=lambda pr_: _tg207d.update(pr_.gast.texte))
 pruef("... ein eigener Hinweis des Gastgebers (melden) geht nicht an den Gast",
       not any("NUR FUER DEN GASTGEBER" in t_ for t_ in _tg207d))
 _p207d.verlassen()
+
+
+# ══════════════════════════════════════════════════════════════════
+print("\n-- 0.34.208: Bots rechnen weniger - Merkzettel, Raster, Bergen nur fuer Retter, Denktakt nach Lage, Weckreize")
+from dustfront import bot_goap as _BG208, bots as _BO208, bottaktik as _BT208
+from dustfront.armee import Befehl as _Bf208
+from types import SimpleNamespace as _NS208
+
+
+def _kf_alt208(w_):
+    return (getattr(w_, "lebt", False) and not getattr(w_, "am_boden", False)
+            and not getattr(w_, "schirm_hoehe", 0.0) > 0.0
+            and not getattr(w_, "kapsel_rest", 0.0) > 0.0 and not getattr(w_, "kapsel_steckt", 0.0) > 0.0)
+
+
+_voll208 = dict(lebt=True, am_boden=False, schirm_hoehe=0.0, kapsel_rest=0.0, kapsel_steckt=0.0)
+_proben208 = [_NS208(**_voll208), _NS208(**dict(_voll208, lebt=False)), _NS208(**dict(_voll208, am_boden=True)),
+              _NS208(**dict(_voll208, schirm_hoehe=40.0)), _NS208(**dict(_voll208, kapsel_rest=1.0)),
+              _NS208(**dict(_voll208, kapsel_steckt=0.5)), _NS208(lebt=True), _NS208(lebt=False), _NS208(),
+              _NS208(lebt=True, am_boden=True), _NS208(lebt=True, schirm_hoehe=3.0)]
+pruef("kampffaehig: der schnelle Weg gibt dieselbe Antwort wie vorher (auch ohne alle Felder)",
+      all(bool(_BT208.kampffaehig(x_)) == bool(_kf_alt208(x_)) for x_ in _proben208),
+      str([(bool(_BT208.kampffaehig(x_)), bool(_kf_alt208(x_))) for x_ in _proben208]))
+
+_tm208 = _TM87.Testmodus(app, karte="staubtal_offen")
+_tm208.wiedereinstieg = False
+_tm208._bot_rnd.seed(208)
+_e208 = _tm208.welt.ebene(0)
+_m208 = _tm208.welt.platz_innen(pygame.Vector2(_e208.pixel_breite / 2, _e208.pixel_hoehe / 2), 12, 0)
+_a208 = _tm208.armee_setzen(_m208 + pygame.Vector2(-900, 0), 0, {"armee_groesse": 20, "team": 0})
+_b208 = _tm208.armee_setzen(_m208 + pygame.Vector2(900, 0), 0, {"armee_groesse": 20, "team": 1})
+
+
+def _lauf208(sek_, tm_=None):
+    tm_ = tm_ or _tm208
+    for _ in range(int(round(sek_ / K.FIXED_DT))):
+        tm_.schritt(K.FIXED_DT)
+
+
+def _bots208(team_=None, tm_=None):
+    tm_ = tm_ or _tm208
+    return [k_ for k_ in tm_.kaempfer.values() if getattr(k_, "ist_bot", False) and k_.lebt
+            and not getattr(k_, "am_boden", False) and (team_ is None or k_.team == team_)]
+
+
+_lauf208(2.0)
+# Feindorte ueber ein Raster: dieselben Orte in derselben Reihenfolge wie der
+# Vergleich jedes Ortes mit jedem (so rechnete feind_orte bis 0.34.207).
+_rot208, _blau208 = _bots208(0), _bots208(1)
+_h208 = _rot208[0].hirn
+
+
+def _feind_orte_alt208(h_):
+    k_ = h_.k
+    jetzt_ = h_.g.welt.zeit
+    raus_ = []
+    for w_, (ort_, ebene_, zeit_) in h_.gesehen.items():
+        if _BT208.kampffaehig(w_) and ebene_ == k_.ebene and jetzt_ - zeit_ <= K.BOTS["gedaechtnis"]:
+            raus_.append(pygame.Vector2(w_.pos if jetzt_ - zeit_ < 0.2 else ort_))
+    if h_.trupp is not None:
+        for ort_, ebene_, w_ in h_.trupp.feinde(k_.ebene):
+            if not any(ort_.distance_to(o_) < 40.0 for o_ in raus_):
+                raus_.append(ort_)
+    for w_, (ort_, ebene_, zeit_) in h_.zugerufen.items():
+        if (_BT208.kampffaehig(w_) and ebene_ == k_.ebene and jetzt_ - zeit_ <= K.SPRECHEN["gedaechtnis"]
+                and not any(ort_.distance_to(o_) < 40.0 for o_ in raus_)):
+            raus_.append(pygame.Vector2(ort_))
+    for ort_, ebene_, zeit_, _art in h_.lagebild:
+        if ebene_ == k_.ebene and not any(ort_.distance_to(o_) < 60.0 for o_ in raus_):
+            raus_.append(pygame.Vector2(ort_))
+    return raus_
+
+
+_rnd208 = random.Random(208)
+_gleich208 = []
+_alt_wissen208 = (dict(_h208.gesehen), dict(_h208.zugerufen), list(_h208.lagebild), dict(_h208.trupp.lage))
+for _i in range(40):
+    _z208 = _tm208.welt.zeit
+    _mitte_i = _m208 + pygame.Vector2(_rnd208.uniform(-200, 200), _rnd208.uniform(-200, 200))
+
+    def _ort208(_mi=_mitte_i):
+        return _mi + pygame.Vector2(_rnd208.uniform(-90, 90), _rnd208.uniform(-90, 90))
+
+    _h208.gesehen = {w_: (_ort208(), _rnd208.choice((0, 0, 0, 1)), _z208 - _rnd208.uniform(0.0, 5.0))
+                     for w_ in _rnd208.sample(_blau208, 6)}
+    _h208.zugerufen = {w_: (_ort208(), _rnd208.choice((0, 0, 1)), _z208 - _rnd208.uniform(0.0, 12.0))
+                       for w_ in _rnd208.sample(_blau208, 12)}
+    _h208.lagebild = [[_ort208(), _rnd208.choice((0, 0, 1)), _z208, "schuss"] for _ in range(8)]
+    _h208.trupp.lage = {w_: [_ort208(), 0, _z208] for w_ in _rnd208.sample(_blau208, 8)}
+    _gleich208.append(_h208.feind_orte() == _feind_orte_alt208(_h208))
+_h208.gesehen, _h208.zugerufen, _h208.lagebild, _h208.trupp.lage = (
+    _alt_wissen208[0], _alt_wissen208[1], _alt_wissen208[2], _alt_wissen208[3])
+pruef("feind_orte ueber ein Raster: in 40 dichten Lagen dieselben Orte wie der Vergleich jeder mit jedem",
+      all(_gleich208), "%d von %d gleich" % (sum(_gleich208), len(_gleich208)))
+
+# Merkzettel: nur waehrend er selbst denkt, und jede Antwort ist eine neue Liste.
+pruef("Merkzettel: ausserhalb seines Denkschritts hat ein Bot keinen (Tests und andere Bots fragen frisch)",
+      all(k_.hirn._merk is None for k_ in _bots208()))
+_h208._merk = {}
+_f1_208 = _h208.feind_orte()
+if _f1_208:
+    _f1_208[0].x += 999.0
+_f1_208.append(pygame.Vector2(-5, -5))
+_f2_208 = _h208.feind_orte()
+_h208._merk = None
+pruef("... eine gemerkte Liste kommt jedes Mal neu: wer sie veraendert, veraendert nicht die naechste Antwort",
+      _f2_208 == _h208.feind_orte(), "%d / %d" % (len(_f2_208), len(_h208.feind_orte())))
+_h208._merk = {}
+_vor208 = len(_h208.feind_orte())
+_neu_w208 = [w_ for w_ in _blau208 if w_ not in _h208.zugerufen and w_ not in _h208.gesehen]
+if _neu_w208:
+    _h208.zuruf_hoeren([(_neu_w208[0], _h208.k.pos + pygame.Vector2(400, 400), _h208.k.ebene)], _rot208[1])
+_nach208 = len(_h208.feind_orte())
+_h208._merk = None
+pruef("... wird ihm etwas zugerufen, gilt der Zettel nicht mehr - der neue Ort ist gleich dabei",
+      bool(_neu_w208) and _nach208 == _vor208 + 1, "%d -> %d" % (_vor208, _nach208))
+
+# Innerhalb eines Denkschritts: jede Liste einmal gerechnet, wie oft er auch
+# fragt (bedrohung() je Verwundetem, Deckung, Aktionen ...).
+_zahl208 = {"feind_orte": 0, "bedrohungs_orte": 0}
+_alt_fr208, _alt_br208 = _BG208.GoapHirn._feind_orte_rechnen, _BG208.GoapHirn._bedrohungs_orte_rechnen
+
+
+def _fr208(self):
+    _zahl208["feind_orte"] += 1
+    return _alt_fr208(self)
+
+
+def _br208(self):
+    _zahl208["bedrohungs_orte"] += 1
+    return _alt_br208(self)
+
+
+_BG208.GoapHirn._feind_orte_rechnen, _BG208.GoapHirn._bedrohungs_orte_rechnen = _fr208, _br208
+try:
+    _h208.gesehen = {w_: (pygame.Vector2(w_.pos), w_.ebene, _tm208.welt.zeit) for w_ in _blau208[:5]}
+    _h208._merk = {}
+    for _i in range(6):
+        _p208 = _h208.k.pos + pygame.Vector2(30 * _i, 0)
+        _h208.bedrohung(_NS208(pos=_p208, ebene=_h208.k.ebene))
+        _h208.fest_gedeckt(_p208, _h208.k.ebene)
+        _h208.feind_orte()
+    _h208._merk = None
+    _ein_schritt208 = dict(_zahl208)
+finally:
+    _BG208.GoapHirn._feind_orte_rechnen, _BG208.GoapHirn._bedrohungs_orte_rechnen = _alt_fr208, _alt_br208
+    _h208.gesehen = _alt_wissen208[0]
+pruef("Merkzettel: 6 Fragen nach Bedrohung und Feindorten in einem Denkschritt - je Liste einmal gerechnet",
+      _ein_schritt208 == {"feind_orte": 1, "bedrohungs_orte": 1}, str(_ein_schritt208))
+
+# Im Gefecht: der Zettel spart Rechnen und weicht nie ab.
+for _ar208, _ziel208 in ((_a208, _m208), (_b208, _m208)):
+    _ar208.befehl_geben(_Bf208("kampf", _ziel208, 0, angreifen=True))
+# Bis sie einander sehen (je nach Weg 10-15 s), dann 15 s Gefecht, alles
+# nachgerechnet: oft fragt einer mehrmals je Denkschritt, wenn Verwundete
+# liegen (Bergen, Deckung) - wann das ist, haengt vom Gefecht ab.
+for _ in range(25):
+    if sum(len(k_.hirn.gesehen) for k_ in _bots208()) >= 10:
+        break
+    _lauf208(1.0)
+del _BG208.MERK_ABWEICHUNGEN[:]
+_geprueft208 = [0]
+_alt_gl208 = _BG208._gleich
+
+
+def _gl208(a_, b_):
+    _geprueft208[0] += 1
+    return _alt_gl208(a_, b_)
+
+
+_BG208.MERK_PRUEFEN, _BG208._gleich = True, _gl208
+try:
+    _lauf208(15.0)
+finally:
+    _BG208.MERK_PRUEFEN, _BG208._gleich = False, _alt_gl208
+pruef("Im Gefecht kommen viele Antworten vom Merkzettel (15 s: mindestens 50) - jede nachgerechnet und gleich",
+      _geprueft208[0] >= 50 and not _BG208.MERK_ABWEICHUNGEN,
+      "%d nachgerechnet, abweichend %s" % (_geprueft208[0], _BG208.MERK_ABWEICHUNGEN[:3]))
+
+# Bergen: ob der Liegende gedeckt liegt, fragt nur, wer ihn bergen wuerde.
+_tm208b = _TM87.Testmodus(app, karte="staubtal_offen")
+_tm208b.wiedereinstieg = False
+_tm208b._bot_rnd.seed(2081)
+_tm208b.verwundete_setzen(True)
+_t208 = _tm208b.trupp_setzen(_m208, 0, {"groesse": 6, "team": 0, "fuehrer": "funk", "mischung": "gemischt"})
+_lauf208(1.0, _tm208b)
+_x208 = [m_ for m_ in _t208.mitglieder if m_ is not _t208.fuehrer][0]
+_x208.schaden(_x208.leben + 5.0, None, None)
+_lauf208(0.6, _tm208b)
+_fragen208 = {}
+_alt_sg208 = _BG208.GoapHirn.sicher_gedeckt
+
+
+def _sg208(self, pos, ebene):
+    _fragen208[self.k.nummer] = _fragen208.get(self.k.nummer, 0) + 1
+    return _alt_sg208(self, pos, ebene)
+
+
+_BG208.GoapHirn.sicher_gedeckt = _sg208
+try:
+    _bf208 = {m_.nummer: m_.hirn._bergung_fakten() for m_ in _t208.lebende()}
+finally:
+    _BG208.GoapHirn.sicher_gedeckt = _alt_sg208
+_retter208 = [n_ for n_, f_ in _bf208.items() if f_["ich_berge"] and f_["bergen_sicher"]]
+_andere208 = [n_ for n_, f_ in _bf208.items() if not f_["ich_berge"]]
+pruef("Bergen: liegt einer, fragt nur der Retter, ob er gedeckt liegt - die anderen rechnen das nicht",
+      getattr(_x208, "am_boden", False) and _retter208 and _andere208
+      and all(_fragen208.get(n_, 0) == 0 for n_ in _andere208)
+      and all(_fragen208.get(n_, 0) == 1 for n_ in _retter208),
+      "Retter %s, andere %s, gefragt %s" % (_retter208, _andere208, _fragen208))
+_r208 = _tm208b.kaempfer[_retter208[0]].hirn if _retter208 else None
+pruef("... und der Retter bekommt dieselbe Antwort wie frisch gefragt",
+      _r208 is not None and _bf208[_retter208[0]]["kamerad_gedeckt"] == _r208.sicher_gedeckt(_x208.pos, _x208.ebene))
+_tm208b.verlassen()
+
+# Denktakt nach Lage: ab 30 Bots, ruhig seltener, in Not oefter, Weckreize.
+_tm208c = _TM87.Testmodus(app, karte="staubtal_offen")
+_tm208c.wiedereinstieg = False
+_tm208c._bot_rnd.seed(2082)
+_ac208 = _tm208c.armee_setzen(_m208 + pygame.Vector2(-300, 0), 0, {"armee_groesse": 20, "team": 0})
+_bc208 = _tm208c.armee_setzen(_m208 + pygame.Vector2(300, 0), 0, {"armee_groesse": 20, "team": 0})
+_lauf208(1.5, _tm208c)
+_alle208 = _bots208(None, _tm208c)
+_ruhig208 = [k_ for k_ in _alle208 if k_.hirn.__dict__.get("_denk_klasse") == "ruhig"]
+pruef("Denktakt: %d Bots ohne Gegner - der Takt nach Lage ist an, fast alle sind RUHIG" % len(_alle208),
+      len(_alle208) >= 30 and _tm208c._denktakt_lage and len(_ruhig208) >= 0.8 * len(_alle208),
+      "%d von %d" % (len(_ruhig208), len(_alle208)))
+_gez208 = {}
+_alt_ein208 = _BO208.BotHirn.eingabe
+
+
+def _ein208(self, dt_):
+    _gez208[self.k.nummer] = _gez208.get(self.k.nummer, 0) + 1
+    return _alt_ein208(self, dt_)
+
+
+_BO208.BotHirn.eingabe = _ein208
+try:
+    _lauf208(1.2, _tm208c)
+    _mit208 = dict(_gez208)
+    _gez208.clear()
+    _tm208c.menue_wirken("denktakt")
+    _lauf208(1.2, _tm208c)
+    _ohne208 = dict(_gez208)
+    _tm208c.menue_wirken("denktakt")
+finally:
+    _BO208.BotHirn.eingabe = _alt_ein208
+_n_mit208 = sorted(_mit208.get(k_.nummer, 0) for k_ in _ruhig208)
+_n_ohne208 = sorted(_ohne208.get(k_.nummer, 0) for k_ in _ruhig208)
+_jede208 = 1
+for ab_, n_ in K.BOTS["staffel"]:
+    if len(_alle208) >= ab_:
+        _jede208 = n_
+_rj208 = _BO208.ruhig_takt(_jede208, K.FIXED_DT)
+pruef("Ruhig denkt er, wenn er ohnehin hinsehen wuerde: gestaffelt jeden 4. -> 16., jeden 6. -> 18., fern 12. -> 24.",
+      [_BO208.ruhig_takt(j_, K.FIXED_DT) for j_ in (4, 6, 12)] == [16, 18, 24],
+      str([_BO208.ruhig_takt(j_, K.FIXED_DT) for j_ in (4, 6, 12)]))
+pruef("... ein ruhiger Bot denkt nur jeden %d. Schritt (in 1,2 s etwa %d-mal statt 36-mal)" % (_rj208, 144 // _rj208),
+      _n_mit208 and _n_mit208[len(_n_mit208) // 2] <= 144 // _rj208 + 2 and _n_ohne208[len(_n_ohne208) // 2] >= 30,
+      "Median %s / ohne %s" % (_n_mit208[len(_n_mit208) // 2] if _n_mit208 else None,
+                               _n_ohne208[len(_n_ohne208) // 2] if _n_ohne208 else None))
+_sieht208 = {}
+_alt_wn208 = _BG208.GoapHirn._wahrnehmen
+
+
+def _wn208(self):
+    _sieht208[self.k.nummer] = _sieht208.get(self.k.nummer, 0) + 1
+    return _alt_wn208(self)
+
+
+_BG208.GoapHirn._wahrnehmen = _wn208
+try:
+    _lauf208(2.4, _tm208c)
+    _sieht_mit208 = dict(_sieht208)
+    _sieht208.clear()
+    _tm208c.menue_wirken("denktakt")
+    _lauf208(2.4, _tm208c)
+    _sieht_ohne208 = dict(_sieht208)
+    _tm208c.menue_wirken("denktakt")
+finally:
+    _BG208.GoapHirn._wahrnehmen = _alt_wn208
+_ns_mit208 = sorted(_sieht_mit208.get(k_.nummer, 0) for k_ in _ruhig208)
+_ns_ohne208 = sorted(_sieht_ohne208.get(k_.nummer, 0) for k_ in _ruhig208)
+pruef("... und sieht dabei so oft hin wie ohne Denktakt nach Lage (in 2,4 s je Bot)",
+      _ns_mit208 and _ns_ohne208 and abs(_ns_mit208[len(_ns_mit208) // 2] - _ns_ohne208[len(_ns_ohne208) // 2]) <= 1
+      and _ns_mit208[len(_ns_mit208) // 2] >= 288 // _rj208 - 1,
+      "Median %s / ohne %s" % (_ns_mit208[len(_ns_mit208) // 2] if _ns_mit208 else None,
+                               _ns_ohne208[len(_ns_ohne208) // 2] if _ns_ohne208 else None))
+pruef("Testmenue: BOTS: DENKTAKT NACH LAGE schaltet aus und wieder an, und es bleibt ueber den Kartenwechsel",
+      _tm208c.denktakt_lage and _tm208c.zustand().get("denktakt_lage") is True
+      and any(z_[0] == "denktakt" for z_ in _tm208c._menue_zeilen()))
+# Klassen: in Not, im Kampf, ruhig.
+_hk208 = _ruhig208[0].hirn
+_alt_ziel208 = _hk208.ziel
+_feind208 = _NS208(pos=_hk208.k.pos + pygame.Vector2(60, 0), ebene=_hk208.k.ebene, lebt=True)
+_hk208.ziel = _feind208
+_kl_nah208 = _hk208.denk_klasse()
+_feind208.pos = _hk208.k.pos + pygame.Vector2(400, 0)
+_kl_weit208 = _hk208.denk_klasse()
+_hk208.ziel = _alt_ziel208
+pruef("... ein Gegner auf 60 px: BRENNT (doppelt so oft), auf 400 px: KAMPF",
+      _kl_nah208 == "brennt" and _kl_weit208 == "kampf", "%s / %s" % (_kl_nah208, _kl_weit208))
+# Weckreiz: ein Treffer laesst ihn im naechsten Schritt denken.
+_lauf208(0.6, _tm208c)
+_wk208 = None
+for k_ in _bots208(None, _tm208c):
+    j_ = k_.hirn.__dict__.get("_denk_jede", 1)
+    if j_ > 2 and (_tm208c._staffel_lauf + 1 + k_.nummer) % j_:
+        _wk208 = k_
+        break
+_gez208.clear()
+_BO208.BotHirn.eingabe = _ein208
+try:
+    if _wk208 is not None:
+        _wk208.schaden(4.0, None, None)
+        _lauf208(K.FIXED_DT, _tm208c)
+finally:
+    _BO208.BotHirn.eingabe = _alt_ein208
+_wz208 = _wk208.hirn.__dict__.get("_weck_zeigen") if _wk208 is not None else None
+pruef("Weckreiz: ein Treffer ausserhalb seines Takts - er denkt im naechsten Schritt (nicht erst in bis zu 12)",
+      _wk208 is not None and _gez208.get(_wk208.nummer, 0) == 1 and _wz208 is not None
+      and _wz208[0] == "treffer" and abs(_wz208[1] - _tm208c.welt.zeit) < 0.02, str(_wz208))
+_wk208.hirn.wecken("treffer")
+pruef("... ein zweiter Reiz gleich danach weckt nicht noch einmal (Sperre %.1f s)" % K.BOTS["denktakt"]["weck_sperre"],
+      _wk208.hirn.__dict__.get("_weck_grund") is None)
+_kb208 = next(k_ for k_ in _bots208(None, _tm208c) if k_ is not _wk208)
+_hb208 = _kb208.hirn
+_alt_kl208 = _hb208.__dict__.get("_denk_klasse")
+_hb208._denk_klasse = "kampf"
+_hb208.__dict__.pop("_weck_zeit", None)
+_hb208.goap_rest = 0.05
+_hb208.wecken("befehl")
+_leicht208 = (_hb208.__dict__.get("_weck_grund"), _hb208.goap_rest)
+_hb208.wecken("treffer")
+_voll208 = _hb208.__dict__.get("_weck_grund")
+_hb208._weck_grund = None
+_hb208._denk_klasse = _alt_kl208
+pruef("... wer nicht ruhig ist, denkt ohnehin bald: ein Befehl laesst ihn dann neu entscheiden, "
+      "ein Treffer weckt ihn sofort",
+      _leicht208 == (None, 0.0) and _voll208 == "treffer", "%s / %s" % (_leicht208, _voll208))
+_lauf208(0.6, _tm208c)
+# Ein neuer Befehl, solange die Armee ruhig ist.
+_t_bef208 = _tm208c.welt.zeit
+_nb208 = _ac208.befehl_geben(_Bf208("kampf", _m208 + pygame.Vector2(-300, 500), 0))
+for _ in range(50):
+    # Der Befehl geht ueber Funk an den Zug (gut 1 s), der gibt ihn den Trupps.
+    _lauf208(0.1, _tm208c)
+    if any(z_.befehl is not None and z_.befehl.nr == _nb208.nr for z_ in _ac208.zuege):
+        break
+_lauf208(0.3, _tm208c)
+_bef208 = [k_ for k_ in _bots208(0, _tm208c) if k_ in _ac208.leute()
+           and (k_.hirn.__dict__.get("_weck_zeigen") or ("", 0))[0] == "befehl"
+           and k_.hirn._weck_zeigen[1] >= _t_bef208]
+pruef("... und ein neuer Befehl weckt die Leute der Armee (GEWECKT: NEUER BEFEHL)",
+      len(_bef208) >= 0.6 * len(_ac208.leute()), "%d von %d" % (len(_bef208), len(_ac208.leute())))
+_lauf208(0.6, _tm208c)
+# Ein Kamerad faellt: sein Trupp wird geweckt.
+_opf208 = next((k_ for k_ in _bots208(None, _tm208c) if getattr(k_.hirn, "trupp", None) is not None
+                and len(k_.hirn.trupp.lebende()) >= 3), None)
+_kam208 = [m_ for m_ in _opf208.hirn.trupp.lebende() if m_ is not _opf208
+           and m_.pos.distance_to(_opf208.pos) <= K.BOTS["denktakt"]["kamerad_weite"]] if _opf208 else []
+if _opf208 is not None:
+    _tm208c.toeten(_opf208)
+    _lauf208(2 * K.FIXED_DT, _tm208c)
+pruef("... faellt ein Kamerad, denkt sein Trupp gleich (GEWECKT: KAMERAD FÄLLT)",
+      _kam208 and all((m_.hirn.__dict__.get("_weck_zeigen") or ("", 0))[0] == "kamerad"
+                      and _tm208c.welt.zeit - m_.hirn._weck_zeigen[1] < 0.05 for m_ in _kam208),
+      str([m_.hirn.__dict__.get("_weck_zeigen") for m_ in _kam208]))
+_lauf208(0.6, _tm208c)
+# INFO-Ansicht: wie oft er denkt und was ihn weckte.
+_txt208 = []
+_alt_s208 = _TM87.SCHRIFT.zeichnen
+_TM87.SCHRIFT.zeichnen = lambda z_, t_, *a_, **k_: (_txt208.append(t_), _alt_s208(z_, t_, *a_, **k_))[1]
+_tm208c.blick = 0
+try:
+    _tm208c._info_zeichnen(pygame.Surface((K.GAME_W, K.GAME_H)))
+finally:
+    _TM87.SCHRIFT.zeichnen = _alt_s208
+pruef("Testmodus INFO: DENKT 1/N (und RUHIG oder BRENNT) und GEWECKT: mit dem Grund",
+      any("DENKT 1/" in t_ for t_ in _txt208) and any(" RUHIG" in t_ for t_ in _txt208)
+      and any(("GEWECKT: " + w_) in t_ for t_ in _txt208 for w_ in _TM87.WECK_TEXT.values()),
+      str([t_ for t_ in _txt208 if "DENKT" in t_]))
+_tm208c.verlassen()
+# Klein: unter 30 Bots und ohne Menschen bleibt alles, wie es war.
+_tm208d = _TM87.Testmodus(app, karte="staubtal_offen")
+_tm208d.wiedereinstieg = False
+_t208d = _tm208d.trupp_setzen(_m208, 0, {"groesse": 6, "team": 0, "fuehrer": "funk", "mischung": "gemischt"})
+_lauf208(0.5, _tm208d)
+_k208d = _t208d.lebende()[0]
+_k208d.hirn.wecken("treffer")
+pruef("Unter 30 Bots (ohne Menschen) kein Denktakt nach Lage und keine Weckreize - wie bisher",
+      not _tm208d._denktakt_lage and _k208d.hirn.__dict__.get("_weck_grund") is None
+      and "_denk_jede" not in _k208d.hirn.__dict__)
+_tm208d.verlassen()
+_tm208.verlassen()
 
 
 print()

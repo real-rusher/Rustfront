@@ -41,6 +41,7 @@ zweimal: Gedanken). Was spaeter noch kommt: docs/KI.md.
 
 from __future__ import annotations
 
+import heapq
 import math
 
 import pygame
@@ -52,6 +53,48 @@ from .bottaktik import braucht_schutz, kampffaehig, rolle_frei
 from .entities import Granate
 from .innenleben import Innenleben, zuversicht_rechnen
 from .trupp import an_deckung, richtung_wort, sieht_durch_rauch
+
+
+# Zum Pruefen des Merkzettels (seit 0.34.208, tests/test_spiel.py): an,
+# rechnet jede gemerkte Antwort trotzdem frisch und schreibt jede
+# Abweichung hierher - es darf keine geben.
+MERK_PRUEFEN = False
+MERK_ABWEICHUNGEN = []
+
+# Doppelte Orte ueber ein Raster aussortieren (seit 0.34.208): so breit wie
+# die groesste Pruefweite (60 px, Lagebild) - dann liegt jeder Ort, der
+# naeher ist, in einer der neun Zellen um den eigenen. Vorher verglich
+# feind_orte jeden Ort mit jedem: gemessen mit 156 Bots 57 Millionen
+# Vergleiche in 16 s Gefecht.
+_ZELLE = 60.0
+
+
+def _raster_dazu(raster: dict, o) -> None:
+    schl = (int(o.x // _ZELLE), int(o.y // _ZELLE))
+    liste = raster.get(schl)
+    if liste is None:
+        raster[schl] = [o]
+    else:
+        liste.append(o)
+
+
+def _raster_nah(raster: dict, o, grenze_q: float) -> bool:
+    """Liegt einer der Orte im Raster naeher als die Grenze (im Quadrat)?"""
+    cx = int(o.x // _ZELLE)
+    cy = int(o.y // _ZELLE)
+    hole = raster.get
+    for ix in (cx - 1, cx, cx + 1):
+        for iy in (cy - 1, cy, cy + 1):
+            liste = hole((ix, iy))
+            if liste is not None:
+                for p in liste:
+                    if o.distance_squared_to(p) < grenze_q:
+                        return True
+    return False
+
+
+def _gleich(a: list, b: list) -> bool:
+    return len(a) == len(b) and all(x == y for x, y in zip(a, b))
 
 
 def _in_armee(hirn) -> bool:
@@ -218,6 +261,7 @@ class GoapHirn(BotHirn):
                 # jeder in Hoerweite (seit 0.34.54). Sonst schoss einer den
                 # Retter nieder, und die anderen wussten nichts von ihm.
                 t.lage[von] = [pygame.Vector2(von.pos), getattr(von, "ebene", k.ebene), self.g.welt.zeit]
+                self._merk_vergessen()
         self.innen.ereignis("getroffen")
         if k.leben < K.BOTS["deckung_leben"]:
             self.innen.ereignis("angeschlagen")
@@ -453,13 +497,74 @@ class GoapHirn(BotHirn):
             if (not w.lebt or getattr(w, "am_boden", False)
                     or jetzt - self.erinnerung[w][2] > K.BOTS["erinnerung"]):
                 del self.erinnerung[w]
+        self._merk_vergessen()
+
+    # ── Denktakt nach Lage (seit 0.34.208, bots.BotHirn.denk_klasse) ─
+    def _in_not(self) -> bool:
+        return bool(self.gehirn is not None and self.gehirn.fakten.get("granate_nah"))
+
+    def _kennt_feinde(self) -> bool:
+        if super()._kennt_feinde() or self.zugerufen or self.lagebild or self.beschossen_von:
+            return True
+        if self.sturm is not None or self.peilung is not None:
+            return True
+        t = self.trupp
+        if t is not None and t.lage:
+            return True
+        f = self.gehirn.fakten if self.gehirn is not None else {}
+        return bool(f.get("feind_bekannt") or f.get("feind_gehoert") or f.get("spur_offen")
+                    or f.get("schuetze_gepeilt") or f.get("kamerad_liegt"))
+
+    def geweckt(self) -> None:
+        super().geweckt()
+        self.goap_rest = 0.0              # gleich neu entscheiden
+
+    def _bald_entscheiden(self) -> None:
+        self.goap_rest = 0.0              # beim naechsten Denken neu entscheiden
+
+    # ── Merkzettel (seit 0.34.208) ────────────────────────────────
+    def _merk_vergessen(self) -> None:
+        """Sein Wissen hat sich geaendert: was er sich in diesem Denkschritt
+        gemerkt hat (BotHirn.eingabe), gilt nicht mehr."""
+        merk = self._merk
+        if merk:
+            merk.clear()
+
+    def _gemerkt(self, name: str, rechnen):
+        """Die Liste von Orten, einmal je Denkschritt gerechnet - jedes Mal
+        als neue Liste mit neuen Vektoren, weil Aufrufer sie veraendern."""
+        merk = self._merk
+        if merk is None:
+            return rechnen()
+        basis = merk.get(name)
+        if basis is None:
+            basis = merk[name] = rechnen()
+        elif MERK_PRUEFEN:
+            self._merk = None             # ganz frisch, auch was darunter gemerkt ist
+            try:
+                frisch = rechnen()
+            finally:
+                self._merk = merk
+            if not _gleich(basis, frisch):
+                MERK_ABWEICHUNGEN.append((self.g.welt.zeit, self.k.name, name, len(basis), len(frisch)))
+        return [pygame.Vector2(o) for o in basis]
 
     def bedrohungs_orte(self) -> list:
         """Was er weiss (feind_orte) und woran er sich erinnert."""
+        return self._gemerkt("bedrohungs_orte", self._bedrohungs_orte_rechnen)
+
+    def _bedrohungs_orte_rechnen(self) -> list:
         raus = self.feind_orte()
+        if not self.erinnerung:
+            return raus
+        raster = {}
+        for o in raus:
+            _raster_dazu(raster, o)
         for w, (ort, ebene, _z) in self.erinnerung.items():
-            if ebene == self.k.ebene and not any(ort.distance_to(o) < 40.0 for o in raus):
-                raus.append(pygame.Vector2(ort))
+            if ebene == self.k.ebene and not _raster_nah(raster, ort, 1600.0):
+                o = pygame.Vector2(ort)
+                raus.append(o)
+                _raster_dazu(raster, o)
         return raus
 
     def fest_gedeckt(self, pos, ebene, orte=None) -> bool:
@@ -469,8 +574,9 @@ class GoapHirn(BotHirn):
         # So weit wie beim Bedrohen eines Liegenden (gedeckt): wer etwas
         # weiter weg steht als ein Bot sieht, trifft trotzdem noch - mit der
         # Sicht als Grenze galt einer nach drei Schritten als gedeckt.
+        weite_q = (K.VERWUNDET["bedrohung"] * 1.5) ** 2
         for o in (self.bedrohungs_orte() if orte is None else orte):
-            if o.distance_to(pos) <= K.VERWUNDET["bedrohung"] * 1.5 and not self.dicht_gedeckt(pos, o):
+            if o.distance_squared_to(pos) <= weite_q and not self.dicht_gedeckt(pos, o):
                 return False
         return True
 
@@ -479,36 +585,62 @@ class GoapHirn(BotHirn):
         Wer genau auf der Kante lag, war ein Bild gedeckt und das naechste
         nicht: der Retter suchte jedes Mal einen neuen Platz und zog ihn an
         der Mauer vorbei ins Freie."""
+        # Je Stelle einmal je Denkschritt (seit 0.34.208): das Bergen fragt
+        # fuer den Liegenden in fuehlen und gleich wieder beim Ziehen.
+        merk = self._merk
+        schl = ("sicher_gedeckt", float(pos[0]), float(pos[1]), ebene)
+        if merk is not None and schl in merk and not MERK_PRUEFEN:
+            return merk[schl]
         orte = self.bedrohungs_orte()
         r = K.VERWUNDET["deckung_rand"]
         pos = pygame.Vector2(pos)
-        return all(self.fest_gedeckt(pos + d, ebene, orte)
+        wert = all(self.fest_gedeckt(pos + d, ebene, orte)
                    for d in (pygame.Vector2(0, 0), pygame.Vector2(r, 0), pygame.Vector2(-r, 0),
                              pygame.Vector2(0, r), pygame.Vector2(0, -r)))
+        if merk is not None:
+            if MERK_PRUEFEN and schl in merk and merk[schl] != wert:
+                MERK_ABWEICHUNGEN.append((self.g.welt.zeit, self.k.name, "sicher_gedeckt", merk[schl], wert))
+            merk[schl] = wert
+        return wert
 
     def feind_orte(self, ohne=None) -> list:
         """Alle Orte auf seiner Ebene, an denen er Gegner weiss: gesehen
         (frisch), gehoert und - im Trupp - gesagt bekommen. `ohne`: diesen
         Ort nicht."""
+        raus = self._gemerkt("feind_orte", self._feind_orte_rechnen)
+        if ohne is not None:
+            raus = [o for o in raus if o.distance_squared_to(ohne) > 900.0]
+        return raus
+
+    def _feind_orte_rechnen(self) -> list:
         k = self.k
+        ebene_k = k.ebene
         jetzt = self.g.welt.zeit
         raus = []
+        raster = {}
+        gedaechtnis = K.BOTS["gedaechtnis"]
         for w, (ort, ebene, zeit) in self.gesehen.items():
-            if kampffaehig(w) and ebene == k.ebene and jetzt - zeit <= K.BOTS["gedaechtnis"]:
-                raus.append(pygame.Vector2(w.pos if jetzt - zeit < 0.2 else ort))
+            if kampffaehig(w) and ebene == ebene_k and jetzt - zeit <= gedaechtnis:
+                o = pygame.Vector2(w.pos if jetzt - zeit < 0.2 else ort)
+                raus.append(o)
+                _raster_dazu(raster, o)
         if self.trupp is not None:
-            for ort, ebene, w in self.trupp.feinde(k.ebene):
-                if not any(ort.distance_to(o) < 40.0 for o in raus):
+            for ort, ebene, w in self.trupp.feinde(ebene_k):
+                if not _raster_nah(raster, ort, 1600.0):
                     raus.append(ort)
+                    _raster_dazu(raster, ort)
+        gedaechtnis = K.SPRECHEN["gedaechtnis"]
         for w, (ort, ebene, zeit) in self.zugerufen.items():
-            if (kampffaehig(w) and ebene == k.ebene and jetzt - zeit <= K.SPRECHEN["gedaechtnis"]
-                    and not any(ort.distance_to(o) < 40.0 for o in raus)):
-                raus.append(pygame.Vector2(ort))
+            if (ebene == ebene_k and jetzt - zeit <= gedaechtnis and kampffaehig(w)
+                    and not _raster_nah(raster, ort, 1600.0)):
+                o = pygame.Vector2(ort)
+                raus.append(o)
+                _raster_dazu(raster, o)
         for ort, ebene, zeit, _art in self.lagebild:
-            if ebene == k.ebene and not any(ort.distance_to(o) < 60.0 for o in raus):
-                raus.append(pygame.Vector2(ort))
-        if ohne is not None:
-            raus = [o for o in raus if o.distance_to(ohne) > 30.0]
+            if ebene == ebene_k and not _raster_nah(raster, ort, 3600.0):
+                o = pygame.Vector2(ort)
+                raus.append(o)
+                _raster_dazu(raster, o)
         return raus
 
     def _lagebild_auffrischen(self) -> None:
@@ -564,6 +696,7 @@ class GoapHirn(BotHirn):
                     self.innen.ereignis("gehoert")
                     self._umschau_rest = 0.0       # gleich hinsehen
         self.lagebild = [e for e in self.lagebild if jetzt - e[2] <= b["lagebild"]][-12:]
+        self._merk_vergessen()
 
     def _erklaert(self, ort, ebene) -> bool:
         """Sieht er dort schon einen Gegner? Dann ist das Geraeusch nichts Neues."""
@@ -682,6 +815,7 @@ class GoapHirn(BotHirn):
         for w in list(self.zugerufen):
             if not kampffaehig(w) or self.g.welt.zeit - self.zugerufen[w][2] > K.SPRECHEN["gedaechtnis"]:
                 del self.zugerufen[w]
+        self._merk_vergessen()
         sichtbar = z is not None and self.ziel_ok(z)
         gefahr = self._gefahr()
         zone = self._zone()
@@ -837,8 +971,9 @@ class GoapHirn(BotHirn):
         genug und ohne Rauch dazwischen."""
         welt = self.g.welt
         n = 0
+        weite_q = K.VERWUNDET["bedrohung"] ** 2
         for o in self.feind_orte():
-            if o.distance_to(x.pos) > K.VERWUNDET["bedrohung"]:
+            if o.distance_squared_to(x.pos) > weite_q:
                 continue
             if sieht_durch_rauch(welt, o, x.pos, x.ebene):
                 n += 1
@@ -853,8 +988,9 @@ class GoapHirn(BotHirn):
         if self._im_rauch(pos, ebene):
             return True
         welt = self.g.welt
+        weite_q = (K.VERWUNDET["bedrohung"] * 1.5) ** 2
         for o in self.feind_orte():
-            if o.distance_to(pos) <= K.VERWUNDET["bedrohung"] * 1.5 \
+            if o.distance_squared_to(pos) <= weite_q \
                     and welt.deckung(o, pos, ebene) == "" and sieht_durch_rauch(welt, o, pos, ebene):
                 return False
         return True
@@ -877,17 +1013,24 @@ class GoapHirn(BotHirn):
                         bergen_sicher=False, bergung_laeuft=False, anderer_zieht=False,
                         bergung_halten=halten, hilft_schon=False, fast_fertig=False,
                         anderer_hilft=False)
+        # Die Kameraden einmal fuer alle Fragen (seit 0.34.75, seit 0.34.208
+        # auch fuer die Retter-Wahl) - dazwischen aendert sich nichts.
+        kameraden = self.kameraden()
         if t is not None and t.bergung is not None and t.bergung["opfer"] is x:
             ich = k.nummer in t.bergung["retter"]
             sicher = t.bergung["sicher"]
         else:
             # Ohne Trupp: die zwei, die am naechsten sind, und nur, wenn ihn
             # keiner sieht - ausser er ist sich seiner Sache sehr sicher.
-            naechste = sorted((m for m in self.kameraden() + [k]
-                               if not getattr(m, "am_boden", False) and m.ebene == x.ebene),
-                              key=lambda m: m.pos.distance_to(x.pos))
-            ich = k in naechste[:K.VERWUNDET["retter"]]
-            sicher = self.bedrohung(x) == 0 or self.innen.stufe >= 3
+            # nsmallest statt sorted (seit 0.34.208): dieselben zwei, ohne
+            # die ganze Mannschaft zu ordnen.
+            ziel = x.pos
+            naechste = heapq.nsmallest(
+                K.VERWUNDET["retter"],
+                (m for m in kameraden + [k] if not getattr(m, "am_boden", False) and m.ebene == x.ebene),
+                key=lambda m: m.pos.distance_squared_to(ziel))
+            ich = k in naechste
+            sicher = None                 # unten - nur fuer einen Retter
         # Wer schon zieht oder aufhilft, bringt es zu Ende (seit 0.34.55):
         # kam ein anderer naeher, war er nicht mehr "der Naechste" und ging
         # mitten im Aufhelfen weg; tauchte ein Gegner auf, brach er bei neun
@@ -899,9 +1042,17 @@ class GoapHirn(BotHirn):
         fast_fertig = hilft_schon and x.revive_stand >= K.VERWUNDET["zu_ende"]
         if fast_fertig:
             sicher = True
-        # Die Kameraden einmal fuer alle drei Fragen (seit 0.34.75) - dazwischen
-        # aendert sich nichts.
-        kameraden = self.kameraden()
+        # Ob es sicher ist und ob der Liegende gedeckt liegt, fragt nur noch,
+        # wer ihn bergen wuerde (seit 0.34.208): beides zaehlt nur fuer das
+        # Ziel kamerad_bergen, und das ist ohne ich_berge und bergen_sicher
+        # nie dringlich (wesen/bots.txt). Vorher rechnete jeder, der einen
+        # Liegenden kannte, bei jedem Denken fuenf Stellen gegen jeden
+        # bekannten Gegner durch - gemessen ein Drittel der ganzen Rechenzeit
+        # eines grossen Gefechts. Ein erzwungenes Ziel (Testmodus) fragt immer.
+        frei = self.gehirn is not None and self.gehirn.erzwungen is not None
+        if sicher is None:
+            sicher = (ich or frei) and (self.bedrohung(x) == 0 or self.innen.stufe >= 3)
+        gedeckt = (ich and sicher) or frei
         laeuft = any(getattr(m, "zieht", None) == x.nummer or getattr(m, "hilft", None) == x.nummer
                      for m in kameraden + [k])
         # Ziehen kann nur einer (seit 0.34.50): zogen beide, hing der zweite
@@ -917,7 +1068,7 @@ class GoapHirn(BotHirn):
                     # Fest gedeckt, nicht nur im Rauch: erst dorthin ziehen, dann
                     # aufhelfen (seit 0.34.48, gemeldet: "die Teammates immer
                     # erst hinter eine gute und sichere Deckung bergen").
-                    kamerad_gedeckt=self.sicher_gedeckt(x.pos, x.ebene),
+                    kamerad_gedeckt=gedeckt and self.sicher_gedeckt(x.pos, x.ebene),
                     ich_berge=ich, bergen_sicher=sicher, bergung_laeuft=laeuft,
                     anderer_zieht=anderer, bergung_halten=halten,
                     hilft_schon=hilft_schon, fast_fertig=fast_fertig,
@@ -1056,6 +1207,7 @@ class GoapHirn(BotHirn):
         for w, ort, ebene in z["feinde"]:
             if t is not None and kampffaehig(w) and not z.get("funk"):
                 t.lage[w] = [pygame.Vector2(ort), ebene, jetzt]
+        self._merk_vergessen()            # der Trupp weiss jetzt mehr
         for x in self.hoerer():
             x.hirn.zuruf_hoeren(z["feinde"], self.k)
         netz = self.g.__dict__.setdefault("_zurufnetz", [])
@@ -1074,8 +1226,10 @@ class GoapHirn(BotHirn):
                 neu = True
             self.zugerufen[w] = (pygame.Vector2(ort), ebene, jetzt)
             self._angesagt[w] = jetzt         # schon gesagt: nicht noch einmal
+        self._merk_vergessen()
         if neu:
             self.goap_rest = 0.0
+            self.wecken("zuruf")          # und denkt im naechsten Schritt (seit 0.34.208)
 
     def _ansagen(self) -> None:
         """Wen er neu sieht und noch keiner gesagt hat, sagt er an - wenn
@@ -1134,6 +1288,7 @@ class GoapHirn(BotHirn):
         "nicht auf den Gegner an ihrer Front schiessen, waehrend sie von
         der Seite noch angeschossen werden")."""
         super()._wahrnehmen()
+        self._merk_vergessen()            # er hat neu hingesehen
         jetzt = self.g.welt.zeit
         for w in list(self.beschossen_von):
             if not kampffaehig(w) or jetzt - self.beschossen_von[w][2] > K.BOTS["schuetze_merken"]:

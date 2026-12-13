@@ -3747,6 +3747,29 @@ BOTS = dict(
     # ... und die Welt rechnet seine Bewegung nur jeden zweiten Schritt, mit
     # der doppelten Zeit (World.schritt).
     fern_halbtakt=True,
+    # Denktakt nach Lage (seit 0.34.208, gewuenscht: "die Performance bei
+    # extrem vielen Bots verbessern ... die Bots sollen nicht duemmer,
+    # eher schlauer werden"). Gilt, wo gestaffelt gedacht wird (ab
+    # `staffel`[0][0] Bots) oder die Fernregel greift - kleine Gefechte
+    # bleiben, wie sie sind. Wer in Not ist (eine Granate vor den Fuessen,
+    # ein Gegner auf `nah` px, beim Ziehen und Aufhelfen, vor weniger als
+    # `getroffen_frisch` s getroffen), denkt `brennt_teiler`-mal so oft wie
+    # die anderen; wer weder Gegner kennt noch beschossen wird (RUHIG, im
+    # Marsch), denkt nur, wenn er ohnehin hinsehen wuerde (bots.ruhig_takt:
+    # gestaffelt jeden 16. oder 18. Schritt, fern jeden 24.) - er sieht und
+    # entscheidet so oft wie bisher, nur die Schritte dazwischen entfallen.
+    # Am Steuer nicht. Dazu Weckreize: ein Treffer, ein neuer Befehl seines
+    # Trupps (andere Art, oder sein Ort springt um mehr als `befehl_sprung`
+    # px - die Armee schiebt ihre Orte sonst laufend ein wenig), ein
+    # Kamerad, der in `kamerad_weite` px faellt, und neue Gegner, die man
+    # ihm zuruft, lassen einen ruhigen Bot im naechsten Schritt denken,
+    # hinsehen und neu entscheiden; eine Kugel, die vorbeipfeift, auch.
+    # Wer nicht ruhig ist, denkt ohnehin alle paar Schritte: ihn wecken nur
+    # die Reize in `weckt_immer`, bei den anderen entscheidet er beim
+    # naechsten Denken neu. Hoechstens alle `weck_sperre` s.
+    denktakt=dict(an=True, brennt_teiler=2, nah=120.0, getroffen_frisch=0.6,
+                  weck_sperre=0.4, kamerad_weite=320.0, befehl_sprung=200.0,
+                  weckt_immer=("treffer", "kamerad")),
     # Luftziele (seit 0.34.138): ohne Gegner am Boden schiessen Bots auf
     # Tragschrauber und Drohnen bis `luft_weite` px (und Waffenreichweite),
     # suchen alle `luft_takt` s, reagieren `luft_reaktion` s langsamer als

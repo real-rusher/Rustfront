@@ -259,6 +259,10 @@ for _art_t, _tier in K.TIERE.items():
 # links die Ziele, der Plan und das Protokoll einer GOAP-Figur).
 INFO_STUFEN = ("AUS", "KURZ", "GEDANKEN")
 
+# Was einen Bot zuletzt weckte (seit 0.34.208, bots.BotHirn.wecken).
+WECK_TEXT = {"treffer": "TREFFER", "kamerad": "KAMERAD FÄLLT", "befehl": "NEUER BEFEHL",
+             "zuruf": "ZURUF", "schuss": "SCHUSS NAH"}
+
 
 class Eintrag:
     """Ein Ding, das der Spawner setzen kann."""
@@ -781,6 +785,9 @@ class Testmodus(Gefecht):
         self.verwundete = bool(z.get("verwundete", True))
         # Sprinten der Bots (seit 0.34.50), zum Vergleichen abschaltbar.
         self.bot_sprint = bool(z.get("bot_sprint", True))
+        # Denktakt nach Lage und Weckreize (seit 0.34.208, K.BOTS denktakt),
+        # zum Vergleichen abschaltbar - wirkt erst ab 30 Bots.
+        self.denktakt_lage = bool(z.get("denktakt_lage", K.BOTS["denktakt"]["an"]))
         # Das Fernglas (seit 0.34.69): die gesteuerte Figur markiert im
         # Kegel zum Mauszeiger.
         self.fernglas = bool(z.get("fernglas", False))
@@ -2323,7 +2330,7 @@ class Testmodus(Gefecht):
         ("ZEIT / ANSICHT", ("zeit", "faktor", "flug", "info", "sauber", "runde", "karte_alles",
                             "nebel", "fernglas", "bildrate", "blend", "ruckeln")),
         ("GOTT", ("gott:",)),
-        ("KI DER BOTS", ("ki", "ki_daten", "erzwingen", "innen", "verwundete", "sprint", "fliehen",
+        ("KI DER BOTS", ("ki", "ki_daten", "erzwingen", "innen", "verwundete", "sprint", "denktakt", "fliehen",
                          "uebermut", "vielfalt", "panzerjaeger", "vorstoss", "armee_modus")),
         ("WELT", ("wellen", "beute", "munition", "nachschub", "entf", "kante", "anzuenden", "evak", "mk", "kv", "bz",
                   "uf")),
@@ -2607,6 +2614,8 @@ class Testmodus(Gefecht):
             ("entf", "ENTF-TASTE", "TÖTET" if self.entf_toetet else "LÖSCHT"),
             ("verwundete", "VERWUNDETE BOTS (LIEGEN, BERGEN)", "AN" if self.verwundete else "AUS"),
             ("sprint", "BOTS SPRINTEN", "AN" if self.bot_sprint else "AUS"),
+            # Seit 0.34.208: in Not oefter denken, ruhig seltener, Weckreize.
+            ("denktakt", "BOTS: DENKTAKT NACH LAGE (AB 30)", "AN" if self.denktakt_lage else "AUS - NUR NACH ZAHL"),
             ("fernglas", "FERNGLAS (MIT FIGUR)", "AN" if self.fernglas else "AUS"),
             ("nebel", "NEBEL (SICHTWEITE)", "AN" if self.nebel else "AUS - ALLES SICHTBAR"),
             ("fliehen", "BOTS FLIEHEN IN PANIK", "AN - WIE KAMPAGNE" if self.bot_fliehen else "AUS - WIE IN RUNDEN"),
@@ -2652,7 +2661,8 @@ class Testmodus(Gefecht):
                     wie_runde=self.wie_runde, karte_allwissend=self.karte_allwissend,
                     rand_nachschub=self.rand_nachschub,
                     entf_toetet=self.entf_toetet, verwundete=self.verwundete,
-                    bot_sprint=self.bot_sprint, fernglas=self.fernglas, nebel=self.nebel, bot_fliehen=self.bot_fliehen,
+                    bot_sprint=self.bot_sprint, denktakt_lage=self.denktakt_lage,
+                    fernglas=self.fernglas, nebel=self.nebel, bot_fliehen=self.bot_fliehen,
                     bot_uebermut=self.bot_uebermut, bildrate_nr=self.bildrate_nr,
                     bots_vielfalt=self.bots_vielfalt, panzerjaeger_an=self.panzerjaeger_an,
                     vorstoss_an=self.vorstoss_an, front_test=self.front_test,
@@ -2940,6 +2950,8 @@ class Testmodus(Gefecht):
             self.verwundete_setzen(not self.verwundete)
         elif schluessel == "sprint":
             self.bot_sprint = not self.bot_sprint
+        elif schluessel == "denktakt":
+            self.denktakt_lage = not self.denktakt_lage
         elif schluessel == "fernglas":
             self.fernglas = not self.fernglas
         elif schluessel == "nebel":
@@ -3454,7 +3466,7 @@ class Testmodus(Gefecht):
             if h.sturm is not None:
                 # In der Zange (seit 0.34.207) zu seinem eigenen Sammelpunkt,
                 # und vom Sammelpunkt weiter zum Ziel: man sieht beide Seiten.
-                sammel_ = h.sturm.get("plaetze", {}).get(w.nummer, h.sturm["sammel"])
+                sammel_ = h.sturm.get("plaetze", {}).get(k.nummer, h.sturm["sammel"])
                 pygame.draw.line(ziel, (120, 170, 255), p, kam.zu_bild(sammel_), 1)
                 pygame.draw.line(ziel, (70, 110, 200), kam.zu_bild(sammel_), kam.zu_bild(h.sturm["ziel"]), 1)
             gehirn = getattr(h, "gehirn", None)
@@ -3540,6 +3552,14 @@ class Testmodus(Gefecht):
             if getattr(k, "_fern", False):
                 # Weit weg von jedem Menschen: denkt seltener, rechnet im halben Takt (0.34.142).
                 zustand += " FERN"
+            if self.__dict__.get("_denktakt_lage"):
+                # Denktakt nach Lage (seit 0.34.208): wie oft er gerade denkt
+                # (BRENNT: in Not, RUHIG: ohne Gegner) und was ihn zuletzt weckte.
+                zustand += " DENKT 1/%d%s" % (h.__dict__.get("_denk_jede", 1), {
+                    "brennt": " BRENNT", "ruhig": " RUHIG"}.get(h.__dict__.get("_denk_klasse"), ""))
+                wz_ = h.__dict__.get("_weck_zeigen")
+                if wz_ is not None and self.welt.zeit - wz_[1] < 1.0:
+                    zustand += " GEWECKT: " + WECK_TEXT.get(wz_[0], str(wz_[0]).upper())
             # Seit 0.34.100: Fallschirmjaeger in der Luft, und wer gegen sie in
             # Stellung geht (bots.BotHirn._springer_reaktion).
             if getattr(k, "schirm_hoehe", 0.0) > 0.0:

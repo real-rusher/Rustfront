@@ -2360,6 +2360,73 @@ def _armee_szene(seed, groesse=40, modus="perfekt", team=0, versatz=(0, 0)):
     return tm, a, mitte
 
 
+def denktakt():
+    """Denktakt nach Lage (seit 0.34.208): eine Armee von 40 Mann im Marsch
+    denkt seltener (RUHIG) - und wird sie aus der Flanke angegriffen,
+    antwortet sie so schnell wie mit dem Takt nur nach Zahl (Weckreize:
+    Schuss, Treffer, Zuruf, Kamerad faellt)."""
+    print("\n-- Denktakt nach Lage: Marsch und Angriff aus der Flanke (40 Mann, mit und ohne)")
+    from dustfront.armee import Befehl
+    werte = []
+    for seed in ARMEE_SEEDS:
+        lauf = {}
+        for lage in (True, False):
+            tm, a, mitte = _armee_szene(seed)
+            tm.denktakt_lage = lage
+            rnd = random.Random(seed)
+            ziel = None
+            for _v in range(400):
+                p = mitte + pygame.Vector2(rnd.uniform(900, 1100), 0).rotate(rnd.uniform(0, 360))
+                if tm.welt.frei(p, 14, 0) and tm.welt.wege.gebiet_bei(0, p) == tm.welt.wege.gebiet_bei(0, mitte):
+                    ziel = p
+                    break
+            a.befehl_geben(Befehl("durchqueren", ziel, 0, ziel=ziel))
+            laufen(tm, 4.0)
+            # Im Marsch: wie oft jeder denkt.
+            gezaehlt = [0]
+            alt_eingabe = BO.BotHirn.eingabe
+
+            def zaehlen(self, dt_, _alt=alt_eingabe):
+                gezaehlt[0] += 1
+                return _alt(self, dt_)
+
+            BO.BotHirn.eingabe = zaehlen
+            try:
+                laufen(tm, 3.0)
+            finally:
+                BO.BotHirn.eingabe = alt_eingabe
+            leute = [k for k in a.leute() if k.lebt]
+            ruhig = sum(1 for k in leute if k.hirn.__dict__.get("_denk_klasse") == "ruhig")
+            # Angriff aus der Flanke: vier Rote 380 px seitlich der Mitte.
+            m = sum((k.pos for k in leute), pygame.Vector2(0, 0)) / len(leute)
+            quer = (ziel - m).rotate(90)
+            quer = quer.normalize() if quer.length_squared() > 1 else pygame.Vector2(0, 1)
+            ort = tm.welt.platz_innen(m + quer * 380.0, 14, 0)
+            rote = tm.trupp_setzen(ort, 0, {"groesse": 4, "team": 1, "fuehrer": "funk",
+                                            "mischung": "gemischt"}).lebende()
+            start = tm.welt.zeit
+            antwort = None
+            for _i in range(int(8.0 / DT)):
+                tm.schritt(DT)
+                n = sum(1 for k in leute if k.lebt and k.hirn.ziel in rote)
+                if n >= 5:
+                    antwort = tm.welt.zeit - start
+                    break
+            lauf[lage] = (gezaehlt[0], ruhig, len(leute), antwort)
+            tm.verlassen()
+        werte.append(lauf)
+    print("   (Eingaben im Marsch 3 s, ruhig, Leute, Antwort s) mit / ohne:",
+          [(w[True], w[False]) for w in werte])
+    pruef("Denktakt: im Marsch sind die meisten RUHIG und denken seltener - hoechstens 60 %% der Denkschritte "
+          "(%d Seeds)" % len(werte),
+          all(w[True][1] >= 0.6 * w[True][2] and w[True][0] <= 0.6 * w[False][0] for w in werte),
+          str([(w[True][0], w[False][0], w[True][1]) for w in werte]))
+    pruef("... und aus der Flanke angegriffen, haben 5 Mann die Roten so schnell im Visier wie ohne (+0,1 s)",
+          all(w[True][3] is not None and w[False][3] is not None and w[True][3] <= w[False][3] + 0.1
+              for w in werte),
+          str([(w[True][3] and round(w[True][3], 2), w[False][3] and round(w[False][3], 2)) for w in werte]))
+
+
 def armee_raeumen():
     """Ein Gebiet raeumen: drei Gegner stehen versteckt darin. Jede Zelle
     wird betreten und gesichert, und die Gegner werden gefunden."""
@@ -2845,6 +2912,7 @@ TEILE = [nach_der_schlacht, kein_fehlfeuer, deckung_dicht, abschnitte, bergen, f
          panzer_bot, schreiter_bot, mechs_bot, durchs_loch, sniper_finden, sniper_anlegen, mg_niederhalten_weit, spuren, feuer_umweg, fahrzeug_bots, vorstoss, fallschirmjaeger, truppenkapsel, napalm, front, verteilung, ausweichen, kolonne,
          krad_zu_zweit, panzerbuechse_schuetze, besatzung, einweg_erfassen,
          armee_raeumen, armee_kolonne, armee_vip, armee_verteidigen, armee_menschen, armee_perfekt, armee_schlacht,
+         denktakt,
          ueberfall_marsch, ueberfall_hinterhalt, ueberfall_sperre_falle, ueberfall_kapern, ueberfall_luft_igel,
          zielen_quer, zange,
          luft_beschuss, tragschrauber_jagd]
