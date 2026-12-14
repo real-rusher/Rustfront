@@ -6967,7 +6967,17 @@ SCHILD = dict(winkel=60.0, anteil=0.07, tempo=0.82, waffe="repetierer",
               # Artillerie, Raketen, Granatwerfer, von oben"): Schadensarten
               # (K.PANZERUNG) von Kugeln, Granaten aus dem Rohr und Schlaegen.
               # Spreng, Hohlladung, Feuer, Gas ... gehen vorbei.
-              haelt=("kugel", "panzerbrechend", "nahkampf"))
+              haelt=("kugel", "panzerbrechend", "nahkampf"),
+              # Seit 0.34.213 (gewuenscht: "frontale Hits wie die aus dem
+              # Flammenwerfer noch immer abhalten und das Feuer nicht
+              # durchlassen, nur das Feuer auf dem Boden nicht"): diese Arten
+              # haelt es, wenn sie als Strahl aus einer Duese kommen
+              # (schaden_an strahl=True) - der brennende Boden nicht.
+              haelt_strahl=("feuer",),
+              # So breit (px zu jeder Seite der Strahlmitte) faengt es einen
+              # Strahl ab: wer dahinter steht, bekommt nichts, und der Strom
+              # endet am Schild (Welt.schild_im_weg).
+              schatten=13.0)
 
 # Trupp-Vorlagen fuer den Testmodus (seit 0.34.71). Gemeldet: "Trupp mit
 # Panzer oder Armored Truck, Schildtraeger ... Skins fuer jedes
@@ -7759,6 +7769,46 @@ FEUER = dict(
     napalm_zunge=2.8,         # und zuengelt schneller
     napalm_funken=6.0,
     napalm_rauch=1.6,         # schwarze Rauchwolken je Sekunde
+    # Das Bild des Napalms (seit 0.34.213, art_napalm.py; gewuenscht: "eine
+    # wirklich hochwertige Textur fuer Napalm, die zum restlichen Spiel
+    # passt"). Statt eines Feuerflecks eine Lache aus klebrigem Gel: aussen
+    # schwarzer Teer mit oeligem Glanz (Licht von oben links wie ueberall),
+    # Spritzer und Tropfenspuren, innen brennendes Gel, das in Wellen
+    # aufwallt, Blasen, die aufgehen, und Flammenzungen, die nach oben
+    # schlagen; dazu ein warmer Schein auf dem Boden ringsum.
+    napalm_bild=dict(
+        korn=3,                       # Kantenlaenge eines Bildpunkts (wie das Feuer)
+        spanne=1.4,                   # so weit (x Radius) reicht das Bild samt Spritzern
+        gitter=(18.0, 11.0, 24.0),    # Maschen (px): Form, Hitze, Wellen
+        streckung=(1.0, 1.4),         # in eine Richtung gezogen, wie hingeklatscht
+        rand=0.3,                     # bis zu dieser Dichte nur Teer, kein Feuer
+        teer=(26, 16, 12), teer_rand=(12, 8, 6), teer_deckung=236,
+        glanz=(92, 54, 30), glanz_hell=(176, 112, 56), glanz_ab=0.74,
+        russ=(40, 29, 21), russ_deckung=120, russ_weite=0.14,
+        # Dunkle Glut im Gel, wo es gerade nicht lodert: kalt, warm.
+        glut=((46, 15, 10), (82, 22, 11)),
+        # Von kalt nach heiss: (bis zu dieser Hitze, Farbe).
+        rampe=((0.10, (104, 22, 9)), (0.25, (160, 34, 11)), (0.40, (212, 64, 15)),
+               (0.56, (241, 112, 23)), (0.72, (252, 166, 40)), (0.86, (255, 214, 98)),
+               (9.0, (255, 245, 196))),
+        stufen=24, phasen=8,          # Hitzestufen x Wellenlagen (<= 255 Farben)
+        wellen=0.30,                  # so stark wallt es auf
+        wellen_tempo=0.85,            # Wellen je Sekunde
+        schwelle=(0.16, 0.28),        # ab dieser Hitze lodert es (wandert)
+        spritzer=(16, 28), spritzer_weite=(0.72, 1.38), spritzer_gross=(0.6, 2.4),
+        blasen=0.012,                 # Blasen je Bildpunkt Gel
+        blasen_takt=(1.1, 2.4),       # so lange waechst eine, bis sie aufgeht (s)
+        zungen=0.03,                  # Flammenzungen je heissem Bildpunkt
+        zungen_abstand=5,             # wenigstens so viele Bildpunkte auseinander
+        zungen_hoehe=(4, 11),         # Bildpunkte hoch
+        zungen_toene=((255, 246, 204), (255, 214, 98), (252, 152, 36), (226, 70, 16),
+                      (156, 30, 10)),
+        zungen_rand=(92, 18, 8),      # dunkler Saum links und rechts
+        schein=(54, 24, 7),           # Licht auf dem Boden (addiert), in der Mitte
+        schein_weite=1.75,            # x Radius
+        schein_stufen=5,
+        takt=1.0 / 14.0,              # so oft ein neues Bild (s)
+    ),
 )
 
 # Die Minikarte oben links (minikarte.py), ein Versuch. Groesse in

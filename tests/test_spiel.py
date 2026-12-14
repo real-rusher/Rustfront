@@ -30559,6 +30559,136 @@ _mu212.verlassen()
 pruef("Testmodus ohne Match bleibt TEAM ohne Bots aus dem Nichts",
       _TM212.match_eigenes_ende("ueberfall") and not _TM212.match_eigenes_ende("team"))
 
+
+print("\n-- 0.34.213: Schild haelt den Flammenstrahl, nicht den brennenden Boden; Napalm neu gezeichnet")
+from dustfront import testmodus as _TM213, art_napalm as _AN213, entities as _EN213
+from dustfront.world import freier_punkt as _fp213
+# Gewuenscht: "das Schild soll frontale Hits wie die aus dem Flammenwerfer
+# noch immer abhalten und das Feuer nicht durchlassen, nur das Feuer auf dem
+# Boden soll er nicht abhalten."
+_tm213 = _TM213.Testmodus(app, karte="staubtal_offen")
+_tm213.wiedereinstieg = False
+_rn213 = random.Random(213)
+_e213 = _tm213.welt.ebene(0)
+_o213 = _tm213.welt.platz_innen(pygame.Vector2(_e213.pixel_breite / 2, _e213.pixel_hoehe / 2), 12, 0)
+_fw213 = _tm213.bot_setzen(_o213, 0, {"team": 0, "waffe": "flammenwerfer"})
+_st213 = _tm213.schildtraeger_setzen(_o213 + pygame.Vector2(90, 0), 0, {"team": 1})
+_hi213 = _tm213.bot_setzen(_o213 + pygame.Vector2(135, 0), 0, {"team": 1})
+_tm213.ki = False
+for _ in range(3):
+    _tm213.schritt(K.FIXED_DT)
+
+
+def _flammen213(schild_winkel_):
+    for k_, p_ in ((_fw213, _o213), (_st213, _o213 + pygame.Vector2(90, 0)), (_hi213, _o213 + pygame.Vector2(135, 0))):
+        k_.pos.update(p_)
+        k_.vorher.update(p_)
+        k_.leben = k_.max_leben = 1000.0
+        k_.unverwundbar = 0.0
+    _fw213.winkel = 0.0
+    _st213.winkel = schild_winkel_
+    _hi213.winkel = 180.0
+    _tm213.welt.feuer[:] = []
+    # Die Waffe fest in die Hand: im ganzen Lauf gibt bot_setzen sonst je
+    # nach dem, was vorher eingestellt war, eine andere.
+    if "flammenwerfer" not in _fw213.waffen:
+        _fw213.waffen.append("flammenwerfer")
+    _fw213.waffe = _fw213.waffen.index("flammenwerfer")
+    _fw213.magazin["flammenwerfer"] = 999
+    _fw213._flamme_rest = 0.0
+    _tm213.welt._raster_bauen()          # die Plaetze eben von Hand gesetzt
+    for _ in range(12):
+        _fw213._flammen(K.WAFFEN["flammenwerfer"])
+    return (1000.0 - _st213.leben, 1000.0 - _hi213.leben,
+            [pygame.Vector2(f_.pos) for f_ in _tm213.welt.feuer])
+
+
+_vorn213 = _flammen213(180.0)
+_weg213 = _flammen213(0.0)
+_voll213 = 12 * K.WAFFEN["flammenwerfer"]["schaden"]
+pruef("Flammenwerfer von vorn: beim Schildtraeger kommen nur 7 % an",
+      _fw213.waffe_name == "flammenwerfer" and abs(_vorn213[0] - _voll213 * K.SCHILD["anteil"]) < 0.01,
+      "%.2f von %.1f" % (_vorn213[0], _voll213))
+pruef("... wer hinter dem Schild steht, bekommt nichts ab",
+      _vorn213[1] == 0.0, "%.2f" % _vorn213[1])
+pruef("... und hinter dem Schild brennt kein Boden",
+      _vorn213[2] and all(p_.x <= _st213.pos.x for p_ in _vorn213[2]),
+      str([int(p_.x - _st213.pos.x) for p_ in _vorn213[2]]))
+pruef("Schild abgewandt: der Strahl trifft voll und geht weiter",
+      abs(_weg213[0] - _voll213) < 0.01 and _weg213[1] > 0.0, "%.1f / %.1f" % (_weg213[0], _weg213[1]))
+_st213.winkel = 180.0
+_st213.leben = 1000.0
+_EN213.schaden_an(_st213, 10.0, None, _fw213, "feuer")
+_b213 = _EN213.Brandflaeche(pygame.Vector2(_st213.pos), 0, napalm=True)
+_l213 = _st213.leben
+_b213.alter = 2.0
+_b213.schritt(0.5, _tm213.welt)
+pruef("Feuer am Boden haelt es nicht (ohne Strahl, auch mit dem Schild zum Schuetzen)",
+      abs(_l213 - 990.0) < 0.01 and _st213.leben < _l213 - 5.0, "%.1f -> %.1f" % (_l213, _st213.leben))
+_l2_213 = _st213.leben
+_EN213.schaden_an(_st213, 10.0, None, _fw213, "feuer", pygame.Vector2(_fw213.pos))
+pruef("... auch nicht Feuer mit Herkunft, das kein Strahl ist (Explosion)",
+      abs(_l2_213 - _st213.leben - 10.0) < 0.01, "%.2f" % (_l2_213 - _st213.leben))
+_w213 = _tm213.welt
+_halt213, _wer213 = _w213.schild_im_weg(pygame.Vector2(_o213), pygame.Vector2(1, 0), 300.0, 0)
+pruef("Welt.schild_im_weg: der Strom endet vor dem Schild (fuer Mech-Flammenwerfer und Bild)",
+      _wer213 is _st213 and 60.0 < _halt213 < 90.0, "%.1f" % _halt213)
+_w213.flammen[:] = []
+_w213.flammen_ausstossen(pygame.Vector2(_o213) + pygame.Vector2(14, 0), 0.0, 0, K.WAFFEN["flammenwerfer"])
+pruef("... und die Flammen im Bild auch (kein Fleck fliegt durchs Schild)",
+      _w213.flammen and max(b_[5] for b_ in _w213.flammen) < 90.0,
+      "%.0f" % max([b_[5] for b_ in _w213.flammen] or [0]))
+_tm213.verlassen()
+
+# Napalm: neu gezeichnet (art_napalm.py) - "eine wirklich hochwertige Textur".
+_nb213 = K.FEUER["napalm_bild"]
+_bn213 = _EN213.Brandflaeche(pygame.Vector2(5000, 3000), 0, radius=60.0, dauer=40.0, napalm=True, kennung=91213)
+_bn213.alter = 5.0
+_v1213 = _AN213._Vorlage(_bn213, _nb213["korn"])
+_v2213 = _AN213._Vorlage(_bn213, _nb213["korn"])
+pruef("Napalm: dieselbe Lache auf jedem Rechner (Form, Teer, Gel aus Kennung und Ort)",
+      pygame.image.tobytes(_v1213.teer, "RGBA") == pygame.image.tobytes(_v2213.teer, "RGBA")
+      and pygame.image.tobytes(_v1213.gel, "P") == pygame.image.tobytes(_v2213.gel, "P")
+      and _v1213.zungen == _v2213.zungen)
+_teer213 = pygame.image.tobytes(_v1213.teer, "RGBA")
+_dunkel213 = sum(1 for i_ in range(0, len(_teer213), 4)
+                 if _teer213[i_ + 3] > 200 and sum(_teer213[i_:i_ + 3]) < 120)
+_glanz213 = sum(1 for i_ in range(0, len(_teer213), 4)
+                if _teer213[i_ + 3] > 200 and tuple(_teer213[i_:i_ + 3]) in (_nb213["glanz"], _nb213["glanz_hell"]))
+pruef("... eine Lache aus Teer mit Glanz zum Licht", _dunkel213 > 200 and _glanz213 > 20,
+      "%d Teer, %d Glanz" % (_dunkel213, _glanz213))
+pruef("... Spritzer ringsum und Flammenzungen", len(_v1213.zungen) >= 3 and len(_v1213.blasen) >= 1)
+_k1213 = pygame.image.tobytes(_v1213.bild(5.0, 1.0, _bn213.kennung), "RGBA")
+_k2213 = pygame.image.tobytes(_v1213.bild(5.4, 1.0, _bn213.kennung), "RGBA")
+pruef("... das Gel wallt: zwei Zeitpunkte sehen verschieden aus", _k1213 != _k2213)
+_hell213 = sum(1 for i_ in range(0, len(_k1213), 4) if _k1213[i_ + 3] > 0 and _k1213[i_] > 240 and _k1213[i_ + 1] > 150)
+_saum213 = sum(1 for i_ in range(0, len(_k1213), 4)
+               if _k1213[i_ + 3] > 0 and tuple(_k1213[i_:i_ + 3]) == _nb213["zungen_rand"])
+pruef("... mit hellen Flammen und Zungen mit dunklem Saum",
+      _hell213 > 20 and _saum213 > 5, "%d hell, %d Saum" % (_hell213, _saum213))
+_kalt213 = pygame.image.tobytes(_v1213.bild(5.0, 0.15, _bn213.kennung), "RGBA")
+_hell_kalt213 = sum(1 for i_ in range(0, len(_kalt213), 4) if _kalt213[i_ + 3] > 0 and _kalt213[i_] > 240 and _kalt213[i_ + 1] > 150)
+pruef("... brennt es herunter, gluehen nur noch Reste", _hell_kalt213 < _hell213 / 3,
+      "%d -> %d" % (_hell213, _hell_kalt213))
+import time as _zeit213
+_t213 = _zeit213.perf_counter()
+for _i213 in range(56):
+    _AN213.bild(_bn213, 5.0 + _i213 / 14.0)
+_je213 = (_zeit213.perf_counter() - _t213) / 56
+pruef("... und es ist schnell: ein Bild je Takt unter 3 ms", _je213 < 0.003, "%.2f ms" % (_je213 * 1000))
+_tmn213 = _TM213.Testmodus(app, karte="staubtal_offen")
+_en213 = [e_ for e_ in _TM213.eintraege() if e_.name == "NAPALM-LACHE"]
+_ln213 = _tmn213.napalm_lache_setzen(_tmn213.ich.pos + pygame.Vector2(40, 0), 0) if _en213 else None
+for _ in range(int(1.0 / K.FIXED_DT)):
+    _tmn213.schritt(K.FIXED_DT)
+_bild213 = pygame.Surface((K.GAME_W, K.GAME_H)).convert()
+_tmn213.zeichnen(_bild213, 1.0)
+_rot213 = sum(1 for x_ in range(0, K.GAME_W, 4) for y_ in range(0, K.GAME_H, 4)
+              if _bild213.get_at((x_, y_))[0] > 200 and _bild213.get_at((x_, y_))[2] < 80)
+pruef("Testmodus: NAPALM-LACHE im Spawner legt eine Lache, und sie ist im Bild",
+      bool(_en213) and _ln213 is not None and _ln213.napalm and _rot213 > 30, "%d rote Punkte" % _rot213)
+_tmn213.verlassen()
+
 print()
 print("FEHLER:", fails or "keine")
 pygame.quit()

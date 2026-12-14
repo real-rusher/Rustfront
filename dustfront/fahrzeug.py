@@ -4359,6 +4359,8 @@ class Glutstampfer(_WeitererMech):
         hin = pygame.Vector2(1, 0).rotate(richtung)
         reich = d["reichweite"]
         ende = w.strahl(m, hin, reich, self.ebene)
+        # Ein Schild, das zur Duese schaut, haelt den Strom (seit 0.34.213).
+        ende = m + hin * w.schild_im_weg(m, hin, m.distance_to(ende), self.ebene)[0]
         from . import zerstoerung
         zerstoerung.waermen(w, ende + hin * 6.0, self.ebene, d["takt"] * 2.0, 10.0)
         for ziel in list(w.nahe(m + hin * reich * 0.5, reich * 0.6, self.ebene)):
@@ -4372,8 +4374,10 @@ class Glutstampfer(_WeitererMech):
                 continue
             if not w.sicht_frei(m, ziel.pos, self.ebene):
                 continue
+            if w.hinter_schild(m, ziel):
+                continue
             lebte = ziel.lebt
-            schaden_an(ziel, d["schaden"], None, self.fahrer, "feuer", m)
+            schaden_an(ziel, d["schaden"], None, self.fahrer, "feuer", m, strahl=True)
             abschuss_buchen(self.fahrer, ziel, "mech_flamme", lebte)
         self._streifen -= d["takt"]
         if self._streifen <= 0.0:

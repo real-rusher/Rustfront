@@ -3232,10 +3232,28 @@ class Renderer:
         if not welt.feuer:
             return
         breite, hoehe = ziel.get_size()
+        # Napalm (seit 0.34.213, art_napalm.py) in drei Durchgaengen: erst das
+        # Licht auf dem Boden, dann der Teer aller Lachen, dann ihr Feuer -
+        # sonst laege der Rand der einen Lache ueber dem Feuer der naechsten.
+        napalm = [b for b in welt.feuer if getattr(b, "napalm", False) and b.ebene == index
+                  and b.lebt and b.staerke > 0.01 and self._feuer_im_bild(b, ecke, breite, hoehe)]
+        if napalm:
+            from . import art_napalm
+            for brand in napalm:
+                licht = art_napalm.schein(brand, welt.zeit)
+                if licht is not None:
+                    ziel.blit(licht[0], (licht[1][0] - ecke.x, licht[1][1] - ecke.y),
+                              special_flags=pygame.BLEND_RGB_ADD)
+            for brand in napalm:
+                bild, (x0, y0) = art_napalm.teer(brand, eigene_ebene)
+                ziel.blit(bild, (x0 - ecke.x, y0 - ecke.y))
+            for brand in napalm:
+                bild, (x0, y0) = art_napalm.bild(brand, welt.zeit, eigene_ebene)
+                ziel.blit(bild, (x0 - ecke.x, y0 - ecke.y))
         for brand in welt.feuer:
             if brand.ebene != index or not brand.lebt:
                 continue
-            if brand.staerke <= 0.01:
+            if brand.staerke <= 0.01 or getattr(brand, "napalm", False):
                 continue
             # Erst fragen, ob es ueberhaupt im Bild liegt (seit 0.34.101): das
             # Bild eines Feuers wird gut zehnmal je Sekunde neu gebaut, und ein
@@ -3254,6 +3272,13 @@ class Renderer:
                     or sy + flaeche.get_height() < 0):
                 continue
             ziel.blit(flaeche, (sx, sy))
+
+    @staticmethod
+    def _feuer_im_bild(brand, ecke, breite: int, hoehe: int) -> bool:
+        """Liegt ein Napalmfeuer samt Schein und Zungen im Bild?"""
+        r = brand.radius * K.FEUER["napalm_bild"]["schein_weite"] + 8
+        return not (brand.pos.x - r - ecke.x > breite or brand.pos.y - r - ecke.y > hoehe
+                    or brand.pos.x + r - ecke.x < 0 or brand.pos.y + r - ecke.y < 0)
 
     def _feuerbild(self, brand, zeit: float, eigene_ebene: bool):
         """Eine Brandflaeche als Bild, in Stufen aus dem Dichtefeld.

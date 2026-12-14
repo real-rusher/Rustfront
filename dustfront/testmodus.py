@@ -532,6 +532,10 @@ def eintraege() -> list:
         # fuehrt in Richtung WINKEL (im Spiel: zweiter Klick auf der Karte).
         Eintrag("NAPALM-ANGRIFF", "NACHSCHUB", ("team", "winkel"),
                 lambda t, p, e, w: t.nachschub_setzen("napalm", p, w), mehrfach=False),
+        # Seit 0.34.213: eine einzelne Napalmlache am Zeiger, ohne Bomber -
+        # um das neue Bild (art_napalm.py) aus der Naehe anzusehen.
+        Eintrag("NAPALM-LACHE", "NACHSCHUB", (),
+                lambda t, p, e, w: t.napalm_lache_setzen(p, e), mehrfach=False),
         # Seit 0.34.186 statt der Fallschirmjaeger: die Truppenkapsel mit vier
         # Bots, die ueber die sechs Rampen aussteigen (truppenkapsel.py).
         Eintrag("TRUPPENKAPSEL", "NACHSCHUB", ("team",),
@@ -1558,6 +1562,16 @@ class Testmodus(Gefecht):
             b = self.fahrzeug_setzen(w.get("fahrzeug", "panzer"), pos, ebene, w)
             self._einsteigen(k, b)
         return k
+
+    def napalm_lache_setzen(self, pos, ebene: int):
+        """Eine Napalmlache wie aus dem Angriff (Groesse und Dauer in der
+        Mitte von K.SCHLACHT napalm), am Zeiger."""
+        from .entities import Brandflaeche
+        n = K.SCHLACHT["napalm"]
+        brand = Brandflaeche(pygame.Vector2(pos), ebene, radius=sum(n["radius"]) / 2.0,
+                             dauer=sum(n["dauer"]) / 2.0, napalm=True)
+        self.welt.feuer.append(brand)
+        return brand
 
     def schildtraeger_setzen(self, pos, ebene: int, w: dict):
         """Ein Bot mit grossem Schild und Pistole (seit 0.34.71, K.SCHILD)."""
