@@ -441,7 +441,14 @@ def schaden_an(ziel, menge, schub=None, von=None, art=None, herkunft=None,
             durch = float(s["durchschlag"].get(waffe or "", 0.0))
             if art == "panzerbrechend":
                 durch = max(durch, s["panzerbrechend"])
-            ziel.schaden(menge, schub, von, durch=durch)
+            # Halten kann es nur, was geradeaus kommt (seit 0.34.212, gemeldet:
+            # "schuetzt gegen fast alles ... Artillerie, Raketen, Granatwerfer"):
+            # Kugeln, Granaten aus dem Rohr, Schlaege - und nur von dort, woher
+            # das Geschoss kam, nicht dort, wo der Schuetze steht.
+            schild_von = None
+            if art in s["haelt"]:
+                schild_von = herkunft if herkunft is not None else getattr(von, "pos", None)
+            ziel.schaden(menge, schub, von, durch=durch, schild_von=schild_von)
             return
         ziel.schaden(menge, schub, von)
 

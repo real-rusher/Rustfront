@@ -335,11 +335,12 @@ class LuftTeil:
 
     # ---- Flaechenschaden (Bomben, Raketen) -----------------------------------
     def flaechenschaden(self, p, ebene: int, radius: float, schaden: float, fahrzeug: float,
-                        von, waffe: str, direkt: float = 1.0) -> None:
+                        von, waffe: str, direkt: float = 1.0, art: str = "hohlladung") -> None:
         """Ein Einschlag wirkt im Kreis: nach aussen weniger, durch Deckung
         weniger (wie die Kanone des Panzers). Seit 0.34.138: landet er auf
         einem Fahrzeug (Volltreffer), wirkt er dort voll und `direkt`-fach -
-        er schlaegt durch die Panzerung, statt daneben aufzuschlagen."""
+        er schlaegt durch die Panzerung, statt daneben aufzuschlagen.
+        `art` ist die Schadensart am Blech (K.PANZERUNG, seit 0.34.212)."""
         from .entities import abschuss_buchen, schaden_an
         w = self.welt
         for a in list(w.nahe(p, radius + 70.0, ebene)):
@@ -360,7 +361,7 @@ class LuftTeil:
                 mal = 1.0
             schub = (a.pos - p).normalize() * 260.0 * anteil if weit > 0.01 else None
             lebte = a.lebt
-            schaden_an(a, schaden * anteil, schub, von, "hohlladung", p, fahrzeug * anteil * mal)
+            schaden_an(a, schaden * anteil, schub, von, art, p, fahrzeug * anteil * mal)
             abschuss_buchen(von, a, waffe, lebte)
 
     # ---- Der Tragschrauber im Gefecht -----------------------------------------
@@ -447,7 +448,7 @@ class LuftTeil:
                                         "rakete_einschlag", von)
                     zerstoerung.explosion(self.welt, p, unten, "klein", von)
                     self.flaechenschaden(p, unten, d["radius"], d["schaden"], d["fahrzeug"], von,
-                                         "heli_raketen")
+                                         "heli_raketen", art=d["art"])
                 else:
                     d = f["lenkraketen"]
                     if ziel is not None and getattr(ziel, "in_der_luft", False):
@@ -533,7 +534,7 @@ class LuftTeil:
         if lz is not None and lz.lebt:
             lebte = lz.lebt
             f = K.LUFT_ZIELEN["heli_waffen"]
-            lz.treffen(d["schaden"] * f, von, "hohlladung", d["fahrzeug"] * f, pygame.Vector2(b.pos))
+            lz.treffen(d["schaden"] * f, von, d.get("art", "hohlladung"), d["fahrzeug"] * f, pygame.Vector2(b.pos))
             abschuss_buchen(von, lz.objekt, "heli_kanone" if art == "kanone_luft" else "heli_raketen", lebte)
             ort = pygame.Vector2(lz.jetzt)
             self.welt.explosion(ort, lz.objekt.ebene if hasattr(lz.objekt, "ebene") else b.ebene,

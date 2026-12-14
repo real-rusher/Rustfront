@@ -328,6 +328,14 @@ class GoapHirn(BotHirn):
         k = self.k
         nah = K.BOTS["blick_gefahr_nah"]
         gefahr = self._gefahr() if not self.innen.panik else None
+        naechster = self._naechster_bekannter() if gefahr is not None else None
+        if naechster is not None and k.pos.distance_to(naechster) < k.pos.distance_to(gefahr[0]) \
+                * K.BOTS["blick_naechster_anteil"]:
+            # Ein bekannter Gegner viel naeher als der zuletzt gesehene (seit
+            # 0.34.212, gemeldet: "Bots laufen auf Gegner zu, waehrend sie von
+            # ihnen weggedreht sind"): ihn im Blick - vorher blieb der Blick
+            # beim alten, und er ging dem gemeldeten mit dem Ruecken entgegen.
+            return naechster
         if gefahr is not None and gefahr[1] == k.ebene and k.pos.distance_to(gefahr[0]) > nah:
             return pygame.Vector2(gefahr[0])
         if self.innen.panik:
@@ -350,6 +358,25 @@ class GoapHirn(BotHirn):
         if erinnert is not None:
             return erinnert
         return super()._blick_ohne_ziel(will)
+
+    def _naechster_bekannter(self):
+        """Der naechste Gegner, den er kennt (selbst gesehen, vom Trupp gemeldet,
+        zugerufen) - frisch, auf seiner Ebene, naeher als blick_naechster."""
+        k = self.k
+        b = K.BOTS
+        jetzt = self.g.welt.zeit
+        orte = [ort for w, (ort, ebene, zeit) in self.gesehen.items()
+                if ebene == k.ebene and jetzt - zeit <= b["blick_gedaechtnis"] and kampffaehig(w)]
+        if self.trupp is not None:
+            orte += [ort for ort, ebene, w in self.trupp.feinde(k.ebene) if kampffaehig(w)]
+        orte += [ort for w, (ort, ebene, zeit) in self.zugerufen.items()
+                 if ebene == k.ebene and kampffaehig(w) and jetzt - zeit <= K.SPRECHEN["gedaechtnis"]]
+        bester, best_d = None, b["blick_naechster"]
+        for ort in orte:
+            d = k.pos.distance_to(ort)
+            if b["blick_gefahr_nah"] < d < best_d:
+                bester, best_d = pygame.Vector2(ort), d
+        return bester
 
     def _erinnerter_feind(self):
         """Die letzte Stelle des Gegners, den er zuletzt sah - auch wenn er fuer

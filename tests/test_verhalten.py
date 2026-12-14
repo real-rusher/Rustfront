@@ -483,6 +483,13 @@ def feuerschutz():
     # Feuerschutz, nicht das Fass (das prueft test_spiel, Abschnitt 0.34.170).
     alt_abprall = K.ZERSTOERUNG["fass_abprall"]
     K.ZERSTOERUNG["fass_abprall"] = 0.0
+    # Ebenso der Schwenk beim Flaechenfeuer (seit 0.34.212 hoechstens 12 Grad
+    # zu jeder Seite): der Gegner schwenkte damit anders ueber den Trupp, und
+    # der Ablauf von Seed 14 kippte (0,21 statt 0,89 Schuss je Sekunde) - auf
+    # zehn anderen Seeds aenderte der Winkel nichts. Ein Spieler schwenkt
+    # ohnehin nicht wie ein Bot; geprueft wird der Feuerschutz des Trupps.
+    alt_flaeche = K.BOTS["flaeche_winkel"]
+    K.BOTS["flaeche_winkel"] = 90.0
     try:
         for seed in SEEDS:
             tm = neu(seed)
@@ -535,6 +542,7 @@ def feuerschutz():
         K.WAFFEN["sturm"].clear()
         K.WAFFEN["sturm"].update(alt_sturm)
         K.ZERSTOERUNG["fass_abprall"] = alt_abprall
+        K.BOTS["flaeche_winkel"] = alt_flaeche
     pruef("Die anderen schiessen auf den, der den Retter bedroht (im Schnitt wenigstens 0,8 Schuss je Sekunde, keiner unter 0,3)",
           sum(je_s) / len(je_s) >= 0.8 and min(je_s) >= 0.3, str([round(x, 2) for x in je_s]))
     pruef("... er ist dabei meist niedergehalten (wenigstens 40 Prozent der Zeit)",

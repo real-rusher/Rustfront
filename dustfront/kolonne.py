@@ -720,16 +720,26 @@ class Kolonne:
         Schirm zu ihm weiter (KONTAKT). Trifft er wieder, haelt sie wieder."""
         treffer = self.__dict__.get("letzter_treffer", -1e9)
         seit = self.__dict__.get("vorbei_seit")
-        if sum(e["gewicht"] for e in vorn) > KO["halt_schwach"] or (seit is not None and treffer > seit):
-            self.vorbei_seit = None
-            return False
+        stark = sum(e["gewicht"] for e in vorn) > KO["halt_schwach"]
         if seit is not None:
+            if treffer > seit or (stark and not self.__dict__.get("vorbei_stark", False)):
+                self.vorbei_seit = None
+                return False
             return True
-        if (self.form == "halt" and jetzt - self.form_seit >= KO["halt_hoechstens"]
-                and jetzt - treffer >= KO["halt_ruhe"]):
-            self.vorbei_seit = jetzt
-            return True
-        return False
+        if self.form != "halt" or jetzt - self.form_seit < KO["halt_hoechstens"] \
+                or jetzt - treffer < KO["halt_ruhe"]:
+            return False
+        # Auch an einem starken Feind, der nichts tut (seit 0.34.212, gemeldet:
+        # "der Tross ist einfach stehen geblieben ... erst als ich mit dem
+        # Tragschrauber drueber geflogen bin, sind sie weitergefahren"): ein
+        # gelandeter Heli oder ein stiller Wagen vorn hielt die Kolonne ewig
+        # an - im HALT gibt es keinen Gegenstoss. Nach halt_lang s ohne Treffer
+        # zieht sie unter Schirm weiter; trifft er wieder, haelt sie wieder.
+        if stark and (jetzt - self.form_seit < KO["halt_lang"] or jetzt - treffer < KO["halt_lang"]):
+            return False
+        self.vorbei_seit = jetzt
+        self.vorbei_stark = stark
+        return True
 
     def _vor_dem_kopf(self, ort) -> bool:
         """Steht der Feind vorn auf dem Weg (nicht neben der Reihe)?"""

@@ -6557,11 +6557,13 @@ _st71.winkel = 0.0
 _sch71 = _tm71.puppe_setzen(_st71.pos + pygame.Vector2(100, 0), 0, {"anzahl": 1, "streuung": 0, "team": 0})
 _sch71 = _sch71[0] if isinstance(_sch71, list) else _sch71
 _st71.leben = _st71.max_leben
-_st71.schaden(40.0, None, _sch71)
+# Seit 0.34.212 sagt der Treffer, woher er kommt (schild_von, nur Geradeaus-
+# Treffer); ohne das haelt das Schild nichts.
+_st71.schaden(40.0, None, _sch71, schild_von=_sch71.pos)
 _vorn71 = _st71.max_leben - _st71.leben
 _st71.leben = _st71.max_leben
 _st71.winkel = 180.0
-_st71.schaden(40.0, None, _sch71)
+_st71.schaden(40.0, None, _sch71, schild_von=_sch71.pos)
 _hinten71 = _st71.max_leben - _st71.leben
 pruef("Das Schild haelt ab, was von vorn kommt, von hinten nicht",
       _vorn71 < 40.0 * 0.3 and _hinten71 > 30.0, "%.0f / %.0f" % (_vorn71, _hinten71))
@@ -15636,7 +15638,8 @@ _gg177 = _tm.bot_setzen(_st177.pos + pygame.Vector2(80, 0), 0, {"team": 1})
 _st177.winkel = 0.0
 _st177.unverwundbar = 0.0
 _st177.leben = 100.0
-_st177.schaden(40.0, None, _gg177)
+# Seit 0.34.212 sagt der Treffer, woher er kommt (sonst haelt der Schild nicht).
+_st177.schaden(40.0, None, _gg177, schild_von=_gg177.pos)
 pruef("Schildtraeger: von vorn kommen nur noch 7 % an (war 15 %)",
       abs((100.0 - _st177.leben) - 40.0 * 0.07) < 1e-6 and K.SCHILD["anteil"] == 0.07,
       "%.2f" % (100.0 - _st177.leben))
@@ -27620,8 +27623,21 @@ _r197d = _halt197(1, _hh197 - 1.0, _ru197 + 1.0)
 pruef("Erst %.0f s HALT: sie wartet noch (HALT)" % (_hh197 - 1.0), _r197d[0] == "halt", str(_r197d))
 _r197e = _halt197(1, _hh197 + 5.0, _ru197 - 1.0)
 pruef("Der Mann hat eben noch getroffen: sie wartet (HALT)", _r197e[0] == "halt", str(_r197e))
-_r197f = _halt197(2, _hh197 + 30.0, 60.0)
-pruef("Zwei Mann vorn: auch nach langem HALT kein Vorbeifahren", _r197f[0] == "halt", str(_r197f))
+# Seit 0.34.212 (gemeldet: "der Tross ist einfach stehen geblieben, obwohl
+# nichts im Weg war"): auch an zwei Mann vorbei, aber erst nach halt_lang s
+# HALT ohne Treffer - vorher wartet sie wie bisher.
+_hl197 = _KK197["halt_lang"]
+_r197f = _halt197(2, _hl197 - 1.0, 60.0)
+pruef("Zwei Mann vorn: unter %.0f s HALT kein Vorbeifahren" % _hl197, _r197f[0] == "halt", str(_r197f))
+_r197h = _halt197(2, _hl197 + 1.0, _hl197 - 1.0)
+pruef("... auch nicht, wenn einer vor weniger als %.0f s traf" % _hl197, _r197h[0] == "halt", str(_r197h))
+_r197i = _halt197(2, _hl197 + 1.0, _hl197 + 1.0)
+pruef("... nach %.0f s HALT ohne Treffer zieht sie aber vorbei (kein ewiges HALT)" % _hl197,
+      _r197i[0] == "kontakt" and _r197i[1].startswith("VORBEI") and _k197.vorbei_stark, str(_r197i))
+_k197.form, _k197.form_seit = "kontakt", _j197
+_r197j = _k197._form_wunsch(_j197 + 1.0)
+pruef("... und bleibt dabei (KONTAKT), solange keiner trifft", _r197j[0] == "kontakt", str(_r197j))
+_k197.vorbei_stark = False
 _k197.lage = {}
 _k197.form, _k197.vorbei_seit = "kontakt", _j197
 _r197g = _k197._form_wunsch(_j197)
@@ -28088,7 +28104,9 @@ try:
           and len(_bilder202) == 2, str(_bilder202))
     _sd202.lebt = False
 
-    # Bots meiden den ganzen Draht, nicht nur seine Mitte.
+    # Seit 0.34.212 (gewuenscht: "Bots ... Sprengfallen komplett zu avoiden
+    # ... mach das einfach raus") meiden Bots eine liegende Falle nicht mehr,
+    # auch eine sichtbare nicht - nur eine, die schon zischt.
     _sd2_202 = _tm202.ausruestung_setzen("SPRENGFALLE (DRAHT)", _ort202, 0, {"team": 1, "winkel": 0.0})[0]
     _sd2_202.zeigen_rest = 5.0
     _sd2_202.schritt(1 / 120)
@@ -28096,9 +28114,13 @@ try:
     _bot202 = _bot202[0] if isinstance(_bot202, list) else _bot202
     _gef202 = _bot202.hirn._gefahren_sammeln()
     _a2_202, _e2_202 = _sd2_202.draht_enden()
-    pruef("Bots meiden den Stolperdraht auch an seinen Enden",
-          any(o_.distance_to(_a2_202) < 2 for o_, _r in _gef202)
-          and any(o_.distance_to(_e2_202) < 2 for o_, _r in _gef202), str(len(_gef202)))
+    pruef("Bots meiden eine liegende Falle nicht mehr (0.34.212), auch sichtbar nicht",
+          not any(o_.distance_to(_sd2_202.pos) < 60 for o_, _r in _gef202), str(len(_gef202)))
+    _sd2_202.zuendet = 0.5
+    _gef202 = _bot202.hirn._gefahren_sammeln()
+    pruef("... eine zischende aber wie eine Granate",
+          any(o_.distance_to(_sd2_202.pos) < 2 for o_, _r in _gef202), str(len(_gef202)))
+    _sd2_202.zuendet = -1.0
     _sd2_202.lebt = False
     _bot202.lebt = False
 
@@ -30389,6 +30411,153 @@ pruef("... und die Markierung der Mannschaft liegt obendrauf", len(_mark211) == 
       str(sorted(set(_AF210.waehlbar()) - set(_mark211))))
 _AF210.PROBE.update(ghillie_alle=False)
 
+
+print("\n-- 0.34.212: Sicht im Fahrzeug, Heli-Raketen gegen Panzer, Schild nur von vorn, Match-Test")
+import random
+import types
+from dustfront import bots as _BO212, fahrzeug as _FZ212, testmodus as _TM212
+from dustfront.world import freier_punkt as _fp212
+# Gemeldet: "Die Sicht der Bots in Fahrzeugen scheint extrem gross ... wenn
+# sie groesser ist als die von Spielern, mach sie kleiner."
+_zu_weit212 = []
+for _art212 in K.BOTS["fahren"]["sicht"]:
+    _b212 = _FZ212.neu(_art212, pygame.Vector2(500, 500), 0, 0.0)
+    _boden212 = _BO212.sicht_wie_spieler(_b212)
+    _spieler212 = K.GAME_W / 2.0 * K.ZOOM["klar"]
+    if (_boden212 > _spieler212 + 0.01 and _art212 not in ("funkwagen",)) or _boden212 < _spieler212 - 0.01:
+        _zu_weit212.append((_art212, _boden212))
+pruef("Am Boden sieht ein Bot in jedem Fahrzeug so weit wie ein Spieler (halbe Bildbreite bis zum Nebel, 560 px)",
+      not _zu_weit212 and abs(_spieler212 - 560.0) < 0.01, str(_zu_weit212))
+_kh212 = _FZ212.neu("kampfheli", pygame.Vector2(500, 500), 0, 0.0)
+_kh212.luft, _kh212.hoehe = True, 60.0
+pruef("... in der Luft so viel weiter, wie der Spieler herauszoomt (Kampfheli)",
+      abs(_BO212.sicht_wie_spieler(_kh212)
+          - K.GAME_W / 2.0 * K.ZOOM["fahrzeug"]["kampfheli"][1]) < 0.01,
+      "%.0f" % _BO212.sicht_wie_spieler(_kh212))
+pruef("Der Panzer sah 720 px weit, jetzt hoechstens wie ein Spieler",
+      min(K.BOTS["fahren"]["sicht"]["panzer"], _BO212.sicht_wie_spieler(_FZ212.neu("panzer", pygame.Vector2(0, 0), 0)))
+      <= K.GAME_W / 2.0 * K.ZOOM["klar"] + 0.01)
+
+# Gemeldet: "Macht diese Rockets, die man im Heli mit Rechtsklick schiesst,
+# deutlich schwaecher gegen Panzerung. Ihren normalen Damage musst du nicht aendern."
+_tm212 = _TM212.Testmodus(app, karte="staubtal")
+_rn212 = random.Random(212)
+_ort212 = _fp212(_tm212.welt, 0, _rn212)
+_pz212 = _tm212.fahrzeug_setzen("panzer", pygame.Vector2(_ort212), 0, {"winkel": 0})
+_tm212.schritt(K.FIXED_DT)
+_r212 = K.KAMPFHELI["raketen"]
+
+
+def _rakete212(art_):
+    _pz212.leben = _pz212.max_leben
+    _tm212.flaechenschaden(pygame.Vector2(_pz212.pos) + pygame.Vector2(30, 0), 0, _r212["radius"],
+                           _r212["schaden"], _r212["fahrzeug"], None, "heli_raketen", art=art_)
+    return _pz212.max_leben - _pz212.leben
+
+
+_jetzt212, _alt212 = _rakete212(_r212["art"]), _rakete212("hohlladung")
+pruef("Heli-Raketen sind Sprengkoepfe (K.KAMPFHELI raketen art)", _r212["art"] == "spreng")
+pruef("Am Panzer machen sie hoechstens 40 Prozent von vorher", 0.0 < _jetzt212 <= 0.4 * _alt212,
+      "%.1f statt %.1f" % (_jetzt212, _alt212))
+pruef("... ihr Schaden an Leuten bleibt (55)", _r212["schaden"] == 55.0)
+_pz212.lebt = False
+
+# Gemeldet: "Das Schild schuetzt gerade gegen fast alles ... Artillerie,
+# Raketen, Granatwerfer ... gegen Sachen von oben soll es nicht schuetzen."
+_st212 = _tm212.schildtraeger_setzen(pygame.Vector2(_ort212) + pygame.Vector2(0, 200), 0, {"team": 1})
+_st212.winkel = 0.0
+_vorn212 = _st212.pos + pygame.Vector2(100, 0)
+_hinten212 = _st212.pos - pygame.Vector2(100, 0)
+
+
+def _schild212(art_, herkunft_, von_ort_=None):
+    _st212.leben = _st212.max_leben = 10000.0
+    von_ = types.SimpleNamespace(pos=pygame.Vector2(von_ort_ if von_ort_ is not None else herkunft_), team=0)
+    EN.schaden_an(_st212, 100.0, None, von_, art_, herkunft_, waffe="sturm")
+    return _st212.max_leben - _st212.leben
+
+
+pruef("Eine Kugel von vorn haelt es ab", _schild212("kugel", _vorn212) < 100.0 * 0.3)
+pruef("Eine Explosion von vorn (Artillerie, Granatwerfer) geht durch", abs(_schild212("spreng", _vorn212) - 100.0) < 0.01)
+pruef("Eine Rakete von vorn (Hohlladung) geht durch", abs(_schild212("hohlladung", _vorn212) - 100.0) < 0.01)
+pruef("Feuer geht durch", abs(_schild212("feuer", _vorn212) - 100.0) < 0.01)
+pruef("Es zaehlt, woher die Kugel kommt, nicht wo der Schuetze steht (Abpraller von hinten)",
+      abs(_schild212("kugel", _hinten212, _vorn212) - 100.0) < 0.01)
+pruef("Ein Schlag von vorn haelt es ab", _schild212("nahkampf", _vorn212) < 100.0 * 0.3)
+# Gemeldet: "Bots laufen auf Gegner zu, waehrend sie von ihnen weggedreht
+# sind. Und direkt vor Gegnern diesen Schwenk hin und her."
+_bt212 = _tm212.bot_setzen(pygame.Vector2(_ort212) + pygame.Vector2(0, -200), 0, {"team": 0, "hirn": "goap"})
+_bt212 = _bt212[0] if isinstance(_bt212, list) else _bt212
+_fern212 = _tm212.bot_setzen(_bt212.pos + pygame.Vector2(-420, 0), 0, {"team": 1})
+_fern212 = _fern212[0] if isinstance(_fern212, list) else _fern212
+_nah212 = _tm212.bot_setzen(_bt212.pos + pygame.Vector2(160, 0), 0, {"team": 1})
+_nah212 = _nah212[0] if isinstance(_nah212, list) else _nah212
+_h212 = _bt212.hirn
+_h212.ziel = None
+_h212.gesehen = {_fern212: (pygame.Vector2(_fern212.pos), 0, _tm212.welt.zeit)}
+_h212.zugerufen = {_nah212: (pygame.Vector2(_nah212.pos), 0, _tm212.welt.zeit)}
+_blick212 = _h212._blick_ohne_ziel(pygame.Vector2(1, 0))
+pruef("Ohne Ziel schaut ein Bot zum gemeldeten Gegner, der viel naeher ist (nicht zum alten weit hinten)",
+      _blick212 is not None and _blick212.distance_to(_nah212.pos) < 2.0, str(_blick212))
+_h212.zugerufen = {}
+_blick212b = _h212._blick_ohne_ziel(pygame.Vector2(1, 0))
+pruef("... ohne ihn wie bisher zum zuletzt gesehenen",
+      _blick212b is not None and _blick212b.distance_to(_fern212.pos) < 2.0, str(_blick212b))
+pruef("Flaechenfeuer erst ab K.BOTS flaeche_ab, der Schwenk hoechstens flaeche_winkel Grad",
+      K.BOTS["flaeche_ab"] >= 120.0 and K.BOTS["flaeche_winkel"] <= 20.0)
+_tm212.verlassen()
+
+# Gewuenscht: "einen Testmodus fuer Matches ... Punkte zaehlen nicht, das
+# Match laeuft endlos, ausser es hat ein eigenes Ende wie Ueberfall ... Bots
+# gegen Bots zuschauen".
+pruef("Jede Spielart ausser der Lobby ist als Match waehlbar",
+      set(_TM212.match_arten()) == {m_ for m_ in K.MODI if not K.MODI[m_].get("lobby")})
+pruef("UEBERFALL laeuft auf der Heerstrasse, TEAM auf der jetzigen Karte",
+      _TM212.match_karte("ueberfall") == K.UEBERFALL["karte"] and _TM212.match_karte("team", "staubtal") == "staubtal")
+_mt212 = _TM212.Testmodus(app, karte="staubtal", zustand={"match": "huegel"})
+for _ in range(int(3.0 / K.FIXED_DT)):
+    _mt212.schritt(K.FIXED_DT)
+_teams212 = sorted(k_.team for k_ in _mt212._bots())
+pruef("Match-Test HUEGEL: die Regeln der Spielart, Bots in beiden Mannschaften, der Beobachter nicht dabei",
+      _mt212.modus == "huegel" and _mt212.regeln.get("zone") and _teams212.count(0) > 0 and _teams212.count(1) > 0
+      and _mt212._geist not in _mt212.kaempfer.values(), "%s %s" % (_mt212.modus, _teams212))
+pruef("... die Regeln sind eine Kopie (K.MODI bleibt)", _mt212.regeln is not K.MODI["huegel"])
+_mt212.zone_stand[0] = 1e9
+_mt212.sieger_team = 0
+_mt212._runde_beenden(gewonnen=True)
+pruef("Der volle Kreis beendet nichts: Punkte zaehlen nicht, der Stand faengt von vorn an",
+      not _mt212.vorbei and max(_mt212.zone_stand) == 0.0 and _mt212._match_neu_rest < 0.0,
+      str(_mt212.zone_stand))
+_mt212.teampunkte[1] = 999
+_mt212._ende_pruefen(1.0)
+pruef("... auch Abschuesse und Zeit beenden kein Match (_ende_pruefen)", not _mt212.vorbei)
+_zeilen212 = [z_[0] for z_ in _mt212._menue_zeilen()]
+pruef("Testmenue: MATCH und BOTS IM MATCH im Bereich SPIEL",
+      "match" in _zeilen212 and "match_bots" in _zeilen212
+      and _mt212._menue_bereich_von("match") == _mt212._menue_bereich_von("karte"))
+_mt212.menue_wirken("match_bots", 1)
+_mt212._bots_fuehren(0.0, sofort=True)
+pruef("BOTS IM MATCH gilt sofort", len(_mt212._bots()) == _mt212.match_bots > K.TESTMODUS["match"]["bots"],
+      "%d / %d" % (len(_mt212._bots()), _mt212.match_bots))
+_wahl212 = _mt212._match_wahl
+_mt212.menue_wirken("match", 1)
+pruef("Die Pfeile waehlen die naechste Spielart (ENTER startet)", _mt212._match_wahl != _wahl212
+      and _mt212.match == "huegel")
+_z212 = _mt212.zustand()
+pruef("Das Match ueberlebt NEU LADEN (zustand)", _z212.get("match") == "huegel"
+      and _z212.get("match_bots") == _mt212.match_bots)
+_mt212.verlassen()
+_mu212 = _TM212.Testmodus(app, karte=_TM212.match_karte("ueberfall"), zustand={"match": "ueberfall"})
+for _ in range(int(2.0 / K.FIXED_DT)):
+    _mu212.schritt(K.FIXED_DT)
+pruef("Match-Test UEBERFALL: die Kolonne rueckt an, ROT bekommt Bots",
+      "uf_kolonne" in _mu212.__dict__ and any(k_.team == 0 for k_ in _mu212._bots()))
+_mu212._uf_ende(False, "DIE KOLONNE HAT DAS DEPOT ERREICHT")
+pruef("Ein eigenes Ende beendet das Match - und es beginnt nach einer Weile neu",
+      _mu212.vorbei and 0.0 < _mu212._match_neu_rest <= K.TESTMODUS["match"]["neustart"])
+_mu212.verlassen()
+pruef("Testmodus ohne Match bleibt TEAM ohne Bots aus dem Nichts",
+      _TM212.match_eigenes_ende("ueberfall") and not _TM212.match_eigenes_ende("team"))
 
 print()
 print("FEHLER:", fails or "keine")

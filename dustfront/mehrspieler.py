@@ -330,7 +330,8 @@ class Kaempfer(Spieler):
         finally:
             self.__dict__.pop("_ungeschuetzt", None)
 
-    def schaden(self, menge, schub=None, von=None, durch: float = 0.0) -> None:
+    def schaden(self, menge, schub=None, von=None, durch: float = 0.0,
+                schild_von=None) -> None:
         # Wer in einem Fahrzeug sitzt, nimmt keinen Schaden (seit 0.34.77,
         # K.FAHRZEUG["fahrer_geschuetzt"]) - ausser beim Sturz (sturz_schaden).
         ungeschuetzt = self.__dict__.get("_ungeschuetzt", False)
@@ -347,10 +348,13 @@ class Kaempfer(Spieler):
         if seele is not None and menge > 0:
             seele.getroffen(von)          # Modus MENSCH der Armeen (seit 0.34.161, seele.py)
         # Das Schild (seit 0.34.71, K.SCHILD): was aus der Richtung kommt,
-        # in die er schaut, haelt es zum groessten Teil ab.
-        if getattr(self, "schild", False) and von is not None and von is not self \
+        # in die er schaut, haelt es zum groessten Teil ab. Seit 0.34.212 nur
+        # ein Treffer, der geradeaus kommt (`schild_von`: woher das Geschoss
+        # flog, entities.schaden_an) - keine Explosion, kein Feuer, nichts von
+        # oben, und nicht mehr alles, was ein Gegner vorn ausloest.
+        if getattr(self, "schild", False) and schild_von is not None and von is not self \
                 and not self.am_boden and self.welt is not None:
-            weg = pygame.Vector2(getattr(von, "pos", self.pos)) - self.pos
+            weg = pygame.Vector2(schild_von) - self.pos
             if weg.length_squared() > 1.0:
                 ab = abs((math.degrees(math.atan2(weg.y, weg.x)) - self.winkel + 180) % 360 - 180)
                 if ab <= K.SCHILD["winkel"] and durch > K.SCHILD["anteil"]:

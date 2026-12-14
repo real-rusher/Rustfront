@@ -82,6 +82,32 @@ def verfuegbar() -> bool:
     return True
 
 
+# ── Match-Test (seit 0.34.212) ────────────────────────────────────
+# Gewuenscht: "einen Testmodus fuer Matches - Punkte zaehlen nicht, das Match
+# laeuft endlos, ausser es hat ein eigenes Ende wie Ueberfall ... jede
+# Match-Art testbar, mit der Testmodus-Ansicht ... Bots gegen Bots zuschauen".
+def match_arten() -> list:
+    """Die Spielarten, die man im Testmodus als Match laufen lassen kann."""
+    return [m for m in K.MODI if not K.MODI[m].get("lobby")]
+
+
+def match_eigenes_ende(modus: str) -> bool:
+    """Endet diese Spielart an ihrem Ziel (Kolonne im Depot, Masten weg,
+    Wagen am Ziel, gerettet)? Dann endet auch der Match-Test - und beginnt
+    neu. Alles nach Punkten, Abschuessen oder Zeit laeuft endlos."""
+    return bool(K.MODI.get(modus, {}).get("eigenes_ende")) or modus in K.TESTMODUS["match"]["auch_ende"]
+
+
+def match_karte(modus: str, jetzt: str = "") -> str:
+    """Die Karte fuer ein Match dieser Spielart: die jetzige, wenn sie passt,
+    sonst die, fuer die die Spielart gebaut ist (wie die Lobby, regeln.py)."""
+    from . import regeln as regel_modul
+    d = {"modus": modus}
+    if jetzt and jetzt in regel_modul._karten_passend(d, None):
+        return jetzt
+    return regel_modul._karte_wechsel(d, None) or "staubtal"
+
+
 # ══════════════════════════════════════════════════════════════════
 # Der Ziffernblock
 # ══════════════════════════════════════════════════════════════════
@@ -696,13 +722,15 @@ def _aufhelfen_einmal(k) -> None:
         hirn.abstand_mehr = v["danach_abstand"]
 
 
-def _schaden_mit_gott(k, menge, schub=None, von=None):
+def _schaden_mit_gott(k, menge, schub=None, von=None, **schild):
     """Statt Kaempfer.schaden, solange der Testmodus die Figur steuert:
-    UNSTERBLICH laesst das Leben nie unter 1 fallen."""
+    UNSTERBLICH laesst das Leben nie unter 1 fallen. `schild` (durch,
+    schild_von) geht weiter - mit einem Schild in der Hand gab es sonst einen
+    Fehler beim ersten Treffer (seit 0.34.212)."""
     tm = getattr(k, "_testmodus", None)
     if tm is not None and tm.ich is k and not tm.beobachter and "unsterblich" in tm.gott:
         menge = min(float(menge), max(0.0, k.leben - 1.0))
-    type(k).schaden(k, menge, schub, von)
+    type(k).schaden(k, menge, schub, von, **schild)
 
 
 class _TestAnzeige(Anzeige):
@@ -853,10 +881,23 @@ class Testmodus(Gefecht):
                 continue
         if wirt is None:
             raise OSError("Kein freier Port fuer den Testmodus")
-        super().__init__(app, "BEOBACHTER", gastgeber=wirt, modus="team",
+        # Ein Match (seit 0.34.212): die Spielart mit ihren Zielen, Bots fuellen
+        # die Mannschaften - der Beobachter schaut zu. Ohne: TEAM wie bisher.
+        self.match = str(z.get("match", "") or "")
+        if self.match not in match_arten():
+            self.match = ""
+        self._match_wahl = self.match or str(z.get("match_wahl", "") or "")
+        self._match_neu_rest = -1.0
+        self.match_bots = int(z.get("match_bots", K.TESTMODUS["match"]["bots"]))
+        regeln = {"bots": 0, "schutz": False}
+        if self.match:
+            # Ohne Menschen: in UEBERFALL und STELLUNG stellt ROT nur Kameraden
+            # (K.UEBERFALL kameraden) - im Match-Test die Haelfte der Bots.
+            regeln.update(bots=self.match_bots, kameraden_zahl=max(1, self.match_bots // 2))
+        super().__init__(app, "BEOBACHTER", gastgeber=wirt, modus=self.match or "team",
                          karte=karte, lobby=False, heimkehr=False,
                          passwort="%08x" % random.getrandbits(32),
-                         regeln={"bots": 0, "schutz": False})
+                         regeln=regeln)
         # Der Beobachter: aus Welt und Kaempferliste heraus (siehe oben).
         self._geist = self.ich
         self.kaempfer.pop(self._geist.nummer, None)
@@ -870,6 +911,10 @@ class Testmodus(Gefecht):
         if self.bildrate_nr:
             self.bildrate_anwenden()        # ueber einen Kartenwechsel hinweg
         self.melde("TESTMODUS - ZIFFERNBLOCK STEUERT, ESC FÜR DAS MENÜ")
+        if self.match:
+            self.melde("MATCH-TEST: %s - BOTS GEGEN BOTS, %s" % (
+                K.MODI[self.match]["name"],
+                "ENDET AM ZIEL, DANN NEU" if match_eigenes_ende(self.match) else "ENDLOS, PUNKTE ZÄHLEN NICHT"))
 
     # ── Was ein Test nicht tut ─────────────────────────────────────
     def _start_masken(self) -> None:
@@ -885,13 +930,60 @@ class Testmodus(Gefecht):
         pass
 
     def _bots_fuehren(self, dt: float, sofort: bool = False) -> None:
-        """Bots kommen nur aus dem Spawner."""
+        """Bots kommen nur aus dem Spawner - im Match-Test fuellen sie die
+        Mannschaften wie in einer Runde."""
+        if self.match:
+            super()._bots_fuehren(dt, sofort)
+
+    @property
+    def bots_aktiv(self) -> bool:
+        """Im Match-Test spielen Bots in jeder Spielart (auch PVE und
+        EVAKUIERUNG, wo sonst nur Menschen gegen Zombies stehen)."""
+        if getattr(self, "match", ""):
+            return not self.in_lobby
+        return Gefecht.bots_aktiv.fget(self)
+
+    def match_bots_setzen(self, n: int) -> None:
+        """BOTS IM MATCH (Testmenue): gilt sofort, _bots_fuehren gleicht an."""
+        self.match_bots = max(2, int(n))
+        rw = getattr(self, "regelwerk", None)
+        if rw is not None:
+            rw["bots"] = self.match_bots
+            rw["kameraden_zahl"] = max(1, self.match_bots // 2)
+        self._bots_rest = 0.0
 
     def _ende_pruefen(self, dt: float) -> None:
-        pass
+        """Nach Abschuessen oder Zeit endet nichts, auch kein Match-Test."""
 
     def _runden(self, dt: float) -> None:
-        pass
+        if self.match:
+            super()._runden(dt)          # VERSUS: Runde um Runde, nur ohne Sieger
+
+    def _runde_beenden(self, gewonnen: bool) -> None:
+        """Im Match-Test: ein eigenes Ziel (UEBERFALL ...) beendet das Match
+        - gemeldet, nichts gebucht, nach einer Weile neu. Ein Punktestand
+        (Kreis, Runden, Mechkoenig ...) beendet nichts: er faengt von vorn an."""
+        if not self.match:
+            super()._runde_beenden(gewonnen)
+            return
+        sieger = getattr(self, "sieger_team", -1)
+        namen = K.TEAMS["namen"]
+        wer = namen[sieger] if 0 <= sieger < len(namen) else ("GEWONNEN" if gewonnen else "VERLOREN")
+        if match_eigenes_ende(self.match):
+            # vorbei haelt die Spielart an (ihre Schritte fragen es); gebucht
+            # wird nichts, keine Bestenliste, keine Partiekennung.
+            self.vorbei = True
+            self.gewonnen = bool(gewonnen)
+            self.endwerte = self._mvp_werte()
+            self.liste = self._endstand()
+            self._match_neu_rest = float(K.TESTMODUS["match"]["neustart"])
+            self.melde("MATCH VORBEI: %s - NEUSTART IN %d S" % (wer, int(self._match_neu_rest)))
+            return
+        self.melde("%s HÄTTE GEWONNEN - PUNKTE ZÄHLEN NICHT, ES GEHT WEITER" % wer)
+        self.teampunkte = [0 for _ in self.teampunkte]
+        if getattr(self, "zone_stand", None):
+            self.zone_stand = [0.0 for _ in self.zone_stand]
+        self.sieger_team = -1
 
     def _wellen(self, dt: float) -> None:
         if self.wellen_an:
@@ -956,8 +1048,12 @@ class Testmodus(Gefecht):
 
     def _regeln_setzen(self, d: dict) -> None:
         """Wie ein TEAM-Gefecht, aber mit Gegnern und ohne Kreis, bis einer
-        gesetzt wird. Eine eigene Kopie: K.MODI selbst bleibt unberuehrt."""
+        gesetzt wird. Eine eigene Kopie: K.MODI selbst bleibt unberuehrt.
+        Im Match-Test die Regeln der Spielart (auch als Kopie)."""
         super()._regeln_setzen(d)
+        if getattr(self, "match", ""):
+            self.regeln = dict(K.MODI[self.match])
+            return
         self.regeln = dict(K.MODI["team"])
         self.regeln.update(gegner=True, zone=bool(getattr(self, "_zone_an", False)))
 
@@ -1060,6 +1156,10 @@ class Testmodus(Gefecht):
                                          K.TESTMODUS["einzelschritt"]))
         super().schritt(dt)
         self._gott_anwenden()
+        if self._match_neu_rest >= 0.0:
+            self._match_neu_rest -= dt
+            if self._match_neu_rest < 0.0:
+                self.karte_laden(self.karte)     # dasselbe Match noch einmal
 
     def _fern_menschen(self) -> list:
         # Zielpuppen sind keine Menschen (seit 0.34.142): nur die Figur, die
@@ -2338,7 +2438,7 @@ class Testmodus(Gefecht):
     # Zeilen des gewaehlten, mit Luft dazwischen.
     MENUE = pygame.Rect(92, 12, 456, 336)
     MENUE_BEREICHE = (
-        ("SPIEL", ("karte", "neu", "respawn", "wieder", "heilen", "einstellungen", "hauptmenue")),
+        ("SPIEL", ("karte", "match", "match_bots", "neu", "respawn", "wieder", "heilen", "einstellungen", "hauptmenue")),
         ("ZEIT / ANSICHT", ("zeit", "faktor", "flug", "info", "sauber", "runde", "karte_alles",
                             "nebel", "fernglas", "wasser", "ruecken", "bildrate", "blend", "ruckeln")),
         ("GOTT", ("gott:",)),
@@ -2584,6 +2684,9 @@ class Testmodus(Gefecht):
         karte = self._karten()[self._karte_nr()]
         raus = [
             ("karte", "KARTE (ENTER LÄDT)", (karte or "testkarte").upper()),
+            # Seit 0.34.212: ein Match zum Zuschauen (PFEILE: Spielart, ENTER: starten).
+            ("match", "MATCH (ENTER STARTET)", self._match_text()),
+            ("match_bots", "BOTS IM MATCH", "%d%s" % (self.match_bots, "" if self.match else " (BEIM START)")),
             ("neu", "NEU LADEN", ""),
             # Seit 0.34.129: wie RESPAWN im Escape-Menue einer Runde, fuer die
             # gesteuerte Figur (am Boden: R halten gibt auf).
@@ -2697,7 +2800,8 @@ class Testmodus(Gefecht):
                     bot_uebermut=self.bot_uebermut, bildrate_nr=self.bildrate_nr,
                     bots_vielfalt=self.bots_vielfalt, panzerjaeger_an=self.panzerjaeger_an,
                     vorstoss_an=self.vorstoss_an, front_test=self.front_test,
-                    sp_werte=self._sp_werte, sp_nr=self._sp_nr)
+                    sp_werte=self._sp_werte, sp_nr=self._sp_nr,
+                    match=self.match, match_wahl=self._match_wahl, match_bots=self.match_bots)
 
     def _bildrate_text(self) -> str:
         wert = K.TESTMODUS["bildraten"][self.bildrate_nr]
@@ -2868,6 +2972,19 @@ class Testmodus(Gefecht):
             else:
                 self._kante_nr = self.__dict__.get("_kante_nr", 0) + schritt
             return
+        if schluessel == "match":
+            arten = [""] + match_arten()
+            wahl = self._match_wahl if self._match_wahl in arten else ""
+            if ausloesen:
+                self.match_starten(wahl)
+            else:
+                self._match_wahl = arten[(arten.index(wahl) + schritt) % len(arten)]
+            return
+        if schluessel == "match_bots":
+            zahlen = list(K.TESTMODUS["match"]["bot_zahlen"])
+            nr = min(range(len(zahlen)), key=lambda i: abs(zahlen[i] - self.match_bots))
+            self.match_bots_setzen(zahlen[(nr + schritt) % len(zahlen)])
+            return
         if schluessel == "karte":
             karten = self._karten()
             if ausloesen:
@@ -3022,6 +3139,21 @@ class Testmodus(Gefecht):
             self.app.schieben(Einstellungen(self.app))
         elif schluessel == "hauptmenue" and ausloesen:
             self.app.laeuft = False
+
+    def _match_text(self) -> str:
+        wahl = self._match_wahl if self._match_wahl in match_arten() else ""
+        name = K.MODI[wahl]["name"] if wahl else "AUS"
+        if self.match and wahl == self.match:
+            return "LÄUFT: " + name
+        return name
+
+    def match_starten(self, modus: str) -> None:
+        """Ein Match-Test dieser Spielart (leer: zurueck zum gewohnten
+        Testmodus) - auf ihrer Karte, mit allen Einstellungen."""
+        self._match_wahl = modus
+        self.match = modus
+        karte = match_karte(modus, self.karte) if modus else self.karte
+        self.karte_laden(karte)
 
     def karte_laden(self, karte: str) -> None:
         """Eine andere Karte (oder dieselbe frisch): ein neuer Testmodus mit

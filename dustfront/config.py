@@ -1644,6 +1644,9 @@ KOLONNE = dict(
     # an) und trifft er seit halt_ruhe s keinen, faehrt die Kolonne nach
     # halt_hoechstens s HALT unter Schirm an ihm vorbei.
     halt_hoechstens=6.0, halt_ruhe=3.0, halt_schwach=1.5,
+    # Seit 0.34.212: auch an einem staerkeren Feind vorbei, wenn er so lange
+    # keinen trifft (gemeldet: Tross stand ohne Grund, bis ein Heli darueberflog).
+    halt_lang=12.0,
     igel_ring=(170.0, 270.0),  # Fahrzeuge, Leute: so weit um die Ziele im Igel
     igel_ziele=62.0,           # ... und die Ziele selbst so weit um die Mitte (im Dreieck)
     dehnung_feuer=1.7,         # unter Artillerie oder aus der Luft: so weit auseinander
@@ -3215,6 +3218,10 @@ KAMPFHELI = dict(
     raketen=dict(salve=4, salve_takt=0.09, takt=0.9, reichweite=820.0, min_weite=140.0,
                  tempo=760.0, bogen=8.0, streuung=3.0, weite_streuung=0.06,
                  radius=42.0, schaden=55.0, fahrzeug=45.0, magazin=24,
+             # Schadensart am Blech (seit 0.34.212, gemeldet: "deutlich
+             # schwaecher gegen Panzerung"): Sprengkoepfe statt Hohlladung -
+             # am Panzer ein Drittel, gegen Leute unveraendert (K.PANZERUNG).
+             art="spreng",
                  nachladen_luft=2.2, nachladen_boden=0.3),
     # [F] Lenkraketen auf das Fahrzeug unter dem Zeiger (oder nahe daran:
     # `fang` Pixel); ohne Fahrzeug auf den Boden am Zeiger. Sie fliegen
@@ -3960,6 +3967,10 @@ BOTS = dict(
     # Seit 0.34.207 0.7 statt 1.6 (gemeldet: Bots "schwingen" die Waffe hin
     # und her) - und nur ueber Gegner, die er gerade sieht.
     flaeche_schwenk=0.7,      # so schnell schwenkt er beim Flaechenfeuer hin und her (1/s)
+    # Seit 0.34.212 (gemeldet: "direkt vor Gegnern diesen Schwenk hin und
+    # her"): Flaechenfeuer erst ab flaeche_ab px, und der Schwenk hoechstens
+    # flaeche_winkel Grad zu jeder Seite.
+    flaeche_ab=180.0, flaeche_winkel=12.0,
     still_beim_schiessen=0.45,  # so oft bleibt er beim Schiessen stehen
     gehoer=460.0,             # Schuesse in dieser Entfernung hoert er
     gehoer_knall=820.0,       # Explosionen (seit 0.34.38)
@@ -3978,6 +3989,11 @@ BOTS = dict(
     schutz_fremd=120.0,       # ... und so weit weg von den eigenen Leuten (px)
     schutz_hoeren=2.0,        # so frisch muss ein gehoerter Schuss sein, damit er dorthin niederhaelt (s)
     blick_gefahr_nah=30.0,    # naeher als so viel: nicht zur Gefahr schauen, der Winkel springt sonst (px, 0.34.55)
+    # Seit 0.34.212 (gemeldet: "Bots laufen auf Gegner zu, waehrend sie von
+    # ihnen weggedreht sind"): ist ein bekannter Gegner naeher als
+    # blick_naechster px und naeher als dieser Anteil des zuletzt gesehenen,
+    # schaut er zu ihm.
+    blick_naechster=450.0, blick_naechster_anteil=0.6,
     lauf_blick_ruhe=0.4,      # so lange muss er in eine Richtung gehen, bevor er dorthin schaut (s, 0.34.55)
     lauf_blick_winkel=35.0,   # ... und so viel darf sie dabei schwanken (Grad)
     kehrt_winkel=150.0,       # weiter herum dreht er sich zurueck, wie er gekommen ist (Grad, 0.34.58)
@@ -4197,6 +4213,10 @@ BOTS = dict(
         # Aus Turm und Ring sieht man weiter als zu Fuss (330): die Kanone
         # reicht 900, und ein Panzer, der seine Gegner nicht sieht, ist nur
         # ein Hindernis (gemessen: Gegner auf 730 px blieben ungesehen).
+        # Seit 0.34.212 hoechstens so weit wie ein Spieler im selben Fahrzeug
+        # (bots.sicht_wie_spieler: halbe Bildbreite bis zum Nebel, 560 px; im
+        # Heli, Tragschrauber und Funkwagen nach K.ZOOM fahrzeug weiter) - gemeldet: "die Sichtweite von
+        # Bots in Fahrzeugen scheint extrem gross". Hier gilt das Kleinere.
         sicht=dict(panzer=720.0, panzerwagen=560.0, buggy=380.0, krad=380.0, flakwagen=560.0, flakpanzer=620.0,
                    jagdpanzer=900.0, spulenwagen=440.0, trosswagen=380.0, funkwagen=380.0, schreiter=720.0,
                    brecher=720.0, glutstampfer=640.0, bollwerk=720.0,
@@ -4399,6 +4419,11 @@ TESTMODUS = dict(
     # ein Bot fuer die kleinere Seite, bis `hoechstens` Bots leben; `rand`
     # Kacheln vom Kartenrand entfernt.
     nachschub=dict(takt=3.0, hoechstens=24, rand=3, hirn="goap"),
+    # Match-Test (seit 0.34.212, Testmenue MATCH): so viele Bots fuellen die
+    # Mannschaften; nach einem eigenen Ende (UEBERFALL ... und `auch_ende`)
+    # beginnt das Match nach `neustart` Sekunden neu.
+    match=dict(bots=12, neustart=6.0, auch_ende=("evakuierung",),
+               bot_zahlen=(2, 4, 6, 8, 12, 16, 20, 24, 32, 40)),
     einzelschritt=12,         # so viele Rechenschritte macht EIN SCHRITT (1/10 s)
     hoechstens_schritte=8,    # mehr Rechenschritte je Bild auch im Zeitraffer nicht
     # Testmenue BILDRATE (seit 0.34.58): das Spiel kuenstlich bremsen, um zu
@@ -6936,7 +6961,13 @@ SCHILD = dict(winkel=60.0, anteil=0.07, tempo=0.82, waffe="repetierer",
               # wenigstens `panzerbrechend`.
               durchschlag=dict(scharf=0.45, praezision=0.3, panzerbuechse=0.7,
                                spule=0.75, bolzer=0.5, revolver=0.15, unterhebel=0.15),
-              panzerbrechend=0.7)
+              panzerbrechend=0.7,
+              # Wogegen es ueberhaupt hilft (seit 0.34.212, gemeldet: "nur
+              # gegen Sachen, die wirklich von vorne kommen ... nicht gegen
+              # Artillerie, Raketen, Granatwerfer, von oben"): Schadensarten
+              # (K.PANZERUNG) von Kugeln, Granaten aus dem Rohr und Schlaegen.
+              # Spreng, Hohlladung, Feuer, Gas ... gehen vorbei.
+              haelt=("kugel", "panzerbrechend", "nahkampf"))
 
 # Trupp-Vorlagen fuer den Testmodus (seit 0.34.71). Gemeldet: "Trupp mit
 # Panzer oder Armored Truck, Schildtraeger ... Skins fuer jedes

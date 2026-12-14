@@ -272,6 +272,25 @@ KO_PLATZ_NAH = K.KOLONNE["platz_nah"]
 KO_TEMPO = K.KOLONNE["tempo"]
 KO_VORFAHRT = ("igel", "aufgelockert", "durchbruch", "depot")
 
+def sicht_wie_spieler(b) -> float:
+    """So weit sieht ein Bot in diesem Fahrzeug hoechstens (seit 0.34.212):
+    nicht weiter als ein Spieler darin. Gemeldet: "die Sichtweite von Bots in
+    Fahrzeugen scheint extrem gross" - sie sahen aus dem Panzer 720 px, der
+    Spieler nur sein Bild bis zum Nebel: die halbe Bildbreite mal K.ZOOM klar
+    (560 px). Wo ein Spieler weiter sieht (aufgebauter Funkwagen, Heli und
+    Tragschrauber in der Luft, K.ZOOM fahrzeug), entsprechend weiter - wie
+    Gefecht.zoom_grenzen. Nicht K.BOTS sicht (450, zu Fuss): damit kam ein
+    Panzer-Bot an einen Trupp nicht heran, ohne ihn je zu sehen."""
+    z = K.ZOOM
+    klar = z["klar"]
+    regel = z["fahrzeug"].get(getattr(b, "art", None))
+    if regel is not None and (
+            (regel[2] == "aufgebaut" and getattr(b, "phase", 0) == 2)
+            or (regel[2] == "luft" and getattr(b, "in_der_luft", False))):
+        klar = max(klar, regel[1])
+    return K.GAME_W / 2.0 * klar
+
+
 class BotHirn(Taktik):
     """Was ein Bot denkt. Liefert je Schritt eine Eingabemeldung. Funk und
     Taktik (flankieren, niederhalten, stuermen) stehen in bottaktik.py."""
@@ -889,7 +908,8 @@ class BotHirn(Taktik):
             return False
         weite = K.BOTS["sicht"]
         if k.fahrzeug is not None:
-            weite = K.BOTS["fahren"]["sicht"].get(k.fahrzeug.art, weite)
+            weite = min(K.BOTS["fahren"]["sicht"].get(k.fahrzeug.art, weite),
+                        sicht_wie_spieler(k.fahrzeug))
         d = k.pos.distance_to(w.pos)
         if d > weite:
             zf = K.BOTS["zielfernrohr"]
@@ -1315,10 +1335,17 @@ class BotHirn(Taktik):
             # gesehenen zogen den Schwenk sonst ueber eine leere Stelle.
             frisch = self.g.welt.zeit - 0.2
             gruppe = [w for w in gruppe if w is z or (w in self.gesehen and self.gesehen[w][2] >= frisch)]
+        if len(gruppe) >= 2 and abstand < b["flaeche_ab"]:
+            # Direkt vor dem Gegner kein Flaechenfeuer (seit 0.34.212, gemeldet:
+            # "direkt vor Gegnern diesen Schwenk hin und her"): auf den einen.
+            gruppe = [z]
         if len(gruppe) >= 2:
             mitte = sum((pygame.Vector2(w.pos) for w in gruppe), pygame.Vector2(0, 0)) / len(gruppe)
             breite = max(w.pos.distance_to(mitte) for w in gruppe) + 10.0
             hin = mitte - k.pos
+            # Hoechstens flaeche_winkel Grad zu jeder Seite: nah an der Gruppe
+            # wurde derselbe Schwenk sonst ein halber Kreis.
+            breite = min(breite, hin.length() * math.tan(math.radians(b["flaeche_winkel"])))
             if hin.length_squared() > 1.0:
                 quer = pygame.Vector2(-hin.y, hin.x).normalize()
                 schwenk = math.sin(self.g.welt.zeit * b["flaeche_schwenk"] * math.tau)
@@ -3850,7 +3877,7 @@ class BotHirn(Taktik):
     def _sicher(self, will):
         """Nicht in ein Loch und nicht gegen die Wand: die Richtung so weit
         drehen, bis vor ihm Boden ist. Seit 0.34.70 auch nicht in Feuer,
-        Gas, eine Falle, die er sieht, oder in Stacheldraht - lieber geht
+        Gas, eine zischende Falle, oder in Stacheldraht - lieber geht
         er herum; nur wenn es gar keinen anderen Weg gibt, hinein."""
         if will.length_squared() < 0.01:
             return will
@@ -3877,7 +3904,7 @@ class BotHirn(Taktik):
     # ---- Gefahren (seit 0.34.70) ---------------------------------------
     def _gefahren_sammeln(self) -> list:
         """Was auf seiner Ebene gefaehrlich ist: (Ort, Radius) - Feuer, Gas,
-        Fallen, die er sieht, Stacheldraht und scharfe Wuerfe, die er sieht.
+        zischende Fallen, Stacheldraht und scharfe Wuerfe, die er sieht.
         Gefragt wird die Welt, nie der Beobachter (AGENTS.md)."""
         k = self.k
         welt = self.g.welt
@@ -3907,18 +3934,13 @@ class BotHirn(Taktik):
                     # liess die Enden frei, und mit seinem Radius streifte er den
                     # Draht beim Herumgehen (gemeldet: "Bots rennen immer wieder rein").
                     raus.append((pygame.Vector2(w.pos), K.AUSRUESTUNG["stacheldraht"]["laenge"] / 2 + rand))
-                elif art == "sprengfalle" and getattr(w, "fraktion", "") != k.fraktion \
-                        and (w.bild is not None or w.zuendet >= 0.0):
-                    if w.zuendet >= 0.0:
-                        raus.append((pygame.Vector2(w.pos), K.AUSRUESTUNG["sprengfalle"]["spreng_radius"]))
-                    elif getattr(w, "ausloeser", "") == "draht":
-                        # Den ganzen Draht meiden (seit 0.34.202): Kreise an
-                        # den Enden und dazwischen, nicht nur um die Mitte.
-                        p0, p1 = w.draht_enden()
-                        for t in (0.0, 0.25, 0.5, 0.75, 1.0):
-                            raus.append((p0 + (p1 - p0) * t, 12.0 + rand))
-                    else:
-                        raus.append((pygame.Vector2(w.pos), K.AUSRUESTUNG["sprengfalle"]["radius"] + rand))
+                elif art == "sprengfalle" and w.zuendet >= 0.0:
+                    # Nur wenn sie schon zischt (das hoert und sieht jeder):
+                    # weg davon wie von einer Granate. Seit 0.34.212 meidet er
+                    # liegende Fallen nicht mehr (gemeldet: "Bots scheinen
+                    # Sprengfallen komplett zu avoiden, auch wenn sie sie nicht
+                    # sehen koennen ... mach das einfach raus").
+                    raus.append((pygame.Vector2(w.pos), K.AUSRUESTUNG["sprengfalle"]["spreng_radius"]))
                 continue
             d = getattr(w, "daten", None)
             if not isinstance(d, dict) or not hasattr(w, "zuenden"):
