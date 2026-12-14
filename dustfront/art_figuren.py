@@ -263,19 +263,42 @@ def _weste(s, c, d, schulter) -> None:
             draw.rect(s, (214, 216, 200), (c - 5, y, 1, 1))
 
 
-def _ghillie(s, c, d) -> None:
-    """Zotteln rund um die Schultern - der Umriss loest sich auf."""
+def _ghillie(s, c, d, schulter, koerper) -> None:
+    """Der Ghillie-Anzug ueber der ganzen Figur (seit 0.34.210, gewuenscht:
+    "ueber den jeweiligen Skin gelegt, sodass nur noch Marker und Kopf
+    sichtbar sind"): ein Ueberwurf aus Laub ueber Schultern, Weste, Gepaeck
+    und Arme, Zotteln rundherum - der Umriss loest sich auf. Kopf und
+    Markierung kommen danach obendrauf. Vorn bleibt die Waffe frei (ab
+    K.GHILLIE["vorn_frei"] vor der Mitte), sonst saehe man nicht, was er traegt.
+    Dieselben Farben an jedem Skin: es ist ein Anzug, kein Tarnmuster.
+    `koerper` ist die Maske der Figur vor den Armen: auch was ueber die
+    Schultern hinausragt (Schulterklappen, Granaten), liegt darunter."""
+    g = K.GHILLIE
     rnd = random.Random(d["name"] + "g")
-    farben = d.get("tarn") or [(74, 84, 46), (98, 96, 58), (62, 58, 36)]
-    for i in range(30):
+    farben = g["farben"]
+    w, h = s.get_size()
+    tuch = pygame.Surface((w, h), pygame.SRCALPHA)
+    flaeche = schulter.inflate(g["ueber"], g["ueber"])
+    tuch.blit(koerper.to_surface(setcolor=g["grund"], unsetcolor=(0, 0, 0, 0)), (0, 0))
+    draw.ellipse(tuch, g["grund"], flaeche)
+    for _ in range(g["flecken"]):
+        x = rnd.randint(flaeche.left, flaeche.right - 1)
+        y = rnd.randint(flaeche.top, flaeche.bottom - 1)
+        if tuch.get_at((x, y))[3]:
+            draw.rect(tuch, farben[rnd.randrange(len(farben))], (x, y, rnd.choice((1, 2)), 1))
+    for i in range(g["zotteln"]):
         a = rnd.uniform(0, 6.283)
-        if abs(math.cos(a)) > 0.92 and math.cos(a) > 0:
+        if math.cos(a) > 0.8:
             continue                                                 # vorn frei
-        r0 = rnd.uniform(4, 7)
+        r0 = rnd.uniform(5, 8)
         r1 = r0 + rnd.uniform(2, 4)
         x0, y0 = c + math.cos(a) * r0 * 0.9, c + math.sin(a) * r0 * 1.1
         x1, y1 = c + math.cos(a) * r1 * 0.95, c + math.sin(a) * r1 * 1.15
-        draw.line(s, farben[i % len(farben)], (x0, y0), (x1, y1), 1)
+        draw.line(tuch, farben[i % len(farben)], (x0, y0), (x1, y1), 1)
+    # Vorn ab vorn_frei nichts: dort liegen Hand und Waffe.
+    vorn = c + g["vorn_frei"]
+    tuch.fill((0, 0, 0, 0), (vorn, 0, w - vorn, h))
+    s.blit(tuch, (0, 0))
 
 
 def _markierung(s, c, d, kern, licht) -> None:
@@ -694,12 +717,12 @@ def _innen(d: dict, groesse, waffe, team, stummel, arme_an, schwung, nahkampf, g
     c = groesse // 2
     _ruecken_vor(s, c, d)
     schulter = _leib(s, c, d)
-    if d.get("ghillie"):
-        _ghillie(s, c, d)
     _weste(s, c, d, schulter)
     _ruecken_auf(s, c, d)
     neon = K.FIGUREN_NEON.get(team) if team else None
-    if neon:
+    ghillie = d.get("ghillie")
+    koerper = pygame.mask.from_surface(s, 0) if ghillie else None
+    if neon and not ghillie:
         _markierung(s, c, d, *neon)
     if greifen:
         _umgehaengt(s, c, d)
@@ -707,6 +730,11 @@ def _innen(d: dict, groesse, waffe, team, stummel, arme_an, schwung, nahkampf, g
         art.schwung_arme(s, c, d["kante"], schwung, nahkampf)
     else:
         _arme(s, c, d, waffe, stummel, arme_an)
+    if ghillie:
+        # Der Anzug ueber allem; die Markierung der Mannschaft liegt darauf.
+        _ghillie(s, c, d, schulter, koerper)
+        if neon:
+            _markierung(s, c, d, *neon)
     _kopf(s, c, d)
     if neon:
         # Der Fleck am Hinterkopf soll auch ueber Helm und Kapuze leuchten.

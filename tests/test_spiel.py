@@ -30362,6 +30362,33 @@ pruef("Wer den Testmodus verlaesst, sieht die Figuren wieder wie im Spiel",
       not _AF210.PROBE["gemerkt"] and not _AF210.PROBE["ghillie_alle"]
       and pygame.image.tostring(app.bilder.bild(_name210), "RGBA") == _b0_210)
 
+print("\n-- 0.34.211: Der Ghillie liegt ueber dem ganzen Skin - nur Kopf und Markierung darauf")
+# Gewuenscht: "Der Ghillie soll ueber den jeweiligen Skin gelegt werden,
+# sodass nur noch Marker und Kopf sichtbar sind."
+_erlaubt211 = ({tuple(K.GHILLIE["grund"]), (16, 11, 8)} | {tuple(f_) for f_ in K.GHILLIE["farben"]})
+_kopf_alt211 = _AF210._kopf
+_AF210._kopf = lambda s_, c_, d_: None
+_AF210.PROBE.update(ghillie_alle=True)
+_fremd211 = {}
+for i_ in _AF210.waehlbar():
+    b_ = _AF210.figur(K.FIGUREN[i_], "sturm", None)
+    c_ = b_.get_width() // 2
+    for x_ in range(c_ + K.GHILLIE["vorn_frei"]):
+        for y_ in range(b_.get_height()):
+            f_ = tuple(b_.get_at((x_, y_)))
+            if f_[3] and f_[:3] not in _erlaubt211 and f_[:3] != K.C_AMBER:
+                _fremd211.setdefault(i_, set()).add(f_[:3])
+_AF210._kopf = _kopf_alt211
+pruef("Ghillie an allen %d waehlbaren Skins: vom Skin ist ohne Kopf nichts zu sehen (vorn nur Hand und Waffe)"
+      % len(_AF210.waehlbar()), not _fremd211, str(list(_fremd211.items())[:3]))
+_kern211 = K.FIGUREN_NEON["ROT"][0]
+_mark211 = [i_ for i_ in _AF210.waehlbar()
+            if any(tuple(_AF210.figur(K.FIGUREN[i_], "sturm", "ROT").get_at((x_, y_)))[:3] == _kern211
+                   for x_ in range(56) for y_ in range(56))]
+pruef("... und die Markierung der Mannschaft liegt obendrauf", len(_mark211) == len(_AF210.waehlbar()),
+      str(sorted(set(_AF210.waehlbar()) - set(_mark211))))
+_AF210.PROBE.update(ghillie_alle=False)
+
 
 print()
 print("FEHLER:", fails or "keine")

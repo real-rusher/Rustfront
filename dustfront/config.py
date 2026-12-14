@@ -8100,6 +8100,14 @@ FIGUREN_NEON = {
     "BLAU": ((52, 226, 255), (196, 250, 255)),
 }
 
+# Der Ghillie-Anzug (art_figuren._ghillie, seit 0.34.210 ueber der ganzen
+# Figur, nur Kopf und Markierung liegen darauf). grund die Grundfarbe des
+# Ueberwurfs, farben das Laub, ueber wie viele Pixel er groesser ist als die
+# Schultern, flecken und zotteln wie viele, vorn_frei ab wie vielen Pixeln vor
+# der Mitte nichts mehr liegt (Hand und Waffe).
+GHILLIE = dict(grund=(58, 64, 36), farben=((74, 84, 46), (98, 96, 58), (62, 58, 36), (84, 98, 52)),
+               ueber=2, flecken=46, zotteln=40, vorn_frei=5)
+
 # Die UEBERLEBENDE bekommt ein zufaelliges Stirnband aus diesen Farben.
 STIRNBAND_FARBEN = (("SENF", (206, 170, 64)), ("OLIV", (110, 124, 66)),
                     ("TÜRKIS", (64, 150, 150)), ("WEINROT", (140, 46, 56)),
