@@ -189,7 +189,9 @@ def _steg_basis(seed) -> pygame.Surface:
     Wasser sieht - so liest man: darunter ist Fluss."""
     r = random.Random(seed)
     s = _flaeche(T, T)
-    s.fill((40, 66, 84))
+    # Die Fugen halb durchsichtig und dunkel (seit 0.34.209): darunter malt
+    # der Renderer das Wasser (wasser_bild.py), im Schatten der Bohlen.
+    s.fill((12, 26, 34, 150))
     for x in range(0, T, 16):
         ton = r.choice(((126, 94, 62), (116, 86, 56), (132, 100, 66), (110, 82, 54)))
         pygame.draw.rect(s, ton, (x + 1, 0, 14, T))

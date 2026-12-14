@@ -29,6 +29,10 @@ from . import plattform
 from .font import SCHRIFT
 from .world import DEKAL_PIXEL
 
+# Seichtes und tiefes Wasser und die Bruecke darueber (seit 0.34.209 malt
+# wasser_bild.py das Wasser, nicht mehr die Kachelbilder).
+WASSER_KACHELN = frozenset((K.WASSER_SEICHT, K.WASSER_TIEF, K.BRUECKE))
+
 RND = random.Random(4711)
 # Kacheln je Seite eines vorgezeichneten Bodenblocks (seit 0.34.57). 8 mal 32
 # Pixel: ein Blit deckt 64 Kacheln, und ein Block, der nur an einer Ecke ins
@@ -477,6 +481,9 @@ class Renderer:
         # Der Boden in Bloecken von BODEN_STUECK Kacheln, je Ebene und
         # Helligkeit vorgezeichnet (seit 0.34.57, siehe _bodenstueck).
         self._boden_stuecke: dict[tuple, tuple] = {}
+        # Wasser ohne Kachelraster (seit 0.34.209, wasser_bild.py); der
+        # Testmodus schaltet es zum Vergleich ab.
+        self.wasser_neu = True
         voll = (0, 0, K.TILE, K.TILE)
         self._grundartig = frozenset(
             k for k, d in K.KACHELN.items()
@@ -639,16 +646,34 @@ class Renderer:
         # kommen (_mit_farbschluessel).
         deckend = (getattr(self, "_ziel_frisch", None) is ziel
                    or not ziel.get_flags() & pygame.SRCALPHA)
+        funkeln = []
         for cy in range(t0y // C, t1y // C + 1):
             for cx in range(t0x // C, t1x // C + 1):
-                stueck, stueck_fest = self._bodenstueck(welt, e, satz, boden_namen,
-                                                        cx, cy, dunkel, deckend)
+                stueck, stueck_fest, funken = self._bodenstueck(welt, e, satz, boden_namen,
+                                                                cx, cy, dunkel, deckend)
                 if stueck is not None:
                     self._boden_da = True
                     ziel.blit(stueck, (cx * C * K.TILE - ecke.x, cy * C * K.TILE - ecke.y))
+                    if funken and dunkel is None:
+                        funkeln.append((funken, cx * C * K.TILE - ecke.x,
+                                        cy * C * K.TILE - ecke.y))
                 for (tx, ty, name_f, info) in stueck_fest:
                     if t0x <= tx <= t1x and t0y <= ty <= t1y:
                         fest.append((ty, tx, name_f, info))
+        # Vorrat (seit 0.34.209): ein Block mit Wasser kostet beim ersten Mal
+        # einige ms. Je Bild hoechstens einen Block im Ring um das Bild schon
+        # vorzeichnen - sonst kaemen beim Laufen zwei, drei auf einmal ins
+        # Bild, und das ruckelt.
+        if dunkel is None and self.wasser_neu and K.WASSER_BILD["an"]:
+            self._vorrat_bauen(welt, e, satz, boden_namen, t0x // C - 1, t0y // C - 1,
+                               t1x // C + 1, t1y // C + 1, deckend)
+        # Lichtfunken auf dem Wasser (seit 0.34.209): je Bild neu, erst nach
+        # allen Bloecken - sonst schnitte der naechste Block einen am Rand ab.
+        if funkeln:
+            maler = self._wasser_maler()
+            satz_name = getattr(welt, "satz", "")
+            for funken, ox, oy in funkeln:
+                maler.funkeln_zeichnen(ziel, satz_name, funken, ox, oy, welt.zeit)
         # In der Reihenfolge wie vorher Kachel fuer Kachel: Zeile um Zeile.
         # Sortiert nur nach Zeile und Spalte - die Angaben (Tupel mit dicts)
         # lassen sich nicht vergleichen, und zwei Eintraege mit derselben
@@ -733,16 +758,21 @@ class Renderer:
         # umzuwandeln - das kostete je Bild mehr als der Vergleich.
         abdruck = [kacheln[ty * b + ax0: ty * b + ax1]
                    for ty in range(max(0, y0 - 1), min(h, y1 + 1))]
-        schluessel = (id(e), cx, cy, dunkel, getattr(welt, "satz", ""))
+        # Wasser in einem Stueck (seit 0.34.209, wasser_bild.py) - abschaltbar
+        # im Testmodus, um alt und neu zu vergleichen; darum im Schluessel.
+        schluessel = self._stueck_schluessel(welt, e, cx, cy, dunkel)
+        wasser_neu = schluessel[5]
         hit = self._boden_stuecke.get(schluessel)
         if (hit is not None and hit[3] is e and hit[0] == abdruck
                 and (deckend or not hit[4])):
-            return hit[1], hit[2]
+            return hit[1], hit[2], hit[5]
         T = K.TILE
         bild = self.bilder.bild
         flaeche = None
         mit_schluessel = False
         fest = []
+        wasser = False
+        bruecken = []
         for ty in range(y0, y1):
             zeile = ty * b
             for tx in range(x0, x1):
@@ -751,6 +781,31 @@ class Renderer:
                     continue
                 daten = K.KACHELN[kachel]
                 s = None
+                if kachel in WASSER_KACHELN:
+                    wasser = True
+                    if kachel == K.BRUECKE:
+                        # Die Bohlen kommen nach dem Wasser: durch ihre Fugen
+                        # sieht man es (art_gelaende._steg_basis).
+                        bruecken.append((tx, ty, K.satz_bild(satz, daten, e.variante[zeile + tx])))
+                    if wasser_neu:
+                        # Unter das Wasser, was am Ufer liegt: wo das runde Ufer
+                        # eine Ecke der Kachel frei laesst, sieht man das Land
+                        # daneben und nicht ein Loch.
+                        name = self._ufer_nachbar(e, satz, boden_namen, tx, ty)
+                        if name is None:
+                            continue
+                        s = bild(name)
+                    else:
+                        if kachel == K.BRUECKE:
+                            s = bild(K.satz_bild(satz, K.KACHELN[K.WASSER_TIEF],
+                                                 e.variante[zeile + tx]))
+                        else:
+                            s = self._weicher_rand(K.satz_bild(satz, daten, e.variante[zeile + tx]),
+                                                   e, tx, ty, boden_namen[0])
+                    if flaeche is None:
+                        flaeche = pygame.Surface((C * T, C * T), pygame.SRCALPHA)
+                    flaeche.blit(s, ((tx - x0) * T, (ty - y0) * T))
+                    continue
                 if daten["fest"]:
                     # Mit Abwechslung, auch aus dem Satz (seit 0.34.131).
                     name_f = K.satz_bild(satz, daten, e.variante[zeile + tx])
@@ -774,6 +829,24 @@ class Renderer:
                 if flaeche is None:
                     flaeche = pygame.Surface((C * T, C * T), pygame.SRCALPHA)
                 flaeche.blit(s, ((tx - x0) * T, (ty - y0) * T))
+        funken = []
+        if wasser_neu and not wasser:
+            # Wasser gleich neben dem Block: sein Ufer ragt herein, und der
+            # nasse Saum liegt auf diesem Land (wasser_bild.WasserMaler.block).
+            for zeile_a in abdruck:
+                if any(k in WASSER_KACHELN for k in zeile_a):
+                    wasser = True
+                    break
+        if wasser:
+            if flaeche is None:
+                flaeche = pygame.Surface((C * T, C * T), pygame.SRCALPHA)
+            if wasser_neu:
+                lagen, funken = self._wasser_maler().block(e, getattr(welt, "satz", ""),
+                                                           x0, y0, x1, y1)
+                for lage, fluss in lagen or ():
+                    flaeche.blit(lage, (0, 0), special_flags=fluss)
+            for tx, ty, name_b in bruecken:
+                flaeche.blit(bild(name_b), ((tx - x0) * T, (ty - y0) * T))
         if flaeche is not None:
             if dunkel is not None:
                 flaeche.fill((dunkel, dunkel, dunkel), special_flags=pygame.BLEND_RGB_MULT)
@@ -791,8 +864,76 @@ class Renderer:
             self._boden_stuecke.clear()
         # Der letzte Eintrag: ob das Stueck einen Farbschluessel traegt - dann
         # taugt es nur fuer ein deckendes Ziel und wird sonst neu gebaut.
-        self._boden_stuecke[schluessel] = (abdruck, flaeche, fest, e, mit_schluessel)
-        return flaeche, fest
+        self._boden_stuecke[schluessel] = (abdruck, flaeche, fest, e, mit_schluessel, funken)
+        return flaeche, fest, funken
+
+    def _stueck_schluessel(self, welt, e, cx: int, cy: int, dunkel) -> tuple:
+        """Unter diesem Schluessel merkt sich `_bodenstueck` einen Block."""
+        wasser_neu = K.WASSER_BILD["an"] and self.wasser_neu
+        return (id(e), cx, cy, dunkel, getattr(welt, "satz", ""), wasser_neu)
+
+    def _vorrat_bauen(self, welt, e, satz, boden_namen, bx0: int, by0: int,
+                      bx1: int, by1: int, deckend: bool) -> None:
+        """Den ersten Block auf dem Rand des Rechtecks bx0..bx1, by0..by1
+        (Bloecke), der noch nicht gemerkt ist und Wasser hat, schon bauen.
+        Nur Bloecke mit Wasser: die anderen kosten wenig, und so bleibt der
+        Speicher (BODEN_MERKEN) fuer das, was zaehlt."""
+        C = BODEN_STUECK
+        nbx, nby = (e.breite + C - 1) // C, (e.hoehe + C - 1) // C
+        # Welche Bloecke Wasser haben, einmal je Ebene ausgezaehlt - sonst
+        # suchte jedes Bild den ganzen Ring Kachel fuer Kachel ab.
+        gemerkt = self.__dict__.setdefault("_wasser_bloecke", {}).get(id(e))
+        if gemerkt is None or gemerkt[0] is not e:
+            kacheln, b = e.kacheln, e.breite
+            bloecke = set()
+            for i, k in enumerate(kacheln):
+                if k in WASSER_KACHELN:
+                    # Auch die Bloecke daneben: das Ufer ragt hinein.
+                    tx, ty = i % b, i // b
+                    for nx in {(tx - 1) // C, tx // C, (tx + 1) // C}:
+                        for ny in {(ty - 1) // C, ty // C, (ty + 1) // C}:
+                            bloecke.add((nx, ny))
+            gemerkt = self._wasser_bloecke[id(e)] = (e, bloecke)
+        bloecke = gemerkt[1]
+        if not bloecke:
+            return
+        for cy in range(max(0, by0), min(nby - 1, by1) + 1):
+            for cx in range(max(0, bx0), min(nbx - 1, bx1) + 1):
+                if bx0 < cx < bx1 and by0 < cy < by1:
+                    continue                      # im Bild: schon gezeichnet
+                if (cx, cy) not in bloecke:
+                    continue
+                hit = self._boden_stuecke.get(self._stueck_schluessel(welt, e, cx, cy, None))
+                if hit is not None and hit[3] is e:
+                    continue
+                self._bodenstueck(welt, e, satz, boden_namen, cx, cy, None, deckend)
+                return
+
+    def _wasser_maler(self):
+        """Der Maler fuer das Wasser (wasser_bild.py), beim ersten Wasser gebaut."""
+        maler = self.__dict__.get("_wasser")
+        if maler is None:
+            from .wasser_bild import WasserMaler
+            maler = self._wasser = WasserMaler()
+        return maler
+
+    def _ufer_nachbar(self, e, satz, boden_namen, tx: int, ty: int):
+        """Das Bild des Landes neben einer Wasserkachel (erst die vier
+        Nachbarn, dann die Ecken), oder None, wenn ringsum Wasser ist. Was
+        fest ist (eine Mauer am Ufer), zaehlt als Boden des Satzes."""
+        for dx, dy in ((0, -1), (1, 0), (0, 1), (-1, 0), (-1, -1), (1, -1), (1, 1), (-1, 1)):
+            nx, ny = tx + dx, ty + dy
+            if not (0 <= nx < e.breite and 0 <= ny < e.hoehe):
+                continue
+            k = e.kacheln[ny * e.breite + nx]
+            if k in WASSER_KACHELN or k == K.LEER:
+                continue
+            daten = K.KACHELN[k]
+            v = e.variante[ny * e.breite + nx]
+            if k == K.BODEN or daten["fest"]:
+                return boden_namen[v % len(boden_namen)]
+            return K.satz_bild(satz, daten, v)
+        return None
 
     def _stehend_fest(self, e, satz, tx: int, ty: int, name: str, st):
         """Was an einer stehenden Kachel nicht von der Kamera abhaengt (seit

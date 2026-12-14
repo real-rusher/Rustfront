@@ -5811,6 +5811,55 @@ WASSER = dict(
     platsch_ring=(4.0, 26.0, 0.7), # der Ring beim Hineingehen: von, bis (px), Dauer (s)
 )
 
+# Wasser ohne Kachelraster (seit 0.34.209, gewuenscht: "Lass Wasser 10000x
+# besser aussehen, entfern diesen Kachel-Look"). Bis dahin war jede
+# Wasserkachel ein eigenes 32-px-Bild: man sah das Raster, und seicht und
+# tief stiessen in Treppen aneinander. Jetzt malt wasser_bild.py die Flaeche
+# je Bodenblock in einem Stueck: die Farbe laeuft mit der Tiefe weich vom
+# Ufer zur Mitte, Ufer und Kante zum tiefen Wasser sind runde, leicht
+# unregelmaessige Linien (Kanaele bleiben gerade), dazu Schaum am Ufer, ein
+# nasser Saum an Land, Kiesel im Seichten, Wellen im Tiefen - alles am Weltort
+# festgemacht, nichts wiederholt sich je Kachel - und Lichtfunken, die auf
+# der Oberflaeche aufblitzen. Die Spielregeln haengen weiter an den Kacheln.
+# Zahlen fuer Ufer und Kanten: Alphastufen (0 bis 255) des weichen Feldes,
+# 128 ist die Kachelkante.
+WASSER_BILD = dict(
+    an=True,
+    weich=1.6,            # so rund laufen Ufer und Kante um Ecken (Unschaerfe, in 8-px-Schritten)
+    ufer_rauschen=40,     # so unregelmaessig ist das Ufer (0: genau die Kachelkante)
+    tief_rauschen=46,     # ... und die Kante zum tiefen Wasser
+    # Saeume in Pixeln (hoechstens 9, siehe wasser_bild.SAUM):
+    schaum_breite=2,      # Schaum an der Uferlinie, auf der Wasserseite
+    schaum_deck=130,      # so deutlich ist er (0 bis 255; in Fetzen, nie als Strich)
+    welle_draussen=7,     # so weit draussen laeuft eine blasse Welle ans Ufer
+    draussen_deck=40,     # ... so deutlich
+    nass_breite=6,        # der dunkle, nasse Saum an Land
+    nass_deck=78,         # so dunkel ist er (0 bis 255)
+    kante_breite=22,      # die dunkle Abbruchkante vom seichten ins tiefe Wasser
+    kante_deck=70,
+    bett_deck=200,        # wie deutlich der Grund im seichten Wasser zu sehen ist
+    flecken_deck=36,      # grosse, weiche dunklere Flecken: kein Wasser ist ueberall gleich
+    wellen_deck=255,      # wie deutlich die Wellenkaemme im tiefen sind
+    funkeln=32,           # Lichtfunken je Block voller Wasser (8 x 8 Kacheln)
+    funkeln_tempo=(0.8, 2.2),   # so schnell blitzt ein Funke auf (Schwingungen je s)
+    funkeln_ab=0.72,      # erst ueber diesem Wert der Schwingung ist er zu sehen
+    # Je Kartensatz: eckig (Kanal mit Kaimauer statt Ufer), die Farben vom
+    # Ufer ueber das Seichte bis zur tiefsten Stelle, Schaum, Wellen, Glanz.
+    saetze=dict(
+        gruen=dict(eckig=False, ufer=(104, 146, 132), seicht=(84, 132, 130),
+                   tief_rand=(46, 96, 120), tief=(30, 70, 100), tiefst=(22, 54, 82),
+                   schaum=(220, 238, 232), welle=(116, 166, 186), glanz=(214, 238, 244),
+                   sand=(150, 156, 128), kiesel=((132, 128, 112), (110, 112, 100),
+                                                 (148, 140, 118), (96, 100, 92))),
+        stadt=dict(eckig=True, ufer=(80, 112, 106), seicht=(72, 106, 100),
+                   tief_rand=(42, 72, 78), tief=(30, 56, 64), tiefst=(24, 46, 54),
+                   schaum=(150, 168, 156), welle=(82, 116, 116), glanz=(176, 196, 184),
+                   sand=(86, 96, 84), kiesel=((90, 84, 72), (70, 72, 66),
+                                              (104, 92, 80), (64, 66, 62))),
+    ),
+)
+WASSER_BILD["saetze"]["festung"] = WASSER_BILD["saetze"]["gruen"]
+
 # ══════════════════════════════════════════════════ INHALTE: Waffen
 
 # art: schuss | wurf | nahkampf. Alles Weitere haengt an dieser einen Zeile,

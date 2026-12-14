@@ -30126,6 +30126,167 @@ _tm208d.verlassen()
 _tm208.verlassen()
 
 
+
+print("\n-- 0.34.209: Wasser ohne Kachelraster - runde Ufer, Verlauf, Schaum, Funken")
+from dustfront import wasser_bild as _WB209, render as _RD209
+_T209 = K.TILE
+
+
+def _wasserbloecke209(e_):
+    """Die Bloecke (wie der Renderer) mit Wasser in oder gleich neben sich."""
+    C_ = _RD209.BODEN_STUECK
+    for by_ in range(0, e_.hoehe, C_):
+        for bx_ in range(0, e_.breite, C_):
+            yield bx_, by_, min(e_.breite, bx_ + C_), min(e_.hoehe, by_ + C_)
+
+
+# Das Wichtigste zuerst: das Bild luegt nie. Jede Wasserkachel sieht in ihrer
+# Mitte wie Wasser aus, jede Landkachel wie Land, jede tiefe wie tief - auf
+# allen Karten mit Wasser, trotz Rauschen und runder Ufer.
+_tm209 = None
+for _karte209 in ("flusstal", "heerstrasse", "stellung", "kanalstadt"):
+    _tm209 = _TM87.Testmodus(app, karte=_karte209)
+    _e209 = _tm209.welt.ebene(0)
+    _m209 = _WB209.WasserMaler()
+    _n209 = 0
+    _falsch209 = []
+    for (bx_, by_, x1_, y1_) in _wasserbloecke209(_e209):
+        lagen_, _f_ = _m209.block(_e209, _tm209.welt.satz, bx_, by_, x1_, y1_)
+        if lagen_ is None:
+            continue
+        wm_, tm_ = _m209.zuletzt
+        for ty_ in range(by_, y1_):
+            for tx_ in range(bx_, x1_):
+                k_ = _e209.kachel(tx_, ty_)
+                if k_ == K.BRUECKE:
+                    continue
+                p_ = ((tx_ - bx_) * _T209 + _T209 // 2, (ty_ - by_) * _T209 + _T209 // 2)
+                w_ = k_ in (K.WASSER_SEICHT, K.WASSER_TIEF)
+                _n209 += w_
+                if bool(wm_.get_at(p_)) != w_ or (w_ and bool(tm_.get_at(p_)) != (k_ == K.WASSER_TIEF)):
+                    _falsch209.append((tx_, ty_, k_))
+    pruef("Wasser %s (Satz %s): jede Kachelmitte im Bild wie im Spiel (Land, seicht, tief; %d Wasserkacheln)"
+          % (_karte209.upper(), _tm209.welt.satz, _n209),
+          _n209 > 100 and not _falsch209, str(_falsch209[:8]))
+    _tm209.verlassen()
+_tm209 = _TM87.Testmodus(app, karte="flusstal")
+_e209 = _tm209.welt.ebene(0)
+_r209 = _tm209.renderer
+_C209 = _RD209.BODEN_STUECK
+
+# Ein Block ganz aus tiefem Wasser: frueher dieselben drei Kachelbilder im
+# Raster, jetzt kein 32-px-Stueck wie das andere.
+_tief209 = None
+for (bx_, by_, x1_, y1_) in _wasserbloecke209(_e209):
+    if x1_ - bx_ == _C209 and y1_ - by_ == _C209 and all(
+            _e209.kachel(x_, y_) == K.WASSER_TIEF for y_ in range(by_, y1_) for x_ in range(bx_, x1_)):
+        _tief209 = (bx_ // _C209, by_ // _C209)
+        break
+
+
+def _stuecke209(flaeche_):
+    return [pygame.image.tobytes(flaeche_.subsurface((i_ * _T209, j_ * _T209, _T209, _T209)), "RGB")
+            for j_ in range(_C209) for i_ in range(_C209)]
+
+
+_satz209 = _r209.SAETZE.get(_tm209.welt.satz, {})
+_bn209 = _satz209.get("boden", _r209._boden_namen)
+if _tief209 is not None:
+    _r209.wasser_neu = True
+    _neu209 = _r209._bodenstueck(_tm209.welt, _e209, _satz209, _bn209, _tief209[0], _tief209[1], None)
+    _r209.wasser_neu = False
+    _alt209 = _r209._bodenstueck(_tm209.welt, _e209, _satz209, _bn209, _tief209[0], _tief209[1], None)
+    _r209.wasser_neu = True
+    _sn209, _sa209 = _stuecke209(_neu209[0]), _stuecke209(_alt209[0])
+    pruef("Tiefes Wasser ohne Kachelraster: kein 32-px-Stueck gleicht einem anderen (vorher %d gleiche)"
+          % (len(_sa209) - len(set(_sa209))),
+          len(set(_sn209)) == len(_sn209) and len(set(_sa209)) < len(_sa209),
+          "%d von %d verschieden" % (len(set(_sn209)), len(_sn209)))
+    pruef("WASSER ALT im Testmodus und neu liegen getrennt im Speicher (Schluessel mit wasser_neu)",
+          _neu209[0] is not _alt209[0]
+          and _r209._stueck_schluessel(_tm209.welt, _e209, 0, 0, None)[-1] is True)
+    pruef("Auf dem Wasser Lichtfunken (je Block gemerkt, je Bild gezeichnet)", len(_neu209[2]) >= 8,
+          str(len(_neu209[2])))
+    # Die Funken blitzen auf und vergehen: zu zwei Zeiten ein anderes Bild.
+    _bilder209 = []
+    for zeit_ in (0.0, 0.37, 0.81, 1.3):
+        b_ = pygame.Surface((_C209 * _T209, _C209 * _T209))
+        b_.fill((0, 0, 0))
+        _r209._wasser_maler().funkeln_zeichnen(b_, _tm209.welt.satz, _neu209[2], 0, 0, zeit_)
+        _bilder209.append(pygame.image.tobytes(b_, "RGB"))
+    pruef("Die Funken wechseln mit der Zeit (vier Zeitpunkte, verschiedene Bilder)",
+          len(set(_bilder209)) >= 3 and any(any(c_ for c_ in b_) for b_ in _bilder209))
+else:
+    pruef("FLUSSTAL hat einen Block ganz aus tiefem Wasser (fuer die Pruefung)", False)
+
+# Ein Block ohne eigenes Wasser, aber mit Wasser gleich daneben: das Ufer und
+# der nasse Saum ragen hinein - sonst schnitte die Blockkante sie gerade ab.
+_rand209 = None
+for (bx_, by_, x1_, y1_) in _wasserbloecke209(_e209):
+    innen_ = any(_e209.kachel(x_, y_) in _WB209.WASSER_KACHELN for y_ in range(by_, y1_) for x_ in range(bx_, x1_))
+    aussen_ = any(_e209.kachel(x_, y_) in _WB209.WASSER_KACHELN
+                  for y_ in range(max(0, by_ - 1), min(_e209.hoehe, y1_ + 1))
+                  for x_ in range(max(0, bx_ - 1), min(_e209.breite, x1_ + 1)))
+    if aussen_ and not innen_:
+        _rand209 = (bx_, by_, x1_, y1_)
+        break
+_lagen209 = _WB209.WasserMaler().block(_e209, _tm209.welt.satz, *_rand209)[0] if _rand209 else None
+pruef("Ufer ueber die Blockkante: ein Block ohne Wasser, aber mit Wasser daneben, bekommt Saum und Ufer",
+      _rand209 is not None and _lagen209 is not None and len(_lagen209) >= 2, str(_rand209))
+
+# Vorrat: nach einem Bild ist schon ein Block mit Wasser ausserhalb gebaut.
+_r209._boden_stuecke.clear()
+_ziel209 = pygame.Surface((K.GAME_W, K.GAME_H))
+_ecke209 = None
+for (bx_, by_, x1_, y1_) in _wasserbloecke209(_e209):
+    if any(_e209.kachel(x_, y_) == K.WASSER_TIEF for y_ in range(by_, y1_) for x_ in range(bx_, x1_)):
+        # Das Bild gleich links ueber dem Block, der Block selbst knapp draussen.
+        _ecke209 = pygame.Vector2(bx_ * _T209 - K.GAME_W - 8, by_ * _T209)
+        _ziel_block209 = (bx_ // _C209, by_ // _C209)
+        if _ecke209.x >= 0:
+            break
+# Je Bild hoechstens einer: nach so vielen Bildern, wie der Ring Bloecke hat,
+# ist er dabei.
+for _ in range(16):
+    _r209.ebene_zeichnen(_ziel209, _tm209.welt, 0, _ecke209, None)
+pruef("Vorrat: ein Block mit Wasser gleich ausserhalb des Bildes ist nach ein paar Bildern schon gebaut",
+      _r209._stueck_schluessel(_tm209.welt, _e209, _ziel_block209[0], _ziel_block209[1], None)
+      in _r209._boden_stuecke, str(_ziel_block209))
+
+# Testmodus: WASSER schaltet zwischen neu und den alten Kachelbildern.
+pruef("Testmodus: Zeile WASSER (OHNE KACHELN), im Zustand gemerkt",
+      any(z_[0] == "wasser" and z_[2] == "OHNE KACHELN" for z_ in _tm209._menue_zeilen())
+      and _tm209.zustand().get("wasser_neu") is True and _r209.wasser_neu)
+_tm209.menue_wirken("wasser")
+pruef("Testmodus: WASSER umgeschaltet - der Renderer zeichnet die alten Kachelbilder",
+      not _tm209.wasser_neu and not _r209.wasser_neu
+      and any(z_[0] == "wasser" and z_[2].startswith("ALT") for z_ in _tm209._menue_zeilen())
+      and _tm209.zustand().get("wasser_neu") is False)
+_tm209.menue_wirken("wasser")
+_tm209.verlassen()
+
+# Kanaele bleiben gemauert: die Wasserlinie liegt genau auf der Kachelkante.
+_tm209k = _TM87.Testmodus(app, karte="kanalstadt")
+_ek209 = _tm209k.welt.ebene(0)
+_mk209 = _WB209.WasserMaler()
+_kante209 = []
+for (bx_, by_, x1_, y1_) in _wasserbloecke209(_ek209):
+    if _mk209.block(_ek209, _tm209k.welt.satz, bx_, by_, x1_, y1_)[0] is None:
+        continue
+    wm_ = _mk209.zuletzt[0]
+    for ty_ in range(by_, y1_):
+        for tx_ in range(bx_, x1_ - 1):
+            a_ = _ek209.kachel(tx_, ty_) in _WB209.WASSER_KACHELN
+            b_ = _ek209.kachel(tx_ + 1, ty_) in _WB209.WASSER_KACHELN
+            if a_ != b_:
+                x_ = (tx_ + 1 - bx_) * _T209
+                y_ = (ty_ - by_) * _T209 + _T209 // 2
+                _kante209.append(bool(wm_.get_at((x_ - 1, y_))) == a_ and bool(wm_.get_at((x_, y_))) == b_)
+pruef("KANALSTADT: die Kaimauer laeuft gerade auf der Kachelkante (%d Stellen)" % len(_kante209),
+      len(_kante209) > 20 and all(_kante209))
+_tm209k.verlassen()
+
+
 print()
 print("FEHLER:", fails or "keine")
 pygame.quit()

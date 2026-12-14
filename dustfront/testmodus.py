@@ -798,6 +798,9 @@ class Testmodus(Gefecht):
         # Flucht in Panik (seit 0.34.56): in Runden aus, wie im Spiel; zum
         # Ansehen, wie es in der Kampagne waere, einschaltbar.
         self.bot_fliehen = bool(z.get("bot_fliehen", False))
+        # Wasser ohne Kachelraster (seit 0.34.209, wasser_bild.py): zum
+        # Vergleichen auf die alten Kachelbilder umschaltbar.
+        self.wasser_neu = bool(z.get("wasser_neu", True))
         # Uebermut (seit 0.34.58): wie die Flucht in Runden aus, zum
         # Vergleichen einschaltbar.
         self.bot_uebermut = bool(z.get("bot_uebermut", False))
@@ -855,6 +858,7 @@ class Testmodus(Gefecht):
         self._geist.ebene = 0
         self._geist.unverwundbar = 0.0
         self.hud = _TestAnzeige(self)
+        self.renderer.wasser_neu = self.wasser_neu
         if self.bildrate_nr:
             self.bildrate_anwenden()        # ueber einen Kartenwechsel hinweg
         self.melde("TESTMODUS - ZIFFERNBLOCK STEUERT, ESC FÜR DAS MENÜ")
@@ -2328,7 +2332,7 @@ class Testmodus(Gefecht):
     MENUE_BEREICHE = (
         ("SPIEL", ("karte", "neu", "respawn", "wieder", "heilen", "einstellungen", "hauptmenue")),
         ("ZEIT / ANSICHT", ("zeit", "faktor", "flug", "info", "sauber", "runde", "karte_alles",
-                            "nebel", "fernglas", "bildrate", "blend", "ruckeln")),
+                            "nebel", "fernglas", "wasser", "bildrate", "blend", "ruckeln")),
         ("GOTT", ("gott:",)),
         ("KI DER BOTS", ("ki", "ki_daten", "erzwingen", "innen", "verwundete", "sprint", "denktakt", "fliehen",
                          "uebermut", "vielfalt", "panzerjaeger", "vorstoss", "armee_modus")),
@@ -2618,6 +2622,8 @@ class Testmodus(Gefecht):
             ("denktakt", "BOTS: DENKTAKT NACH LAGE (AB 30)", "AN" if self.denktakt_lage else "AUS - NUR NACH ZAHL"),
             ("fernglas", "FERNGLAS (MIT FIGUR)", "AN" if self.fernglas else "AUS"),
             ("nebel", "NEBEL (SICHTWEITE)", "AN" if self.nebel else "AUS - ALLES SICHTBAR"),
+            # Seit 0.34.209: das Wasser in einem Stueck oder (zum Vergleich) in Kacheln.
+            ("wasser", "WASSER", "OHNE KACHELN" if self.wasser_neu else "ALT - KACHELBILDER"),
             ("fliehen", "BOTS FLIEHEN IN PANIK", "AN - WIE KAMPAGNE" if self.bot_fliehen else "AUS - WIE IN RUNDEN"),
             ("uebermut", "BOTS ÜBERMÜTIG", "AN - WIE KAMPAGNE" if self.bot_uebermut else "AUS - WIE IN RUNDEN"),
             ("vielfalt", "BOTS: VIELE WAFFEN", "AN - WIE IN RUNDEN" if self.bots_vielfalt else "AUS - DIE FÜNF"),
@@ -2663,6 +2669,7 @@ class Testmodus(Gefecht):
                     entf_toetet=self.entf_toetet, verwundete=self.verwundete,
                     bot_sprint=self.bot_sprint, denktakt_lage=self.denktakt_lage,
                     fernglas=self.fernglas, nebel=self.nebel, bot_fliehen=self.bot_fliehen,
+                    wasser_neu=self.wasser_neu,
                     bot_uebermut=self.bot_uebermut, bildrate_nr=self.bildrate_nr,
                     bots_vielfalt=self.bots_vielfalt, panzerjaeger_an=self.panzerjaeger_an,
                     vorstoss_an=self.vorstoss_an, front_test=self.front_test,
@@ -2956,6 +2963,11 @@ class Testmodus(Gefecht):
             self.fernglas = not self.fernglas
         elif schluessel == "nebel":
             self.nebel = not self.nebel
+        elif schluessel == "wasser":
+            # Der Renderer merkt sich die Bloecke je Art: beim Umschalten
+            # wird nichts weggeworfen, die andere Art kommt aus dem Speicher.
+            self.wasser_neu = not self.wasser_neu
+            self.renderer.wasser_neu = self.wasser_neu
         elif schluessel == "fliehen":
             self.bot_fliehen = not self.bot_fliehen
         elif schluessel == "uebermut":
