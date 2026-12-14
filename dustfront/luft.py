@@ -502,7 +502,14 @@ class LuftTeil:
                 if zu <= 0.0:
                     continue
                 for x in (a, b):
+                    vorher = x.flug_v
                     x.flug_v *= 1.0 - f["bremse"]
+                    # Ein Tragschrauber schwebt nicht, auch nach einem Stoss
+                    # nicht (seit 0.34.214): unter sein Mindesttempo bremst
+                    # ihn keiner (Fahrzeug._fliegen sagt, warum).
+                    fm = getattr(x, "werte", {}).get("flug_min", 0.0)
+                    if fm > 0.0 and not getattr(x, "landen", False):
+                        x.flug_v = max(x.flug_v, min(vorher, fm))
                 if zu <= f["schaden_ab"] or self.welt.zeit < a.__dict__.get("_stoss_bis", 0.0):
                     continue
                 a._stoss_bis = b._stoss_bis = self.welt.zeit + f["pause"]

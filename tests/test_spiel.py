@@ -30689,6 +30689,131 @@ pruef("Testmodus: NAPALM-LACHE im Spawner legt eine Lache, und sie ist im Bild",
       bool(_en213) and _ln213 is not None and _ln213.napalm and _rot213 > 30, "%d rote Punkte" % _rot213)
 _tmn213.verlassen()
 
+print("\n-- 0.34.214: Tragschrauber und Kampfhelis haengen nicht fest; Tragschrauber schweben nicht")
+from dustfront import testmodus as _TM214
+# Gemeldet: "tragschauber und helis sind oft noch so stuck oder bewegen sich
+# nicht. und tragschrauber sollen eigentlich gar nicht hovern koennen."
+_tm214 = _TM214.Testmodus(app, karte="staubtal_offen")
+_tm214.wiedereinstieg = False
+_e214 = _tm214.welt.ebene(0)
+_m214 = _tm214.welt.platz_innen(pygame.Vector2(_e214.pixel_breite / 2, _e214.pixel_hoehe / 2), 12, 0)
+_bu214 = _tm214.fahrzeug_setzen("buggy", _m214, 0, {"winkel": 0})
+_ts214 = _tm214.fahrzeug_setzen("tragschrauber", _bu214.pos + pygame.Vector2(70, 0), 0, {"winkel": 0})
+_tm214.welt._raster_bauen()
+_hin214 = _bu214.pos + pygame.Vector2(30, 0)
+_vorher214 = _bu214.passt(_hin214)
+_ts214.luft, _ts214.hoehe = True, 120.0
+_tm214.welt._raster_bauen()
+pruef("Ein Tragschrauber am Boden haelt einen Wagen auf, in der Luft nicht mehr",
+      not _vorher214 and _bu214.passt(_hin214))
+_tm214.loeschen(_bu214)
+_tm214.loeschen(_ts214)
+
+_fs214 = _tm214.fahrer_setzen(_m214 + pygame.Vector2(0, -300), 0, {"team": 0, "fahrzeug": "tragschrauber", "winkel": 0.0})
+_tg214 = _fs214.fahrzeug
+_tm214.ki = False
+_fm214 = _tg214.werte["flug_min"]
+
+
+def _bremsen214(b_, v_, sek_=3.0):
+    """Er fliegt und bremst (S): wie langsam wird er?"""
+    b_.luft, b_.hoehe, b_.landen, b_.flug_v = True, 120.0, False, v_
+    werte_ = []
+    for _ in range(int(sek_ / K.FIXED_DT)):
+        b_.gas = -1.0
+        b_._fliegen(K.FIXED_DT)
+        werte_.append(b_.flug_v)
+    return werte_
+
+
+_br214 = _bremsen214(_tg214, 180.0)
+pruef("Tragschrauber bremst in der Luft bis auf sein Mindesttempo, nicht darunter",
+      min(_br214) >= _fm214 - 0.01 and abs(_br214[-1] - _fm214) < 0.5, "%.1f" % min(_br214))
+_ab214 = _bremsen214(_tg214, _tg214.werte["abheben"], 0.3)
+pruef("... gleich nach dem Abheben ist er langsamer, wird aber nur schneller",
+      all(b_ >= a_ - 1e-6 for a_, b_ in zip([_tg214.werte["abheben"]] + _ab214, _ab214)),
+      "%.1f .. %.1f" % (_ab214[0], _ab214[-1]))
+_fh214 = _tm214.fahrer_setzen(_m214 + pygame.Vector2(400, -300), 0, {"team": 0, "fahrzeug": "kampfheli", "winkel": 0.0})
+_hb214 = _bremsen214(_fh214.fahrzeug, 0.0)
+pruef("... der Kampfheli schwebt weiter (und faehrt langsam rueckwaerts)", min(_hb214) < 0.0, "%.1f" % min(_hb214))
+
+# Zusammenstoss in der Luft: vorher bremste er beide um die Haelfte - der
+# Tragschrauber hing dann fast im Stand.
+_tg214.luft, _tg214.hoehe, _tg214.landen, _tg214.flug_v, _tg214.winkel = True, 120.0, False, 150.0, 0.0
+_fs2214 = _tm214.fahrer_setzen(_tg214.pos + pygame.Vector2(30, 0), 0, {"team": 0, "fahrzeug": "tragschrauber", "winkel": 180.0})
+_tg2214 = _fs2214.fahrzeug
+_tg2214.luft, _tg2214.hoehe, _tg2214.landen, _tg2214.flug_v = True, 120.0, False, 150.0
+_tg214.geschw.update(150.0, 0.0)
+_tg2214.geschw.update(-150.0, 0.0)
+_tm214.luft_stoss_schritt(K.FIXED_DT)
+pruef("Zwei Tragschrauber stossen zusammen: keiner faellt unter sein Mindesttempo",
+      _tg214.flug_v >= _fm214 - 0.01 and _tg2214.flug_v >= _fm214 - 0.01,
+      "%.1f / %.1f" % (_tg214.flug_v, _tg2214.flug_v))
+
+# Ohne Front flogen alle Flieger zur Mitte der Karte und schwebten oder
+# kreisten dort; jetzt suchen sie.
+_h214 = _fs214.hirn
+_h214.verdacht = None
+_h214.spuren = []
+_mitte214 = pygame.Vector2(_tm214._schlacht_punkte()[2])
+_so214 = _h214._luft_suchort(_tg214)
+pruef("Flieger ohne Front und ohne Spur: sucht weit weg, nicht ueber der Kartenmitte",
+      _so214.distance_to(_tg214.pos) > 300.0 and _so214.distance_to(_mitte214) > 50.0,
+      "%.0f px weit" % _so214.distance_to(_tg214.pos))
+_vd214 = _tg214.pos + pygame.Vector2(900, 200)
+_h214.verdacht = (_vd214, 0, _tm214.welt.zeit + 10.0)
+pruef("... mit Verdacht fliegt er dorthin", _h214._luft_suchort(_tg214) == _vd214)
+_h214.verdacht = None
+for _b214 in (_tg214, _tg2214, _fh214.fahrzeug):
+    _tm214.loeschen(_b214)
+_tm214.ki = True
+
+# Anlauf am Boden: eine Wand dicht voraus und ein Nachbar daneben. Vorher
+# gab er Gas in die Wand (geprueft wurde nur ein Punkt 90 px voraus) oder
+# drehte in den Nachbarn - und hob nie ab.
+_o214 = _m214 + pygame.Vector2(0, 500)
+_wx214 = int((_o214.x + 70) // K.TILE)
+for _ty214 in range(int(_o214.y // K.TILE) - 5, int(_o214.y // K.TILE) + 7):
+    _tm214.welt.kachel_aendern(0, _wx214, _ty214, K.WAND)
+_anl214 = [_tm214.fahrer_setzen(_o214 + pygame.Vector2(0, i_ * 40), 0,
+                                {"team": 0, "fahrzeug": "tragschrauber", "winkel": 0.0}) for i_ in range(2)]
+_lenk214 = [[], []]
+_auf214 = [None, None]
+_zur214 = [False, False]
+for _s214 in range(int(20.0 / K.FIXED_DT)):
+    _tm214.schritt(K.FIXED_DT)
+    for i_, k_ in enumerate(_anl214):
+        b_ = k_.fahrzeug
+        if b_ is None:
+            continue
+        if _s214 < int(0.5 / K.FIXED_DT):
+            _lenk214[i_].append(b_.lenk)
+        if b_.luft and _auf214[i_] is None:
+            _auf214[i_] = _s214 * K.FIXED_DT
+        if k_.hirn.__dict__.get("_anlauf_zurueck") is not None:
+            _zur214[i_] = True
+pruef("Anlauf vor einer Wand mit Nachbar rechts: er dreht nach links, der Nachbar nach rechts",
+      _lenk214[0] and _lenk214[1] and max(_lenk214[0]) < 0.0 and min(_lenk214[1]) > 0.0,
+      "%s / %s" % (_lenk214[0][-1:] , _lenk214[1][-1:]))
+pruef("... steht er fest, setzt er zurueck, und beide heben ab",
+      any(_zur214) and None not in _auf214, "zurueck %s, ab %s" % (_zur214, _auf214))
+_bild214 = pygame.Surface((K.GAME_W, K.GAME_H)).convert()
+
+
+def _info214(stufe_):
+    _tm214.info = stufe_
+    k_ = _anl214[0]
+    _tm214.kamera.pos.update(k_.pos); _tm214.kamera.versatz.update(0, 0)
+    _tm214.zeichnen(_bild214, 1.0)
+    return sum(1 for x_ in range(0, K.GAME_W, 2) for y_ in range(0, K.GAME_H, 2)
+               if tuple(_bild214.get_at((x_, y_)))[:3] == (120, 200, 255))
+
+
+pruef("Testmodus INFO: Linie zum Flugziel des Fliegers (ohne INFO keine)",
+      _anl214[0].fahrzeug is not None and _anl214[0].fahrzeug.luft
+      and "_flug_ziel" in _anl214[0].hirn.__dict__ and _info214(1) > 0 and _info214(0) == 0)
+_tm214.verlassen()
+
 print()
 print("FEHLER:", fails or "keine")
 pygame.quit()

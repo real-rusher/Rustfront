@@ -3706,6 +3706,21 @@ class Testmodus(Gefecht):
                         pygame.draw.line(ziel, K.C_TEAL, p, kam.zu_bild(kol_[1].pos), 1)
                     else:
                         zustand += " > RECHTS HALTEN"
+                # Flieger (seit 0.34.214): wohin er fliegt - ohne Front sucht
+                # er (Verdacht, Spur, Meldung, Streife) statt ueber der Mitte
+                # zu schweben; der Tragschrauber im Anlauf setzt notfalls zurueck.
+                if k.fahrzeug.art in ("tragschrauber", "kampfheli"):
+                    fl_ = h.__dict__.get("_flug_ziel")
+                    if getattr(k.fahrzeug, "luft", False) and fl_ is not None:
+                        q = kam.zu_bild(fl_)
+                        pygame.draw.line(ziel, (120, 200, 255), p, q, 1)
+                        pygame.draw.circle(ziel, (120, 200, 255), (int(q.x), int(q.y)), 8, 1)
+                        if not self.front_an and h.ziel is None:
+                            zustand += " > SUCHT"
+                    elif h.__dict__.get("_anlauf_zurueck") is not None:
+                        zustand += " > SETZT ZURÜCK"
+                    elif not getattr(k.fahrzeug, "luft", False):
+                        zustand += " > ANLAUF"
             elif getattr(k, "darf_fahren", False) and h.ziel is None:
                 zustand += " (SUCHT FAHRZEUG)"
             # Krad zu zweit (seit 0.34.143, bots._beiwagen_kampf, _krad_wartet):

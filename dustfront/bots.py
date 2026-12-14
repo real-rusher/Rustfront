@@ -3386,10 +3386,13 @@ class BotHirn(Taktik):
             elif ziel is None or jetzt >= self.__dict__.get("_flug_neu", 0.0):
                 ort = g.front_fahrziel(k) if getattr(g, "front_an", False) else None
                 if ort is None:
-                    punkte = getattr(g, "_schlacht_punkte", None)
-                    ort = punkte()[2] if punkte is not None else b.pos
+                    ort = self._luft_suchort(b)
                 self._flug_ziel = ziel = pygame.Vector2(ort)
                 self._flug_neu = jetzt + 20.0
+            elif not getattr(g, "front_an", False) and b.pos.distance_to(ziel) < ankommen:
+                # Angekommen und keiner da: bald weitersuchen, statt 20 s zu
+                # schweben (seit 0.34.214).
+                self._flug_neu = min(self._flug_neu, jetzt + K.BOTS["luft_suchen"]["warten"])
         ziel = self._luft_ausweichen(b, ziel)
         weg = ziel - b.pos
         diff = _winkel_diff(b.winkel, math.degrees(math.atan2(weg.y, weg.x))) if weg.length() > 1.0 else 0.0
@@ -3398,6 +3401,46 @@ class BotHirn(Taktik):
         ein["will"] = [round(b.vorn.x, 2), round(b.vorn.y, 2)]
         ein["ziel"] = [round(b.pos.x + b.vorn.x * 200, 1), round(b.pos.y + b.vorn.y * 200, 1)]
         return ein
+
+    def _bahn_frei(self, b, richtung, laenge: float) -> bool:
+        """Ist die Bahn von `b` aus in `richtung` (Einheitsvektor) auf
+        `laenge` px frei von Waenden? Fuer den Anlauf des Tragschraubers."""
+        welt = self.g.welt
+        schritt = 30.0
+        d = schritt
+        while d <= laenge + 0.5:
+            if not welt.frei(b.pos + richtung * d, 18.0, b.ebene, True):
+                return False
+            d += schritt
+        return True
+
+    def _luft_suchort(self, b):
+        """Wohin ein Flieger ohne Front fliegt (seit 0.34.214, gemeldet:
+        Tragschrauber und Helis "stuck"). Vorher zur Mitte der Karte - dort
+        schwebten alle Kampfhelis, und die Tragschrauber kreisten eng um
+        denselben Punkt, stiessen zusammen und bremsten einander fast bis zum
+        Stand. Jetzt wie die Bodentruppen: wo zuletzt etwas war (Verdacht,
+        Spur), wo die anderen Gegner melden, sonst auf Streife."""
+        jetzt = self.g.welt.zeit
+        if self.verdacht is not None and self.verdacht[2] >= jetzt:
+            return pygame.Vector2(self.verdacht[0])
+        spur = self.spur_offen()
+        if spur is not None:
+            return pygame.Vector2(spur[0])
+        orte = self.feind_orte() if hasattr(self, "feind_orte") else []
+        if orte:
+            return pygame.Vector2(min(orte, key=lambda o: o.distance_squared_to(b.pos)))
+        streife = self._streifziel()
+        if streife is not None:
+            ort = pygame.Vector2(streife[0])
+            if ort.distance_to(b.pos) >= K.BOTS["luft_suchen"]["weg_mindestens"]:
+                return ort
+        # Zu nah: ein Stueck weiter in eine zufaellige Richtung, auf der Karte.
+        e = self.g.welt.ebene(b.ebene)
+        ort = b.pos + pygame.Vector2(K.BOTS["luft_suchen"]["weg_mindestens"], 0).rotate(self.rnd.uniform(0, 360))
+        ort.x = max(100.0, min(e.pixel_breite - 100.0, ort.x))
+        ort.y = max(100.0, min(e.pixel_hoehe - 100.0, ort.y))
+        return ort
 
     def _luft_ausweichen(self, b, ziel):
         """Nicht in einen anderen Heli hinein (seit 0.34.203): kaeme er einem
@@ -3584,9 +3627,54 @@ class BotHirn(Taktik):
                 ein["hb"] = True
                 ein["will"] = [0.0, 0.0]
                 return ein
-            # Anlauf: geradeaus, wo frei ist, bis er abhebt.
-            frei = g.welt.frei(b.pos + b.vorn * 90.0, 18.0, b.ebene, True)
-            ein["gl"] = [1.0, 0.0 if frei else 1.0]
+            # Anlauf: geradeaus, wo frei ist, bis er abhebt. Geprueft wird die
+            # ganze Bahn vor ihm (seit 0.34.214), nicht nur ein Punkt 90 px
+            # voraus - eine Wand dicht davor uebersah er und gab Gas hinein.
+            sf = K.BOTS["schrauber_frei"]
+            frei = self._bahn_frei(b, b.vorn, sf["bahn"])
+            # Gedreht wird weg vom naechsten Wagen am Boden (seit 0.34.214,
+            # gemeldet: "stuck"). Vorher drehten zwei, die dicht nebeneinander
+            # standen, oft zueinander hin und hielten sich gegenseitig fest -
+            # keiner hob je ab. Ohne Nachbarn je nach Nummer links oder rechts.
+            seite = 1.0 if k.nummer % 2 == 0 else -1.0
+            rechts_frei = self._bahn_frei(b, b.vorn.rotate(sf["schraeg"]), sf["bahn"])
+            if rechts_frei != self._bahn_frei(b, b.vorn.rotate(-sf["schraeg"]), sf["bahn"]):
+                seite = 1.0 if rechts_frei else -1.0
+            nachbar, nah_d = None, sf["nachbar"]
+            for a in g.welt.nahe(b.pos, sf["nachbar"], b.ebene):
+                if a is b or not hasattr(a, "fahrt") or getattr(a, "in_der_luft", False):
+                    continue
+                d = b.pos.distance_to(a.pos)
+                if d < nah_d:
+                    nachbar, nah_d = a, d
+            if nachbar is not None:
+                zu = nachbar.pos - b.pos
+                # Positives Kreuzprodukt: der Nachbar steht rechts (y zeigt
+                # nach unten), +1 lenkt rechts herum - also nach links drehen.
+                seite = -1.0 if b.vorn.x * zu.y - b.vorn.y * zu.x > 0.0 else 1.0
+            # Kommt er trotz Gas nicht vom Fleck (auch beim Drehen haelt ihn
+            # ein Wagen fest), setzt er kurz zurueck und dreht dabei.
+            if abs(b.fahrt) < sf["steht_unter"]:
+                self._anlauf_steht = self.__dict__.get("_anlauf_steht", 0.0) + dt
+            else:
+                self._anlauf_steht = 0.0
+            if self._anlauf_steht >= sf["steht_zeit"] and self.__dict__.get("_anlauf_zurueck") is None:
+                # Zurueck bis `zurueck_weg` px geschafft sind - eine feste Zeit
+                # reichte nicht: rueckwaerts kommt er langsam in Fahrt.
+                self._anlauf_zurueck = (pygame.Vector2(b.pos), jetzt + sf["zurueck"], -seite)
+                self._anlauf_steht = 0.0
+            zurueck = self.__dict__.get("_anlauf_zurueck")
+            if zurueck is not None and (jetzt >= zurueck[1]
+                                        or b.pos.distance_to(zurueck[0]) >= sf["zurueck_weg"]
+                                        or self._anlauf_steht >= sf["steht_zeit"]):
+                zurueck = self._anlauf_zurueck = None      # weit genug, oder hinten steht was
+                self._anlauf_steht = 0.0
+            if zurueck is not None:
+                ein["gl"] = [-1.0, zurueck[2]]
+                ein["will"] = [round(-b.vorn.x, 2), round(-b.vorn.y, 2)]
+                ein["ziel"] = [round(b.pos.x + b.vorn.x * 200, 1), round(b.pos.y + b.vorn.y * 200, 1)]
+                return ein
+            ein["gl"] = [1.0, 0.0 if frei else seite]
             ein["will"] = [round(b.vorn.x, 2), round(b.vorn.y, 2)]
             ein["ziel"] = [round(b.pos.x + b.vorn.x * 200, 1), round(b.pos.y + b.vorn.y * 200, 1)]
             return ein
@@ -3631,10 +3719,12 @@ class BotHirn(Taktik):
             elif ziel is None or jetzt >= self.__dict__.get("_flug_neu", 0.0):
                 ort = g.front_fahrziel(k) if getattr(g, "front_an", False) else None
                 if ort is None:
-                    punkte = getattr(g, "_schlacht_punkte", None)
-                    ort = punkte()[2] if punkte is not None else b.pos
+                    ort = self._luft_suchort(b)
                 self._flug_ziel = ziel = pygame.Vector2(ort)
                 self._flug_neu = jetzt + 20.0
+            elif not getattr(g, "front_an", False) and b.pos.distance_to(ziel) < 420.0:
+                # Ueber dem Suchort und keiner da: bald den naechsten (seit 0.34.214).
+                self._flug_neu = min(self._flug_neu, jetzt + K.BOTS["luft_suchen"]["warten"])
             # Ueber dem Ziel kreisen: der Punkt wandert auf einem Kreis darum.
             kreis = pygame.Vector2(260.0, 0).rotate(jetzt * 30.0 + k.nummer * 47.0)
             if b.pos.distance_to(ziel) < 420.0:

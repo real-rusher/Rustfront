@@ -2797,6 +2797,59 @@ def tragschrauber_jagd():
                   zahl["nah"], zahl["bombe"]))
 
 
+def luft_ohne_stillstand():
+    """Seit 0.34.214 (gemeldet: "tragschrauber und helis sind oft noch so
+    stuck oder bewegen sich nicht. und tragschrauber sollen eigentlich gar
+    nicht hovern koennen"). Ohne Front flogen alle Flieger zur Mitte der
+    Karte: die Kampfhelis schwebten dort (vorher 0 px in 10 s), die
+    Tragschrauber stiessen kreisend zusammen und bremsten bis fast zum Stand.
+    Am Boden drehten zwei Nachbarn im Anlauf ineinander und hoben nie ab.
+    Jetzt: sie suchen, ein Tragschrauber faellt nie unter sein Mindesttempo,
+    und dicht nebeneinander stehende heben alle ab."""
+    print("\n-- Flieger ohne Front: suchen, schweben nicht, heben alle ab")
+    for seed in (67, 68, 69):
+        tm = neu(seed)
+        tx, ty, v = W.flaeche(tm, random.Random(seed), 30, 16)
+        for x in (4, 9):
+            tm.nachschub_setzen("kampfheli", v(x, 4), {"team": 0, "bots_kampfheli": 2})
+        for x in (4, 6, 8):
+            tm.nachschub_setzen("tragschrauber", v(x, 8), {"team": 0, "bots_tragschrauber": 1})
+        # Drei am Boden, Seite an Seite (40 px) und gleich ausgerichtet.
+        boden = [tm.fahrer_setzen(v(14, 13) + pygame.Vector2(i * 40, 0), 0,
+                                  {"team": 0, "fahrzeug": "tragschrauber", "winkel": -90.0}).fahrzeug
+                 for i in range(3)]
+        z = {"t": 0.0, "schweb": 0.0, "weg": {}, "alt": {}, "auf": {}}
+
+        def messen(tm=tm, z=z, boden=boden):
+            z["t"] += DT
+            for b in tm.fahrzeuge:
+                if b.kaputt or b.art not in ("tragschrauber", "kampfheli"):
+                    continue
+                if b.art == "tragschrauber":
+                    # Unter dem Mindesttempo nur gleich nach dem Abheben, und
+                    # dann nie langsamer werdend.
+                    vor = z["alt"].get(id(b))
+                    if b.luft and not b.landen and vor is not None and b.flug_v < b.werte["flug_min"]:
+                        z["schweb"] = max(z["schweb"], vor - b.flug_v)
+                    z["alt"][id(b)] = b.flug_v if b.luft else None
+                    if b in boden and b.luft and id(b) not in z["auf"]:
+                        z["auf"][id(b)] = z["t"]
+                elif z["t"] > 15.0:
+                    a = z["alt"].get(id(b))
+                    if a is not None:
+                        z["weg"][id(b)] = z["weg"].get(id(b), 0.0) + a.distance_to(b.pos)
+                    z["alt"][id(b)] = pygame.Vector2(b.pos)
+        laufen(tm, 25.0, messen)
+        tm.verlassen()
+        pruef("Seed %d: die Kampfhelis bewegen sich (je > 400 px in 10 s)" % seed,
+              len(z["weg"]) == 2 and min(z["weg"].values()) > 400.0,
+              str([round(w_) for w_ in z["weg"].values()]))
+        pruef("Seed %d: kein Tragschrauber schwebt (unter seinem Mindesttempo nie langsamer)" % seed,
+              z["schweb"] <= 0.01, "%.1f px/s langsamer" % z["schweb"])
+        pruef("Seed %d: die drei am Boden heben alle ab (in 20 s)" % seed,
+              len(z["auf"]) == 3 and max(z["auf"].values()) < 20.0,
+              str(sorted(round(t_, 1) for t_ in z["auf"].values())))
+
 def zielen_quer():
     """Gemeldet (0.34.207): "schiessen sie mehrere Salven lang, waehrend der
     Gegner sich bewegt, immer um einen perfekten Abstand neben ihnen. Das hat
@@ -2923,7 +2976,7 @@ TEILE = [nach_der_schlacht, kein_fehlfeuer, deckung_dicht, abschnitte, bergen, f
          denktakt,
          ueberfall_marsch, ueberfall_hinterhalt, ueberfall_sperre_falle, ueberfall_kapern, ueberfall_luft_igel,
          zielen_quer, zange,
-         luft_beschuss, tragschrauber_jagd]
+         luft_beschuss, tragschrauber_jagd, luft_ohne_stillstand]
 #
 # Ohne Angabe laufen die Szenen seit 0.34.94 gleichzeitig, je eine in einem
 # eigenen Prozess, so viele wie Kerne da sind (hoechstens TEILE). Jede

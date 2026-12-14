@@ -3971,6 +3971,18 @@ BOTS = dict(
     # her"): Flaechenfeuer erst ab flaeche_ab px, und der Schwenk hoechstens
     # flaeche_winkel Grad zu jeder Seite.
     flaeche_ab=180.0, flaeche_winkel=12.0,
+    # Flieger ohne Front (seit 0.34.214, bots._luft_suchort): so weit
+    # wenigstens zum naechsten Suchort, und so lange bleiben sie ueber einem,
+    # an dem keiner ist, bevor sie weiterziehen.
+    luft_suchen=dict(weg_mindestens=700.0, warten=3.0),
+    # Ein Tragschrauber-Bot im Anlauf, der an einem Wagen feststeckt (seit
+    # 0.34.214): die Bahn vor ihm muss `bahn` px frei sein, sonst dreht er -
+    # zur Seite, deren Bahn `schraeg` Grad schraeg frei ist, und weg vom
+    # naechsten Wagen bis `nachbar` px. Steht er trotz Gas `steht_zeit` s
+    # unter `steht_unter` px/s, setzt er zurueck und dreht dabei - bis er
+    # `zurueck_weg` px geschafft hat, hoechstens `zurueck` s.
+    schrauber_frei=dict(bahn=120.0, schraeg=45.0, nachbar=120.0, steht_unter=8.0,
+                        steht_zeit=0.8, zurueck=3.0, zurueck_weg=60.0),
     still_beim_schiessen=0.45,  # so oft bleibt er beim Schiessen stehen
     gehoer=460.0,             # Schuesse in dieser Entfernung hoert er
     gehoer_knall=820.0,       # Explosionen (seit 0.34.38)
