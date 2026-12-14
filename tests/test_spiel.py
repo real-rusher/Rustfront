@@ -30286,6 +30286,82 @@ pruef("KANALSTADT: die Kaimauer laeuft gerade auf der Kachelkante (%d Stellen)" 
       len(_kante209) > 20 and all(_kante209))
 _tm209k.verlassen()
 
+print("\n-- 0.34.210: Skins - Ruecken wie die Standardfigur, Gepaeck abgelegt und gemerkt")
+# Gewuenscht (zu jedem der 24 Figuren angekreuzt): "Ruecken auf Groesse der
+# Standardfigur bringen", "Objekt am Ruecken entfernen", "Objekt fuer spaeter
+# speichern"; zu MANTIS und SCHARFSCHUETZE: den Ghillie speichern und testen,
+# ob man ihn bei jedem Skin als Ausruestung anbieten kann.
+from dustfront import art_figuren as _AF210
+_STD210 = _AF210.standard((104, 110, 70), (38, 40, 22), (210, 200, 150))
+
+
+def _hinten210(bild):
+    """Die Pixel mehr als RUECKEN_AB hinter der Mitte (Blick nach +x)."""
+    w_, h_ = bild.get_size()
+    grenze_ = w_ // 2 - _AF210.RUECKEN_AB
+    return {(x_, y_) for x_ in range(grenze_) for y_ in range(h_) if bild.get_at((x_, y_))[3] > 0}
+
+
+_haltungen210 = [dict(waffe=None), dict(waffe="sturm", team="ROT"), dict(waffe="pistole", team="BLAU"),
+                 dict(greifen=True), dict(schwung=_TM87.figuren.art.schwung_winkel(0))]
+_ueber210 = []
+for id_, d_ in K.FIGUREN.items():
+    for h_ in _haltungen210:
+        mehr_ = _hinten210(_AF210.figur(d_, **h_)) - _hinten210(_AF210.figur(_STD210, **h_))
+        if mehr_:
+            _ueber210.append((id_, sorted(h_), len(mehr_)))
+pruef("Kein Skin und kein NPC ragt hinten ueber die Standardfigur hinaus (%d Figuren, je %d Haltungen)"
+      % (len(K.FIGUREN), len(_haltungen210)), not _ueber210, str(_ueber210[:4]))
+_gepaeck210 = [i_ for i_, d_ in K.FIGUREN.items()
+               if d_.get("ruecken") not in (None, "schulterlampe") or d_.get("breit") or d_.get("ghillie")]
+pruef("Kein Gepaeck mehr am Ruecken, keiner breiter gebaut, kein Ghillie (nur die Schulterlampe bleibt)",
+      not _gepaeck210, str(_gepaeck210))
+_gemerkt210 = {i_: d_["gemerkt"] for i_, d_ in K.FIGUREN.items() if d_.get("gemerkt")}
+# 23, nicht 24: VIPER hatte nichts abzulegen, ihr Shemagh-Zipfel ist kuerzer gezeichnet.
+pruef("Abgelegtes ist gemerkt: 23 Figuren, Funkgeraet, Rucksack, Fallschirm, Ghillie ...",
+      len(_gemerkt210) == 23 and _gemerkt210["ghost"].get("ruecken") == "funk"
+      and _gemerkt210["nomad"].get("ruecken") == "rucksack" and _gemerkt210["mantis"].get("ghillie")
+      and _gemerkt210["havoc"].get("breit") and _gemerkt210["haendler"].get("ruecken") == "riesen",
+      str(sorted(_gemerkt210)))
+
+# Das Gemerkte laesst sich noch zeichnen (Probe), und der Ghillie passt an jeden Skin.
+_AF210.PROBE.update(gemerkt=True)
+_mit210 = {i_: len(_hinten210(_AF210.figur(K.FIGUREN[i_]))) for i_ in ("ghost", "nomad", "haendler", "mantis")}
+_AF210.PROBE.update(gemerkt=False)
+_std_h210 = _hinten210(_AF210.figur(_STD210, "sturm"))
+_AF210.PROBE.update(ghillie_alle=True)
+_ghillie210 = [i_ for i_ in _AF210.waehlbar()
+               if _AF210.figur(K.FIGUREN[i_], "sturm").get_size() == (56, 56)
+               and _hinten210(_AF210.figur(K.FIGUREN[i_], "sturm")) - _std_h210]
+_AF210.PROBE.update(ghillie_alle=False)
+_ohne210 = {i_: len(_hinten210(_AF210.figur(K.FIGUREN[i_]))) for i_ in _mit210}
+pruef("Gemerktes zeigen: Funkgeraet, Rucksack, Packen und Ghillie sind wieder da (Ruecken groesser)",
+      all(_mit210[i_] > _ohne210[i_] for i_ in _mit210), "%s / %s" % (_mit210, _ohne210))
+pruef("Ghillie als Ausruestung: an allen %d waehlbaren Skins zeichenbar, mit Zotteln am Ruecken"
+      % len(_AF210.waehlbar()), len(_ghillie210) == len(_AF210.waehlbar()),
+      str(sorted(set(_AF210.waehlbar()) - set(_ghillie210))))
+
+# Testmodus: Zeile SKINS: RUECKEN, drei Stufen; die Bilder im Spiel wechseln mit.
+_tm210 = _TM87.Testmodus(app, karte="flusstal")
+_name210 = _AF210.bildname("ghost", "rot_", "sturm")
+_b0_210 = pygame.image.tostring(app.bilder.bild(_name210), "RGBA")
+pruef("Testmodus: Zeile SKINS: RÜCKEN - wie im Spiel, ohne Gepaeck",
+      any(z_[0] == "ruecken" and z_[2].startswith("WIE IM SPIEL") for z_ in _tm210._menue_zeilen())
+      and _tm210.zustand().get("ruecken_probe") == 0 and not _AF210.PROBE["gemerkt"])
+_tm210.menue_wirken("ruecken")
+_b1_210 = pygame.image.tostring(app.bilder.bild(_name210), "RGBA")
+pruef("Testmodus: GEMERKTES ZEIGEN - GHOST traegt wieder sein Funkgeraet",
+      _AF210.PROBE["gemerkt"] and _b1_210 != _b0_210 and _tm210.zustand().get("ruecken_probe") == 1)
+_tm210.menue_wirken("ruecken")
+pruef("Testmodus: GHILLIE AN ALLEN (PROBE)",
+      _AF210.PROBE["ghillie_alle"] and not _AF210.PROBE["gemerkt"]
+      and pygame.image.tostring(app.bilder.bild(_name210), "RGBA") not in (_b0_210, _b1_210)
+      and any(z_[0] == "ruecken" and z_[2].startswith("GHILLIE") for z_ in _tm210._menue_zeilen()))
+_tm210.verlassen()
+pruef("Wer den Testmodus verlaesst, sieht die Figuren wieder wie im Spiel",
+      not _AF210.PROBE["gemerkt"] and not _AF210.PROBE["ghillie_alle"]
+      and pygame.image.tostring(app.bilder.bild(_name210), "RGBA") == _b0_210)
+
 
 print()
 print("FEHLER:", fails or "keine")

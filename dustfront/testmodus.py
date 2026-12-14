@@ -724,6 +724,10 @@ class _TestAnzeige(Anzeige):
 # Das Gefecht
 # ══════════════════════════════════════════════════════════════════
 
+# Die Stufen der Zeile SKINS: RUECKEN (seit 0.34.210).
+RUECKEN_PROBEN = ("WIE IM SPIEL - OHNE GEPÄCK", "GEMERKTES ZEIGEN", "GHILLIE AN ALLEN (PROBE)")
+
+
 class Testmodus(Gefecht):
     """Ein Gefecht zum Ausprobieren. Siehe oben."""
 
@@ -801,6 +805,9 @@ class Testmodus(Gefecht):
         # Wasser ohne Kachelraster (seit 0.34.209, wasser_bild.py): zum
         # Vergleichen auf die alten Kachelbilder umschaltbar.
         self.wasser_neu = bool(z.get("wasser_neu", True))
+        # Skins (seit 0.34.210): 0 wie im Spiel (Gepaeck abgelegt, Ruecken wie die
+        # Standardfigur), 1 das Gemerkte zeigen, 2 den Ghillie an allen probieren.
+        self.ruecken_probe = int(z.get("ruecken_probe", 0)) % 3
         # Uebermut (seit 0.34.58): wie die Flucht in Runden aus, zum
         # Vergleichen einschaltbar.
         self.bot_uebermut = bool(z.get("bot_uebermut", False))
@@ -859,6 +866,7 @@ class Testmodus(Gefecht):
         self._geist.unverwundbar = 0.0
         self.hud = _TestAnzeige(self)
         self.renderer.wasser_neu = self.wasser_neu
+        self._ruecken_probe_setzen()
         if self.bildrate_nr:
             self.bildrate_anwenden()        # ueber einen Kartenwechsel hinweg
         self.melde("TESTMODUS - ZIFFERNBLOCK STEUERT, ESC FÜR DAS MENÜ")
@@ -2332,7 +2340,7 @@ class Testmodus(Gefecht):
     MENUE_BEREICHE = (
         ("SPIEL", ("karte", "neu", "respawn", "wieder", "heilen", "einstellungen", "hauptmenue")),
         ("ZEIT / ANSICHT", ("zeit", "faktor", "flug", "info", "sauber", "runde", "karte_alles",
-                            "nebel", "fernglas", "wasser", "bildrate", "blend", "ruckeln")),
+                            "nebel", "fernglas", "wasser", "ruecken", "bildrate", "blend", "ruckeln")),
         ("GOTT", ("gott:",)),
         ("KI DER BOTS", ("ki", "ki_daten", "erzwingen", "innen", "verwundete", "sprint", "denktakt", "fliehen",
                          "uebermut", "vielfalt", "panzerjaeger", "vorstoss", "armee_modus")),
@@ -2421,6 +2429,20 @@ class Testmodus(Gefecht):
         self.front_test = True
         self.front_zustand()
         self.melde("STARTBASIS %s" % _team_text(team))
+
+    def _ruecken_probe_setzen(self, stufe=None) -> None:
+        """Stellt art_figuren.PROBE und laesst die Bilder neu zeichnen, wenn
+        sich etwas aendert (sie liegen sonst fertig im Speicher)."""
+        stufe = self.ruecken_probe if stufe is None else stufe
+        neu = {"gemerkt": stufe == 1, "ghillie_alle": stufe == 2}
+        if neu != figuren.PROBE:
+            figuren.PROBE.update(neu)
+            self.app.bilder.vergessen()
+
+    def verlassen(self) -> None:
+        # Ausserhalb des Testmodus zeichnet jede Figur wie im Spiel.
+        self._ruecken_probe_setzen(0)
+        super().verlassen()
 
     def wasser_setzen(self, pos, ebene: int, werte, kachel: int) -> None:
         """Ein runder Wasserfleck; Wege und Fahrwege werden neu gerechnet."""
@@ -2624,6 +2646,8 @@ class Testmodus(Gefecht):
             ("nebel", "NEBEL (SICHTWEITE)", "AN" if self.nebel else "AUS - ALLES SICHTBAR"),
             # Seit 0.34.209: das Wasser in einem Stueck oder (zum Vergleich) in Kacheln.
             ("wasser", "WASSER", "OHNE KACHELN" if self.wasser_neu else "ALT - KACHELBILDER"),
+            # Seit 0.34.210: was die Skins am Ruecken abgelegt haben.
+            ("ruecken", "SKINS: RÜCKEN", RUECKEN_PROBEN[self.ruecken_probe]),
             ("fliehen", "BOTS FLIEHEN IN PANIK", "AN - WIE KAMPAGNE" if self.bot_fliehen else "AUS - WIE IN RUNDEN"),
             ("uebermut", "BOTS ÜBERMÜTIG", "AN - WIE KAMPAGNE" if self.bot_uebermut else "AUS - WIE IN RUNDEN"),
             ("vielfalt", "BOTS: VIELE WAFFEN", "AN - WIE IN RUNDEN" if self.bots_vielfalt else "AUS - DIE FÜNF"),
@@ -2669,7 +2693,7 @@ class Testmodus(Gefecht):
                     entf_toetet=self.entf_toetet, verwundete=self.verwundete,
                     bot_sprint=self.bot_sprint, denktakt_lage=self.denktakt_lage,
                     fernglas=self.fernglas, nebel=self.nebel, bot_fliehen=self.bot_fliehen,
-                    wasser_neu=self.wasser_neu,
+                    wasser_neu=self.wasser_neu, ruecken_probe=self.ruecken_probe,
                     bot_uebermut=self.bot_uebermut, bildrate_nr=self.bildrate_nr,
                     bots_vielfalt=self.bots_vielfalt, panzerjaeger_an=self.panzerjaeger_an,
                     vorstoss_an=self.vorstoss_an, front_test=self.front_test,
@@ -2968,6 +2992,9 @@ class Testmodus(Gefecht):
             # wird nichts weggeworfen, die andere Art kommt aus dem Speicher.
             self.wasser_neu = not self.wasser_neu
             self.renderer.wasser_neu = self.wasser_neu
+        elif schluessel == "ruecken":
+            self.ruecken_probe = (self.ruecken_probe + 1) % len(RUECKEN_PROBEN)
+            self._ruecken_probe_setzen()
         elif schluessel == "fliehen":
             self.bot_fliehen = not self.bot_fliehen
         elif schluessel == "uebermut":
