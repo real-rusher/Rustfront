@@ -1179,7 +1179,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         self._lo_zuletzt = None
         # Ebenso das eigene Aussehen (seit 0.34.60, _aussehen_beobachten).
         self._sk_zuletzt = ""
-        # Und der eigene Name mit Konto (seit 0.34.208, _name_beobachten):
+        # Und der eigene Name mit Konto (seit 0.34.215, _name_beobachten):
         # woraus er sich ergibt (Anmeldung, Name aus der Lobbysuche) - nur
         # wenn sich das aendert, wird nachgesehen.
         self._name_quelle = self._name_quelle_lesen()
@@ -3685,7 +3685,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                 str(getattr(konto, "kennung", "") or "") if an else "", eigen)
 
     def _name_beobachten(self) -> None:
-        """Hat man sich angemeldet, abgemeldet oder umbenannt (seit 0.34.208)?
+        """Hat man sich angemeldet, abgemeldet oder umbenannt (seit 0.34.215)?
 
         Gemeldet: statt des Namens stand bei manchen SPIELER120 oder
         SPIELER13, auch bei den anderen. Der Name wurde nur einmal gesetzt,
@@ -5072,7 +5072,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                     k.skin = figuren.saeubern(nachricht.get("sk"))
             elif art == "name":
                 # Der Gast hat sich angemeldet oder umbenannt (seit
-                # 0.34.208, _name_beobachten): Name und Konto gelten ab
+                # 0.34.215, _name_beobachten): Name und Konto gelten ab
                 # jetzt, auch fuer die Statistik.
                 k = self.kaempfer.get(nummer)
                 if k is not None:
@@ -7285,7 +7285,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                     self.ich = k
             k.team = team
             if "n" in eintrag:
-                # Der Name kann sich aendern (seit 0.34.208: Anmeldung nach
+                # Der Name kann sich aendern (seit 0.34.215: Anmeldung nach
                 # dem Beitreten). Vorher galt nur der erste.
                 k.name = str(eintrag.get("n") or "GAST")
             k.raus = bool(eintrag.get("ra", False))
