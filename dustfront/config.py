@@ -1544,6 +1544,21 @@ STURMLANDUNG = dict(
 
 # UEBERFALL (seit 0.34.195, ueberfall.py): die Spielart. Die Kolonne selbst
 # (Aufstellung, Formation, KI) steht in K.KOLONNE.
+# NACHSCHUB in JEDER GEGEN JEDEN (seit 0.34.216, gewuenscht: "PvP ... wo aber
+# auch das Stratagem-System verfuegbar ist ... alle gegen alle"): eine Regel
+# der Lobby fuer PVP und PVPVE. Jeder hat eigene Punkte, Abschuesse bringen
+# welche (K.SCHLACHT punkte), TAB oeffnet dieselbe Tafel wie in SCHLACHT.
+# Gesperrt ist, was an zwei Seiten haengt: Bots aus der Kapsel (wem
+# gehorchen sie?), Aufklaerung und Funkwagen (fuer eine Seite), Bauen.
+PVP_NACHSCHUB = dict(
+    modi=("pvp", "pvpve"),
+    punkte_start=20,                 # so viele hat jeder zu Beginn der Runde
+    punkte_wahl=(0, 10, 20, 40, 80),
+    gesperrt=("truppenkapsel", "aufklaerung", "funkwagen", "bau_sandsack", "bau_ausbessern", "bau_mg"),
+    abstand=350.0,                   # so nah an einem anderen Kaempfer landet nichts (px)
+)
+
+
 UEBERFALL = dict(
     karte="heerstrasse",
     # Wie oft jeder von ROT wieder einsteigt (Regel WIEDEREINSTIEG, 0 = ohne Grenze).

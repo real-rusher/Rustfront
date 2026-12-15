@@ -30863,6 +30863,79 @@ w215.verlassen(); g215.verlassen()
 
 
 
+
+print("\n-- 0.34.216: NACHSCHUB in jeder gegen jeden (PVP, PVPVE)")
+# Gewuenscht: "PvP ... wo aber auch das Stratagem-System verfuegbar ist ...
+# alle gegen alle PvP am liebsten."
+from dustfront import regeln as _R216
+_PN216 = K.PVP_NACHSCHUB
+_F216 = {f_.schluessel: f_ for f_ in _R216.FELDER}["pvp_nachschub"]
+pruef("Die Regel NACHSCHUB gibt es in PVP und PVPVE, nicht in TEAM oder SCHLACHT",
+      all(_F216.gilt({"modus": m}) for m in ("pvp", "pvpve"))
+      and not any(_F216.gilt({"modus": m}) for m in ("team", "schlacht", "stellung")))
+w216, g216 = gefechtspaar("pvp", regeln={"pvp_nachschub": True, "pvp_punkte": 40})
+_gn216 = g216.meine_nummer
+for _ in range(10):
+    w216.schritt(K.NETZ["takt"])
+    g216.schritt(K.NETZ["takt"])
+pruef("Mit NACHSCHUB: beide Seiten wissen es (Gastgeber und Gast)",
+      w216.ffa_nachschub and w216.kauf_an and g216.ffa_nachschub and g216.kauf_an)
+pruef("... jeder hat die Startpunkte (STARTPUNKTE 40), der Gast sieht seine",
+      w216.ich.schlacht_punkte == 40 and w216.kaempfer[_gn216].schlacht_punkte == 40
+      and g216.ich.schlacht_punkte == 40,
+      "%s %s %s" % (w216.ich.schlacht_punkte, w216.kaempfer[_gn216].schlacht_punkte, g216.ich.schlacht_punkte))
+pruef("... Bots aus der Kapsel, Aufklaerung, Funkwagen und Bauen sind gesperrt",
+      all(w216.gesperrt_bis(x_) for x_ in _PN216["gesperrt"]) and not w216.gesperrt_bis("panzer"))
+pruef("... Besatzung gibt es nicht",
+      w216.belohnung_pruefen(w216.ich, "buggy", w216.ich.pos + pygame.Vector2(900, 0), besatzung=1)
+      == "OHNE BESATZUNG BEI JEDER GEGEN JEDEN")
+pruef("... und nichts landet direkt neben einem anderen",
+      w216.belohnung_pruefen(w216.ich, "buggy", pygame.Vector2(w216.kaempfer[_gn216].pos) + pygame.Vector2(40, 0))
+      == "ZU NAH AN EINEM GEGNER")
+# Eine freie Stelle, weit genug von beiden, fuer einen Buggy.
+_e216 = w216.welt.ebene(0)
+_platz216 = None
+for _y in range(200, int(_e216.pixel_hoehe) - 200, 96):
+    for _x in range(200, int(_e216.pixel_breite) - 200, 96):
+        _q = pygame.Vector2(_x, _y)
+        if w216.belohnung_pruefen(w216.kaempfer[_gn216], "buggy", _q) == "":
+            _platz216 = _q
+            break
+    if _platz216 is not None:
+        break
+pruef("... es gibt eine Stelle fuer einen Buggy", _platz216 is not None)
+_zahl216 = len(w216.fahrzeuge)
+# Der Gast kauft ueber die Tafel (wie mit TAB und Klick).
+g216.belohnung_wahl = [n_ for n_, _k, _t in K.SCHLACHT["belohnungen"]].index("buggy")
+_ok216 = g216._belohnung_anfordern(_platz216) if _platz216 is not None else False
+for _ in range(int((K.SCHLACHT["abwurf"]["vorlauf_kauf"] + 8.0) / K.NETZ["takt"])):
+    w216.schritt(K.NETZ["takt"])
+    g216.schritt(K.NETZ["takt"])
+_preis216 = w216.belohnung_preis("buggy", 0)
+pruef("Der Gast ruft einen Buggy: die Punkte gehen ab, und er landet",
+      _ok216 and w216.kaempfer[_gn216].schlacht_punkte == 40 - _preis216
+      and len(w216.fahrzeuge) == _zahl216 + 1
+      and any(b_.art == "buggy" and b_.pos.distance_to(_platz216) < 120 for b_ in w216.fahrzeuge),
+      "%s %s %d->%d" % (_ok216, w216.kaempfer[_gn216].schlacht_punkte, _zahl216, len(w216.fahrzeuge)))
+pruef("... und der Gast sieht ihn auch",
+      any(b_.art == "buggy" and b_.pos.distance_to(_platz216) < 120 for b_ in g216.fahrzeuge))
+# Ein Abschuss bringt Punkte (K.SCHLACHT punkte abschuss).
+_vor216 = w216.ich.schlacht_punkte
+_opfer216 = w216.kaempfer[_gn216]
+_opfer216.schaden(_opfer216.leben + 500, von=w216.ich)
+for _ in range(5):
+    w216.schritt(K.NETZ["takt"])
+pruef("Ein Abschuss bringt dem Schuetzen Nachschubpunkte",
+      w216.ich.schlacht_punkte >= _vor216 + K.SCHLACHT["punkte"]["abschuss"],
+      "%d -> %d" % (_vor216, w216.ich.schlacht_punkte))
+w216.verlassen(); g216.verlassen()
+# Ohne die Regel bleibt PVP wie es war.
+w216b, g216b = gefechtspaar("pvp")
+pruef("Ohne NACHSCHUB: kein Menue und keine Punkte in PVP (wie bisher)",
+      not w216b.kauf_an and not g216b.kauf_an and getattr(w216b.ich, "schlacht_punkte", 0) == 0)
+w216b.verlassen(); g216b.verlassen()
+
+
 print()
 print("FEHLER:", fails or "keine")
 pygame.quit()

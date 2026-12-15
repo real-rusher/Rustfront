@@ -369,6 +369,15 @@ FELDER = (
     # Seit 0.34.185 heisst sie KI-UNTERSTUETZUNG (gewuenscht: "einstellen
     # koennen, ob man Friendly-AI-Support hat"), und darunter steht, wie
     # viele es sind.
+    # NACHSCHUB in PVP und PVPVE (seit 0.34.216, K.PVP_NACHSCHUB).
+    Feld("pvp_nachschub", "NACHSCHUB", "RUNDE", False, None, schalter=True,
+         gilt=lambda d: d.get("modus") in K.PVP_NACHSCHUB["modi"],
+         hilfe="AN: JEDER RUFT MIT TAB FAHRZEUGE, MECHS UND ABWÜRFE - PUNKTE GIBT ES FÜR ABSCHÜSSE."),
+    Feld("pvp_punkte", "STARTPUNKTE", "RUNDE", K.PVP_NACHSCHUB["punkte_start"],
+         lambda d, u: K.PVP_NACHSCHUB["punkte_wahl"],
+         text=lambda v, d, u: "%d PUNKTE" % v, einzug=True,
+         gilt=lambda d: d.get("modus") in K.PVP_NACHSCHUB["modi"] and bool(d.get("pvp_nachschub")),
+         hilfe="SO VIELE NACHSCHUBPUNKTE HAT JEDER ZU BEGINN DER RUNDE."),
     Feld("kameraden", "KI-UNTERSTÜTZUNG", "RUNDE", True, None, schalter=True,
          gilt=lambda d: bool(_regeln(d).get("stellung")) or bool(_regeln(d).get("ueberfall")),
          hilfe="AN: KI-VERBÜNDETE VERTEIDIGEN MIT. AUS: NUR DIE SPIELER."),

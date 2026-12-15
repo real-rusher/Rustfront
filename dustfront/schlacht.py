@@ -819,7 +819,7 @@ class SchlachtTeil:
 
     # ---- Punkte -------------------------------------------------------------
     def schlacht_punkte(self, k, wie_viel: int, grund: str = "") -> None:
-        if self.schlacht and k is not None and not getattr(k, "ist_bot", False):
+        if getattr(self, "kauf_an", self.schlacht) and k is not None and not getattr(k, "ist_bot", False):
             k.schlacht_punkte = getattr(k, "schlacht_punkte", 0) + int(wie_viel)
             if int(wie_viel) > 0 and hasattr(k, "zaehlen"):
                 # Fuer die Statistik der Siegtafel (seit 0.34.154; nicht in K.WERTE,
@@ -836,6 +836,20 @@ class SchlachtTeil:
         if getattr(self, "ueberfall", False):
             return self.uf_abschuss(opfer)      # UEBERFALL (seit 0.34.195)
         return S["punkte"]["abschuss"], "ABSCHUSS"
+
+    def _ffa_punkte_geben(self) -> None:
+        """Jeder gegen jeden mit NACHSCHUB (seit 0.34.216): die Startpunkte
+        (Regel STARTPUNKTE) einmal je Mensch und Runde, auch wer spaeter
+        dazukommt. Nur beim Gastgeber; der Gast liest sie aus "pk"."""
+        if not self.ist_gastgeber or self.vorbei:
+            return
+        punkte = int(getattr(self, "regelwerk", {}).get("pvp_punkte", K.PVP_NACHSCHUB["punkte_start"]) or 0)
+        schon = self.__dict__.setdefault("_ffa_bepunktet", set())
+        for k in self.kaempfer.values():
+            if getattr(k, "ist_bot", False) or k.nummer in schon:
+                continue
+            schon.add(k.nummer)
+            k.schlacht_punkte = max(int(getattr(k, "schlacht_punkte", 0)), punkte)
 
     def _punkte_melden(self, k, n: int, grund: str) -> None:
         """Fuer den Spieler selbst: wofuer es gerade Punkte gab (seit 0.34.138).
@@ -926,6 +940,8 @@ class SchlachtTeil:
 
     def gesperrt_bis(self, was: str) -> str:
         """Leer, wenn `was` schon freigeschaltet ist - sonst ab wann."""
+        if getattr(self, "ffa_nachschub", False) and was in K.PVP_NACHSCHUB["gesperrt"]:
+            return "NICHT BEI JEDER GEGEN JEDEN"     # seit 0.34.216
         stufe = int(S["stufe"].get(was, 0))
         if stufe <= self.freischalt_stufe():
             return ""
@@ -1082,6 +1098,17 @@ class SchlachtTeil:
             return "SO VIELE PLÄTZE HAT ER NICHT"
         if not gratis and getattr(k, "schlacht_punkte", 0) < self.belohnung_preis(was, besatzung):
             return "ZU WENIG PUNKTE"
+        if getattr(self, "ffa_nachschub", False):
+            # Jeder gegen jeden (seit 0.34.216): Bots haetten keine Seite, und
+            # nichts landet einem anderen auf dem Kopf.
+            if besatzung:
+                return "OHNE BESATZUNG BEI JEDER GEGEN JEDEN"
+            if was in K.PVP_NACHSCHUB["gesperrt"]:
+                return "NICHT BEI JEDER GEGEN JEDEN"
+            if was not in ("napalm",) and any(
+                    x is not k and x.lebt and x.pos.distance_to(punkt) < K.PVP_NACHSCHUB["abstand"]
+                    for x in self.kaempfer.values()):
+                return "ZU NAH AN EINEM GEGNER"
         if besatzung and k.team in (0, 1):
             grenze = self.besatzung_grenze()
             if self.besatzung_im_einsatz(k.team) + besatzung > grenze:

@@ -1690,6 +1690,18 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         return bool(self.regeln.get("schlacht"))
 
     @property
+    def ffa_nachschub(self) -> bool:
+        """NACHSCHUB in jeder gegen jeden (seit 0.34.216, K.PVP_NACHSCHUB)."""
+        return (not self.schlacht and not self.mit_teams
+                and getattr(self, "modus", "") in K.PVP_NACHSCHUB["modi"]
+                and bool(getattr(self, "regelwerk", {}).get("pvp_nachschub")))
+
+    @property
+    def kauf_an(self) -> bool:
+        """Gibt es das Nachschubmenue (TAB) und Nachschubpunkte?"""
+        return self.schlacht or self.ffa_nachschub
+
+    @property
     def schlacht_seite(self) -> int:
         """So viele Kaempfer je Seite, Menschen und Bots zusammen. In STELLUNG
         und UEBERFALL steht die Regel nicht da - dort gilt die Vorgabe der
@@ -5051,7 +5063,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             elif art == "belohnung":
                 # Ein Kauf im Nachschubmenue (seit 0.34.96, SCHLACHT).
                 k = self.kaempfer.get(nummer)
-                if k is not None and self.schlacht:
+                if k is not None and self.kauf_an:
                     try:
                         punkt = (float(nachricht.get("x", 0.0)), float(nachricht.get("y", 0.0)))
                         punkt2 = None
@@ -5134,6 +5146,11 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         self.tragschrauber_schritt(dt)
         self.kampfheli_schritt(dt)            # seit 0.34.187
         self.luft_stoss_schritt(dt)           # seit 0.34.196: Helis stossen aneinander
+        if self.ffa_nachschub:
+            # Jeder gegen jeden mit NACHSCHUB (seit 0.34.216): Abwuerfe laufen
+            # wie im Testmodus, dazu die Startpunkte.
+            self.nachschub_an = True
+            self._ffa_punkte_geben()
         if not self.schlacht and self.__dict__.get("nachschub_an"):
             # Testmodus (seit 0.34.100): Abwuerfe, Drohnen und Fallschirmjaeger
             # aus dem Spawner, ohne SCHLACHT.
@@ -7790,7 +7807,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             self._tafel_seite_fest = None
         if getattr(self, "_sl_meldung_rest", 0.0) > 0.0:
             self._sl_meldung_rest -= dt
-        if self.vorbei or self.in_lobby or not self.schlacht:
+        if self.vorbei or self.in_lobby or not self.kauf_an:
             self.belohnung_offen = False
         self._start_masken()
         if self.schlacht or self.__dict__.get("front_test"):
@@ -8182,7 +8199,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                 elif ev.unicode and ev.unicode.isprintable() and len(self._admin_zeile) < 100:
                     self._admin_zeile += ev.unicode
             return
-        if self.schlacht and self.menue is None and self.belohnung_ereignis(ev):
+        if self.kauf_an and self.menue is None and self.belohnung_ereignis(ev):
             return
         if self.menue is None and self.einstieg_ereignis(ev):
             return
@@ -8600,6 +8617,8 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             k.abschuesse = 0
             k.tode = 0
             k.schlacht_punkte = 0          # Nachschubpunkte gelten je Runde (seit 0.34.98)
+        self.__dict__.pop("_ffa_bepunktet", None)   # Startpunkte neu (0.34.216)
+        for k in self.kaempfer.values():
             # Bots haben immer begrenzte Munition (seit 0.34.26).
             k.knapp = self.knapp or k.ist_bot
             k.magazine = self.magazine
@@ -8768,7 +8787,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             self.absprung_hinweis(ziel)       # in der Kapsel: Lenken und Zeit
             self.werfer_karte_zeichnen(ziel)
             self.einstieg_zeichnen(ziel)
-            if self.schlacht:
+            if self.kauf_an:
                 if self.belohnung_offen:
                     self.belohnung_zeichnen(ziel)
                 elif self.ich is not None and not self.einstieg_offen:
