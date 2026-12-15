@@ -82,6 +82,32 @@ def verfuegbar() -> bool:
     return True
 
 
+# ── Match-Test (seit 0.34.212) ────────────────────────────────────
+# Gewuenscht: "einen Testmodus fuer Matches - Punkte zaehlen nicht, das Match
+# laeuft endlos, ausser es hat ein eigenes Ende wie Ueberfall ... jede
+# Match-Art testbar, mit der Testmodus-Ansicht ... Bots gegen Bots zuschauen".
+def match_arten() -> list:
+    """Die Spielarten, die man im Testmodus als Match laufen lassen kann."""
+    return [m for m in K.MODI if not K.MODI[m].get("lobby")]
+
+
+def match_eigenes_ende(modus: str) -> bool:
+    """Endet diese Spielart an ihrem Ziel (Kolonne im Depot, Masten weg,
+    Wagen am Ziel, gerettet)? Dann endet auch der Match-Test - und beginnt
+    neu. Alles nach Punkten, Abschuessen oder Zeit laeuft endlos."""
+    return bool(K.MODI.get(modus, {}).get("eigenes_ende")) or modus in K.TESTMODUS["match"]["auch_ende"]
+
+
+def match_karte(modus: str, jetzt: str = "") -> str:
+    """Die Karte fuer ein Match dieser Spielart: die jetzige, wenn sie passt,
+    sonst die, fuer die die Spielart gebaut ist (wie die Lobby, regeln.py)."""
+    from . import regeln as regel_modul
+    d = {"modus": modus}
+    if jetzt and jetzt in regel_modul._karten_passend(d, None):
+        return jetzt
+    return regel_modul._karte_wechsel(d, None) or "staubtal"
+
+
 # ══════════════════════════════════════════════════════════════════
 # Der Ziffernblock
 # ══════════════════════════════════════════════════════════════════
@@ -258,6 +284,10 @@ for _art_t, _tier in K.TIERE.items():
 # Taste 8 schaltet durch: aus, kurz (Linien und Zustand), Gedanken (dazu
 # links die Ziele, der Plan und das Protokoll einer GOAP-Figur).
 INFO_STUFEN = ("AUS", "KURZ", "GEDANKEN")
+
+# Was einen Bot zuletzt weckte (seit 0.34.208, bots.BotHirn.wecken).
+WECK_TEXT = {"treffer": "TREFFER", "kamerad": "KAMERAD FÄLLT", "befehl": "NEUER BEFEHL",
+             "zuruf": "ZURUF", "schuss": "SCHUSS NAH"}
 
 
 class Eintrag:
@@ -502,6 +532,10 @@ def eintraege() -> list:
         # fuehrt in Richtung WINKEL (im Spiel: zweiter Klick auf der Karte).
         Eintrag("NAPALM-ANGRIFF", "NACHSCHUB", ("team", "winkel"),
                 lambda t, p, e, w: t.nachschub_setzen("napalm", p, w), mehrfach=False),
+        # Seit 0.34.213: eine einzelne Napalmlache am Zeiger, ohne Bomber -
+        # um das neue Bild (art_napalm.py) aus der Naehe anzusehen.
+        Eintrag("NAPALM-LACHE", "NACHSCHUB", (),
+                lambda t, p, e, w: t.napalm_lache_setzen(p, e), mehrfach=False),
         # Seit 0.34.186 statt der Fallschirmjaeger: die Truppenkapsel mit vier
         # Bots, die ueber die sechs Rampen aussteigen (truppenkapsel.py).
         Eintrag("TRUPPENKAPSEL", "NACHSCHUB", ("team",),
@@ -692,13 +726,15 @@ def _aufhelfen_einmal(k) -> None:
         hirn.abstand_mehr = v["danach_abstand"]
 
 
-def _schaden_mit_gott(k, menge, schub=None, von=None):
+def _schaden_mit_gott(k, menge, schub=None, von=None, **schild):
     """Statt Kaempfer.schaden, solange der Testmodus die Figur steuert:
-    UNSTERBLICH laesst das Leben nie unter 1 fallen."""
+    UNSTERBLICH laesst das Leben nie unter 1 fallen. `schild` (durch,
+    schild_von) geht weiter - mit einem Schild in der Hand gab es sonst einen
+    Fehler beim ersten Treffer (seit 0.34.212)."""
     tm = getattr(k, "_testmodus", None)
     if tm is not None and tm.ich is k and not tm.beobachter and "unsterblich" in tm.gott:
         menge = min(float(menge), max(0.0, k.leben - 1.0))
-    type(k).schaden(k, menge, schub, von)
+    type(k).schaden(k, menge, schub, von, **schild)
 
 
 class _TestAnzeige(Anzeige):
@@ -719,6 +755,10 @@ class _TestAnzeige(Anzeige):
 # ══════════════════════════════════════════════════════════════════
 # Das Gefecht
 # ══════════════════════════════════════════════════════════════════
+
+# Die Stufen der Zeile SKINS: RUECKEN (seit 0.34.210).
+RUECKEN_PROBEN = ("WIE IM SPIEL - OHNE GEPÄCK", "GEMERKTES ZEIGEN", "GHILLIE AN ALLEN (PROBE)")
+
 
 class Testmodus(Gefecht):
     """Ein Gefecht zum Ausprobieren. Siehe oben."""
@@ -781,6 +821,9 @@ class Testmodus(Gefecht):
         self.verwundete = bool(z.get("verwundete", True))
         # Sprinten der Bots (seit 0.34.50), zum Vergleichen abschaltbar.
         self.bot_sprint = bool(z.get("bot_sprint", True))
+        # Denktakt nach Lage und Weckreize (seit 0.34.208, K.BOTS denktakt),
+        # zum Vergleichen abschaltbar - wirkt erst ab 30 Bots.
+        self.denktakt_lage = bool(z.get("denktakt_lage", K.BOTS["denktakt"]["an"]))
         # Das Fernglas (seit 0.34.69): die gesteuerte Figur markiert im
         # Kegel zum Mauszeiger.
         self.fernglas = bool(z.get("fernglas", False))
@@ -791,6 +834,12 @@ class Testmodus(Gefecht):
         # Flucht in Panik (seit 0.34.56): in Runden aus, wie im Spiel; zum
         # Ansehen, wie es in der Kampagne waere, einschaltbar.
         self.bot_fliehen = bool(z.get("bot_fliehen", False))
+        # Wasser ohne Kachelraster (seit 0.34.209, wasser_bild.py): zum
+        # Vergleichen auf die alten Kachelbilder umschaltbar.
+        self.wasser_neu = bool(z.get("wasser_neu", True))
+        # Skins (seit 0.34.210): 0 wie im Spiel (Gepaeck abgelegt, Ruecken wie die
+        # Standardfigur), 1 das Gemerkte zeigen, 2 den Ghillie an allen probieren.
+        self.ruecken_probe = int(z.get("ruecken_probe", 0)) % 3
         # Uebermut (seit 0.34.58): wie die Flucht in Runden aus, zum
         # Vergleichen einschaltbar.
         self.bot_uebermut = bool(z.get("bot_uebermut", False))
@@ -836,10 +885,23 @@ class Testmodus(Gefecht):
                 continue
         if wirt is None:
             raise OSError("Kein freier Port fuer den Testmodus")
-        super().__init__(app, "BEOBACHTER", gastgeber=wirt, modus="team",
+        # Ein Match (seit 0.34.212): die Spielart mit ihren Zielen, Bots fuellen
+        # die Mannschaften - der Beobachter schaut zu. Ohne: TEAM wie bisher.
+        self.match = str(z.get("match", "") or "")
+        if self.match not in match_arten():
+            self.match = ""
+        self._match_wahl = self.match or str(z.get("match_wahl", "") or "")
+        self._match_neu_rest = -1.0
+        self.match_bots = int(z.get("match_bots", K.TESTMODUS["match"]["bots"]))
+        regeln = {"bots": 0, "schutz": False}
+        if self.match:
+            # Ohne Menschen: in UEBERFALL und STELLUNG stellt ROT nur Kameraden
+            # (K.UEBERFALL kameraden) - im Match-Test die Haelfte der Bots.
+            regeln.update(bots=self.match_bots, kameraden_zahl=max(1, self.match_bots // 2))
+        super().__init__(app, "BEOBACHTER", gastgeber=wirt, modus=self.match or "team",
                          karte=karte, lobby=False, heimkehr=False,
                          passwort="%08x" % random.getrandbits(32),
-                         regeln={"bots": 0, "schutz": False})
+                         regeln=regeln)
         # Der Beobachter: aus Welt und Kaempferliste heraus (siehe oben).
         self._geist = self.ich
         self.kaempfer.pop(self._geist.nummer, None)
@@ -848,9 +910,15 @@ class Testmodus(Gefecht):
         self._geist.ebene = 0
         self._geist.unverwundbar = 0.0
         self.hud = _TestAnzeige(self)
+        self.renderer.wasser_neu = self.wasser_neu
+        self._ruecken_probe_setzen()
         if self.bildrate_nr:
             self.bildrate_anwenden()        # ueber einen Kartenwechsel hinweg
         self.melde("TESTMODUS - ZIFFERNBLOCK STEUERT, ESC FÜR DAS MENÜ")
+        if self.match:
+            self.melde("MATCH-TEST: %s - BOTS GEGEN BOTS, %s" % (
+                K.MODI[self.match]["name"],
+                "ENDET AM ZIEL, DANN NEU" if match_eigenes_ende(self.match) else "ENDLOS, PUNKTE ZÄHLEN NICHT"))
 
     # ── Was ein Test nicht tut ─────────────────────────────────────
     def _start_masken(self) -> None:
@@ -866,13 +934,60 @@ class Testmodus(Gefecht):
         pass
 
     def _bots_fuehren(self, dt: float, sofort: bool = False) -> None:
-        """Bots kommen nur aus dem Spawner."""
+        """Bots kommen nur aus dem Spawner - im Match-Test fuellen sie die
+        Mannschaften wie in einer Runde."""
+        if self.match:
+            super()._bots_fuehren(dt, sofort)
+
+    @property
+    def bots_aktiv(self) -> bool:
+        """Im Match-Test spielen Bots in jeder Spielart (auch PVE und
+        EVAKUIERUNG, wo sonst nur Menschen gegen Zombies stehen)."""
+        if getattr(self, "match", ""):
+            return not self.in_lobby
+        return Gefecht.bots_aktiv.fget(self)
+
+    def match_bots_setzen(self, n: int) -> None:
+        """BOTS IM MATCH (Testmenue): gilt sofort, _bots_fuehren gleicht an."""
+        self.match_bots = max(2, int(n))
+        rw = getattr(self, "regelwerk", None)
+        if rw is not None:
+            rw["bots"] = self.match_bots
+            rw["kameraden_zahl"] = max(1, self.match_bots // 2)
+        self._bots_rest = 0.0
 
     def _ende_pruefen(self, dt: float) -> None:
-        pass
+        """Nach Abschuessen oder Zeit endet nichts, auch kein Match-Test."""
 
     def _runden(self, dt: float) -> None:
-        pass
+        if self.match:
+            super()._runden(dt)          # VERSUS: Runde um Runde, nur ohne Sieger
+
+    def _runde_beenden(self, gewonnen: bool) -> None:
+        """Im Match-Test: ein eigenes Ziel (UEBERFALL ...) beendet das Match
+        - gemeldet, nichts gebucht, nach einer Weile neu. Ein Punktestand
+        (Kreis, Runden, Mechkoenig ...) beendet nichts: er faengt von vorn an."""
+        if not self.match:
+            super()._runde_beenden(gewonnen)
+            return
+        sieger = getattr(self, "sieger_team", -1)
+        namen = K.TEAMS["namen"]
+        wer = namen[sieger] if 0 <= sieger < len(namen) else ("GEWONNEN" if gewonnen else "VERLOREN")
+        if match_eigenes_ende(self.match):
+            # vorbei haelt die Spielart an (ihre Schritte fragen es); gebucht
+            # wird nichts, keine Bestenliste, keine Partiekennung.
+            self.vorbei = True
+            self.gewonnen = bool(gewonnen)
+            self.endwerte = self._mvp_werte()
+            self.liste = self._endstand()
+            self._match_neu_rest = float(K.TESTMODUS["match"]["neustart"])
+            self.melde("MATCH VORBEI: %s - NEUSTART IN %d S" % (wer, int(self._match_neu_rest)))
+            return
+        self.melde("%s HÄTTE GEWONNEN - PUNKTE ZÄHLEN NICHT, ES GEHT WEITER" % wer)
+        self.teampunkte = [0 for _ in self.teampunkte]
+        if getattr(self, "zone_stand", None):
+            self.zone_stand = [0.0 for _ in self.zone_stand]
+        self.sieger_team = -1
 
     def _wellen(self, dt: float) -> None:
         if self.wellen_an:
@@ -937,8 +1052,12 @@ class Testmodus(Gefecht):
 
     def _regeln_setzen(self, d: dict) -> None:
         """Wie ein TEAM-Gefecht, aber mit Gegnern und ohne Kreis, bis einer
-        gesetzt wird. Eine eigene Kopie: K.MODI selbst bleibt unberuehrt."""
+        gesetzt wird. Eine eigene Kopie: K.MODI selbst bleibt unberuehrt.
+        Im Match-Test die Regeln der Spielart (auch als Kopie)."""
         super()._regeln_setzen(d)
+        if getattr(self, "match", ""):
+            self.regeln = dict(K.MODI[self.match])
+            return
         self.regeln = dict(K.MODI["team"])
         self.regeln.update(gegner=True, zone=bool(getattr(self, "_zone_an", False)))
 
@@ -1041,6 +1160,10 @@ class Testmodus(Gefecht):
                                          K.TESTMODUS["einzelschritt"]))
         super().schritt(dt)
         self._gott_anwenden()
+        if self._match_neu_rest >= 0.0:
+            self._match_neu_rest -= dt
+            if self._match_neu_rest < 0.0:
+                self.karte_laden(self.karte)     # dasselbe Match noch einmal
 
     def _fern_menschen(self) -> list:
         # Zielpuppen sind keine Menschen (seit 0.34.142): nur die Figur, die
@@ -1439,6 +1562,16 @@ class Testmodus(Gefecht):
             b = self.fahrzeug_setzen(w.get("fahrzeug", "panzer"), pos, ebene, w)
             self._einsteigen(k, b)
         return k
+
+    def napalm_lache_setzen(self, pos, ebene: int):
+        """Eine Napalmlache wie aus dem Angriff (Groesse und Dauer in der
+        Mitte von K.SCHLACHT napalm), am Zeiger."""
+        from .entities import Brandflaeche
+        n = K.SCHLACHT["napalm"]
+        brand = Brandflaeche(pygame.Vector2(pos), ebene, radius=sum(n["radius"]) / 2.0,
+                             dauer=sum(n["dauer"]) / 2.0, napalm=True)
+        self.welt.feuer.append(brand)
+        return brand
 
     def schildtraeger_setzen(self, pos, ebene: int, w: dict):
         """Ein Bot mit grossem Schild und Pistole (seit 0.34.71, K.SCHILD)."""
@@ -2319,11 +2452,11 @@ class Testmodus(Gefecht):
     # Zeilen des gewaehlten, mit Luft dazwischen.
     MENUE = pygame.Rect(92, 12, 456, 336)
     MENUE_BEREICHE = (
-        ("SPIEL", ("karte", "neu", "respawn", "wieder", "heilen", "einstellungen", "hauptmenue")),
+        ("SPIEL", ("karte", "match", "match_bots", "neu", "respawn", "wieder", "heilen", "einstellungen", "hauptmenue")),
         ("ZEIT / ANSICHT", ("zeit", "faktor", "flug", "info", "sauber", "runde", "karte_alles",
-                            "nebel", "fernglas", "bildrate", "blend", "ruckeln")),
+                            "nebel", "fernglas", "wasser", "ruecken", "bildrate", "blend", "ruckeln")),
         ("GOTT", ("gott:",)),
-        ("KI DER BOTS", ("ki", "ki_daten", "erzwingen", "innen", "verwundete", "sprint", "fliehen",
+        ("KI DER BOTS", ("ki", "ki_daten", "erzwingen", "innen", "verwundete", "sprint", "denktakt", "fliehen",
                          "uebermut", "vielfalt", "panzerjaeger", "vorstoss", "armee_modus")),
         ("WELT", ("wellen", "beute", "munition", "nachschub", "entf", "kante", "anzuenden", "evak", "mk", "kv", "bz",
                   "uf")),
@@ -2410,6 +2543,20 @@ class Testmodus(Gefecht):
         self.front_test = True
         self.front_zustand()
         self.melde("STARTBASIS %s" % _team_text(team))
+
+    def _ruecken_probe_setzen(self, stufe=None) -> None:
+        """Stellt art_figuren.PROBE und laesst die Bilder neu zeichnen, wenn
+        sich etwas aendert (sie liegen sonst fertig im Speicher)."""
+        stufe = self.ruecken_probe if stufe is None else stufe
+        neu = {"gemerkt": stufe == 1, "ghillie_alle": stufe == 2}
+        if neu != figuren.PROBE:
+            figuren.PROBE.update(neu)
+            self.app.bilder.vergessen()
+
+    def verlassen(self) -> None:
+        # Ausserhalb des Testmodus zeichnet jede Figur wie im Spiel.
+        self._ruecken_probe_setzen(0)
+        super().verlassen()
 
     def wasser_setzen(self, pos, ebene: int, werte, kachel: int) -> None:
         """Ein runder Wasserfleck; Wege und Fahrwege werden neu gerechnet."""
@@ -2551,6 +2698,9 @@ class Testmodus(Gefecht):
         karte = self._karten()[self._karte_nr()]
         raus = [
             ("karte", "KARTE (ENTER LÄDT)", (karte or "testkarte").upper()),
+            # Seit 0.34.212: ein Match zum Zuschauen (PFEILE: Spielart, ENTER: starten).
+            ("match", "MATCH (ENTER STARTET)", self._match_text()),
+            ("match_bots", "BOTS IM MATCH", "%d%s" % (self.match_bots, "" if self.match else " (BEIM START)")),
             ("neu", "NEU LADEN", ""),
             # Seit 0.34.129: wie RESPAWN im Escape-Menue einer Runde, fuer die
             # gesteuerte Figur (am Boden: R halten gibt auf).
@@ -2607,8 +2757,14 @@ class Testmodus(Gefecht):
             ("entf", "ENTF-TASTE", "TÖTET" if self.entf_toetet else "LÖSCHT"),
             ("verwundete", "VERWUNDETE BOTS (LIEGEN, BERGEN)", "AN" if self.verwundete else "AUS"),
             ("sprint", "BOTS SPRINTEN", "AN" if self.bot_sprint else "AUS"),
+            # Seit 0.34.208: in Not oefter denken, ruhig seltener, Weckreize.
+            ("denktakt", "BOTS: DENKTAKT NACH LAGE (AB 30)", "AN" if self.denktakt_lage else "AUS - NUR NACH ZAHL"),
             ("fernglas", "FERNGLAS (MIT FIGUR)", "AN" if self.fernglas else "AUS"),
             ("nebel", "NEBEL (SICHTWEITE)", "AN" if self.nebel else "AUS - ALLES SICHTBAR"),
+            # Seit 0.34.209: das Wasser in einem Stueck oder (zum Vergleich) in Kacheln.
+            ("wasser", "WASSER", "OHNE KACHELN" if self.wasser_neu else "ALT - KACHELBILDER"),
+            # Seit 0.34.210: was die Skins am Ruecken abgelegt haben.
+            ("ruecken", "SKINS: RÜCKEN", RUECKEN_PROBEN[self.ruecken_probe]),
             ("fliehen", "BOTS FLIEHEN IN PANIK", "AN - WIE KAMPAGNE" if self.bot_fliehen else "AUS - WIE IN RUNDEN"),
             ("uebermut", "BOTS ÜBERMÜTIG", "AN - WIE KAMPAGNE" if self.bot_uebermut else "AUS - WIE IN RUNDEN"),
             ("vielfalt", "BOTS: VIELE WAFFEN", "AN - WIE IN RUNDEN" if self.bots_vielfalt else "AUS - DIE FÜNF"),
@@ -2652,11 +2808,14 @@ class Testmodus(Gefecht):
                     wie_runde=self.wie_runde, karte_allwissend=self.karte_allwissend,
                     rand_nachschub=self.rand_nachschub,
                     entf_toetet=self.entf_toetet, verwundete=self.verwundete,
-                    bot_sprint=self.bot_sprint, fernglas=self.fernglas, nebel=self.nebel, bot_fliehen=self.bot_fliehen,
+                    bot_sprint=self.bot_sprint, denktakt_lage=self.denktakt_lage,
+                    fernglas=self.fernglas, nebel=self.nebel, bot_fliehen=self.bot_fliehen,
+                    wasser_neu=self.wasser_neu, ruecken_probe=self.ruecken_probe,
                     bot_uebermut=self.bot_uebermut, bildrate_nr=self.bildrate_nr,
                     bots_vielfalt=self.bots_vielfalt, panzerjaeger_an=self.panzerjaeger_an,
                     vorstoss_an=self.vorstoss_an, front_test=self.front_test,
-                    sp_werte=self._sp_werte, sp_nr=self._sp_nr)
+                    sp_werte=self._sp_werte, sp_nr=self._sp_nr,
+                    match=self.match, match_wahl=self._match_wahl, match_bots=self.match_bots)
 
     def _bildrate_text(self) -> str:
         wert = K.TESTMODUS["bildraten"][self.bildrate_nr]
@@ -2827,6 +2986,19 @@ class Testmodus(Gefecht):
             else:
                 self._kante_nr = self.__dict__.get("_kante_nr", 0) + schritt
             return
+        if schluessel == "match":
+            arten = [""] + match_arten()
+            wahl = self._match_wahl if self._match_wahl in arten else ""
+            if ausloesen:
+                self.match_starten(wahl)
+            else:
+                self._match_wahl = arten[(arten.index(wahl) + schritt) % len(arten)]
+            return
+        if schluessel == "match_bots":
+            zahlen = list(K.TESTMODUS["match"]["bot_zahlen"])
+            nr = min(range(len(zahlen)), key=lambda i: abs(zahlen[i] - self.match_bots))
+            self.match_bots_setzen(zahlen[(nr + schritt) % len(zahlen)])
+            return
         if schluessel == "karte":
             karten = self._karten()
             if ausloesen:
@@ -2940,10 +3112,20 @@ class Testmodus(Gefecht):
             self.verwundete_setzen(not self.verwundete)
         elif schluessel == "sprint":
             self.bot_sprint = not self.bot_sprint
+        elif schluessel == "denktakt":
+            self.denktakt_lage = not self.denktakt_lage
         elif schluessel == "fernglas":
             self.fernglas = not self.fernglas
         elif schluessel == "nebel":
             self.nebel = not self.nebel
+        elif schluessel == "wasser":
+            # Der Renderer merkt sich die Bloecke je Art: beim Umschalten
+            # wird nichts weggeworfen, die andere Art kommt aus dem Speicher.
+            self.wasser_neu = not self.wasser_neu
+            self.renderer.wasser_neu = self.wasser_neu
+        elif schluessel == "ruecken":
+            self.ruecken_probe = (self.ruecken_probe + 1) % len(RUECKEN_PROBEN)
+            self._ruecken_probe_setzen()
         elif schluessel == "fliehen":
             self.bot_fliehen = not self.bot_fliehen
         elif schluessel == "uebermut":
@@ -2971,6 +3153,21 @@ class Testmodus(Gefecht):
             self.app.schieben(Einstellungen(self.app))
         elif schluessel == "hauptmenue" and ausloesen:
             self.app.laeuft = False
+
+    def _match_text(self) -> str:
+        wahl = self._match_wahl if self._match_wahl in match_arten() else ""
+        name = K.MODI[wahl]["name"] if wahl else "AUS"
+        if self.match and wahl == self.match:
+            return "LÄUFT: " + name
+        return name
+
+    def match_starten(self, modus: str) -> None:
+        """Ein Match-Test dieser Spielart (leer: zurueck zum gewohnten
+        Testmodus) - auf ihrer Karte, mit allen Einstellungen."""
+        self._match_wahl = modus
+        self.match = modus
+        karte = match_karte(modus, self.karte) if modus else self.karte
+        self.karte_laden(karte)
 
     def karte_laden(self, karte: str) -> None:
         """Eine andere Karte (oder dieselbe frisch): ein neuer Testmodus mit
@@ -3454,7 +3651,7 @@ class Testmodus(Gefecht):
             if h.sturm is not None:
                 # In der Zange (seit 0.34.207) zu seinem eigenen Sammelpunkt,
                 # und vom Sammelpunkt weiter zum Ziel: man sieht beide Seiten.
-                sammel_ = h.sturm.get("plaetze", {}).get(w.nummer, h.sturm["sammel"])
+                sammel_ = h.sturm.get("plaetze", {}).get(k.nummer, h.sturm["sammel"])
                 pygame.draw.line(ziel, (120, 170, 255), p, kam.zu_bild(sammel_), 1)
                 pygame.draw.line(ziel, (70, 110, 200), kam.zu_bild(sammel_), kam.zu_bild(h.sturm["ziel"]), 1)
             gehirn = getattr(h, "gehirn", None)
@@ -3509,6 +3706,21 @@ class Testmodus(Gefecht):
                         pygame.draw.line(ziel, K.C_TEAL, p, kam.zu_bild(kol_[1].pos), 1)
                     else:
                         zustand += " > RECHTS HALTEN"
+                # Flieger (seit 0.34.214): wohin er fliegt - ohne Front sucht
+                # er (Verdacht, Spur, Meldung, Streife) statt ueber der Mitte
+                # zu schweben; der Tragschrauber im Anlauf setzt notfalls zurueck.
+                if k.fahrzeug.art in ("tragschrauber", "kampfheli"):
+                    fl_ = h.__dict__.get("_flug_ziel")
+                    if getattr(k.fahrzeug, "luft", False) and fl_ is not None:
+                        q = kam.zu_bild(fl_)
+                        pygame.draw.line(ziel, (120, 200, 255), p, q, 1)
+                        pygame.draw.circle(ziel, (120, 200, 255), (int(q.x), int(q.y)), 8, 1)
+                        if not self.front_an and h.ziel is None:
+                            zustand += " > SUCHT"
+                    elif h.__dict__.get("_anlauf_zurueck") is not None:
+                        zustand += " > SETZT ZURÜCK"
+                    elif not getattr(k.fahrzeug, "luft", False):
+                        zustand += " > ANLAUF"
             elif getattr(k, "darf_fahren", False) and h.ziel is None:
                 zustand += " (SUCHT FAHRZEUG)"
             # Krad zu zweit (seit 0.34.143, bots._beiwagen_kampf, _krad_wartet):
@@ -3540,6 +3752,14 @@ class Testmodus(Gefecht):
             if getattr(k, "_fern", False):
                 # Weit weg von jedem Menschen: denkt seltener, rechnet im halben Takt (0.34.142).
                 zustand += " FERN"
+            if self.__dict__.get("_denktakt_lage"):
+                # Denktakt nach Lage (seit 0.34.208): wie oft er gerade denkt
+                # (BRENNT: in Not, RUHIG: ohne Gegner) und was ihn zuletzt weckte.
+                zustand += " DENKT 1/%d%s" % (h.__dict__.get("_denk_jede", 1), {
+                    "brennt": " BRENNT", "ruhig": " RUHIG"}.get(h.__dict__.get("_denk_klasse"), ""))
+                wz_ = h.__dict__.get("_weck_zeigen")
+                if wz_ is not None and self.welt.zeit - wz_[1] < 1.0:
+                    zustand += " GEWECKT: " + WECK_TEXT.get(wz_[0], str(wz_[0]).upper())
             # Seit 0.34.100: Fallschirmjaeger in der Luft, und wer gegen sie in
             # Stellung geht (bots.BotHirn._springer_reaktion).
             if getattr(k, "schirm_hoehe", 0.0) > 0.0:

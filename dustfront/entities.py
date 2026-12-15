@@ -417,8 +417,12 @@ def abschuss_buchen(von, ziel, waffe: str, lebte: bool) -> None:
 
 
 def schaden_an(ziel, menge, schub=None, von=None, art=None, herkunft=None,
-               fahrzeug_menge=None, waffe=None) -> None:
+               fahrzeug_menge=None, waffe=None, strahl=False) -> None:
     """Ein Treffer mit Schadensart (seit 0.34.65, K.PANZERUNG).
+
+    `strahl` (seit 0.34.213): der Treffer kommt als Strahl aus einer Duese
+    bei `herkunft` (Flammenwerfer) - dann haelt ein Schild auch die Arten aus
+    K.SCHILD haelt_strahl.
 
     Nur Fahrzeuge (`ist_fahrzeug`) fragen nach der Art und danach, woher
     der Treffer kam; alles andere bekommt `menge` wie bisher. Darum geht
@@ -441,7 +445,14 @@ def schaden_an(ziel, menge, schub=None, von=None, art=None, herkunft=None,
             durch = float(s["durchschlag"].get(waffe or "", 0.0))
             if art == "panzerbrechend":
                 durch = max(durch, s["panzerbrechend"])
-            ziel.schaden(menge, schub, von, durch=durch)
+            # Halten kann es nur, was geradeaus kommt (seit 0.34.212, gemeldet:
+            # "schuetzt gegen fast alles ... Artillerie, Raketen, Granatwerfer"):
+            # Kugeln, Granaten aus dem Rohr, Schlaege - und nur von dort, woher
+            # das Geschoss kam, nicht dort, wo der Schuetze steht.
+            schild_von = None
+            if art in s["haelt"] or (strahl and herkunft is not None and art in s["haelt_strahl"]):
+                schild_von = herkunft if herkunft is not None else getattr(von, "pos", None)
+            ziel.schaden(menge, schub, von, durch=durch, schild_von=schild_von)
             return
         ziel.schaden(menge, schub, von)
 
@@ -4055,7 +4066,11 @@ class Spieler(Wesen):
         w = self.welt
         muendung = self.pos + pygame.Vector2(14, 0).rotate(self.winkel)
         reich = d["reichweite"]
-        ende = w.strahl(muendung, pygame.Vector2(1, 0).rotate(self.winkel), reich, self.ebene)
+        hin = pygame.Vector2(1, 0).rotate(self.winkel)
+        ende = w.strahl(muendung, hin, reich, self.ebene)
+        # Ein Schild, das zur Duese schaut, haelt den Strom (seit 0.34.213):
+        # dahinter brennt kein Boden.
+        ende = muendung + hin * w.schild_im_weg(muendung, hin, muendung.distance_to(ende), self.ebene)[0]
         # Die Flamme an einer Holzkiste waermt sie (seit 0.34.170).
         from . import zerstoerung
         zerstoerung.waermen(w, ende + pygame.Vector2(6, 0).rotate(self.winkel), self.ebene,
@@ -4063,8 +4078,10 @@ class Spieler(Wesen):
         for ziel in self._ziele_vorn(reich, d["winkel"], koerper=True):
             if not w.sicht_frei(muendung, ziel.pos, self.ebene):
                 continue
+            if w.hinter_schild(muendung, ziel):
+                continue
             lebte = ziel.lebt
-            schaden_an(ziel, d["schaden"], None, self, "feuer", muendung)
+            schaden_an(ziel, d["schaden"], None, self, "feuer", muendung, strahl=True)
             abschuss_buchen(self, ziel, name, lebte)
         self._flamme_rest -= d["takt"]
         if self._flamme_rest <= 0.0:

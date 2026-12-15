@@ -1644,6 +1644,9 @@ KOLONNE = dict(
     # an) und trifft er seit halt_ruhe s keinen, faehrt die Kolonne nach
     # halt_hoechstens s HALT unter Schirm an ihm vorbei.
     halt_hoechstens=6.0, halt_ruhe=3.0, halt_schwach=1.5,
+    # Seit 0.34.212: auch an einem staerkeren Feind vorbei, wenn er so lange
+    # keinen trifft (gemeldet: Tross stand ohne Grund, bis ein Heli darueberflog).
+    halt_lang=12.0,
     igel_ring=(170.0, 270.0),  # Fahrzeuge, Leute: so weit um die Ziele im Igel
     igel_ziele=62.0,           # ... und die Ziele selbst so weit um die Mitte (im Dreieck)
     dehnung_feuer=1.7,         # unter Artillerie oder aus der Luft: so weit auseinander
@@ -3215,6 +3218,10 @@ KAMPFHELI = dict(
     raketen=dict(salve=4, salve_takt=0.09, takt=0.9, reichweite=820.0, min_weite=140.0,
                  tempo=760.0, bogen=8.0, streuung=3.0, weite_streuung=0.06,
                  radius=42.0, schaden=55.0, fahrzeug=45.0, magazin=24,
+             # Schadensart am Blech (seit 0.34.212, gemeldet: "deutlich
+             # schwaecher gegen Panzerung"): Sprengkoepfe statt Hohlladung -
+             # am Panzer ein Drittel, gegen Leute unveraendert (K.PANZERUNG).
+             art="spreng",
                  nachladen_luft=2.2, nachladen_boden=0.3),
     # [F] Lenkraketen auf das Fahrzeug unter dem Zeiger (oder nahe daran:
     # `fang` Pixel); ohne Fahrzeug auf den Boden am Zeiger. Sie fliegen
@@ -3747,6 +3754,29 @@ BOTS = dict(
     # ... und die Welt rechnet seine Bewegung nur jeden zweiten Schritt, mit
     # der doppelten Zeit (World.schritt).
     fern_halbtakt=True,
+    # Denktakt nach Lage (seit 0.34.208, gewuenscht: "die Performance bei
+    # extrem vielen Bots verbessern ... die Bots sollen nicht duemmer,
+    # eher schlauer werden"). Gilt, wo gestaffelt gedacht wird (ab
+    # `staffel`[0][0] Bots) oder die Fernregel greift - kleine Gefechte
+    # bleiben, wie sie sind. Wer in Not ist (eine Granate vor den Fuessen,
+    # ein Gegner auf `nah` px, beim Ziehen und Aufhelfen, vor weniger als
+    # `getroffen_frisch` s getroffen), denkt `brennt_teiler`-mal so oft wie
+    # die anderen; wer weder Gegner kennt noch beschossen wird (RUHIG, im
+    # Marsch), denkt nur, wenn er ohnehin hinsehen wuerde (bots.ruhig_takt:
+    # gestaffelt jeden 16. oder 18. Schritt, fern jeden 24.) - er sieht und
+    # entscheidet so oft wie bisher, nur die Schritte dazwischen entfallen.
+    # Am Steuer nicht. Dazu Weckreize: ein Treffer, ein neuer Befehl seines
+    # Trupps (andere Art, oder sein Ort springt um mehr als `befehl_sprung`
+    # px - die Armee schiebt ihre Orte sonst laufend ein wenig), ein
+    # Kamerad, der in `kamerad_weite` px faellt, und neue Gegner, die man
+    # ihm zuruft, lassen einen ruhigen Bot im naechsten Schritt denken,
+    # hinsehen und neu entscheiden; eine Kugel, die vorbeipfeift, auch.
+    # Wer nicht ruhig ist, denkt ohnehin alle paar Schritte: ihn wecken nur
+    # die Reize in `weckt_immer`, bei den anderen entscheidet er beim
+    # naechsten Denken neu. Hoechstens alle `weck_sperre` s.
+    denktakt=dict(an=True, brennt_teiler=2, nah=120.0, getroffen_frisch=0.6,
+                  weck_sperre=0.4, kamerad_weite=320.0, befehl_sprung=200.0,
+                  weckt_immer=("treffer", "kamerad")),
     # Luftziele (seit 0.34.138): ohne Gegner am Boden schiessen Bots auf
     # Tragschrauber und Drohnen bis `luft_weite` px (und Waffenreichweite),
     # suchen alle `luft_takt` s, reagieren `luft_reaktion` s langsamer als
@@ -3937,6 +3967,22 @@ BOTS = dict(
     # Seit 0.34.207 0.7 statt 1.6 (gemeldet: Bots "schwingen" die Waffe hin
     # und her) - und nur ueber Gegner, die er gerade sieht.
     flaeche_schwenk=0.7,      # so schnell schwenkt er beim Flaechenfeuer hin und her (1/s)
+    # Seit 0.34.212 (gemeldet: "direkt vor Gegnern diesen Schwenk hin und
+    # her"): Flaechenfeuer erst ab flaeche_ab px, und der Schwenk hoechstens
+    # flaeche_winkel Grad zu jeder Seite.
+    flaeche_ab=180.0, flaeche_winkel=12.0,
+    # Flieger ohne Front (seit 0.34.214, bots._luft_suchort): so weit
+    # wenigstens zum naechsten Suchort, und so lange bleiben sie ueber einem,
+    # an dem keiner ist, bevor sie weiterziehen.
+    luft_suchen=dict(weg_mindestens=700.0, warten=3.0),
+    # Ein Tragschrauber-Bot im Anlauf, der an einem Wagen feststeckt (seit
+    # 0.34.214): die Bahn vor ihm muss `bahn` px frei sein, sonst dreht er -
+    # zur Seite, deren Bahn `schraeg` Grad schraeg frei ist, und weg vom
+    # naechsten Wagen bis `nachbar` px. Steht er trotz Gas `steht_zeit` s
+    # unter `steht_unter` px/s, setzt er zurueck und dreht dabei - bis er
+    # `zurueck_weg` px geschafft hat, hoechstens `zurueck` s.
+    schrauber_frei=dict(bahn=120.0, schraeg=45.0, nachbar=120.0, steht_unter=8.0,
+                        steht_zeit=0.8, zurueck=3.0, zurueck_weg=60.0),
     still_beim_schiessen=0.45,  # so oft bleibt er beim Schiessen stehen
     gehoer=460.0,             # Schuesse in dieser Entfernung hoert er
     gehoer_knall=820.0,       # Explosionen (seit 0.34.38)
@@ -3955,6 +4001,11 @@ BOTS = dict(
     schutz_fremd=120.0,       # ... und so weit weg von den eigenen Leuten (px)
     schutz_hoeren=2.0,        # so frisch muss ein gehoerter Schuss sein, damit er dorthin niederhaelt (s)
     blick_gefahr_nah=30.0,    # naeher als so viel: nicht zur Gefahr schauen, der Winkel springt sonst (px, 0.34.55)
+    # Seit 0.34.212 (gemeldet: "Bots laufen auf Gegner zu, waehrend sie von
+    # ihnen weggedreht sind"): ist ein bekannter Gegner naeher als
+    # blick_naechster px und naeher als dieser Anteil des zuletzt gesehenen,
+    # schaut er zu ihm.
+    blick_naechster=450.0, blick_naechster_anteil=0.6,
     lauf_blick_ruhe=0.4,      # so lange muss er in eine Richtung gehen, bevor er dorthin schaut (s, 0.34.55)
     lauf_blick_winkel=35.0,   # ... und so viel darf sie dabei schwanken (Grad)
     kehrt_winkel=150.0,       # weiter herum dreht er sich zurueck, wie er gekommen ist (Grad, 0.34.58)
@@ -4174,6 +4225,10 @@ BOTS = dict(
         # Aus Turm und Ring sieht man weiter als zu Fuss (330): die Kanone
         # reicht 900, und ein Panzer, der seine Gegner nicht sieht, ist nur
         # ein Hindernis (gemessen: Gegner auf 730 px blieben ungesehen).
+        # Seit 0.34.212 hoechstens so weit wie ein Spieler im selben Fahrzeug
+        # (bots.sicht_wie_spieler: halbe Bildbreite bis zum Nebel, 560 px; im
+        # Heli, Tragschrauber und Funkwagen nach K.ZOOM fahrzeug weiter) - gemeldet: "die Sichtweite von
+        # Bots in Fahrzeugen scheint extrem gross". Hier gilt das Kleinere.
         sicht=dict(panzer=720.0, panzerwagen=560.0, buggy=380.0, krad=380.0, flakwagen=560.0, flakpanzer=620.0,
                    jagdpanzer=900.0, spulenwagen=440.0, trosswagen=380.0, funkwagen=380.0, schreiter=720.0,
                    brecher=720.0, glutstampfer=640.0, bollwerk=720.0,
@@ -4376,6 +4431,11 @@ TESTMODUS = dict(
     # ein Bot fuer die kleinere Seite, bis `hoechstens` Bots leben; `rand`
     # Kacheln vom Kartenrand entfernt.
     nachschub=dict(takt=3.0, hoechstens=24, rand=3, hirn="goap"),
+    # Match-Test (seit 0.34.212, Testmenue MATCH): so viele Bots fuellen die
+    # Mannschaften; nach einem eigenen Ende (UEBERFALL ... und `auch_ende`)
+    # beginnt das Match nach `neustart` Sekunden neu.
+    match=dict(bots=12, neustart=6.0, auch_ende=("evakuierung",),
+               bot_zahlen=(2, 4, 6, 8, 12, 16, 20, 24, 32, 40)),
     einzelschritt=12,         # so viele Rechenschritte macht EIN SCHRITT (1/10 s)
     hoechstens_schritte=8,    # mehr Rechenschritte je Bild auch im Zeitraffer nicht
     # Testmenue BILDRATE (seit 0.34.58): das Spiel kuenstlich bremsen, um zu
@@ -5788,6 +5848,55 @@ WASSER = dict(
     platsch_ring=(4.0, 26.0, 0.7), # der Ring beim Hineingehen: von, bis (px), Dauer (s)
 )
 
+# Wasser ohne Kachelraster (seit 0.34.209, gewuenscht: "Lass Wasser 10000x
+# besser aussehen, entfern diesen Kachel-Look"). Bis dahin war jede
+# Wasserkachel ein eigenes 32-px-Bild: man sah das Raster, und seicht und
+# tief stiessen in Treppen aneinander. Jetzt malt wasser_bild.py die Flaeche
+# je Bodenblock in einem Stueck: die Farbe laeuft mit der Tiefe weich vom
+# Ufer zur Mitte, Ufer und Kante zum tiefen Wasser sind runde, leicht
+# unregelmaessige Linien (Kanaele bleiben gerade), dazu Schaum am Ufer, ein
+# nasser Saum an Land, Kiesel im Seichten, Wellen im Tiefen - alles am Weltort
+# festgemacht, nichts wiederholt sich je Kachel - und Lichtfunken, die auf
+# der Oberflaeche aufblitzen. Die Spielregeln haengen weiter an den Kacheln.
+# Zahlen fuer Ufer und Kanten: Alphastufen (0 bis 255) des weichen Feldes,
+# 128 ist die Kachelkante.
+WASSER_BILD = dict(
+    an=True,
+    weich=1.6,            # so rund laufen Ufer und Kante um Ecken (Unschaerfe, in 8-px-Schritten)
+    ufer_rauschen=40,     # so unregelmaessig ist das Ufer (0: genau die Kachelkante)
+    tief_rauschen=46,     # ... und die Kante zum tiefen Wasser
+    # Saeume in Pixeln (hoechstens 9, siehe wasser_bild.SAUM):
+    schaum_breite=2,      # Schaum an der Uferlinie, auf der Wasserseite
+    schaum_deck=130,      # so deutlich ist er (0 bis 255; in Fetzen, nie als Strich)
+    welle_draussen=7,     # so weit draussen laeuft eine blasse Welle ans Ufer
+    draussen_deck=40,     # ... so deutlich
+    nass_breite=6,        # der dunkle, nasse Saum an Land
+    nass_deck=78,         # so dunkel ist er (0 bis 255)
+    kante_breite=22,      # die dunkle Abbruchkante vom seichten ins tiefe Wasser
+    kante_deck=70,
+    bett_deck=200,        # wie deutlich der Grund im seichten Wasser zu sehen ist
+    flecken_deck=36,      # grosse, weiche dunklere Flecken: kein Wasser ist ueberall gleich
+    wellen_deck=255,      # wie deutlich die Wellenkaemme im tiefen sind
+    funkeln=32,           # Lichtfunken je Block voller Wasser (8 x 8 Kacheln)
+    funkeln_tempo=(0.8, 2.2),   # so schnell blitzt ein Funke auf (Schwingungen je s)
+    funkeln_ab=0.72,      # erst ueber diesem Wert der Schwingung ist er zu sehen
+    # Je Kartensatz: eckig (Kanal mit Kaimauer statt Ufer), die Farben vom
+    # Ufer ueber das Seichte bis zur tiefsten Stelle, Schaum, Wellen, Glanz.
+    saetze=dict(
+        gruen=dict(eckig=False, ufer=(104, 146, 132), seicht=(84, 132, 130),
+                   tief_rand=(46, 96, 120), tief=(30, 70, 100), tiefst=(22, 54, 82),
+                   schaum=(220, 238, 232), welle=(116, 166, 186), glanz=(214, 238, 244),
+                   sand=(150, 156, 128), kiesel=((132, 128, 112), (110, 112, 100),
+                                                 (148, 140, 118), (96, 100, 92))),
+        stadt=dict(eckig=True, ufer=(80, 112, 106), seicht=(72, 106, 100),
+                   tief_rand=(42, 72, 78), tief=(30, 56, 64), tiefst=(24, 46, 54),
+                   schaum=(150, 168, 156), welle=(82, 116, 116), glanz=(176, 196, 184),
+                   sand=(86, 96, 84), kiesel=((90, 84, 72), (70, 72, 66),
+                                              (104, 92, 80), (64, 66, 62))),
+    ),
+)
+WASSER_BILD["saetze"]["festung"] = WASSER_BILD["saetze"]["gruen"]
+
 # ══════════════════════════════════════════════════ INHALTE: Waffen
 
 # art: schuss | wurf | nahkampf. Alles Weitere haengt an dieser einen Zeile,
@@ -6864,7 +6973,23 @@ SCHILD = dict(winkel=60.0, anteil=0.07, tempo=0.82, waffe="repetierer",
               # wenigstens `panzerbrechend`.
               durchschlag=dict(scharf=0.45, praezision=0.3, panzerbuechse=0.7,
                                spule=0.75, bolzer=0.5, revolver=0.15, unterhebel=0.15),
-              panzerbrechend=0.7)
+              panzerbrechend=0.7,
+              # Wogegen es ueberhaupt hilft (seit 0.34.212, gemeldet: "nur
+              # gegen Sachen, die wirklich von vorne kommen ... nicht gegen
+              # Artillerie, Raketen, Granatwerfer, von oben"): Schadensarten
+              # (K.PANZERUNG) von Kugeln, Granaten aus dem Rohr und Schlaegen.
+              # Spreng, Hohlladung, Feuer, Gas ... gehen vorbei.
+              haelt=("kugel", "panzerbrechend", "nahkampf"),
+              # Seit 0.34.213 (gewuenscht: "frontale Hits wie die aus dem
+              # Flammenwerfer noch immer abhalten und das Feuer nicht
+              # durchlassen, nur das Feuer auf dem Boden nicht"): diese Arten
+              # haelt es, wenn sie als Strahl aus einer Duese kommen
+              # (schaden_an strahl=True) - der brennende Boden nicht.
+              haelt_strahl=("feuer",),
+              # So breit (px zu jeder Seite der Strahlmitte) faengt es einen
+              # Strahl ab: wer dahinter steht, bekommt nichts, und der Strom
+              # endet am Schild (Welt.schild_im_weg).
+              schatten=13.0)
 
 # Trupp-Vorlagen fuer den Testmodus (seit 0.34.71). Gemeldet: "Trupp mit
 # Panzer oder Armored Truck, Schildtraeger ... Skins fuer jedes
@@ -7656,6 +7781,46 @@ FEUER = dict(
     napalm_zunge=2.8,         # und zuengelt schneller
     napalm_funken=6.0,
     napalm_rauch=1.6,         # schwarze Rauchwolken je Sekunde
+    # Das Bild des Napalms (seit 0.34.213, art_napalm.py; gewuenscht: "eine
+    # wirklich hochwertige Textur fuer Napalm, die zum restlichen Spiel
+    # passt"). Statt eines Feuerflecks eine Lache aus klebrigem Gel: aussen
+    # schwarzer Teer mit oeligem Glanz (Licht von oben links wie ueberall),
+    # Spritzer und Tropfenspuren, innen brennendes Gel, das in Wellen
+    # aufwallt, Blasen, die aufgehen, und Flammenzungen, die nach oben
+    # schlagen; dazu ein warmer Schein auf dem Boden ringsum.
+    napalm_bild=dict(
+        korn=3,                       # Kantenlaenge eines Bildpunkts (wie das Feuer)
+        spanne=1.4,                   # so weit (x Radius) reicht das Bild samt Spritzern
+        gitter=(18.0, 11.0, 24.0),    # Maschen (px): Form, Hitze, Wellen
+        streckung=(1.0, 1.4),         # in eine Richtung gezogen, wie hingeklatscht
+        rand=0.3,                     # bis zu dieser Dichte nur Teer, kein Feuer
+        teer=(26, 16, 12), teer_rand=(12, 8, 6), teer_deckung=236,
+        glanz=(92, 54, 30), glanz_hell=(176, 112, 56), glanz_ab=0.74,
+        russ=(40, 29, 21), russ_deckung=120, russ_weite=0.14,
+        # Dunkle Glut im Gel, wo es gerade nicht lodert: kalt, warm.
+        glut=((46, 15, 10), (82, 22, 11)),
+        # Von kalt nach heiss: (bis zu dieser Hitze, Farbe).
+        rampe=((0.10, (104, 22, 9)), (0.25, (160, 34, 11)), (0.40, (212, 64, 15)),
+               (0.56, (241, 112, 23)), (0.72, (252, 166, 40)), (0.86, (255, 214, 98)),
+               (9.0, (255, 245, 196))),
+        stufen=24, phasen=8,          # Hitzestufen x Wellenlagen (<= 255 Farben)
+        wellen=0.30,                  # so stark wallt es auf
+        wellen_tempo=0.85,            # Wellen je Sekunde
+        schwelle=(0.16, 0.28),        # ab dieser Hitze lodert es (wandert)
+        spritzer=(16, 28), spritzer_weite=(0.72, 1.38), spritzer_gross=(0.6, 2.4),
+        blasen=0.012,                 # Blasen je Bildpunkt Gel
+        blasen_takt=(1.1, 2.4),       # so lange waechst eine, bis sie aufgeht (s)
+        zungen=0.03,                  # Flammenzungen je heissem Bildpunkt
+        zungen_abstand=5,             # wenigstens so viele Bildpunkte auseinander
+        zungen_hoehe=(4, 11),         # Bildpunkte hoch
+        zungen_toene=((255, 246, 204), (255, 214, 98), (252, 152, 36), (226, 70, 16),
+                      (156, 30, 10)),
+        zungen_rand=(92, 18, 8),      # dunkler Saum links und rechts
+        schein=(54, 24, 7),           # Licht auf dem Boden (addiert), in der Mitte
+        schein_weite=1.75,            # x Radius
+        schein_stufen=5,
+        takt=1.0 / 14.0,              # so oft ein neues Bild (s)
+    ),
 )
 
 # Die Minikarte oben links (minikarte.py), ein Versuch. Groesse in
@@ -7951,6 +8116,13 @@ for _w in WAFFEN:
 #                          etwas Festes (Schild, Pistole, Klemmbrett ...)
 #   tarn                   Farben der Tarnflecken
 #   ghillie, breit, rang, armbinde, offizier, brille, ausweis, nvg_an
+#   gemerkt                was abgelegt ist, aber nicht verloren (seit 0.34.210,
+#                          gewuenscht: "Ruecken auf Groesse der Standardfigur,
+#                          Objekt am Ruecken entfernen und fuer spaeter speichern").
+#                          Gezeichnet wird es nicht; der Testmodus zeigt es (Zeile
+#                          SKINS: RUECKEN), damit es spaeter z. B. als Ausruestung
+#                          wiederkommen kann. Kein Skin ragt hinten ueber die
+#                          Standardfigur hinaus.
 #
 # Gestaltungsregeln des Besitzers: Groesse wie die bestehenden Figuren,
 # keine Pflichtwaffe, keine Maentel, Soldaten bleiben gruen - die
@@ -7958,47 +8130,47 @@ for _w in WAFFEN:
 # vorn, Gegenstaende nicht fest an der Figur.
 FIGUREN = {
     # OPERATOR
-    "ghost": dict(name='GHOST', text='Totenkopf als Sichel vorn, nicht mehr nach oben schauend; Funkgerät', rumpf=(52, 54, 56), kante=(18, 18, 20), akzent=(226, 60, 44), kopf='totenkopf', ruecken='funk', weste='platten', westenfarbe=(36, 38, 40)),
+    "ghost": dict(name='GHOST', text='Totenkopf als Sichel vorn, nicht mehr nach oben schauend', rumpf=(52, 54, 56), kante=(18, 18, 20), akzent=(226, 60, 44), kopf='totenkopf', weste='platten', westenfarbe=(36, 38, 40), gemerkt=dict(ruecken='funk')),
     "spectre": dict(name='SPECTRE', text='Dreiröhren-Nachtsicht, leuchtet', rumpf=(44, 50, 66), kante=(16, 18, 26), akzent=(120, 255, 140), kopf='nvg', kopffarbe=(58, 64, 78), nvg_an=True, tarn=((40, 44, 56), (28, 30, 38), (60, 64, 78)), weste='platten', westenfarbe=(30, 34, 44)),
     "reaper": dict(name='REAPER', text='Kapuze, rote Augen, Plattenweste - ohne Umhang', rumpf=(72, 62, 58), kante=(22, 18, 18), akzent=(236, 50, 40), kopf='kapuze_augen', kopffarbe=(64, 54, 50), umhang=(54, 46, 44), weste='platten', westenfarbe=(46, 40, 38)),
     "viper": dict(name='VIPER', text='Shemagh, Waldtarn, Brille', rumpf=(76, 88, 52), kante=(28, 34, 20), akzent=(200, 230, 90), kopf='shemagh', kopffarbe=(140, 132, 96), tarn=((70, 84, 48), (52, 60, 36), (110, 100, 64)), weste='kreuz'),
-    "nomad": dict(name='NOMAD', text='Boonie-Hut, großer Rucksack', rumpf=(168, 144, 102), kante=(66, 52, 32), akzent=(110, 170, 120), kopf='boonie', kopffarbe=(150, 128, 88), pack=(118, 104, 70), ruecken='rucksack', tarn=((170, 146, 102), (130, 106, 70), (186, 166, 124))),
-    "ronin": dict(name='RONIN', text='Rotes Stirnband, Klinge auf dem Rücken', rumpf=(78, 74, 76), kante=(24, 22, 24), akzent=(206, 52, 40), haut=(164, 118, 82), kopf='stirnband', kopffarbe=(30, 26, 24), ruecken='schwert'),
-    "havoc": dict(name='HAVOC', text='Schwere Panzerung, Visierhelm', rumpf=(78, 80, 74), kante=(24, 26, 24), akzent=(240, 160, 50), breit=True, kopf='visier', kopffarbe=(60, 62, 58), weste='schwer', westenfarbe=(46, 48, 44)),
+    "nomad": dict(name='NOMAD', text='Boonie-Hut, Sandtarn', rumpf=(168, 144, 102), kante=(66, 52, 32), akzent=(110, 170, 120), kopf='boonie', kopffarbe=(150, 128, 88), tarn=((170, 146, 102), (130, 106, 70), (186, 166, 124)), gemerkt=dict(pack=(118, 104, 70), ruecken='rucksack')),
+    "ronin": dict(name='RONIN', text='Rotes Stirnband', rumpf=(78, 74, 76), kante=(24, 22, 24), akzent=(206, 52, 40), haut=(164, 118, 82), kopf='stirnband', kopffarbe=(30, 26, 24), gemerkt=dict(ruecken='schwert')),
+    "havoc": dict(name='HAVOC', text='Schwere Panzerung, Visierhelm', rumpf=(78, 80, 74), kante=(24, 26, 24), akzent=(240, 160, 50), kopf='visier', kopffarbe=(60, 62, 58), weste='schwer', westenfarbe=(46, 48, 44), gemerkt=dict(breit=True)),
     "raven": dict(name='RAVEN', text='Rabenschwarz, Zweiröhren-NVG, ohne Umhang', rumpf=(64, 60, 72), kante=(18, 16, 22), akzent=(170, 120, 230), kopf='nvg2', kopffarbe=(58, 54, 66), umhang=(46, 42, 54), weste='platten', westenfarbe=(40, 38, 46)),
-    "falcon": dict(name='FALCON', text='Pilotenhelm, Fallschirm', rumpf=(104, 108, 92), kante=(38, 40, 32), akzent=(240, 190, 60), kopf='pilot', kopffarbe=(196, 196, 186), ruecken='fallschirm'),
-    "cobra": dict(name='COBRA', text='Barett, Funk, Kreuzgurte', rumpf=(88, 96, 58), kante=(32, 36, 20), akzent=(240, 210, 90), haut=(122, 84, 58), kopf='barett', kopffarbe=(40, 70, 40), ruecken='funk', weste='kreuz'),
-    "mantis": dict(name='MANTIS', text='Ghillie-Anzug, Scharfschütze', rumpf=(78, 90, 50), kante=(30, 36, 18), akzent=(200, 240, 120), ghillie=True, kopf='boonie', kopffarbe=(84, 92, 54), tarn=((70, 84, 48), (52, 60, 36), (110, 100, 64))),
+    "falcon": dict(name='FALCON', text='Pilotenhelm', rumpf=(104, 108, 92), kante=(38, 40, 32), akzent=(240, 190, 60), kopf='pilot', kopffarbe=(196, 196, 186), gemerkt=dict(ruecken='fallschirm')),
+    "cobra": dict(name='COBRA', text='Barett, Kreuzgurte', rumpf=(88, 96, 58), kante=(32, 36, 20), akzent=(240, 210, 90), haut=(122, 84, 58), kopf='barett', kopffarbe=(40, 70, 40), weste='kreuz', gemerkt=dict(ruecken='funk')),
+    "mantis": dict(name='MANTIS', text='Boonie, Waldtarn, Scharfschütze', rumpf=(78, 90, 50), kante=(30, 36, 18), akzent=(200, 240, 120), kopf='boonie', kopffarbe=(84, 92, 54), tarn=((70, 84, 48), (52, 60, 36), (110, 100, 64)), gemerkt=dict(ghillie=True)),
     "jackal": dict(name='JACKAL', text='Kappe verkehrt, Wüstentarn', rumpf=(176, 150, 106), kante=(70, 56, 36), akzent=(230, 120, 60), kopf='kappe_rueck', kopffarbe=(110, 94, 70), tarn=((170, 146, 102), (130, 106, 70), (186, 166, 124)), weste='platten', westenfarbe=(132, 112, 78)),
     "wolf": dict(name='WOLF', text='Sturmhaube, Schneebrille, Headset - keine Haut', rumpf=(196, 200, 202), kante=(70, 74, 78), akzent=(90, 170, 230), kopf='headset_maske', kopffarbe=(214, 218, 220), tarn=((200, 204, 206), (150, 156, 160), (220, 222, 224)), weste='platten', westenfarbe=(150, 156, 160)),
     "kestrel": dict(name='KESTREL', text='Helmkamera, Stadttarn', rumpf=(100, 102, 104), kante=(32, 34, 36), akzent=(255, 120, 60), kopf='kamera_helm', kopffarbe=(78, 80, 82), tarn=((96, 98, 100), (60, 62, 66), (130, 132, 132)), weste='platten', westenfarbe=(56, 58, 60)),
     # SOLDAT
     "rekrut": dict(name='REKRUT', text='Einfacher Helm, sonst nichts', rumpf=(112, 114, 76), kante=(40, 42, 24), akzent=(210, 200, 150), kopf='helm', kopffarbe=(96, 100, 64)),
-    "schuetze": dict(name='SCHÜTZE', text='Helm, Weste, Rucksack', rumpf=(104, 110, 70), kante=(38, 40, 22), akzent=(210, 200, 150), kopf='helm', kopffarbe=(90, 96, 60), ruecken='rucksack', tarn=((70, 84, 48), (52, 60, 36), (110, 100, 64)), weste='platten'),
+    "schuetze": dict(name='SCHÜTZE', text='Helm, Weste', rumpf=(104, 110, 70), kante=(38, 40, 22), akzent=(210, 200, 150), kopf='helm', kopffarbe=(90, 96, 60), tarn=((70, 84, 48), (52, 60, 36), (110, 100, 64)), weste='platten', gemerkt=dict(ruecken='rucksack')),
     "gefreiter": dict(name='GEFREITER', text='Rangabzeichen an den Schultern', rumpf=(104, 110, 70), kante=(38, 40, 22), akzent=(210, 200, 150), kopf='helm', kopffarbe=(90, 96, 60), rang=2, tarn=((70, 84, 48), (52, 60, 36), (110, 100, 64)), weste='platten'),
-    "mg_schuetze": dict(name='MG-SCHÜTZE', text='Breit, Patronengurt', rumpf=(98, 104, 66), kante=(34, 36, 20), akzent=(210, 200, 150), breit=True, kopf='helm', kopffarbe=(84, 90, 56), tarn=((70, 84, 48), (52, 60, 36), (110, 100, 64)), weste='bandelier'),
-    "funker": dict(name='FUNKER', text='Funkgerät mit Peitschenantenne', rumpf=(104, 110, 70), kante=(38, 40, 22), akzent=(210, 200, 150), kopf='kopfhoerer', kopffarbe=(70, 52, 34), ruecken='funk', tarn=((70, 84, 48), (52, 60, 36), (110, 100, 64))),
-    "sanitaeter": dict(name='SANITÄTER', text='Armbinde, Sanitätstasche', rumpf=(110, 112, 80), kante=(40, 42, 26), akzent=(230, 230, 220), armbinde=True, kopf='helm', kopffarbe=(96, 100, 66), ruecken='sani'),
-    "pionier": dict(name='PIONIER', text='Weste, Sprengladungen und Zündschnur am Rucksack', rumpf=(104, 100, 70), kante=(38, 36, 22), akzent=(230, 160, 50), arme='waffe', kopf='helm', kopffarbe=(88, 86, 58), ruecken='sprengpack', weste='platten'),
+    "mg_schuetze": dict(name='MG-SCHÜTZE', text='Patronengurt', rumpf=(98, 104, 66), kante=(34, 36, 20), akzent=(210, 200, 150), kopf='helm', kopffarbe=(84, 90, 56), tarn=((70, 84, 48), (52, 60, 36), (110, 100, 64)), weste='bandelier', gemerkt=dict(breit=True)),
+    "funker": dict(name='FUNKER', text='Kopfhörer', rumpf=(104, 110, 70), kante=(38, 40, 22), akzent=(210, 200, 150), kopf='kopfhoerer', kopffarbe=(70, 52, 34), tarn=((70, 84, 48), (52, 60, 36), (110, 100, 64)), gemerkt=dict(ruecken='funk')),
+    "sanitaeter": dict(name='SANITÄTER', text='Armbinde', rumpf=(110, 112, 80), kante=(40, 42, 26), akzent=(230, 230, 220), armbinde=True, kopf='helm', kopffarbe=(96, 100, 66), gemerkt=dict(ruecken='sani')),
+    "pionier": dict(name='PIONIER', text='Helm, Weste', rumpf=(104, 100, 70), kante=(38, 36, 22), akzent=(230, 160, 50), arme='waffe', kopf='helm', kopffarbe=(88, 86, 58), weste='platten', gemerkt=dict(ruecken='sprengpack')),
     "grenadier": dict(name='GRENADIER', text='Granaten am Gurt', rumpf=(100, 106, 68), kante=(36, 38, 22), akzent=(220, 160, 60), kopf='helm', kopffarbe=(86, 92, 58), tarn=((70, 84, 48), (52, 60, 36), (110, 100, 64)), weste='granaten'),
-    "scharfschuetze": dict(name='SCHARFSCHÜTZE', text='Boonie, halber Ghillie', rumpf=(92, 100, 60), kante=(32, 36, 20), akzent=(200, 220, 140), ghillie=True, kopf='boonie', kopffarbe=(100, 104, 66)),
-    "offizier": dict(name='OFFIZIER', text='Feldmütze mit Abzeichen, Schulterklappen mit Sternen, Fernglas', rumpf=(104, 110, 70), kante=(38, 40, 22), akzent=(196, 196, 150), kopf='feldmuetze_offizier', kopffarbe=(84, 92, 58), offizier=True, ruecken='fernglas', tarn=((70, 84, 48), (52, 60, 36), (110, 100, 64)), weste='platten', westenfarbe=(76, 82, 52)),
-    "schildtraeger": dict(name='SCHILDTRÄGER', text='Großes gewölbtes Schild mit Sichtfenster', rumpf=(104, 110, 70), kante=(38, 40, 22), akzent=(150, 200, 200), alt_id='rhino', arme='schild', breit=True, kopf='visier', kopffarbe=(90, 96, 60), schildfarbe=(78, 86, 64), tarn=((70, 84, 48), (52, 60, 36), (110, 100, 64)), weste='schwer', westenfarbe=(70, 76, 46)),
+    "scharfschuetze": dict(name='SCHARFSCHÜTZE', text='Boonie', rumpf=(92, 100, 60), kante=(32, 36, 20), akzent=(200, 220, 140), kopf='boonie', kopffarbe=(100, 104, 66), gemerkt=dict(ghillie=True)),
+    "offizier": dict(name='OFFIZIER', text='Feldmütze mit Abzeichen, Schulterklappen mit Sternen', rumpf=(104, 110, 70), kante=(38, 40, 22), akzent=(196, 196, 150), kopf='feldmuetze_offizier', kopffarbe=(84, 92, 58), offizier=True, tarn=((70, 84, 48), (52, 60, 36), (110, 100, 64)), weste='platten', westenfarbe=(76, 82, 52), gemerkt=dict(ruecken='fernglas')),
+    "schildtraeger": dict(name='SCHILDTRÄGER', text='Großes gewölbtes Schild mit Sichtfenster', rumpf=(104, 110, 70), kante=(38, 40, 22), akzent=(150, 200, 200), alt_id='rhino', arme='schild', kopf='visier', kopffarbe=(90, 96, 60), schildfarbe=(78, 86, 64), tarn=((70, 84, 48), (52, 60, 36), (110, 100, 64)), weste='schwer', westenfarbe=(70, 76, 46), gemerkt=dict(breit=True)),
     "panzerfahrer": dict(name='PANZERFAHRER', text='Gepolsterte Haube, Brille', rumpf=(78, 76, 66), kante=(26, 24, 20), akzent=(140, 200, 220), arme='pistole', kopf='haube', kopffarbe=(84, 66, 46)),
-    "fallschirmjaeger": dict(name='FALLSCHIRMJÄGER', text='Rundhelm, Schirmpack', rumpf=(118, 108, 78), kante=(42, 38, 24), akzent=(200, 200, 150), kopf='helm', kopffarbe=(80, 84, 60), ruecken='fallschirm', tarn=((96, 90, 60), (140, 128, 92))),
-    "gebirgsjaeger": dict(name='GEBIRGSJÄGER', text='Winterweiß, Schlafrolle', rumpf=(200, 202, 200), kante=(72, 76, 78), akzent=(90, 140, 200), kopf='muetze', kopffarbe=(170, 172, 170), pack=(150, 150, 140), ruecken='rolle', tarn=((200, 204, 206), (150, 156, 160), (220, 222, 224))),
+    "fallschirmjaeger": dict(name='FALLSCHIRMJÄGER', text='Rundhelm', rumpf=(118, 108, 78), kante=(42, 38, 24), akzent=(200, 200, 150), kopf='helm', kopffarbe=(80, 84, 60), tarn=((96, 90, 60), (140, 128, 92)), gemerkt=dict(ruecken='fallschirm')),
+    "gebirgsjaeger": dict(name='GEBIRGSJÄGER', text='Winterweiß', rumpf=(200, 202, 200), kante=(72, 76, 78), akzent=(90, 140, 200), kopf='muetze', kopffarbe=(170, 172, 170), tarn=((200, 204, 206), (150, 156, 160), (220, 222, 224)), gemerkt=dict(pack=(150, 150, 140), ruecken='rolle')),
     "wuestenschuetze": dict(name='WÜSTENSCHÜTZE', text='Shemagh, Sandtarn', rumpf=(172, 146, 104), kante=(68, 54, 34), akzent=(220, 120, 60), kopf='shemagh', kopffarbe=(196, 180, 140), tarn=((170, 146, 102), (130, 106, 70), (186, 166, 124)), weste='platten', westenfarbe=(140, 118, 80)),
     "stadtkaempfer": dict(name='STADTKÄMPFER', text='Grautarn, Visier', rumpf=(100, 102, 104), kante=(34, 36, 38), akzent=(120, 200, 230), kopf='visier', kopffarbe=(70, 72, 76), tarn=((96, 98, 100), (60, 62, 66), (130, 132, 132)), weste='platten', westenfarbe=(60, 62, 66)),
     "wachposten": dict(name='WACHPOSTEN', text='Mütze, Lampe an der Schulter - ohne Mantel', rumpf=(104, 110, 70), kante=(38, 40, 22), akzent=(230, 200, 120), arme='waffe', kopf='muetze', kopffarbe=(70, 76, 50), mantel=(80, 84, 62), ruecken='schulterlampe', tarn=((70, 84, 48), (52, 60, 36), (110, 100, 64))),
     # NPC
-    "haendler": dict(name='HÄNDLER', text='Turban, riesiger Packen', rumpf=(150, 92, 54), kante=(56, 32, 18), akzent=(60, 140, 160), arme='vorne', haut=(122, 84, 58), kopf='turban', kopffarbe=(196, 180, 140), ruecken='riesen'),
-    "aerztin": dict(name='ÄRZTIN', text='OP-Kleidung, Armbinde, Klemmbrett, Tasche - ohne Kittel', rumpf=(92, 140, 132), kante=(30, 56, 52), akzent=(120, 180, 220), armbinde=True, arme='klemmbrett', kopf='zopf', kopffarbe=(110, 70, 40), mantel=(206, 202, 190), ruecken='sanitasche_klein'),
+    "haendler": dict(name='HÄNDLER', text='Turban', rumpf=(150, 92, 54), kante=(56, 32, 18), akzent=(60, 140, 160), arme='vorne', haut=(122, 84, 58), kopf='turban', kopffarbe=(196, 180, 140), gemerkt=dict(ruecken='riesen')),
+    "aerztin": dict(name='ÄRZTIN', text='OP-Kleidung, Armbinde, Klemmbrett - ohne Kittel', rumpf=(92, 140, 132), kante=(30, 56, 52), akzent=(120, 180, 220), armbinde=True, arme='klemmbrett', kopf='zopf', kopffarbe=(110, 70, 40), mantel=(206, 202, 190), gemerkt=dict(ruecken='sanitasche_klein')),
     "wissenschaftler": dict(name='WISSENSCHAFTLER', text='Helles Hemd, Ausweis, Brille, Messgerät - ohne Kittel', rumpf=(196, 198, 196), kante=(84, 84, 80), akzent=(120, 200, 160), arme='geigerzaehler', ausweis=True, brille=True, haut=(214, 176, 140), kopf='glatze', mantel=(214, 214, 208)),
-    "fluechtling": dict(name='FLÜCHTLING', text='Kopftuch, Bündel auf dem Rücken', rumpf=(128, 102, 80), kante=(48, 36, 26), akzent=(200, 160, 110), arme='vorne', haut=(122, 84, 58), kopf='kopftuch', kopffarbe=(140, 70, 60), ruecken='buendel', umhang=(110, 86, 66)),
-    "pilger": dict(name='PILGER', text='Kapuze, Laterne, Deckenrolle - ohne Mantel', rumpf=(140, 116, 86), kante=(52, 40, 28), akzent=(250, 200, 90), arme='laterne', kopf='kapuze_offen', kopffarbe=(124, 100, 72), mantel=(130, 106, 78), pack=(110, 92, 64), ruecken='rolle'),
+    "fluechtling": dict(name='FLÜCHTLING', text='Kopftuch', rumpf=(128, 102, 80), kante=(48, 36, 26), akzent=(200, 160, 110), arme='vorne', haut=(122, 84, 58), kopf='kopftuch', kopffarbe=(140, 70, 60), umhang=(110, 86, 66), gemerkt=dict(ruecken='buendel')),
+    "pilger": dict(name='PILGER', text='Kapuze, Laterne - ohne Mantel', rumpf=(140, 116, 86), kante=(52, 40, 28), akzent=(250, 200, 90), arme='laterne', kopf='kapuze_offen', kopffarbe=(124, 100, 72), mantel=(130, 106, 78), gemerkt=dict(pack=(110, 92, 64), ruecken='rolle')),
     "schmuggler": dict(name='SCHMUGGLER', text='Lederjacke, Kappe, Kreuzgurte - ohne Kiste', rumpf=(84, 62, 48), kante=(28, 20, 16), akzent=(200, 160, 80), arme='vorne', haut=(122, 84, 58), kopf='kappe', kopffarbe=(44, 40, 38), mantel=(60, 52, 46), weste='kreuz'),
-    "hirte": dict(name='HIRTE', text='Kopftuch, Hirtentasche an der Seite', rumpf=(150, 128, 96), kante=(56, 46, 30), akzent=(150, 60, 50), arme='halb_vorne', haut=(122, 84, 58), kopf='kopftuch', kopffarbe=(200, 186, 150), ruecken='tasche', umhang=(120, 96, 70)),
-    "ueberlebende": dict(name='ÜBERLEBENDE', text='Senfgelbes Stirnband, Kanister', rumpf=(120, 96, 72), kante=(44, 34, 24), akzent=(206, 170, 64), arme='vorne', haut=(164, 118, 82), kopf='stirnband', kopffarbe=(70, 46, 30), ruecken='kanister'),
+    "hirte": dict(name='HIRTE', text='Kopftuch', rumpf=(150, 128, 96), kante=(56, 46, 30), akzent=(150, 60, 50), arme='halb_vorne', haut=(122, 84, 58), kopf='kopftuch', kopffarbe=(200, 186, 150), umhang=(120, 96, 70), gemerkt=dict(ruecken='tasche')),
+    "ueberlebende": dict(name='ÜBERLEBENDE', text='Senfgelbes Stirnband', rumpf=(120, 96, 72), kante=(44, 34, 24), akzent=(206, 170, 64), arme='vorne', haut=(164, 118, 82), kopf='stirnband', kopffarbe=(70, 46, 30), gemerkt=dict(ruecken='kanister')),
 }
 
 # Gruppen, in der Reihenfolge, in der das Paket sie zeigt.
@@ -8020,6 +8192,14 @@ FIGUREN_NEON = {
     "ROT": ((255, 70, 52), (255, 186, 160)),
     "BLAU": ((52, 226, 255), (196, 250, 255)),
 }
+
+# Der Ghillie-Anzug (art_figuren._ghillie, seit 0.34.210 ueber der ganzen
+# Figur, nur Kopf und Markierung liegen darauf). grund die Grundfarbe des
+# Ueberwurfs, farben das Laub, ueber wie viele Pixel er groesser ist als die
+# Schultern, flecken und zotteln wie viele, vorn_frei ab wie vielen Pixeln vor
+# der Mitte nichts mehr liegt (Hand und Waffe).
+GHILLIE = dict(grund=(58, 64, 36), farben=((74, 84, 46), (98, 96, 58), (62, 58, 36), (84, 98, 52)),
+               ueber=2, flecken=46, zotteln=40, vorn_frei=5)
 
 # Die UEBERLEBENDE bekommt ein zufaelliges Stirnband aus diesen Farben.
 STIRNBAND_FARBEN = (("SENF", (206, 170, 64)), ("OLIV", (110, 124, 66)),

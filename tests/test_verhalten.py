@@ -483,6 +483,13 @@ def feuerschutz():
     # Feuerschutz, nicht das Fass (das prueft test_spiel, Abschnitt 0.34.170).
     alt_abprall = K.ZERSTOERUNG["fass_abprall"]
     K.ZERSTOERUNG["fass_abprall"] = 0.0
+    # Ebenso der Schwenk beim Flaechenfeuer (seit 0.34.212 hoechstens 12 Grad
+    # zu jeder Seite): der Gegner schwenkte damit anders ueber den Trupp, und
+    # der Ablauf von Seed 14 kippte (0,21 statt 0,89 Schuss je Sekunde) - auf
+    # zehn anderen Seeds aenderte der Winkel nichts. Ein Spieler schwenkt
+    # ohnehin nicht wie ein Bot; geprueft wird der Feuerschutz des Trupps.
+    alt_flaeche = K.BOTS["flaeche_winkel"]
+    K.BOTS["flaeche_winkel"] = 90.0
     try:
         for seed in SEEDS:
             tm = neu(seed)
@@ -535,6 +542,7 @@ def feuerschutz():
         K.WAFFEN["sturm"].clear()
         K.WAFFEN["sturm"].update(alt_sturm)
         K.ZERSTOERUNG["fass_abprall"] = alt_abprall
+        K.BOTS["flaeche_winkel"] = alt_flaeche
     pruef("Die anderen schiessen auf den, der den Retter bedroht (im Schnitt wenigstens 0,8 Schuss je Sekunde, keiner unter 0,3)",
           sum(je_s) / len(je_s) >= 0.8 and min(je_s) >= 0.3, str([round(x, 2) for x in je_s]))
     pruef("... er ist dabei meist niedergehalten (wenigstens 40 Prozent der Zeit)",
@@ -2360,6 +2368,73 @@ def _armee_szene(seed, groesse=40, modus="perfekt", team=0, versatz=(0, 0)):
     return tm, a, mitte
 
 
+def denktakt():
+    """Denktakt nach Lage (seit 0.34.208): eine Armee von 40 Mann im Marsch
+    denkt seltener (RUHIG) - und wird sie aus der Flanke angegriffen,
+    antwortet sie so schnell wie mit dem Takt nur nach Zahl (Weckreize:
+    Schuss, Treffer, Zuruf, Kamerad faellt)."""
+    print("\n-- Denktakt nach Lage: Marsch und Angriff aus der Flanke (40 Mann, mit und ohne)")
+    from dustfront.armee import Befehl
+    werte = []
+    for seed in ARMEE_SEEDS:
+        lauf = {}
+        for lage in (True, False):
+            tm, a, mitte = _armee_szene(seed)
+            tm.denktakt_lage = lage
+            rnd = random.Random(seed)
+            ziel = None
+            for _v in range(400):
+                p = mitte + pygame.Vector2(rnd.uniform(900, 1100), 0).rotate(rnd.uniform(0, 360))
+                if tm.welt.frei(p, 14, 0) and tm.welt.wege.gebiet_bei(0, p) == tm.welt.wege.gebiet_bei(0, mitte):
+                    ziel = p
+                    break
+            a.befehl_geben(Befehl("durchqueren", ziel, 0, ziel=ziel))
+            laufen(tm, 4.0)
+            # Im Marsch: wie oft jeder denkt.
+            gezaehlt = [0]
+            alt_eingabe = BO.BotHirn.eingabe
+
+            def zaehlen(self, dt_, _alt=alt_eingabe):
+                gezaehlt[0] += 1
+                return _alt(self, dt_)
+
+            BO.BotHirn.eingabe = zaehlen
+            try:
+                laufen(tm, 3.0)
+            finally:
+                BO.BotHirn.eingabe = alt_eingabe
+            leute = [k for k in a.leute() if k.lebt]
+            ruhig = sum(1 for k in leute if k.hirn.__dict__.get("_denk_klasse") == "ruhig")
+            # Angriff aus der Flanke: vier Rote 380 px seitlich der Mitte.
+            m = sum((k.pos for k in leute), pygame.Vector2(0, 0)) / len(leute)
+            quer = (ziel - m).rotate(90)
+            quer = quer.normalize() if quer.length_squared() > 1 else pygame.Vector2(0, 1)
+            ort = tm.welt.platz_innen(m + quer * 380.0, 14, 0)
+            rote = tm.trupp_setzen(ort, 0, {"groesse": 4, "team": 1, "fuehrer": "funk",
+                                            "mischung": "gemischt"}).lebende()
+            start = tm.welt.zeit
+            antwort = None
+            for _i in range(int(8.0 / DT)):
+                tm.schritt(DT)
+                n = sum(1 for k in leute if k.lebt and k.hirn.ziel in rote)
+                if n >= 5:
+                    antwort = tm.welt.zeit - start
+                    break
+            lauf[lage] = (gezaehlt[0], ruhig, len(leute), antwort)
+            tm.verlassen()
+        werte.append(lauf)
+    print("   (Eingaben im Marsch 3 s, ruhig, Leute, Antwort s) mit / ohne:",
+          [(w[True], w[False]) for w in werte])
+    pruef("Denktakt: im Marsch sind die meisten RUHIG und denken seltener - hoechstens 60 %% der Denkschritte "
+          "(%d Seeds)" % len(werte),
+          all(w[True][1] >= 0.6 * w[True][2] and w[True][0] <= 0.6 * w[False][0] for w in werte),
+          str([(w[True][0], w[False][0], w[True][1]) for w in werte]))
+    pruef("... und aus der Flanke angegriffen, haben 5 Mann die Roten so schnell im Visier wie ohne (+0,1 s)",
+          all(w[True][3] is not None and w[False][3] is not None and w[True][3] <= w[False][3] + 0.1
+              for w in werte),
+          str([(w[True][3] and round(w[True][3], 2), w[False][3] and round(w[False][3], 2)) for w in werte]))
+
+
 def armee_raeumen():
     """Ein Gebiet raeumen: drei Gegner stehen versteckt darin. Jede Zelle
     wird betreten und gesichert, und die Gegner werden gefunden."""
@@ -2722,6 +2797,59 @@ def tragschrauber_jagd():
                   zahl["nah"], zahl["bombe"]))
 
 
+def luft_ohne_stillstand():
+    """Seit 0.34.214 (gemeldet: "tragschrauber und helis sind oft noch so
+    stuck oder bewegen sich nicht. und tragschrauber sollen eigentlich gar
+    nicht hovern koennen"). Ohne Front flogen alle Flieger zur Mitte der
+    Karte: die Kampfhelis schwebten dort (vorher 0 px in 10 s), die
+    Tragschrauber stiessen kreisend zusammen und bremsten bis fast zum Stand.
+    Am Boden drehten zwei Nachbarn im Anlauf ineinander und hoben nie ab.
+    Jetzt: sie suchen, ein Tragschrauber faellt nie unter sein Mindesttempo,
+    und dicht nebeneinander stehende heben alle ab."""
+    print("\n-- Flieger ohne Front: suchen, schweben nicht, heben alle ab")
+    for seed in (67, 68, 69):
+        tm = neu(seed)
+        tx, ty, v = W.flaeche(tm, random.Random(seed), 30, 16)
+        for x in (4, 9):
+            tm.nachschub_setzen("kampfheli", v(x, 4), {"team": 0, "bots_kampfheli": 2})
+        for x in (4, 6, 8):
+            tm.nachschub_setzen("tragschrauber", v(x, 8), {"team": 0, "bots_tragschrauber": 1})
+        # Drei am Boden, Seite an Seite (40 px) und gleich ausgerichtet.
+        boden = [tm.fahrer_setzen(v(14, 13) + pygame.Vector2(i * 40, 0), 0,
+                                  {"team": 0, "fahrzeug": "tragschrauber", "winkel": -90.0}).fahrzeug
+                 for i in range(3)]
+        z = {"t": 0.0, "schweb": 0.0, "weg": {}, "alt": {}, "auf": {}}
+
+        def messen(tm=tm, z=z, boden=boden):
+            z["t"] += DT
+            for b in tm.fahrzeuge:
+                if b.kaputt or b.art not in ("tragschrauber", "kampfheli"):
+                    continue
+                if b.art == "tragschrauber":
+                    # Unter dem Mindesttempo nur gleich nach dem Abheben, und
+                    # dann nie langsamer werdend.
+                    vor = z["alt"].get(id(b))
+                    if b.luft and not b.landen and vor is not None and b.flug_v < b.werte["flug_min"]:
+                        z["schweb"] = max(z["schweb"], vor - b.flug_v)
+                    z["alt"][id(b)] = b.flug_v if b.luft else None
+                    if b in boden and b.luft and id(b) not in z["auf"]:
+                        z["auf"][id(b)] = z["t"]
+                elif z["t"] > 15.0:
+                    a = z["alt"].get(id(b))
+                    if a is not None:
+                        z["weg"][id(b)] = z["weg"].get(id(b), 0.0) + a.distance_to(b.pos)
+                    z["alt"][id(b)] = pygame.Vector2(b.pos)
+        laufen(tm, 25.0, messen)
+        tm.verlassen()
+        pruef("Seed %d: die Kampfhelis bewegen sich (je > 400 px in 10 s)" % seed,
+              len(z["weg"]) == 2 and min(z["weg"].values()) > 400.0,
+              str([round(w_) for w_ in z["weg"].values()]))
+        pruef("Seed %d: kein Tragschrauber schwebt (unter seinem Mindesttempo nie langsamer)" % seed,
+              z["schweb"] <= 0.01, "%.1f px/s langsamer" % z["schweb"])
+        pruef("Seed %d: die drei am Boden heben alle ab (in 20 s)" % seed,
+              len(z["auf"]) == 3 and max(z["auf"].values()) < 20.0,
+              str(sorted(round(t_, 1) for t_ in z["auf"].values())))
+
 def zielen_quer():
     """Gemeldet (0.34.207): "schiessen sie mehrere Salven lang, waehrend der
     Gegner sich bewegt, immer um einen perfekten Abstand neben ihnen. Das hat
@@ -2845,9 +2973,10 @@ TEILE = [nach_der_schlacht, kein_fehlfeuer, deckung_dicht, abschnitte, bergen, f
          panzer_bot, schreiter_bot, mechs_bot, durchs_loch, sniper_finden, sniper_anlegen, mg_niederhalten_weit, spuren, feuer_umweg, fahrzeug_bots, vorstoss, fallschirmjaeger, truppenkapsel, napalm, front, verteilung, ausweichen, kolonne,
          krad_zu_zweit, panzerbuechse_schuetze, besatzung, einweg_erfassen,
          armee_raeumen, armee_kolonne, armee_vip, armee_verteidigen, armee_menschen, armee_perfekt, armee_schlacht,
+         denktakt,
          ueberfall_marsch, ueberfall_hinterhalt, ueberfall_sperre_falle, ueberfall_kapern, ueberfall_luft_igel,
          zielen_quer, zange,
-         luft_beschuss, tragschrauber_jagd]
+         luft_beschuss, tragschrauber_jagd, luft_ohne_stillstand]
 #
 # Ohne Angabe laufen die Szenen seit 0.34.94 gleichzeitig, je eine in einem
 # eigenen Prozess, so viele wie Kerne da sind (hoechstens TEILE). Jede

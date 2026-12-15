@@ -236,12 +236,60 @@ def _gefahr_moeglich(w) -> bool:
     return bool(getattr(w, "ist_ausruestung", False)) or hasattr(w, "zuenden")
 
 
+def ruhig_takt(jede: int, dt: float) -> int:
+    """Jeden wievielten Schritt ein RUHIGER Bot denkt (seit 0.34.208,
+    Denktakt nach Lage): genau dann, wenn er ohnehin hinsehen wuerde -
+    sein Takt zum Hinsehen (K.BOTS takt) laeuft nur in seinen Denkschritten
+    ab, und die Schritte dazwischen bewegen ihn nur weiter. Wer jeden
+    4. Schritt denkt, sieht jeden 16. hin, nicht jeden 12.: vier
+    Denkschritte zu 1/30 s ergeben in Gleitkomma knapp weniger als 0,1 s.
+    Gleich oft hinsehen und entscheiden wie bisher - nur die Schritte
+    dazwischen entfallen. Ein fester Takt (12 oder 16) liess ihn je nach
+    Staffel seltener oder oefter hinsehen als vorher (gemessen)."""
+    schluessel = (jede, dt, K.BOTS["takt"])
+    n = _RUHIG_TAKTE.get(schluessel)
+    if n is None:
+        # Wie BotHirn.eingabe rechnet: die Zeit eines Denkschritts ist die
+        # Summe seiner Schritte (Gefecht._bots_steuern), abgezogen auf einmal.
+        schritt = 0.0
+        for _ in range(jede):
+            schritt += dt
+        rest, n = K.BOTS["takt"], 0
+        while rest > 0.0:
+            rest -= schritt
+            n += 1
+        _RUHIG_TAKTE[schluessel] = n
+    return jede * n
+
+
+_RUHIG_TAKTE: dict = {}
+
+
 # UEBERFALL (seit 0.34.195): so viel Platz (px, Rand zu Rand) laesst ein Wagen
 # der Kolonne vor sich, sonst wartet er (bots._kolonne_fahren).
 KO_ABSTAND = K.KOLONNE["abstand_halten"]
 KO_PLATZ_NAH = K.KOLONNE["platz_nah"]
 KO_TEMPO = K.KOLONNE["tempo"]
 KO_VORFAHRT = ("igel", "aufgelockert", "durchbruch", "depot")
+
+def sicht_wie_spieler(b) -> float:
+    """So weit sieht ein Bot in diesem Fahrzeug hoechstens (seit 0.34.212):
+    nicht weiter als ein Spieler darin. Gemeldet: "die Sichtweite von Bots in
+    Fahrzeugen scheint extrem gross" - sie sahen aus dem Panzer 720 px, der
+    Spieler nur sein Bild bis zum Nebel: die halbe Bildbreite mal K.ZOOM klar
+    (560 px). Wo ein Spieler weiter sieht (aufgebauter Funkwagen, Heli und
+    Tragschrauber in der Luft, K.ZOOM fahrzeug), entsprechend weiter - wie
+    Gefecht.zoom_grenzen. Nicht K.BOTS sicht (450, zu Fuss): damit kam ein
+    Panzer-Bot an einen Trupp nicht heran, ohne ihn je zu sehen."""
+    z = K.ZOOM
+    klar = z["klar"]
+    regel = z["fahrzeug"].get(getattr(b, "art", None))
+    if regel is not None and (
+            (regel[2] == "aufgebaut" and getattr(b, "phase", 0) == 2)
+            or (regel[2] == "luft" and getattr(b, "in_der_luft", False))):
+        klar = max(klar, regel[1])
+    return K.GAME_W / 2.0 * klar
+
 
 class BotHirn(Taktik):
     """Was ein Bot denkt. Liefert je Schritt eine Eingabemeldung. Funk und
@@ -252,6 +300,9 @@ class BotHirn(Taktik):
     # sofort da. Und was er gerade tut (Anzeige im Testmodus).
     wach_faktor = 1.0
     armee_tut = ""
+    # Merkzettel fuer den laufenden Denkschritt (seit 0.34.208, eingabe):
+    # ausserhalb von eingabe None - dann rechnet jede Frage neu.
+    _merk = None
 
     def __init__(self, gefecht, k, rnd) -> None:
         self.g = gefecht
@@ -332,6 +383,85 @@ class BotHirn(Taktik):
     # Der Schritt
     # ══════════════════════════════════════════════════════════════
     def eingabe(self, dt: float) -> dict:
+        # Ein Merkzettel je Denkschritt (seit 0.34.208, gewuenscht: "die
+        # Performance bei extrem vielen Bots verbessern, ohne dass sie
+        # duemmer werden"): dieselbe Frage (wo sind die Gegner, die er
+        # kennt?) stellte er bis zu achtmal im selben Schritt und rechnete
+        # jedes Mal neu. Er gilt nur, solange er selbst denkt - andere Bots
+        # und die Tests, die ihn von aussen fragen, bekommen immer frisch
+        # Gerechnetes. Was sein Wissen aendert, wirft ihn weg (GoapHirn).
+        self._merk = {}
+        try:
+            return self._eingabe(dt)
+        finally:
+            self._merk = None
+
+    # ── Denktakt nach Lage und Weckreize (seit 0.34.208) ──────────
+    def denk_klasse(self) -> str:
+        """Wie dringend er gerade denken muss (K.BOTS denktakt): "brennt",
+        "kampf" oder "ruhig". Gefragt nach jedem Denken - dazwischen gilt
+        die Antwort, bis ein Weckreiz kommt."""
+        k = self.k
+        d = K.BOTS["denktakt"]
+        if getattr(k, "zieht", None) is not None or getattr(k, "hilft", None) is not None:
+            return "brennt"
+        # eingabe setzt getroffen_rest bei einem Treffer auf 2 s.
+        if self.getroffen_rest > 2.0 - d["getroffen_frisch"]:
+            return "brennt"
+        z = self.ziel
+        if (z is not None and getattr(z, "ebene", -1) == k.ebene
+                and k.pos.distance_squared_to(z.pos) <= d["nah"] * d["nah"]):
+            return "brennt"
+        if self._in_not():
+            return "brennt"
+        if z is not None or self.getroffen_rest > 0.0 or self.unterdrueckt > 0.0 or self._kennt_feinde():
+            return "kampf"
+        return "ruhig"
+
+    def _in_not(self) -> bool:
+        """Mehr als ein Gefecht: hier nichts (GoapHirn: die Granate)."""
+        return False
+
+    def _kennt_feinde(self) -> bool:
+        """Weiss er von einem Gegner oder sucht er einen? Dann ist er nicht
+        ruhig, auch wenn er gerade keinen sieht."""
+        return bool(self.gesehen or self.verdacht is not None or self.spuren
+                    or self.feuerschutz_fuer is not None or self.taktik is not None)
+
+    def wecken(self, grund: str, nur_ruhig: bool = False) -> None:
+        """Ein Weckreiz (K.BOTS denktakt): im naechsten Schritt denkt er,
+        sieht hin und entscheidet neu - nur, wo nach Lage gedacht wird
+        (Gefecht._bots_steuern), und hoechstens alle `weck_sperre` s.
+        Wer ohnehin alle paar Schritte denkt (nicht RUHIG), entscheidet bei
+        einem Befehl oder Zuruf nur beim naechsten Denken neu: ein eigener
+        Denkschritt mit Hinsehen kostete in einer Schlacht zweier Armeen
+        mehr, als der Denktakt sparte, fuer hoechstens 1/20 s frueher."""
+        if not self.g.__dict__.get("_denktakt_lage"):
+            return
+        ruhig = self.__dict__.get("_denk_klasse") == "ruhig"
+        if nur_ruhig and not ruhig:
+            return
+        if not ruhig and grund not in K.BOTS["denktakt"]["weckt_immer"]:
+            self._bald_entscheiden()
+            return
+        jetzt = self.g.welt.zeit
+        if jetzt - self.__dict__.get("_weck_zeit", -1e9) < K.BOTS["denktakt"]["weck_sperre"]:
+            return
+        self._weck_zeit = jetzt
+        self._weck_grund = grund
+
+    def _bald_entscheiden(self) -> None:
+        """Beim naechsten Denken neu entscheiden (GoapHirn) - die
+        klassische KI entscheidet ohnehin bei jedem Denken."""
+
+    def geweckt(self) -> None:
+        """Der Weckreiz wirkt: gleich hinsehen (und im GoapHirn: gleich
+        neu entscheiden). Fuer die INFO-Ansicht bleibt, warum."""
+        self._weck_zeigen = (self._weck_grund, self.g.welt.zeit)
+        self._weck_grund = None
+        self.denk_rest = 0.0
+
+    def _eingabe(self, dt: float) -> dict:
         k = self.k
         g = self.g
         ein = {"t": "ein", "will": [0.0, 0.0],
@@ -778,7 +908,8 @@ class BotHirn(Taktik):
             return False
         weite = K.BOTS["sicht"]
         if k.fahrzeug is not None:
-            weite = K.BOTS["fahren"]["sicht"].get(k.fahrzeug.art, weite)
+            weite = min(K.BOTS["fahren"]["sicht"].get(k.fahrzeug.art, weite),
+                        sicht_wie_spieler(k.fahrzeug))
         d = k.pos.distance_to(w.pos)
         if d > weite:
             zf = K.BOTS["zielfernrohr"]
@@ -1204,10 +1335,17 @@ class BotHirn(Taktik):
             # gesehenen zogen den Schwenk sonst ueber eine leere Stelle.
             frisch = self.g.welt.zeit - 0.2
             gruppe = [w for w in gruppe if w is z or (w in self.gesehen and self.gesehen[w][2] >= frisch)]
+        if len(gruppe) >= 2 and abstand < b["flaeche_ab"]:
+            # Direkt vor dem Gegner kein Flaechenfeuer (seit 0.34.212, gemeldet:
+            # "direkt vor Gegnern diesen Schwenk hin und her"): auf den einen.
+            gruppe = [z]
         if len(gruppe) >= 2:
             mitte = sum((pygame.Vector2(w.pos) for w in gruppe), pygame.Vector2(0, 0)) / len(gruppe)
             breite = max(w.pos.distance_to(mitte) for w in gruppe) + 10.0
             hin = mitte - k.pos
+            # Hoechstens flaeche_winkel Grad zu jeder Seite: nah an der Gruppe
+            # wurde derselbe Schwenk sonst ein halber Kreis.
+            breite = min(breite, hin.length() * math.tan(math.radians(b["flaeche_winkel"])))
             if hin.length_squared() > 1.0:
                 quer = pygame.Vector2(-hin.y, hin.x).normalize()
                 schwenk = math.sin(self.g.welt.zeit * b["flaeche_schwenk"] * math.tau)
@@ -3248,10 +3386,13 @@ class BotHirn(Taktik):
             elif ziel is None or jetzt >= self.__dict__.get("_flug_neu", 0.0):
                 ort = g.front_fahrziel(k) if getattr(g, "front_an", False) else None
                 if ort is None:
-                    punkte = getattr(g, "_schlacht_punkte", None)
-                    ort = punkte()[2] if punkte is not None else b.pos
+                    ort = self._luft_suchort(b)
                 self._flug_ziel = ziel = pygame.Vector2(ort)
                 self._flug_neu = jetzt + 20.0
+            elif not getattr(g, "front_an", False) and b.pos.distance_to(ziel) < ankommen:
+                # Angekommen und keiner da: bald weitersuchen, statt 20 s zu
+                # schweben (seit 0.34.214).
+                self._flug_neu = min(self._flug_neu, jetzt + K.BOTS["luft_suchen"]["warten"])
         ziel = self._luft_ausweichen(b, ziel)
         weg = ziel - b.pos
         diff = _winkel_diff(b.winkel, math.degrees(math.atan2(weg.y, weg.x))) if weg.length() > 1.0 else 0.0
@@ -3260,6 +3401,46 @@ class BotHirn(Taktik):
         ein["will"] = [round(b.vorn.x, 2), round(b.vorn.y, 2)]
         ein["ziel"] = [round(b.pos.x + b.vorn.x * 200, 1), round(b.pos.y + b.vorn.y * 200, 1)]
         return ein
+
+    def _bahn_frei(self, b, richtung, laenge: float) -> bool:
+        """Ist die Bahn von `b` aus in `richtung` (Einheitsvektor) auf
+        `laenge` px frei von Waenden? Fuer den Anlauf des Tragschraubers."""
+        welt = self.g.welt
+        schritt = 30.0
+        d = schritt
+        while d <= laenge + 0.5:
+            if not welt.frei(b.pos + richtung * d, 18.0, b.ebene, True):
+                return False
+            d += schritt
+        return True
+
+    def _luft_suchort(self, b):
+        """Wohin ein Flieger ohne Front fliegt (seit 0.34.214, gemeldet:
+        Tragschrauber und Helis "stuck"). Vorher zur Mitte der Karte - dort
+        schwebten alle Kampfhelis, und die Tragschrauber kreisten eng um
+        denselben Punkt, stiessen zusammen und bremsten einander fast bis zum
+        Stand. Jetzt wie die Bodentruppen: wo zuletzt etwas war (Verdacht,
+        Spur), wo die anderen Gegner melden, sonst auf Streife."""
+        jetzt = self.g.welt.zeit
+        if self.verdacht is not None and self.verdacht[2] >= jetzt:
+            return pygame.Vector2(self.verdacht[0])
+        spur = self.spur_offen()
+        if spur is not None:
+            return pygame.Vector2(spur[0])
+        orte = self.feind_orte() if hasattr(self, "feind_orte") else []
+        if orte:
+            return pygame.Vector2(min(orte, key=lambda o: o.distance_squared_to(b.pos)))
+        streife = self._streifziel()
+        if streife is not None:
+            ort = pygame.Vector2(streife[0])
+            if ort.distance_to(b.pos) >= K.BOTS["luft_suchen"]["weg_mindestens"]:
+                return ort
+        # Zu nah: ein Stueck weiter in eine zufaellige Richtung, auf der Karte.
+        e = self.g.welt.ebene(b.ebene)
+        ort = b.pos + pygame.Vector2(K.BOTS["luft_suchen"]["weg_mindestens"], 0).rotate(self.rnd.uniform(0, 360))
+        ort.x = max(100.0, min(e.pixel_breite - 100.0, ort.x))
+        ort.y = max(100.0, min(e.pixel_hoehe - 100.0, ort.y))
+        return ort
 
     def _luft_ausweichen(self, b, ziel):
         """Nicht in einen anderen Heli hinein (seit 0.34.203): kaeme er einem
@@ -3446,9 +3627,54 @@ class BotHirn(Taktik):
                 ein["hb"] = True
                 ein["will"] = [0.0, 0.0]
                 return ein
-            # Anlauf: geradeaus, wo frei ist, bis er abhebt.
-            frei = g.welt.frei(b.pos + b.vorn * 90.0, 18.0, b.ebene, True)
-            ein["gl"] = [1.0, 0.0 if frei else 1.0]
+            # Anlauf: geradeaus, wo frei ist, bis er abhebt. Geprueft wird die
+            # ganze Bahn vor ihm (seit 0.34.214), nicht nur ein Punkt 90 px
+            # voraus - eine Wand dicht davor uebersah er und gab Gas hinein.
+            sf = K.BOTS["schrauber_frei"]
+            frei = self._bahn_frei(b, b.vorn, sf["bahn"])
+            # Gedreht wird weg vom naechsten Wagen am Boden (seit 0.34.214,
+            # gemeldet: "stuck"). Vorher drehten zwei, die dicht nebeneinander
+            # standen, oft zueinander hin und hielten sich gegenseitig fest -
+            # keiner hob je ab. Ohne Nachbarn je nach Nummer links oder rechts.
+            seite = 1.0 if k.nummer % 2 == 0 else -1.0
+            rechts_frei = self._bahn_frei(b, b.vorn.rotate(sf["schraeg"]), sf["bahn"])
+            if rechts_frei != self._bahn_frei(b, b.vorn.rotate(-sf["schraeg"]), sf["bahn"]):
+                seite = 1.0 if rechts_frei else -1.0
+            nachbar, nah_d = None, sf["nachbar"]
+            for a in g.welt.nahe(b.pos, sf["nachbar"], b.ebene):
+                if a is b or not hasattr(a, "fahrt") or getattr(a, "in_der_luft", False):
+                    continue
+                d = b.pos.distance_to(a.pos)
+                if d < nah_d:
+                    nachbar, nah_d = a, d
+            if nachbar is not None:
+                zu = nachbar.pos - b.pos
+                # Positives Kreuzprodukt: der Nachbar steht rechts (y zeigt
+                # nach unten), +1 lenkt rechts herum - also nach links drehen.
+                seite = -1.0 if b.vorn.x * zu.y - b.vorn.y * zu.x > 0.0 else 1.0
+            # Kommt er trotz Gas nicht vom Fleck (auch beim Drehen haelt ihn
+            # ein Wagen fest), setzt er kurz zurueck und dreht dabei.
+            if abs(b.fahrt) < sf["steht_unter"]:
+                self._anlauf_steht = self.__dict__.get("_anlauf_steht", 0.0) + dt
+            else:
+                self._anlauf_steht = 0.0
+            if self._anlauf_steht >= sf["steht_zeit"] and self.__dict__.get("_anlauf_zurueck") is None:
+                # Zurueck bis `zurueck_weg` px geschafft sind - eine feste Zeit
+                # reichte nicht: rueckwaerts kommt er langsam in Fahrt.
+                self._anlauf_zurueck = (pygame.Vector2(b.pos), jetzt + sf["zurueck"], -seite)
+                self._anlauf_steht = 0.0
+            zurueck = self.__dict__.get("_anlauf_zurueck")
+            if zurueck is not None and (jetzt >= zurueck[1]
+                                        or b.pos.distance_to(zurueck[0]) >= sf["zurueck_weg"]
+                                        or self._anlauf_steht >= sf["steht_zeit"]):
+                zurueck = self._anlauf_zurueck = None      # weit genug, oder hinten steht was
+                self._anlauf_steht = 0.0
+            if zurueck is not None:
+                ein["gl"] = [-1.0, zurueck[2]]
+                ein["will"] = [round(-b.vorn.x, 2), round(-b.vorn.y, 2)]
+                ein["ziel"] = [round(b.pos.x + b.vorn.x * 200, 1), round(b.pos.y + b.vorn.y * 200, 1)]
+                return ein
+            ein["gl"] = [1.0, 0.0 if frei else seite]
             ein["will"] = [round(b.vorn.x, 2), round(b.vorn.y, 2)]
             ein["ziel"] = [round(b.pos.x + b.vorn.x * 200, 1), round(b.pos.y + b.vorn.y * 200, 1)]
             return ein
@@ -3493,10 +3719,12 @@ class BotHirn(Taktik):
             elif ziel is None or jetzt >= self.__dict__.get("_flug_neu", 0.0):
                 ort = g.front_fahrziel(k) if getattr(g, "front_an", False) else None
                 if ort is None:
-                    punkte = getattr(g, "_schlacht_punkte", None)
-                    ort = punkte()[2] if punkte is not None else b.pos
+                    ort = self._luft_suchort(b)
                 self._flug_ziel = ziel = pygame.Vector2(ort)
                 self._flug_neu = jetzt + 20.0
+            elif not getattr(g, "front_an", False) and b.pos.distance_to(ziel) < 420.0:
+                # Ueber dem Suchort und keiner da: bald den naechsten (seit 0.34.214).
+                self._flug_neu = min(self._flug_neu, jetzt + K.BOTS["luft_suchen"]["warten"])
             # Ueber dem Ziel kreisen: der Punkt wandert auf einem Kreis darum.
             kreis = pygame.Vector2(260.0, 0).rotate(jetzt * 30.0 + k.nummer * 47.0)
             if b.pos.distance_to(ziel) < 420.0:
@@ -3739,7 +3967,7 @@ class BotHirn(Taktik):
     def _sicher(self, will):
         """Nicht in ein Loch und nicht gegen die Wand: die Richtung so weit
         drehen, bis vor ihm Boden ist. Seit 0.34.70 auch nicht in Feuer,
-        Gas, eine Falle, die er sieht, oder in Stacheldraht - lieber geht
+        Gas, eine zischende Falle, oder in Stacheldraht - lieber geht
         er herum; nur wenn es gar keinen anderen Weg gibt, hinein."""
         if will.length_squared() < 0.01:
             return will
@@ -3766,7 +3994,7 @@ class BotHirn(Taktik):
     # ---- Gefahren (seit 0.34.70) ---------------------------------------
     def _gefahren_sammeln(self) -> list:
         """Was auf seiner Ebene gefaehrlich ist: (Ort, Radius) - Feuer, Gas,
-        Fallen, die er sieht, Stacheldraht und scharfe Wuerfe, die er sieht.
+        zischende Fallen, Stacheldraht und scharfe Wuerfe, die er sieht.
         Gefragt wird die Welt, nie der Beobachter (AGENTS.md)."""
         k = self.k
         welt = self.g.welt
@@ -3796,18 +4024,13 @@ class BotHirn(Taktik):
                     # liess die Enden frei, und mit seinem Radius streifte er den
                     # Draht beim Herumgehen (gemeldet: "Bots rennen immer wieder rein").
                     raus.append((pygame.Vector2(w.pos), K.AUSRUESTUNG["stacheldraht"]["laenge"] / 2 + rand))
-                elif art == "sprengfalle" and getattr(w, "fraktion", "") != k.fraktion \
-                        and (w.bild is not None or w.zuendet >= 0.0):
-                    if w.zuendet >= 0.0:
-                        raus.append((pygame.Vector2(w.pos), K.AUSRUESTUNG["sprengfalle"]["spreng_radius"]))
-                    elif getattr(w, "ausloeser", "") == "draht":
-                        # Den ganzen Draht meiden (seit 0.34.202): Kreise an
-                        # den Enden und dazwischen, nicht nur um die Mitte.
-                        p0, p1 = w.draht_enden()
-                        for t in (0.0, 0.25, 0.5, 0.75, 1.0):
-                            raus.append((p0 + (p1 - p0) * t, 12.0 + rand))
-                    else:
-                        raus.append((pygame.Vector2(w.pos), K.AUSRUESTUNG["sprengfalle"]["radius"] + rand))
+                elif art == "sprengfalle" and w.zuendet >= 0.0:
+                    # Nur wenn sie schon zischt (das hoert und sieht jeder):
+                    # weg davon wie von einer Granate. Seit 0.34.212 meidet er
+                    # liegende Fallen nicht mehr (gemeldet: "Bots scheinen
+                    # Sprengfallen komplett zu avoiden, auch wenn sie sie nicht
+                    # sehen koennen ... mach das einfach raus").
+                    raus.append((pygame.Vector2(w.pos), K.AUSRUESTUNG["sprengfalle"]["spreng_radius"]))
                 continue
             d = getattr(w, "daten", None)
             if not isinstance(d, dict) or not hasattr(w, "zuenden"):
@@ -4361,6 +4584,15 @@ class BotTeil:
         fern_ab, fern_jede = K.BOTS["fern_ab"], K.BOTS["fern_jede"]
         menschen = self._fern_menschen() if len(bots) >= K.BOTS["fern_ab_bots"] else []
         fern_q = fern_ab * fern_ab
+        # Denktakt nach Lage (seit 0.34.208, K.BOTS denktakt): wo gestaffelt
+        # oder fern gedacht wird, bekommt mehr Denken, wer in Not ist, und
+        # weniger, wer ruhig ist - und ein Weckreiz holt einen sofort heran.
+        dk = K.BOTS["denktakt"]
+        lage = bool(self.__dict__.get("denktakt_lage", dk["an"])) and (jede > 1 or bool(menschen))
+        self._denktakt_lage = lage
+        brennt_jede = max(1, jede // dk["brennt_teiler"])
+        if lage:
+            self._weckreize_suchen(bots)
         try:
             for k in bots:
                 hirn = getattr(k, "hirn", None)
@@ -4376,19 +4608,90 @@ class BotTeil:
                 # Fern rechnet auch die Welt seine Bewegung im halben Takt
                 # (World.schritt, seit 0.34.142) - ihn sieht keiner.
                 k._fern = fern and K.BOTS["fern_halbtakt"]
-                if jetzt_jede > 1:
+                weck = None
+                if lage:
+                    klasse = hirn.__dict__.get("_denk_klasse", "kampf")
+                    if klasse == "brennt":
+                        # In Not: oefter, auch fern von jedem Menschen.
+                        jetzt_jede = min(jetzt_jede, brennt_jede)
+                    elif klasse == "ruhig" and jede > 1 and k.fahrzeug is None:
+                        jetzt_jede = ruhig_takt(jetzt_jede, dt)
+                    hirn._denk_jede = jetzt_jede
+                    weck = hirn.__dict__.get("_weck_grund")
+                if jetzt_jede > 1 or weck is not None:
                     # Versetzt: in jedem Schritt denkt ein Teil der Bots.
                     hirn._staffel_dt = getattr(hirn, "_staffel_dt", 0.0) + dt
-                    if (lauf + k.nummer) % jetzt_jede:
+                    if weck is None and (lauf + k.nummer) % jetzt_jede:
                         continue
+                    if weck is not None:
+                        hirn.geweckt()
                     schritt, hirn._staffel_dt = hirn._staffel_dt, 0.0
                     self._anwenden(k, hirn.eingabe(schritt))
+                    if lage:
+                        hirn._denk_klasse = hirn.denk_klasse()
                     continue
                 hirn._staffel_dt = 0.0
                 self._anwenden(k, hirn.eingabe(dt))
+                if lage:
+                    hirn._denk_klasse = hirn.denk_klasse()
         finally:
             self._kandidaten_lauf = None
             self.__dict__.pop("_kandidaten_merk", None)
+
+    def _weckreize_suchen(self, bots) -> None:
+        """Weckreize, die ein Bot nicht selbst merkt, solange er nicht denkt
+        (seit 0.34.208, K.BOTS denktakt): ein Treffer, ein Kamerad, der
+        faellt, ein neuer Befehl seines Trupps. Neue Gegner, die man ihm
+        zuruft, und Kugeln, die vorbeipfeifen, wecken dort, wo es passiert
+        (GoapHirn.zuruf_hoeren, bottaktik.unterdrueckung_pruefen)."""
+        dk = K.BOTS["denktakt"]
+        gefallen = []
+        for x in self.kaempfer.values():
+            # Der Stand vom letzten Schritt steht am Kaempfer selbst - je
+            # Schritt fuer alle, darum so knapp wie moeglich.
+            d = x.__dict__
+            steht = bool(x.lebt) and not d.get("am_boden", False)
+            leben = x.leben
+            alt = d.get("_weck_stand")
+            d["_weck_stand"] = (steht, leben)
+            if alt is None or not alt[0]:
+                continue
+            if not steht:
+                gefallen.append(x)
+            elif leben < alt[1] - 0.5:
+                hirn = d.get("hirn")
+                if hirn is not None:
+                    hirn.wecken("treffer")
+        weite_q = dk["kamerad_weite"] * dk["kamerad_weite"]
+        for x in gefallen:
+            # Im Trupp weckt ein Gefallener seinen Trupp (der birgt ihn und
+            # rueckt zusammen), sonst jeden seiner Seite in der Naehe -
+            # gemessen weckte er in einer Schlacht zweier Armeen sonst bis
+            # zu dreissig auf einmal, die meisten aus fremden Trupps.
+            t = getattr(getattr(x, "hirn", None), "trupp", None)
+            for b in (t.lebende() if t is not None else bots):
+                if (b is not x and b.team == x.team and b.ebene == x.ebene and b.lebt
+                        and getattr(b, "hirn", None) is not None
+                        and b.pos.distance_squared_to(x.pos) <= weite_q):
+                    b.hirn.wecken("kamerad")
+        sprung_q = dk["befehl_sprung"] * dk["befehl_sprung"]
+        for t in self.__dict__.get("_trupps", ()):
+            # Neu ist ein Befehl mit anderer Art (oder der Trupp wechselt
+            # seinen Zustand) oder einem weit entfernten Ort. Verglichen wird
+            # mit dem Ort beim letzten Wecken: die Armee schiebt ihre Orte
+            # laufend ein wenig, und erst was sich so aufsummiert, weckt.
+            art = (t.auftrag.get("art"), t.zustand)
+            ort = t.auftrag.get("ort")
+            alt = t.__dict__.get("_weck_befehl")
+            if alt is not None:
+                alt_ort = alt[1]
+                if alt[0] == art and (ort is None) == (alt_ort is None) and (
+                        ort is None or ort.distance_squared_to(alt_ort) <= sprung_q):
+                    continue
+            t._weck_befehl = (art, pygame.Vector2(ort) if ort is not None else None)
+            if alt is not None:
+                for m in t.lebende():
+                    m.hirn.wecken("befehl")
 
     def _fern_menschen(self) -> list:
         """(Ort, Ebene) jedes Menschen - fuer die Fernregel (seit 0.34.142)."""

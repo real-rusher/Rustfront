@@ -1700,3 +1700,70 @@ und gedeckt wird, entscheidet weiter jedes Hirn selbst (GOAP).
   Strasse kaum einer sah.
 * Gerechnet nur beim Gastgeber. Szenen: `ueberfall_*` in
   `tests/test_verhalten.py`.
+
+## Nachtrag 0.34.208: weniger rechnen, nicht duemmer
+
+Gewuenscht: "die Performance bei extrem vielen Bots verbessern ... wobei
+die Bots dadurch nicht duemmer, vielleicht sogar eher noch schlauer werden
+sollen." Zwei Teile:
+
+**Gleiches Ergebnis, weniger Rechnen** (Zustand in drei Szenen Schritt fuer
+Schritt gleich wie 0.34.207 - geprueft mit Pruefsummen des ganzen Zustands):
+
+* **Merkzettel je Denkschritt** (`BotHirn.eingabe`, `GoapHirn._gemerkt`):
+  `feind_orte`, `bedrohungs_orte` und `sicher_gedeckt` rechnet ein Bot je
+  Denkschritt einmal, egal wie oft er fragt (das Bergen fragt je
+  Verwundetem, die Deckung je Stelle fuenfmal). Jede Antwort ist eine neue
+  Liste, weil Aufrufer sie veraendern. Lernt er im Schritt etwas Neues
+  (Zuruf, Treffer, Wahrnehmen, Lagebild, Erinnerung), gilt der Zettel
+  nicht mehr. Ausserhalb seines Denkschritts hat er keinen - Tests und
+  andere Bots fragen frisch. `bot_goap.MERK_PRUEFEN` rechnet jede gemerkte
+  Antwort nach und sammelt Abweichungen (Pruefung in `tests/test_spiel.py`).
+* **Doppelte ueber ein Raster**: `feind_orte` verwirft einen Ort, wenn
+  schon einer naeher als 40 px (Lagebild 60 px) liegt - bisher verglichen
+  mit jedem bisherigen Ort, jetzt nur mit den Orten in den neun Zellen
+  ringsum (`_raster_nah`, Zellen 60 px). Gleiche Orte, gleiche Reihenfolge.
+* **Bergen nur, wer birgt**: ob ein Verwundeter gedeckt liegt
+  (`sicher_gedeckt`, fuenf Stellen mal jede Bedrohung mal Sichtlinie),
+  rechnet in `_bergung_fakten` nur noch, wer ihn bergen wuerde (die
+  naechsten `K.VERWUNDET["retter"]` oder der Trupp-Retter) - der Fakt
+  `kamerad_gedeckt` wird nur von dessen Aktionen gelesen.
+* **Quadrate statt Wurzeln** bei Abstaenden in `bedrohung`, `gedeckt`,
+  `fest_gedeckt`; `kampffaehig` liest die Felder direkt (ein gespeicherter
+  Merker waere bei Schirm und Kapsel, die jeden Schritt ablaufen, nie
+  sicher richtig).
+
+**Denktakt nach Lage** (`K.BOTS["denktakt"]`, `Gefecht._bots_steuern`,
+`BotHirn.denk_klasse`): wo gestaffelt (ab 30 Bots) oder nach der Fernregel
+gedacht wird, denkt nicht mehr jeder gleich oft.
+
+* RUHIG (kennt keinen Gegner, wird nicht beschossen) denkt nur, wenn er
+  ohnehin hinsehen wuerde (`bots.ruhig_takt`): gestaffelt jeden 16. oder
+  18. Schritt, fern jeden 24. Er sieht und entscheidet so oft wie bisher -
+  nur die Schritte dazwischen, die ihn bloss weiterbewegten, entfallen.
+  Gefunden dabei: der Takt zum Hinsehen (0,1 s) laeuft nur in
+  Denkschritten ab, und drei Denkschritte zu 1/30 s ergeben in Gleitkomma
+  knapp weniger als 0,1 s - gestaffelt sah ein Bot schon immer erst nach
+  dem vierten Denkschritt hin (0,133 s), bei 100 Bots nach dem dritten
+  (0,15 s), fern nach dem zweiten (0,2 s). Ein fester Takt von 12
+  Schritten liess ihn nur alle 0,2 s hinsehen (eine Armee hatte Gegner aus
+  der Flanke 0,1 s spaeter im Visier), mit einer Toleranz alle 0,1 s - das
+  kostete mehr, als es sparte.
+* BRENNT (Gegner auf 120 px, eben getroffen, Granate vor den Fuessen,
+  beim Ziehen und Aufhelfen) denkt doppelt so oft wie gestaffelt, auch
+  fern von jedem Menschen.
+* Alle anderen (KAMPF) denken wie bisher.
+* **Weckreize** lassen einen ruhigen Bot im naechsten Schritt denken,
+  hinsehen und neu entscheiden: ein Treffer, ein Kamerad seines Trupps
+  faellt (320 px), ein neuer Befehl (andere Art, oder der Ort springt um
+  200 px), ein Zuruf mit einem neuen Gegner, eine Kugel, die vorbeipfeift
+  - hoechstens alle 0,4 s. Wer nicht ruhig ist, denkt ohnehin alle paar
+  Schritte: ihn wecken nur Treffer und ein fallender Kamerad, bei Befehl
+  und Zuruf entscheidet er beim naechsten Denken neu (ein eigener
+  Denkschritt mit Hinsehen kostete in einer Schlacht zweier Armeen mehr,
+  als der Denktakt sparte).
+
+Szene `denktakt` in `tests/test_verhalten.py`: eine Armee im Marsch denkt
+ein Viertel so oft, aus der Flanke angegriffen hat sie die Gegner so
+schnell im Visier wie ohne. Gemessen steht in der Versionstabelle des
+README (0.34.208).

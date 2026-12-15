@@ -545,12 +545,15 @@ class Buggy(Wesen):
     def _nahe_fuer_passt(self, w, pos, weite: float) -> list:
         """Wer fuer passt in Frage kommt: aus dem Raster der Welt - beim Geist
         (siehe oben) die anderen Wagen des Gasts, ohne das eigene Vorbild."""
+        # Was fliegt, haelt am Boden keinen auf (seit 0.34.214, gemeldet:
+        # Tragschrauber "stuck"): ein Heli, der ueber der Startbahn schwebte,
+        # hielt die Tragschrauber darunter fest - sie kamen nie auf Abhebetempo.
         if self.geist_von is None:
-            return w.nahe(pos, weite, self.ebene)
+            return [a for a in w.nahe(pos, weite, self.ebene) if not getattr(a, "in_der_luft", False)]
         grenze = (weite + 40.0) ** 2
         return [a for a in self.geist_hindernisse
                 if a is not self.geist_von and a.ebene == self.ebene
-                and a.pos.distance_squared_to(pos) <= grenze]
+                and a.pos.distance_squared_to(pos) <= grenze and not getattr(a, "in_der_luft", False)]
 
     def _passt_rechnen(self, w, pos, winkel) -> bool:
         r = self.radius
@@ -3004,7 +3007,16 @@ class Tragschrauber(Buggy):
         if self.landen:
             ziel_v = f["landen_tempo"]
         schritt = f["flug_beschl"] * dt
+        vorher = self.flug_v
         self.flug_v += max(-schritt, min(schritt, ziel_v - self.flug_v))
+        if f["flug_min"] > 0.0 and not self.landen:
+            # Ein Tragschrauber schwebt nicht (seit 0.34.214, gewuenscht: "soll
+            # eigentlich gar nicht hovern koennen"): sein Rotor traegt nur mit
+            # Fahrt. Unter sein Mindesttempo wird er nie langsamer - nur gleich
+            # nach dem Abheben ist er es noch und beschleunigt. Ein Zusammenstoss
+            # in der Luft (luft_stoss_schritt) bremste ihn vorher bis fast zum
+            # Stand, und er hing dort. Der Kampfheli (flug_min unter 0) schwebt.
+            self.flug_v = max(self.flug_v, min(vorher, f["flug_min"]))
         lenk = self.lenk if self.fahrer is not None else 0.0
         # Im Schweben dreht ein Hubschrauber voll (K.KAMPFHELI dreh_stand), der
         # Tragschrauber nur langsam - er braucht Fahrt.
@@ -4359,6 +4371,8 @@ class Glutstampfer(_WeitererMech):
         hin = pygame.Vector2(1, 0).rotate(richtung)
         reich = d["reichweite"]
         ende = w.strahl(m, hin, reich, self.ebene)
+        # Ein Schild, das zur Duese schaut, haelt den Strom (seit 0.34.213).
+        ende = m + hin * w.schild_im_weg(m, hin, m.distance_to(ende), self.ebene)[0]
         from . import zerstoerung
         zerstoerung.waermen(w, ende + hin * 6.0, self.ebene, d["takt"] * 2.0, 10.0)
         for ziel in list(w.nahe(m + hin * reich * 0.5, reich * 0.6, self.ebene)):
@@ -4372,8 +4386,10 @@ class Glutstampfer(_WeitererMech):
                 continue
             if not w.sicht_frei(m, ziel.pos, self.ebene):
                 continue
+            if w.hinter_schild(m, ziel):
+                continue
             lebte = ziel.lebt
-            schaden_an(ziel, d["schaden"], None, self.fahrer, "feuer", m)
+            schaden_an(ziel, d["schaden"], None, self.fahrer, "feuer", m, strahl=True)
             abschuss_buchen(self.fahrer, ziel, "mech_flamme", lebte)
         self._streifen -= d["takt"]
         if self._streifen <= 0.0:

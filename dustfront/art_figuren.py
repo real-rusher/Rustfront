@@ -263,19 +263,42 @@ def _weste(s, c, d, schulter) -> None:
             draw.rect(s, (214, 216, 200), (c - 5, y, 1, 1))
 
 
-def _ghillie(s, c, d) -> None:
-    """Zotteln rund um die Schultern - der Umriss loest sich auf."""
+def _ghillie(s, c, d, schulter, koerper) -> None:
+    """Der Ghillie-Anzug ueber der ganzen Figur (seit 0.34.210, gewuenscht:
+    "ueber den jeweiligen Skin gelegt, sodass nur noch Marker und Kopf
+    sichtbar sind"): ein Ueberwurf aus Laub ueber Schultern, Weste, Gepaeck
+    und Arme, Zotteln rundherum - der Umriss loest sich auf. Kopf und
+    Markierung kommen danach obendrauf. Vorn bleibt die Waffe frei (ab
+    K.GHILLIE["vorn_frei"] vor der Mitte), sonst saehe man nicht, was er traegt.
+    Dieselben Farben an jedem Skin: es ist ein Anzug, kein Tarnmuster.
+    `koerper` ist die Maske der Figur vor den Armen: auch was ueber die
+    Schultern hinausragt (Schulterklappen, Granaten), liegt darunter."""
+    g = K.GHILLIE
     rnd = random.Random(d["name"] + "g")
-    farben = d.get("tarn") or [(74, 84, 46), (98, 96, 58), (62, 58, 36)]
-    for i in range(30):
+    farben = g["farben"]
+    w, h = s.get_size()
+    tuch = pygame.Surface((w, h), pygame.SRCALPHA)
+    flaeche = schulter.inflate(g["ueber"], g["ueber"])
+    tuch.blit(koerper.to_surface(setcolor=g["grund"], unsetcolor=(0, 0, 0, 0)), (0, 0))
+    draw.ellipse(tuch, g["grund"], flaeche)
+    for _ in range(g["flecken"]):
+        x = rnd.randint(flaeche.left, flaeche.right - 1)
+        y = rnd.randint(flaeche.top, flaeche.bottom - 1)
+        if tuch.get_at((x, y))[3]:
+            draw.rect(tuch, farben[rnd.randrange(len(farben))], (x, y, rnd.choice((1, 2)), 1))
+    for i in range(g["zotteln"]):
         a = rnd.uniform(0, 6.283)
-        if abs(math.cos(a)) > 0.92 and math.cos(a) > 0:
+        if math.cos(a) > 0.8:
             continue                                                 # vorn frei
-        r0 = rnd.uniform(4, 7)
+        r0 = rnd.uniform(5, 8)
         r1 = r0 + rnd.uniform(2, 4)
         x0, y0 = c + math.cos(a) * r0 * 0.9, c + math.sin(a) * r0 * 1.1
         x1, y1 = c + math.cos(a) * r1 * 0.95, c + math.sin(a) * r1 * 1.15
-        draw.line(s, farben[i % len(farben)], (x0, y0), (x1, y1), 1)
+        draw.line(tuch, farben[i % len(farben)], (x0, y0), (x1, y1), 1)
+    # Vorn ab vorn_frei nichts: dort liegen Hand und Waffe.
+    vorn = c + g["vorn_frei"]
+    tuch.fill((0, 0, 0, 0), (vorn, 0, w - vorn, h))
+    s.blit(tuch, (0, 0))
 
 
 def _markierung(s, c, d, kern, licht) -> None:
@@ -534,8 +557,10 @@ def _kopf_grund(s, c, d, t, f, haut, grund) -> None:
         for _ in range(6):
             draw.rect(s, _misch(f, k, 0.45),
                       (hx - 3 + rnd.randint(0, 5), hy - 3 + rnd.randint(0, 5), 1, 1))
-        draw.polygon(s, k, [(hx - 3, hy - 2), (hx - 9, hy + 1), (hx - 8, hy + 4), (hx - 3, hy + 3)])
-        draw.polygon(s, f, [(hx - 3, hy - 1), (hx - 8, hy + 2), (hx - 3, hy + 2)])
+        # Der Zipfel endet seit 0.34.210 einen Pixel frueher: er ragte hinten
+        # ueber die Standardfigur hinaus (gewuenscht: kein Skin mit groesserem Ruecken).
+        draw.polygon(s, k, [(hx - 3, hy - 2), (hx - 8, hy + 1), (hx - 7, hy + 4), (hx - 3, hy + 3)])
+        draw.polygon(s, f, [(hx - 3, hy - 1), (hx - 7, hy + 2), (hx - 3, hy + 2)])
         draw.rect(s, akz, (c + 4, c - 2, 2, 4))
     elif t == "haube":
         grund(f)
@@ -614,6 +639,23 @@ def _umgehaengt(s, c, d) -> None:
     draw.line(s, _misch(k, _SCHWARZ, 0.3), (c - 2, c - 6), (c + 3, c + 5), 1)
 
 
+# Nur fuer den Testmodus (Zeile SKINS: RUECKEN, seit 0.34.210): "gemerkt"
+# zeichnet, was die Figuren abgelegt haben (K.FIGUREN[...]["gemerkt"]),
+# "ghillie_alle" probiert den Ghillie der MANTIS an jeder Figur - gewuenscht:
+# "testen, ob man den bei jedem Skin als Ausruestung anbieten kann". Wer es
+# umstellt, muss die Bilder vergessen lassen (Bilder.vergessen), sonst bleiben
+# die alten im Speicher; der Testmodus stellt beim Verlassen zurueck.
+PROBE = {"gemerkt": False, "ghillie_alle": False}
+
+
+def _mit_probe(d: dict) -> dict:
+    if PROBE["gemerkt"] and d.get("gemerkt"):
+        d = dict(d, **d["gemerkt"])
+    if PROBE["ghillie_alle"] and not d.get("ghillie"):
+        d = dict(d, ghillie=True)
+    return d
+
+
 def figur(d: dict, waffe=None, team=None, groesse=None, stummel: bool = True,
           arme_an: bool = True, schwung=None, nahkampf=None, greifen: bool = False) -> pygame.Surface:
     """Eine Figur aus K.FIGUREN (`d` ist ihr Eintrag). `team` "ROT" oder
@@ -622,17 +664,65 @@ def figur(d: dict, waffe=None, team=None, groesse=None, stummel: bool = True,
     mitten im Schlag (art.schwung_arme) statt der Waffe. `greifen` (seit
     0.34.207): ohne Arme, die Waffe umgehaengt - die Arme zum Liegenden
     zeichnet das Gefecht."""
+    probe = PROBE["gemerkt"] or PROBE["ghillie_alle"]
+    d = _mit_probe(d)
     groesse = groesse or (64 if schwung is not None else 56 if waffe else 28)
+    haltung = (groesse, waffe, team, stummel, arme_an, schwung, nahkampf, greifen)
+    s = _innen(d, *haltung)
+    if probe:
+        return art._rand(s)
+    _ruecken_wie_standard(s, haltung, 0)
+    s = art._rand(s)
+    # Noch einmal mit Rand: der dunkle Rand eines Teils vorn kann sonst einen
+    # Pixel ueber die Mitte nach hinten greifen.
+    _ruecken_wie_standard(s, haltung, 1)
+    return s
+
+
+# Der Umriss der Standardfigur hinten, je Haltung (Groesse, Waffe, Schwung ...).
+_STANDARD_HINTEN: dict = {}
+# Ab wie vielen Pixeln hinter der Koerpermitte "Ruecken" ist (die Schultern
+# reichen 7 Pixel nach hinten).
+RUECKEN_AB = 3
+
+
+def _ruecken_wie_standard(s, haltung, mit_rand: int) -> None:
+    """Hinten (hinter den Schultern, Blick nach +x) nichts ueber die
+    Standardfigur in derselben Haltung hinaus (seit 0.34.210). Gewuenscht:
+    "Ruecken auf Groesse der Standardfigur bringen" - fuer jeden Skin. Vor dem
+    dunklen Rand geschnitten (`mit_rand` 0), darum ist auch der Rand nicht
+    groesser; danach noch einmal gegen die Standardfigur mit Rand (1)."""
+    schluessel = (haltung, mit_rand)
+    erlaubt = _STANDARD_HINTEN.get(schluessel)
+    if erlaubt is None:
+        g = haltung[0]
+        std = _innen(standard((104, 110, 70), (38, 40, 22), (210, 200, 150)), *haltung)
+        if mit_rand:
+            std = art._rand(std)
+        maske = pygame.mask.from_surface(std, 0)
+        # Hinten heisst: mehr als RUECKEN_AB Pixel hinter der Mitte. Was seitlich
+        # an der Schulter haengt (der Arm der HIRTE, Schulterpolster), bleibt.
+        ab = g // 2 - RUECKEN_AB
+        vorn = pygame.mask.Mask((g, g))
+        vorn.draw(pygame.mask.Mask((g - ab, g), fill=True), (ab, 0))
+        maske.draw(vorn, (0, 0))
+        erlaubt = maske.to_surface(setcolor=(255, 255, 255, 255), unsetcolor=(0, 0, 0, 0))
+        _STANDARD_HINTEN[schluessel] = erlaubt
+    s.blit(erlaubt, (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
+
+
+def _innen(d: dict, groesse, waffe, team, stummel, arme_an, schwung, nahkampf, greifen):
+    """Die Figur ohne den dunklen Rand (art._rand)."""
     s = pygame.Surface((groesse, groesse), pygame.SRCALPHA)
     c = groesse // 2
     _ruecken_vor(s, c, d)
     schulter = _leib(s, c, d)
-    if d.get("ghillie"):
-        _ghillie(s, c, d)
     _weste(s, c, d, schulter)
     _ruecken_auf(s, c, d)
     neon = K.FIGUREN_NEON.get(team) if team else None
-    if neon:
+    ghillie = d.get("ghillie")
+    koerper = pygame.mask.from_surface(s, 0) if ghillie else None
+    if neon and not ghillie:
         _markierung(s, c, d, *neon)
     if greifen:
         _umgehaengt(s, c, d)
@@ -640,12 +730,17 @@ def figur(d: dict, waffe=None, team=None, groesse=None, stummel: bool = True,
         art.schwung_arme(s, c, d["kante"], schwung, nahkampf)
     else:
         _arme(s, c, d, waffe, stummel, arme_an)
+    if ghillie:
+        # Der Anzug ueber allem; die Markierung der Mannschaft liegt darauf.
+        _ghillie(s, c, d, schulter, koerper)
+        if neon:
+            _markierung(s, c, d, *neon)
     _kopf(s, c, d)
     if neon:
         # Der Fleck am Hinterkopf soll auch ueber Helm und Kapuze leuchten.
         draw.rect(s, neon[0], (c - 4, c - 1, 1, 3))
         draw.rect(s, neon[1], (c - 4, c, 1, 1))
-    return art._rand(s)
+    return s
 
 
 def standard(rumpf, kante, akzent) -> dict:

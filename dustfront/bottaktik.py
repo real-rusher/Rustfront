@@ -91,6 +91,17 @@ def kampffaehig(w) -> bool:
     schossen sie "auf verwundete, am Boden liegende Gegner ... und
     manchmal auf gar nichts")."""
     # Wer noch am Fallschirm haengt (seit 0.34.100), ist auch noch keine.
+    # Schneller Weg (seit 0.34.208): ein Kaempfer hat alle fuenf Felder, und
+    # die Frage kommt millionenfach je Minute Gefecht - getattr mit Vorgabe
+    # kostet doppelt. Fehlt eines (ein Gegner, ein Ding), unten wie bisher;
+    # die Antwort ist dieselbe. Ein Merkmal am Wesen, das sich nur beim
+    # Umfallen aendert, ginge nicht: Fallschirm und Kapsel zaehlen jeden
+    # Schritt herunter, und jedes Lesen von `lebt` wuerde langsamer.
+    try:
+        return (w.lebt and not w.am_boden and not w.schirm_hoehe > 0.0
+                and not w.kapsel_rest > 0.0 and not w.kapsel_steckt > 0.0)
+    except AttributeError:
+        pass
     return (getattr(w, "lebt", False) and not getattr(w, "am_boden", False)
             and not getattr(w, "schirm_hoehe", 0.0) > 0.0
             and not getattr(w, "kapsel_rest", 0.0) > 0.0 and not getattr(w, "kapsel_steckt", 0.0) > 0.0)
@@ -761,6 +772,8 @@ def unterdrueckung_pruefen(g) -> None:
                     x.hirn.funken("beschuss")
                 x.hirn.unterdrueckt = K.BOTS["unterdrueckt_zeit"]
                 x.hirn.kugel_vorbei()
+                # Weckt nur, wer ruhig war (seit 0.34.208, K.BOTS denktakt).
+                x.hirn.wecken("schuss", nur_ruhig=True)
                 # Woher sie kam (seit 0.34.164): auch eine Kugel, die vorbeigeht,
                 # verraet die Richtung des Schuetzen.
                 peilen = getattr(g, "schuss_peilen", None)

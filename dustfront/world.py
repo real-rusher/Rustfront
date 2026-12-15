@@ -761,17 +761,61 @@ class Welt:
         anzahl = int(n) + (1 if RND.random() < n - int(n) else 0)
         jetzt = self.flammen_zeit
         start = pygame.Vector2(pos)
+        schilde = self._schildtraeger(ebene)
         for _ in range(anzahl):
             a = winkel + RND.uniform(-f["streuung"] / 2, f["streuung"] / 2)
             u = pygame.Vector2(1, 0).rotate(a)
             v = v0 * RND.uniform(1.0 - f["tempo_streuung"], 1.0 + f["tempo_streuung"])
             weit = v / reib
             halt = self.strahl(start, u, weit, ebene)
-            self.flammen.append([start.x, start.y, u.x, u.y, v, halt.distance_to(start),
+            # Am Schild endet der Strom wie an einer Wand (seit 0.34.213).
+            weg = halt.distance_to(start)
+            if schilde:
+                weg = self.schild_im_weg(start, u, weg, ebene, schilde=schilde)[0]
+            self.flammen.append([start.x, start.y, u.x, u.y, v, weg,
                                  jetzt - RND.uniform(0.0, takt), RND.uniform(*f["r_max"]),
                                  RND.uniform(*f["dauer"]), ebene])
         if len(self.flammen) > f["hoechstens"]:
             del self.flammen[:len(self.flammen) - f["hoechstens"]]
+
+    def _schildtraeger(self, ebene: int) -> list:
+        """Wer auf der Ebene ein Schild vor sich hat (stehend, lebend)."""
+        return [w for w in self.wesen
+                if getattr(w, "schild", False) and w.lebt and w.ebene == ebene
+                and not getattr(w, "am_boden", False)]
+
+    def schild_im_weg(self, start, richtung, weit: float, ebene: int, ohne=None, schilde=None):
+        """Wie weit ein Strahl (Flammenwerfer) von `start` in `richtung`
+        kommt, bevor ihn ein Schild haelt, das zu `start` schaut (seit
+        0.34.213, K.SCHILD schatten und winkel) - und wessen. (weit, None),
+        wenn keins im Weg ist."""
+        s = K.SCHILD
+        best, wer = weit, None
+        for w in (self._schildtraeger(ebene) if schilde is None else schilde):
+            if w is ohne:
+                continue
+            ab = w.pos - start
+            entlang = ab.x * richtung.x + ab.y * richtung.y
+            if entlang <= 0.0 or entlang - w.radius >= best:
+                continue
+            if abs(ab.x * richtung.y - ab.y * richtung.x) > s["schatten"]:
+                continue
+            zu = math.degrees(math.atan2(-ab.y, -ab.x))
+            if abs((zu - w.winkel + 180.0) % 360.0 - 180.0) > s["winkel"]:
+                continue
+            best, wer = max(0.0, entlang - w.radius), w
+        return best, wer
+
+    def hinter_schild(self, start, ziel) -> bool:
+        """Steht `ziel` fuer einen Strahl von `start` hinter einem fremden
+        Schild, das zu `start` schaut (seit 0.34.213)? Dann trifft ihn der
+        Strahl nicht."""
+        ab = ziel.pos - start
+        weit = ab.length()
+        if weit < 1.0:
+            return False
+        halt, wer = self.schild_im_weg(start, ab / weit, weit, ziel.ebene, ohne=ziel)
+        return wer is not None and halt < weit - getattr(ziel, "radius", 8.0) * 0.5
 
     def flamme_jetzt(self, b: list, zeit: float):
         """(x, y, r, hitze) eines Flecks zur Zeit `zeit`, hitze <= 0: aus."""

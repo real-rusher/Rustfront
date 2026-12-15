@@ -5,7 +5,8 @@ DUSTFRONT - Einstieg
     python -m dustfront                Spiel starten
     python -m dustfront --lobby        in die eigene Lobby (Mehrspieler)
     python -m dustfront --testmodus    der Testmodus (testmodus.py), auch
-                                       mit --karte NAME
+                                       mit --karte NAME und --match SPIELART
+                                       (seit 0.34.212: ein endloses Match)
     python -m dustfront --host ...     LAN-Runde aufmachen, siehe README
                                        (startet in der Lobby; --sofort
                                        ueberspringt sie)
@@ -80,7 +81,9 @@ def starten(headless: bool = False, beenden: bool = True,
         if not testmodus.verfuegbar():
             print("Den Testmodus gibt es nur mit Tastatur (nicht auf iOS).")
             return 1
-        app.schieben(testmodus.Testmodus(app, karte=app.auftrag.get("karte") or "staubtal"))
+        match = app.auftrag.get("match") or ""
+        karte = app.auftrag.get("karte") or (testmodus.match_karte(match) if match else "staubtal")
+        app.schieben(testmodus.Testmodus(app, karte=karte, zustand={"match": match} if match else None))
     elif app.auftrag.get("action") in ("einstellungen", "ausruestung", "konto"):
         # Seit 0.34.79 oeffnet das Hauptmenue die Menues des Spiels selbst,
         # statt eigene, kleinere zu haben: so gibt es jede Einstellung
@@ -557,7 +560,8 @@ def aus_argumenten(argumente: list[str]) -> int:
         return lobby()
     if "--testmodus" in argumente:
         return starten(auftrag={"action": "testmodus",
-                                "karte": wert("--karte", "staubtal")})
+                                "karte": wert("--karte", ""),
+                                "match": wert("--match", "").strip().lower()})
     if "--host" in argumente:
         modus = wert("--modus", K.MODUS_VORGABE).strip().lower()
         waehlbar = [m for m in K.MODI if not K.MODI[m].get("lobby")]
