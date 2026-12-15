@@ -8209,9 +8209,11 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             # Statistik (seit 0.34.154); dann wechselt sie nicht mehr von selbst.
             self._tafel_seite_fest = 1 - self.tafel_seite()
             return
-        if (self.schlacht and self.menue is None and not self.in_lobby and not self.vorbei
+        if (self.kauf_an and self.menue is None and not self.in_lobby and not self.vorbei
                 and ev.type == pygame.KEYDOWN and ev.key in self.app.opt.codes("inventar")):
-            # TAB oeffnet in SCHLACHT den Nachschub (seit 0.34.96).
+            # TAB oeffnet in SCHLACHT den Nachschub (seit 0.34.96), seit
+            # 0.34.217 auch in PVP/PVPVE mit NACHSCHUB AN - dort war TAB
+            # vorher nur die Punktetafel, und das Menue ging nie auf.
             self.belohnung_oeffnen()
             return
         if self.menue is not None and self.versionsfehler is None and ev.type in (

@@ -192,8 +192,8 @@ class Anzeige:
             return True
         if getattr(g, "spawner_offen", False) or g.in_lobby:
             return False
-        if getattr(g, "schlacht", False):
-            return False          # in SCHLACHT gehoert TAB dem Nachschub (seit 0.34.96)
+        if getattr(g, "kauf_an", getattr(g, "schlacht", False)):
+            return False          # TAB gehoert dem Nachschub (SCHLACHT seit 0.34.96, PVP mit NACHSCHUB seit 0.34.217)
         eingabe = getattr(getattr(g, "app", None), "eingabe", None)
         return bool(eingabe is not None and eingabe.gehalten("inventar"))
 

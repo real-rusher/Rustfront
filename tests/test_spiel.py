@@ -30890,6 +30890,21 @@ for _ in range(10):
     g216.schritt(K.NETZ["takt"])
 pruef("Mit NACHSCHUB: beide Seiten wissen es (Gastgeber und Gast)",
       w216.ffa_nachschub and w216.kauf_an and g216.ffa_nachschub and g216.kauf_an)
+# Seit 0.34.217: wirklich TAB druecken wie im Spiel. Vorher oeffnete TAB in
+# PVP nur die Punktetafel, und das Menue ging nie auf (der Test oben rief
+# den Kauf direkt und merkte das nicht).
+_tab217 = pygame.event.Event(pygame.KEYDOWN, key=app.opt.codes("inventar")[0])
+for _s217 in (w216, g216):
+    _s217.ereignis(_tab217)
+pruef("0.34.217: TAB oeffnet in PVP mit NACHSCHUB das Menue, bei Gastgeber und Gast",
+      w216.belohnung_offen and g216.belohnung_offen,
+      "%s %s" % (w216.belohnung_offen, g216.belohnung_offen))
+pruef("... und dann steht nicht die Punktetafel darueber",
+      not w216.hud.tafel_zeigen() and not g216.hud.tafel_zeigen())
+for _s217 in (w216, g216):
+    _s217.ereignis(_tab217)
+pruef("... ein zweites TAB schliesst es wieder",
+      not w216.belohnung_offen and not g216.belohnung_offen)
 pruef("... jeder hat die Startpunkte (STARTPUNKTE 40), der Gast sieht seine",
       w216.ich.schlacht_punkte == 40 and w216.kaempfer[_gn216].schlacht_punkte == 40
       and g216.ich.schlacht_punkte == 40,
@@ -30943,6 +30958,9 @@ w216.verlassen(); g216.verlassen()
 w216b, g216b = gefechtspaar("pvp")
 pruef("Ohne NACHSCHUB: kein Menue und keine Punkte in PVP (wie bisher)",
       not w216b.kauf_an and not g216b.kauf_an and getattr(w216b.ich, "schlacht_punkte", 0) == 0)
+w216b.ereignis(pygame.event.Event(pygame.KEYDOWN, key=app.opt.codes("inventar")[0]))
+pruef("... dort oeffnet TAB weiter kein Nachschubmenue (dort ist es die Punktetafel)",
+      not w216b.belohnung_offen)
 w216b.verlassen(); g216b.verlassen()
 
 
