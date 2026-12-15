@@ -77,6 +77,8 @@ def _karten_passend(d, u):
     gemacht sind"). Passt keine (die Karte fehlt auf der Platte), alle wie
     bisher: eine Spielart ohne Karte liesse sich gar nicht spielen."""
     alle = _karten(d, u)
+    if _regeln(d).get("alle_karten"):
+        return alle                # offene Spielarten: jede Karte (seit 0.34.217)
     art = _regeln(d).get("karten", K.KARTEN_ART_SONST)
     passend = [k for k in alle if karten_art(k) == art]
     return passend or alle

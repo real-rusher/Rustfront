@@ -28337,19 +28337,27 @@ for _m204 in K.MODI:
     _d204 = _rd204(_m204, karte="staubtal")
     _wahl204 = _R204.NACH_NAME["karte"].werte(_d204)
     _soll204 = K.MODI[_m204].get("karten", K.KARTEN_ART_SONST)
-    if not _wahl204 or any(_arten204.get(k_) != _soll204 for k_ in _wahl204) or _d204["karte"] not in _wahl204:
+    if K.MODI[_m204].get("alle_karten"):
+        # Seit 0.34.217 (gewuenscht): offene Spielarten bieten jede Karte an.
+        if set(_wahl204) != set(_arten204) or _d204["karte"] not in _wahl204:
+            _falsch204.append((_m204, _d204["karte"], _wahl204))
+    elif not _wahl204 or any(_arten204.get(k_) != _soll204 for k_ in _wahl204) or _d204["karte"] not in _wahl204:
         _falsch204.append((_m204, _d204["karte"], _wahl204))
-pruef("Jede Spielart bietet nur Karten ihrer Art an und steht nach dem Wechsel auf einer davon",
+pruef("Jede Spielart bietet nur Karten ihrer Art an (offene seit 0.34.217 alle) und steht nach dem Wechsel auf einer davon",
       not _falsch204, str(_falsch204))
 pruef("... SCHLACHT nur auf Frontkarten, STELLUNG nur auf der Festung, UEBERFALL nur auf der Heerstrasse",
       set(_R204.NACH_NAME["karte"].werte(_rd204("schlacht"))) == {"flusstal", "kanalstadt"}
       and _R204.NACH_NAME["karte"].werte(_rd204("stellung")) == ["stellung"]
       and _R204.NACH_NAME["karte"].werte(_rd204("ueberfall")) == ["heerstrasse"]
-      and "flusstal" not in _R204.NACH_NAME["karte"].werte(_rd204("pvp")))
-pruef("... die Spielart bringt ihre eigene Karte mit (SCHLACHT: Flusstal), zurueck zu TEAM wieder eine Arena",
+      and "flusstal" not in _R204.NACH_NAME["karte"].werte(_rd204("mechkoenig")))
+pruef("0.34.217: PVP, PVE, PVPVE, TEAM, VERSUS und HÜGEL bieten jede Karte an (auch Front, Festung, Heerstrasse)",
+      all({"flusstal", "kanalstadt", "stellung", "heerstrasse", "staubtal", ""}
+          <= set(_R204.NACH_NAME["karte"].werte(_rd204(m_))) for m_ in ("pvp", "pve", "pvpve", "team", "versus", "huegel")))
+pruef("... die Spielart bringt ihre eigene Karte mit (SCHLACHT: Flusstal), zu MECHKÖNIG wieder eine Arena, TEAM behaelt sie (0.34.217)",
       _rd204("schlacht", karte="staubtal")["karte"] == K.SCHLACHT["karte"]
       and _rd204("ueberfall", karte="staubtal")["karte"] == K.UEBERFALL["karte"]
-      and _rd204("team", karte="heerstrasse")["karte"] == K.STANDARDRUNDE["karte"])
+      and _arten204.get(_rd204("mechkoenig", karte="heerstrasse")["karte"]) == "arena"
+      and _rd204("team", karte="heerstrasse")["karte"] == "heerstrasse")
 pruef("Von aussen (Kommandozeile, Pruefungen) bleibt eine andere Karte stehen",
       _R204.saeubern(dict(_R204.vorgabe(), modus="schlacht", karte="staubtal_offen"))["karte"] == "staubtal_offen")
 
@@ -28388,10 +28396,12 @@ try:
     _p204b = dict(wl204.plan[0])
     wl204.plan_verstellen(0, "modus", "pvp")
     _p204c = dict(wl204.plan[0])
-    pruef("Lobby: Spielart ÜBERFALL stellt die Heerstrasse ein, SCHLACHT das Flusstal, PVP wieder eine Arena",
+    wl204.plan_verstellen(0, "modus", "mechkoenig")
+    _p204d = dict(wl204.plan[0])
+    pruef("Lobby: ÜBERFALL stellt die Heerstrasse ein, SCHLACHT das Flusstal, PVP behaelt es (0.34.217), MECHKÖNIG wieder eine Arena",
           _p204a["karte"] == "heerstrasse" and _p204b["karte"] == K.SCHLACHT["karte"]
-          and _arten204.get(_p204c["karte"]) == "arena",
-          "%s / %s / %s" % (_p204a["karte"], _p204b["karte"], _p204c["karte"]))
+          and _p204c["karte"] == K.SCHLACHT["karte"] and _arten204.get(_p204d["karte"]) == "arena",
+          "%s / %s / %s / %s" % (_p204a["karte"], _p204b["karte"], _p204c["karte"], _p204d["karte"]))
     # Eine Uhr, die nie weniger wird, steht nicht mehr in der Uebersicht.
     _alt204 = dict(wl204.regelwerk)
     wl204._regeln_setzen(dict(_R204.vorgabe(), modus="konvoi", karte="staubtal", ende_art="zeit"))

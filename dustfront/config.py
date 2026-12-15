@@ -1288,24 +1288,27 @@ TOUCH = dict(
 # eigenes_ende  = die Spielart endet selbst (Ziel, Masten, Depot ...) - die
 #                 Regel RUNDE ENDET NACH bewirkt dort nichts und steht nicht da.
 # ende_punkte   = "nach Abschuessen" zaehlt dort Punkte des Teams.
+# `alle_karten` (seit 0.34.217, gewuenscht: "bei so offenen Sachen wie PvP,
+# PvE und so immer alle Maps auswaehlen"): die offenen Spielarten ohne
+# eigenes Ziel bieten jede Karte an, auch Front, Festung und Heerstrasse.
 MODI = {
     "pvp":    dict(name="PVP",    gegner=False, beute=True,  revive=False,
-                   teams=False, runden=False, zone=False,
+                   teams=False, runden=False, zone=False, alle_karten=True,
                    hinweis="Jeder gegen jeden."),
     "pve":    dict(name="PVE",    gegner=True,  beute=False, revive=True,
-                   teams=False, runden=False, zone=False,
+                   teams=False, runden=False, zone=False, alle_karten=True,
                    hinweis="Alle zusammen gegen die Wellen."),
     "pvpve":  dict(name="PVPVE",  gegner=True,  beute=True,  revive=False,
-                   teams=False, runden=False, zone=False,
+                   teams=False, runden=False, zone=False, alle_karten=True,
                    hinweis="Wellen, und dabei jeder gegen jeden."),
     "team":   dict(name="TEAM",   gegner=False, beute=True,  revive=False,
-                   teams=True,  runden=False, zone=False,
+                   teams=True,  runden=False, zone=False, alle_karten=True,
                    hinweis="Zwei Mannschaften, Abschüsse zählen für das Team."),
     "versus": dict(name="VERSUS", gegner=False, beute=True,  revive=True,
-                   teams=True,  runden=True,  zone=False,
+                   teams=True,  runden=True,  zone=False, alle_karten=True,
                    hinweis="Ein Leben je Runde. Mitspieler können aufhelfen."),
     "huegel": dict(name="HÜGEL", gegner=False, beute=True,  revive=False,
-                   teams=True,  runden=False, zone=True,
+                   teams=True,  runden=False, zone=True, alle_karten=True,
                    hinweis="Haltet den Kreis in der Mitte."),
     # Seit 0.34.95: zwei Armeen auf einer grossen Karte, links gegen
     # rechts, mit Fahrzeugen in jeder Basis (K.SCHLACHT). Gewuenscht, ein
