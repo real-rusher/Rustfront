@@ -29712,6 +29712,53 @@ pruef("... ein eigener Hinweis des Gastgebers (melden) geht nicht an den Gast",
 _p207d.verlassen()
 
 
+print("\n-- 0.34.208: Der Name folgt der Anmeldung (statt SPIELER120)")
+# Gemeldet: "dass manchmal bei Leuten nicht ihr Playername angezeigt wird,
+# sondern sowas wie Spieler 120, Spieler 13. Das wird auch bei anderen
+# Leuten so angezeigt." Der Name wurde nur gesetzt, als die Lobby aufging;
+# wer sich danach anmeldete, hiess weiter SPIELER mit dem Ende der Adresse.
+from dustfront import sitzung as _SZ208
+_kt208 = app.konto
+_alt208 = (_kt208.kennung, _kt208.sitzung, _kt208.name)
+w208, g208 = gefechtspaar("pvp")
+_gn208 = g208.meine_nummer
+pruef("Ohne Anmeldung bleiben die Namen, mit denen die Gefechte gebaut wurden (WIRT, BESUCH)",
+      w208.ich.name == "WIRT" and w208.kaempfer[_gn208].name == "BESUCH" and g208.kaempfer[0].name == "WIRT",
+      "%s %s %s" % (w208.ich.name, w208.kaempfer[_gn208].name, g208.kaempfer[0].name))
+# Anmelden, waehrend beide schon im Gefecht sind (ohne Server: nur der Zustand).
+_kt208.kennung, _kt208.sitzung, _kt208.name = "probe-kennung-208", "probe-sitzung", "NEUERNAME"
+pruef("... angemeldet ist sitzung.spielername der Kontoname", _SZ208.spielername(app) == "NEUERNAME",
+      _SZ208.spielername(app))
+for _ in range(30):
+    w208.schritt(K.NETZ["takt"])
+    g208.schritt(K.NETZ["takt"])
+pruef("Nach dem Anmelden heisst der Gastgeber beim Gastgeber so wie sein Konto",
+      w208.ich.name == "NEUERNAME" and w208.name == "NEUERNAME" and w208.ich.konto == "probe-kennung-208",
+      "%s %s %s" % (w208.ich.name, w208.name, w208.ich.konto))
+pruef("... und beim Gast auch (die Weltmeldung traegt den neuen Namen)",
+      g208.kaempfer[0].name == "NEUERNAME", g208.kaempfer[0].name)
+pruef("Der Gast meldet seinen neuen Namen und sein Konto dem Gastgeber (Nachricht name)",
+      w208.kaempfer[_gn208].name == "NEUERNAME" and w208.kaempfer[_gn208].konto == "probe-kennung-208",
+      "%s %s" % (w208.kaempfer[_gn208].name, w208.kaempfer[_gn208].konto))
+pruef("... und sieht sich selbst so",
+      g208.ich is not None and g208.ich.name == "NEUERNAME", getattr(g208.ich, "name", None))
+pruef("... die Statistik fuehrt ihn unter Name und Konto (_namen_merken)",
+      w208._spielernamen.get(_gn208) == ("NEUERNAME", "probe-kennung-208")
+      and w208._spielernamen.get(0) == ("NEUERNAME", "probe-kennung-208"),
+      str(w208._spielernamen))
+# Abmelden: wieder der Name ohne Konto, nicht mehr der Kontoname.
+_kt208.kennung, _kt208.sitzung, _kt208.name = _alt208
+_ohne208 = _SZ208.spielername(app)
+for _ in range(30):
+    w208.schritt(K.NETZ["takt"])
+    g208.schritt(K.NETZ["takt"])
+pruef("Nach dem Abmelden heissen beide wieder wie ohne Konto, ohne Kontokennung",
+      w208.ich.name == _ohne208 and w208.kaempfer[_gn208].name == _ohne208
+      and g208.kaempfer[0].name == _ohne208 and w208.ich.konto == "" and w208.kaempfer[_gn208].konto == "",
+      "%s %s %s / %s" % (w208.ich.name, w208.kaempfer[_gn208].name, g208.kaempfer[0].name, _ohne208))
+w208.verlassen(); g208.verlassen()
+
+
 print()
 print("FEHLER:", fails or "keine")
 pygame.quit()

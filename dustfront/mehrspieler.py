@@ -1175,6 +1175,10 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         self._lo_zuletzt = None
         # Ebenso das eigene Aussehen (seit 0.34.60, _aussehen_beobachten).
         self._sk_zuletzt = ""
+        # Und der eigene Name mit Konto (seit 0.34.208, _name_beobachten):
+        # woraus er sich ergibt (Anmeldung, Name aus der Lobbysuche) - nur
+        # wenn sich das aendert, wird nachgesehen.
+        self._name_quelle = self._name_quelle_lesen()
         self._war_im_fahrzeug = False
         self._in_wirkung = False      # siehe NETZKLAENGE
         self._knoepfe: set[str] = set()
@@ -3663,6 +3667,50 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             self.ich.skin = sk
         self._sk_zuletzt = sk
 
+    def _name_quelle_lesen(self) -> tuple:
+        """Woraus sich der eigene Name ergibt (sitzung.spielername): ob und
+        als wer man angemeldet ist, und der Name aus der Lobbysuche. Billig
+        genug fuer jedes Bild - die Adresse fragt erst spielername()."""
+        konto = getattr(self.app, "konto", None)
+        an = bool(konto is not None and getattr(konto, "angemeldet", False))
+        try:
+            eigen = str(self.app.opt["spielername"] or "")
+        except (KeyError, TypeError, AttributeError):
+            eigen = ""
+        return (an, str(getattr(konto, "name", "") or "") if an else "",
+                str(getattr(konto, "kennung", "") or "") if an else "", eigen)
+
+    def _name_beobachten(self) -> None:
+        """Hat man sich angemeldet, abgemeldet oder umbenannt (seit 0.34.208)?
+
+        Gemeldet: statt des Namens stand bei manchen SPIELER120 oder
+        SPIELER13, auch bei den anderen. Der Name wurde nur einmal gesetzt,
+        als die Lobby aufging - wer sich erst danach anmeldete (beim ersten
+        Mal fragt die Lobby selbst danach, oder ESC > KONTO), hiess weiter
+        SPIELER mit dem Ende seiner Adresse, bis er die Lobby wechselte. Jetzt
+        folgen Name und Konto der Anmeldung: beim Gastgeber gleich, der Gast
+        meldet es ihm ("name").
+        """
+        quelle = self._name_quelle_lesen()
+        if quelle == self._name_quelle:
+            return
+        from . import sitzung
+        name = sitzung.spielername(self.app)
+        kt = self._meine_kontokennung()
+        if not self.ist_gastgeber:
+            # Erst, wenn der Gastgeber einen angenommen hat - wie beim
+            # Loadout; bis dahin bleibt die alte Quelle stehen, und es wird
+            # danach noch einmal versucht.
+            if not (self.gast.offen and self._kos_zugelassen):
+                return
+            self.gast.senden({"t": "name", "name": name, "kt": kt})
+        elif self.ich is not None:
+            self.ich.name = name
+            self.ich.konto = kt
+            self._namen_merken(self.ich)
+        self.name = name
+        self._name_quelle = quelle
+
     def _fahrzeuge_aufstellen(self) -> None:
         """Auf jedes F der Karte einen Buggy stellen. Nur beim Gastgeber;
         der Gast bekommt seine mit der Weltmeldung.
@@ -5018,6 +5066,15 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                 k = self.kaempfer.get(nummer)
                 if k is not None:
                     k.skin = figuren.saeubern(nachricht.get("sk"))
+            elif art == "name":
+                # Der Gast hat sich angemeldet oder umbenannt (seit
+                # 0.34.208, _name_beobachten): Name und Konto gelten ab
+                # jetzt, auch fuer die Statistik.
+                k = self.kaempfer.get(nummer)
+                if k is not None:
+                    k.name = netz.name_saeubern(str(nachricht.get("name", "") or ""))
+                    k.konto = str(nachricht.get("kt") or "")[:64]
+                    self._namen_merken(k)
             elif art in ("kos", "kos_hat", "kos_weg"):
                 # Spielerkosmetik - nur von dem, der schon dabei ist.
                 if nummer in self.kaempfer:
@@ -7223,6 +7280,10 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                 if nummer == self.meine_nummer:
                     self.ich = k
             k.team = team
+            if "n" in eintrag:
+                # Der Name kann sich aendern (seit 0.34.208: Anmeldung nach
+                # dem Beitreten). Vorher galt nur der erste.
+                k.name = str(eintrag.get("n") or "GAST")
             k.raus = bool(eintrag.get("ra", False))
             k.vorher.update(k.pos)
             k.pos.update(x, y)
@@ -7754,6 +7815,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         self._sprint_staub(dt)
         self._loadout_beobachten()
         self._aussehen_beobachten()
+        self._name_beobachten()
 
         if not self.ist_gastgeber and self.plan_weiter > 0:
             # Beim Gast nur Anzeige: die Zahl auf der Siegtafel soll
