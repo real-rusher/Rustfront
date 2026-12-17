@@ -31138,6 +31138,192 @@ if os.name != "nt":
           os.access(str(_wurzel218 / "AKTUALISIEREN.command"), os.X_OK))
 
 
+print("\n-- 0.34.219: DATEIEN_PRUEFEN wie bei Steam (dateien_pruefen.py)")
+# Ein nachgebautes GitHub: Staende (Commit -> Dateien), der Zweig zeigt auf
+# einen davon. Es beantwortet die Anfragen, die das Pruefen und das
+# Aktualisieren stellen, und merkt sie sich.
+import urllib.error as _ue219
+import urllib.parse as _up219
+import dateien_pruefen as DP
+
+class _GitHub219(object):
+    def __init__(self, staende, kopf_commit):
+        self.staende = staende
+        self.kopf = kopf_commit
+        self.gerufen = []
+        self.falsch = set()         # diese Dateien kommen verfaelscht an
+    def __call__(self, url, kopf=None):
+        self.gerufen.append(url)
+        teile = _up219.urlparse(url)
+        weg = teile.path.split("/")
+        if teile.netloc == "api.github.com" and "/commits/" in teile.path:
+            return _Antwort218(self.kopf.encode())
+        if teile.netloc == "api.github.com" and "/git/trees/" in teile.path:
+            dateien = self.staende[weg[-1]]
+            baum = [{"path": r, "type": "blob", "sha": DP.git_summe(d),
+                     "mode": "100755" if r.endswith(".command") else "100644"} for r, d in dateien.items()]
+            baum.append({"path": "dustfront", "type": "tree", "sha": "0" * 40, "mode": "040000"})
+            return _Antwort218(_json218.dumps({"tree": baum, "truncated": False}).encode())
+        if teile.netloc == "raw.githubusercontent.com":
+            stand = weg[3]
+            stand = self.kopf if stand == AKT.QUELLE["zweig"] else stand
+            rel = _up219.unquote("/".join(weg[4:]))
+            daten = self.staende[stand][rel]
+            return _Antwort218(daten + b"x" if rel in self.falsch else daten)
+        if teile.netloc == "codeload.github.com":
+            puffer = _io218.BytesIO()
+            with _zip218.ZipFile(puffer, "w") as z:
+                for r, d in self.staende[self.kopf].items():
+                    z.writestr("Rustfront-multiplayer-test/" + r,
+                               d.replace(b"\n", b"\r\n") if r.endswith(".bat") else d)
+                z.comment = self.kopf.encode()
+            return _Antwort218(puffer.getvalue())
+        raise _ue219.HTTPError(url, 404, "nicht da", {}, None)
+
+def _stand219(version, extra=None):
+    d = {"rustfront_menu.py": ('VERSION = "%s"\n' % version).encode(),
+         "dustfront/__init__.py": b"# spiel\n",
+         "dustfront/netz.py": b"# netz\n" * 50,
+         "karten/staubtal.txt": b"####\n#..#\n####\n",
+         "assets/bild.png": b"\x89PNG echtes bild",
+         "STARTEN.bat": b"@echo off\nrem zwei zeilen\n",
+         "STARTEN.command": b"#!/bin/bash\necho los\n",
+         "ordner mit leerzeichen/a b.txt": b"leer zeichen\n",
+         "daten/vom_repo.json": b"darf nie geprueft werden"}
+    d.update(extra or {})
+    return d
+
+def _hinlegen219(ordner, dateien):
+    for rel, d in dateien.items():
+        if rel.startswith("daten/"):
+            continue
+        p_ = ordner.joinpath(*rel.split("/"))
+        p_.parent.mkdir(parents=True, exist_ok=True)
+        p_.write_bytes(d.replace(b"\n", b"\r\n") if rel.endswith(".bat") else d)
+        if rel.endswith(".command"):
+            os.chmod(str(p_), 0o755)
+
+_C1, _C2 = "a" * 40, "b" * 40
+_tmp219 = Path(tempfile.mkdtemp(prefix="pruef219_"))
+try:
+    pruef("dateien_pruefen: dieselbe Pruefsumme wie git (leere Datei, 'hello')",
+          DP.git_summe(b"") == "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"
+          and DP.git_summe(b"hello\n") == "ce013625030ba8dba906f756967f9e9ca394464a")
+    pruef("dateien_pruefen: CRLF statt LF zaehlt als heil (so liefert GitHub die .bat)",
+          DP.datei_stimmt(b"a\r\nb\r\n", DP.git_summe(b"a\nb\n"))
+          and not DP.datei_stimmt(b"a\r\nc\r\n", DP.git_summe(b"a\nb\n")))
+
+    # Heiles Spiel, Version wie auf GitHub.
+    o_ = _tmp219 / "heil"
+    gh_ = _GitHub219({_C1: _stand219("0.34.219")}, _C1)
+    _hinlegen219(o_, gh_.staende[_C1])
+    rc_ = DP.dateien_pruefen(o_, laden=gh_, sagen=_still218, fragen=lambda t: 1 / 0)
+    pruef("dateien_pruefen: heiles Spiel -> alles in Ordnung, nichts geholt, nichts gefragt",
+          rc_ == 0 and not any("/" + _C1 + "/dustfront" in u for u in gh_.gerufen), "%s %s" % (rc_, gh_.gerufen))
+
+    # Kaputt gemacht: fehlt, veraendert, Recht weg, eigenes Asset, eigene Datei, Spielstand.
+    (o_ / "dustfront/netz.py").unlink()
+    (o_ / "karten/staubtal.txt").write_bytes(b"####\n#XX#\n")
+    (o_ / "STARTEN.bat").unlink()
+    (o_ / "ordner mit leerzeichen/a b.txt").unlink()
+    (o_ / "assets/bild.png").write_bytes(b"MEIN BILD")
+    (o_ / "dustfront/mein_mod.py").write_bytes(b"# eigen")
+    (o_ / "daten").mkdir()
+    (o_ / "daten/vom_repo.json").write_bytes(b"MEIN STAND")
+    if os.name != "nt":
+        os.chmod(str(o_ / "STARTEN.command"), 0o644)
+    fragen_ = []
+    rc_ = DP.dateien_pruefen(o_, laden=gh_, sagen=_still218, fragen=lambda t: fragen_.append(t) or False)
+    pruef("dateien_pruefen: fragt vor dem Reparieren - mit Nein bleibt alles, wie es ist",
+          rc_ == 1 and len(fragen_) == 1 and not (o_ / "dustfront/netz.py").exists())
+    rc_ = DP.dateien_pruefen(o_, laden=gh_, sagen=_still218, nur_pruefen=True, fragen=lambda t: 1 / 0)
+    pruef("dateien_pruefen --nur-pruefen: meldet, fragt nicht, aendert nichts",
+          rc_ == 1 and not (o_ / "dustfront/netz.py").exists())
+    rc_ = DP.dateien_pruefen(o_, laden=gh_, sagen=_still218, ja=True)
+    pruef("dateien_pruefen: fehlende und veraenderte Dateien kommen wieder, genau wie auf GitHub",
+          rc_ == 0 and (o_ / "dustfront/netz.py").read_bytes() == b"# netz\n" * 50
+          and (o_ / "karten/staubtal.txt").read_bytes() == b"####\n#..#\n####\n"
+          and (o_ / "ordner mit leerzeichen/a b.txt").is_file(), str(rc_))
+    pruef("dateien_pruefen: eine neu geholte .bat hat wieder Windows-Zeilenenden",
+          (o_ / "STARTEN.bat").read_bytes() == b"@echo off\r\nrem zwei zeilen\r\n")
+    if os.name != "nt":
+        pruef("dateien_pruefen: ausfuehrbare Dateien werden wieder ausfuehrbar",
+              os.access(str(o_ / "STARTEN.command"), os.X_OK))
+    pruef("dateien_pruefen: Spielstand (daten/), eigene Dateien und eigene Assets bleiben",
+          (o_ / "daten/vom_repo.json").read_bytes() == b"MEIN STAND"
+          and (o_ / "dustfront/mein_mod.py").read_bytes() == b"# eigen"
+          and (o_ / "assets/bild.png").read_bytes() == b"MEIN BILD")
+    pruef("dateien_pruefen: danach ist alles heil (nur das eigene Asset ist anders)",
+          DP.dateien_pruefen(o_, laden=gh_, sagen=_still218, fragen=lambda t: 1 / 0) == 0
+          and not (o_ / DP.ZWISCHEN).exists())
+    DP.dateien_pruefen(o_, laden=gh_, sagen=_still218, ja=True, mit_assets=True)
+    pruef("dateien_pruefen --mit-assets: auch das eigene Asset wird zurueckgesetzt",
+          (o_ / "assets/bild.png").read_bytes() == b"\x89PNG echtes bild")
+
+    # Unterwegs verfaelscht: nicht hinlegen.
+    (o_ / "dustfront/netz.py").unlink()
+    gh_.falsch = {"dustfront/netz.py"}
+    rc_ = DP.dateien_pruefen(o_, laden=gh_, sagen=_still218, ja=True)
+    pruef("dateien_pruefen: eine falsch angekommene Datei wird nicht hingelegt (Fehler 1)",
+          rc_ == 1 and not (o_ / "dustfront/netz.py").exists())
+    gh_.falsch = set()
+
+    # Aktualisieren merkt sich den Stand; das Pruefen vergleicht dann genau damit.
+    o_ = _tmp219 / "aktualisiert"
+    _hinlegen219(o_, _stand219("0.34.100"))
+    gh_ = _GitHub219({_C1: _stand219("0.34.219")}, _C1)
+    rc_ = AKT.aktualisieren(o_, laden=gh_, sagen=_still218)
+    liste_ = _json218.loads((o_ / AKT.LISTE).read_text(encoding="utf-8"))
+    pruef("aktualisieren: merkt sich den Stand (Commit aus dem ZIP) fuer das Pruefen",
+          rc_ == 0 and liste_.get("commit") == _C1 and liste_.get("version") == "0.34.219", str(liste_.get("commit")))
+    gh_.staende[_C2] = _stand219("0.34.220")
+    gh_.kopf = _C2
+    gh_.gerufen = []
+    rc_ = DP.dateien_pruefen(o_, laden=gh_, sagen=_still218, fragen=lambda t: 1 / 0)
+    pruef("dateien_pruefen: vergleicht mit dem eingespielten Stand, auch wenn es schon einen neueren gibt",
+          rc_ == 0 and any("/git/trees/" + _C1 in u for u in gh_.gerufen)
+          and not any("/commits/" in u for u in gh_.gerufen), str(gh_.gerufen))
+
+    # Aeltere Version ohne bekannten Stand: AKTUALISIEREN anbieten.
+    o_ = _tmp219 / "alt"
+    _hinlegen219(o_, _stand219("0.34.100"))
+    gh_ = _GitHub219({_C1: _stand219("0.34.219")}, _C1)
+    fragen_ = []
+    rc_ = DP.dateien_pruefen(o_, laden=gh_, sagen=_still218, fragen=lambda t: fragen_.append(t) or False)
+    pruef("dateien_pruefen: aeltere Version -> bietet Aktualisieren an, mit Nein aendert sich nichts",
+          rc_ == 1 and len(fragen_) == 1
+          and AKT.version_lesen((o_ / "rustfront_menu.py").read_text(encoding="utf-8")) == "0.34.100")
+    rc_ = DP.dateien_pruefen(o_, laden=gh_, sagen=_still218, ja=True)
+    pruef("... mit Ja wird aktualisiert",
+          rc_ == 0 and AKT.version_lesen((o_ / "rustfront_menu.py").read_text(encoding="utf-8")) == "0.34.219")
+
+    # Fehler ohne Ausnahme: GitHub sperrt, kein Netz, git-Ordner.
+    def _gesperrt(url, kopf=None):
+        raise _ue219.HTTPError(url, 403, "rate limit", {}, None)
+    pruef("dateien_pruefen: GitHub sperrt (zu viele Anfragen) -> Fehler 1, keine Ausnahme",
+          DP.dateien_pruefen(o_, laden=_gesperrt, sagen=_still218) == 1)
+    def _kein_netz219(url, kopf=None):
+        raise OSError("kein Netz")
+    pruef("dateien_pruefen: kein Netz -> Fehler 1, keine Ausnahme",
+          DP.dateien_pruefen(o_, laden=_kein_netz219, sagen=_still218) == 1)
+    (o_ / ".git").mkdir()
+    gh_.gerufen = []
+    pruef("dateien_pruefen: im git-Ordner nichts tun (git status), nicht einmal fragen",
+          DP.dateien_pruefen(o_, laden=gh_, sagen=_still218) == 2 and not gh_.gerufen)
+finally:
+    shutil.rmtree(str(_tmp219), ignore_errors=True)
+
+_bat219 = (_wurzel218 / "DATEIEN_PRUEFEN.bat").read_bytes()
+_cmd219 = (_wurzel218 / "DATEIEN_PRUEFEN.command").read_bytes()
+pruef("DATEIEN_PRUEFEN.bat: Windows-Zeilenenden, ruft dateien_pruefen.py in einem ( ) -Block",
+      b"\n" not in _bat219.replace(b"\r\n", b"") and b"%PY% dateien_pruefen.py" in _bat219 and b"exit /b" in _bat219)
+pruef("DATEIEN_PRUEFEN.command: Unix-Zeilenenden, ruft dateien_pruefen.py, steht in { }",
+      b"\r" not in _cmd219 and b'"$PY" dateien_pruefen.py' in _cmd219 and b"exit 0" in _cmd219)
+if os.name != "nt":
+    pruef("DATEIEN_PRUEFEN.command ist ausfuehrbar",
+          os.access(str(_wurzel218 / "DATEIEN_PRUEFEN.command"), os.X_OK))
+
+
 print()
 print("FEHLER:", fails or "keine")
 pygame.quit()

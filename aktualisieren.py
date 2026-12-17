@@ -188,8 +188,10 @@ def _herunterladen(laden, zweig: str, ziel: Path, sagen) -> None:
 
 # ---- Auspacken und Ersetzen ----------------------------------------------------
 def _auspacken(zip_pfad: Path, ziel: Path) -> tuple:
-    """Das ZIP nach `ziel`. Gibt (Version, {rel: ausfuehrbar}) zurueck.
-    GitHub legt alles in einen Ordner "<Repo>-<Zweig>/" - der faellt weg."""
+    """Das ZIP nach `ziel`. Gibt (Version, {rel: ausfuehrbar}, Commit) zurueck.
+    GitHub legt alles in einen Ordner "<Repo>-<Zweig>/" - der faellt weg.
+    Den Commit schreibt GitHub als Kommentar ins ZIP; DATEIEN_PRUEFEN
+    vergleicht spaeter gegen genau diesen Stand (seit 0.34.219)."""
     if ziel.exists():
         shutil.rmtree(str(ziel), ignore_errors=True)
     ziel.mkdir(parents=True)
@@ -199,6 +201,9 @@ def _auspacken(zip_pfad: Path, ziel: Path) -> tuple:
         raise Fehler("Der Download ist kaputt - noch einmal versuchen.")
     dateien = {}
     with zf:
+        commit = zf.comment.decode("ascii", "replace").strip()
+        if not re.match(r"^[0-9a-f]{40}$", commit):
+            commit = ""
         namen = [i for i in zf.infolist() if not i.is_dir()]
         if not namen:
             raise Fehler("Der Download ist leer - noch einmal versuchen.")
@@ -223,7 +228,7 @@ def _auspacken(zip_pfad: Path, ziel: Path) -> tuple:
         if muss not in dateien:
             raise Fehler("Im Download fehlt %s - das ist nicht das Spiel." % muss)
     version = version_lesen((ziel / "rustfront_menu.py").read_text(encoding="utf-8", errors="replace"))
-    return version, dateien
+    return version, dateien, commit
 
 
 def _ersetzen(quelle: Path, ziel: Path, ausfuehrbar: bool) -> None:
@@ -251,15 +256,16 @@ def _liste_lesen(ordner: Path) -> dict:
         return {}
 
 
-def _liste_schreiben(ordner: Path, version: str, zweig: str, dateien: dict) -> None:
+def _liste_schreiben(ordner: Path, version: str, zweig: str, dateien: dict, commit: str = "") -> None:
     neu = ordner / (LISTE + ".neu")
-    neu.write_text(json.dumps({"version": version, "zweig": zweig,
+    neu.write_text(json.dumps({"version": version, "zweig": zweig, "commit": commit,
                                "zeit": time.strftime("%Y-%m-%d %H:%M"),
                                "dateien": dateien}, indent=0, sort_keys=True), encoding="utf-8")
     os.replace(str(neu), str(ordner / LISTE))
 
 
-def einspielen(ordner: Path, neu: Path, dateien: dict, version: str, zweig: str) -> dict:
+def einspielen(ordner: Path, neu: Path, dateien: dict, version: str, zweig: str,
+               commit: str = "") -> dict:
     """Die ausgepackte Version aus `neu` in den Spielordner. Gibt zurueck,
     was geschah: ersetzt, behalten (eigene Assets), entfernt, besetzt."""
     alt = _liste_lesen(ordner)
@@ -310,7 +316,7 @@ def einspielen(ordner: Path, neu: Path, dateien: dict, version: str, zweig: str)
                     eltern = eltern.parent
         except OSError:
             pass
-    _liste_schreiben(ordner, version, zweig, stand)
+    _liste_schreiben(ordner, version, zweig, stand, commit)
     return bericht
 
 
@@ -352,9 +358,9 @@ def aktualisieren(ordner, laden=None, zweig: str = "", erzwingen: bool = False,
             return 0
         sagen("")
         _herunterladen(laden, zweig, ladung, sagen)
-        version, dateien = _auspacken(ladung, neu)
+        version, dateien, commit = _auspacken(ladung, neu)
         sagen("  Spiele %d Dateien ein ..." % len(dateien))
-        bericht = einspielen(ordner, neu, dateien, version or neueste, zweig)
+        bericht = einspielen(ordner, neu, dateien, version or neueste, zweig, commit)
     except Fehler as e:
         sagen("")
         sagen("  Das ging nicht: %s" % e)

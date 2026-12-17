@@ -6,7 +6,7 @@ Ausrüstung, Steuerung und Darstellung an.
 
 Geschrieben in Python mit pygame-ce. Schulprojekt, in Arbeit.
 
-**Aktuell: Version 0.34.218, PRE-ALPHA.** Was das heisst, steht weiter unten
+**Aktuell: Version 0.34.219, PRE-ALPHA.** Was das heisst, steht weiter unten
 unter [Versionsnummern](#versionsnummern).
 
 ## Mitwirkende
@@ -54,6 +54,7 @@ alles Weitere folgt mit der Kampagne, Schritt für Schritt.
 | --- | --- | --- |
 | Das ganze Spiel, mit Menü und Intro | `DUSTFRONT.bat` | `DUSTFRONT.command` |
 | Das Spiel auf den neuesten Stand bringen | `AKTUALISIEREN.bat` | `AKTUALISIEREN.command` |
+| Spieldateien prüfen und reparieren (wie bei Steam) | `DATEIEN_PRUEFEN.bat` | `DATEIEN_PRUEFEN.command` |
 
 Die Datei sucht sich Python selbst, installiert pygame-ce beim ersten Mal
 nach und startet dann. Geht etwas schief, bleibt das Fenster offen und sagt
@@ -81,6 +82,17 @@ bleibt das Spiel, wie es war. Gastgeber und Gast sollten beide vor dem
 Spielen aktualisieren, dann haben sie dieselbe Version. In einem
 git-Ordner tut es nichts - dort `git pull`. Von Hand:
 `python aktualisieren.py` (`--pruefen` sagt nur, ob es Neues gibt).
+
+**Dateien prüfen:** `DATEIEN_PRUEFEN` macht, was bei Steam *Integrität der
+Spieldateien überprüfen* heisst. Es holt von GitHub die Liste aller Dateien
+deiner Version mit ihren Prüfsummen, vergleicht jede Datei im Spielordner
+damit und nennt, was fehlt oder beschädigt ist. Auf Nachfrage holt es genau
+diese Dateien einzeln neu (vorher das Spiel schliessen). Es vergleicht mit
+dem Stand, den das letzte AKTUALISIEREN eingespielt hat, sonst mit dem
+neuesten - ist deine Version älter, bietet es AKTUALISIEREN an. Spielstand,
+`daten/` und selbst hinzugefügte Dateien fasst es nicht an; geänderte
+Bilder in `assets/` nennt es nur (zurücksetzen mit `--mit-assets`). Von
+Hand: `python dateien_pruefen.py` (`--nur-pruefen`, `--ja`).
 
 **iPhone und iPad:** derselbe Code als App, mit Touch-Steuerung und
 Crossplay mit Windows und Mac. Gebaut wird sie auf einem Mac mit Xcode:
@@ -611,6 +623,8 @@ Aussen liegt das Menü, innen das Spiel. Das Spiel läuft auch allein (`python -
 | `DUSTFRONT.command` | Startdatei zum Doppelklicken, macOS und Linux |
 | `AKTUALISIEREN.bat`, `AKTUALISIEREN.command` | Holt die neueste Version von GitHub, Windows bzw. macOS und Linux |
 | `aktualisieren.py` | Das Aktualisieren selbst (nur Python, ohne pygame; laeuft auch, wenn das Spiel kaputt ist) |
+| `DATEIEN_PRUEFEN.bat`, `DATEIEN_PRUEFEN.command` | Prueft jede Spieldatei gegen GitHub und holt fehlende oder beschaedigte neu, Windows bzw. macOS und Linux |
+| `dateien_pruefen.py` | Das Pruefen selbst (nur Python, braucht `aktualisieren.py` daneben) |
 | `SPIELTEST.command` | Direkt ins Spiel, macOS und Linux |
 | `werkzeug_aufnahme.py` | Nimmt Gefechte aus dem Testmodus als Video auf (braucht ffmpeg) |
 | `ios/bauen.sh` | Baut auf dem Mac die App für iPhone und iPad (Anleitung `ios/LIESMICH.md`) |
@@ -875,6 +889,7 @@ Die Phase hängt nur davon ab, wie weit das Spiel ist, nicht von der Nummer.
 
 | Version | Was dazukam |
 | --- | --- |
+| 0.34.219 | **DATEIEN_PRUEFEN wie bei Steam** (gewuenscht: "file verification wie bei Steam, als eigene Datei, die man ausfuehren kann"). Neu `DATEIEN_PRUEFEN.bat`, `DATEIEN_PRUEFEN.command` und `dateien_pruefen.py`. Holt mit einer Anfrage die Dateiliste des Stands von GitHub (git-Pruefsummen), rechnet fuer jede Datei hier dieselbe Pruefsumme aus und nennt fehlende und beschaedigte Dateien; nach Nachfrage (oder `--ja`) holt es nur diese einzeln neu, prueft das Geladene und legt es erst dann hin. `.bat` mit CRLF zaehlt als heil und bekommt beim Neuholen wieder CRLF; Ausfuehrrechte werden gerichtet. Verglichen wird mit dem Stand des letzten AKTUALISIEREN - **das merkt sich dafuer jetzt den Commit** (aus dem Kommentar im ZIP, in `.aktualisieren_liste.json`) -, sonst mit dem neuesten, wenn die Version passt; ist die eigene aelter, bietet es AKTUALISIEREN an. Nie angefasst: `daten/`, `portable.txt`, Spielstand, selbst hinzugefuegte Dateien; geaenderte `assets/` nur mit `--mit-assets`. In einem git-Ordner tut es nichts (`git status`). Tests ohne Netz in `test_spiel.py` (Abschnitt 0.34.219, ein nachgebautes GitHub). **Netz/Gefecht/Karten: unveraendert.** |
 | 0.34.218 | **AKTUALISIEREN zum Doppelklicken** (gewuenscht: "eine ausfuehrbare Datei, die im Download immer dabei ist und das Spiel auf den neuesten Stand bringt"). Neu `AKTUALISIEREN.bat` (Windows), `AKTUALISIEREN.command` (macOS/Linux) und `aktualisieren.py` (nur Standardbibliothek, braucht weder pygame noch ein heiles Spiel). Fragt GitHub nach der Version auf `multiplayer-test`, laedt nur bei einer neueren das ZIP, packt es neben dem Spiel aus und tauscht dann Datei fuer Datei. Nie angefasst: `daten/`, `portable.txt`, Spielstand und Konto (liegen ohnehin ausserhalb), selbst hinzugefuegte Dateien. Merkt sich in `.aktualisieren_liste.json`, was es hinlegte: so bleiben selbst geaenderte Bilder in `assets/`, und nur unveraenderte, nicht mehr gebrauchte Dateien werden entfernt. ZIP-Eintraege mit `..` werden uebersprungen; ein kaputter Download aendert nichts; besetzte Dateien (Spiel laeuft noch) werden gemeldet. In einem git-Ordner tut es nichts (`git pull`). Optionen `--pruefen`, `--erzwingen`, `--zweig NAME`. Tests in `test_spiel.py` (Abschnitt 0.34.218, ohne Netz). **Netz/Gefecht/Karten: unveraendert** - es hilft nur, dass Gastgeber und Gast leichter dieselbe Version haben. |
 | 0.34.217 | **Offene Spielarten auf jeder Karte** (gewuenscht: "bei so offenen Sachen wie PvP, PvE und so immer alle Maps auswaehlen"). PVP, PVE, PVPVE, TEAM, VERSUS und HUEGEL bieten in der Lobby jetzt jede Karte an, auch die Frontkarten (Flusstal, Kanalstadt), die Festung und die Heerstrasse. Neue Angabe `alle_karten` in `MODI` (`config.py`), `regeln._karten_passend` gibt dann alle Karten zurueck. Wer von SCHLACHT/UEBERFALL auf eine offene Spielart wechselt, behaelt die Karte; SCHLACHT, STELLUNG, UEBERFALL und die Arena-Spielarten (MECHKOENIG usw.) bleiben auf ihren Karten. Test 0.34.204 angepasst. **Fehler aus 0.34.216 behoben:** In PVP/PVPVE mit NACHSCHUB oeffnete TAB nur die Punktetafel, das Nachschubmenue ging nie auf (der Test hatte den Kauf direkt aufgerufen). Jetzt oeffnet TAB dort wie in SCHLACHT den Nachschub; der Test drueckt jetzt wirklich TAB, bei Gastgeber und Gast. **Netz/Lobby: ja** - Gastgeber und Gast brauchen beide 0.34.217. |
 | 0.34.216 | **NACHSCHUB in jeder gegen jeden** (gewuenscht: "PvP ... wo aber auch das Stratagem-System verfuegbar ist ... alle gegen alle PvP am liebsten"). Neue Regel in der Lobby fuer PVP und PVPVE: NACHSCHUB AN/AUS (Vorgabe AUS) und STARTPUNKTE (0, 10, 20, 40, 80; Vorgabe 20). Mit AN hat jeder eigene Punkte, Abschuesse bringen welche wie in SCHLACHT, und TAB oeffnet dieselbe Tafel: Fahrzeuge, Mechs, Helis, Abwuerfe, Napalm. Gesperrt ist, was an zwei Seiten haengt (Truppenkapsel, Aufklaerung, Funkwagen, Bauen), es gibt keine Besatzung, und nichts landet naeher als 350 px an einem anderen (`K.PVP_NACHSCHUB`). Ohne die Regel bleibt PVP wie es war. **Netz/Gefecht: ja** - neue Regeln `pvp_nachschub`, `pvp_punkte`; Gastgeber und Gast brauchen beide 0.34.216. Pruefungen im Abschnitt 0.34.216 von `tests/test_spiel.py`. |
