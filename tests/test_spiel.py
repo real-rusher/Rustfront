@@ -30964,6 +30964,180 @@ pruef("... dort oeffnet TAB weiter kein Nachschubmenue (dort ist es die Punkteta
 w216b.verlassen(); g216b.verlassen()
 
 
+print("\n-- 0.34.218: AKTUALISIEREN holt die neueste Version (aktualisieren.py)")
+# Ohne Netz: `laden` liefert ein ZIP aus dem Speicher, so wie GitHub es
+# packt (alles in einem Ordner "<Repo>-<Zweig>/").
+import io as _io218, json as _json218, zipfile as _zip218
+import aktualisieren as AKT
+
+class _Antwort218(object):
+    def __init__(self, daten):
+        self._f = _io218.BytesIO(daten)
+        self.headers = {"Content-Length": str(len(daten))}
+    def read(self, n=-1):
+        return self._f.read(n)
+    def __enter__(self):
+        return self
+    def __exit__(self, *a):
+        return False
+
+def _zip218_bauen(dateien, wurzel="Rustfront-multiplayer-test/"):
+    puffer = _io218.BytesIO()
+    with _zip218.ZipFile(puffer, "w") as z:
+        for name, inhalt in dateien.items():
+            info = _zip218.ZipInfo(wurzel + name)
+            info.external_attr = (0o100755 if name.endswith(".command") else 0o100644) << 16
+            z.writestr(info, inhalt)
+    return puffer.getvalue()
+
+def _laden218(dateien, roh=None):
+    menue = dateien.get("rustfront_menu.py", "")
+    paket = roh if roh is not None else _zip218_bauen(dateien)
+    gerufen = []
+    def laden(url):
+        gerufen.append(url)
+        # Erst die Versionsdatei (rustfront_menu.py), dann das ZIP.
+        return _Antwort218(menue.encode("utf-8") if url.endswith(".py") else paket)
+    laden.gerufen = gerufen
+    return laden
+
+def _spiel218(ordner, version, extra=None):
+    d = {"rustfront_menu.py": 'VERSION = "%s"\n' % version,
+         "dustfront/__init__.py": "# alt\n",
+         "dustfront/alt_weg.py": "# gibt es bald nicht mehr\n",
+         "assets/bild.txt": "repo-bild\n"}
+    d.update(extra or {})
+    for rel, inhalt in d.items():
+        p_ = ordner / rel
+        p_.parent.mkdir(parents=True, exist_ok=True)
+        p_.write_text(inhalt, encoding="utf-8")
+
+def _neu218(version, bild="repo-bild-2\n"):
+    return {"rustfront_menu.py": 'VERSION = "%s"\n' % version,
+            "dustfront/__init__.py": "# neu\n",
+            "dustfront/ganz_neu.py": "# neu dazu\n",
+            "assets/bild.txt": bild,
+            "AKTUALISIEREN.command": "#!/bin/bash\n",
+            "daten/spielstand.json": "VOM REPO - darf nie ankommen",
+            "portable.txt": "VOM REPO"}
+
+_still218 = lambda text, ende="\n": None
+_tmp218 = Path(tempfile.mkdtemp(prefix="akt218_"))
+try:
+    pruef("aktualisieren: Versionen werden als Zahlen verglichen (0.34.100 < 0.34.218 < 0.35.0)",
+          AKT.version_zahlen("0.34.100") < AKT.version_zahlen("0.34.218") < AKT.version_zahlen("0.35.0")
+          and AKT.version_lesen('x = 1\nVERSION = "0.34.218"\n') == "0.34.218")
+    pruef("aktualisieren: es findet die Version in der echten rustfront_menu.py",
+          bool(AKT.version_lesen(open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                                                   "rustfront_menu.py"), encoding="utf-8").read())))
+
+    # Schon aktuell: nur die Versionsdatei wird gefragt, nichts geladen.
+    o_ = _tmp218 / "aktuell"
+    _spiel218(o_, "0.34.218")
+    l_ = _laden218(_neu218("0.34.218"))
+    rc_ = AKT.aktualisieren(o_, laden=l_, sagen=_still218)
+    pruef("aktualisieren: gleiche Version -> nichts geladen, nichts geaendert",
+          rc_ == 0 and len(l_.gerufen) == 1
+          and (o_ / "dustfront/__init__.py").read_text(encoding="utf-8") == "# alt\n", "%s %s" % (rc_, l_.gerufen))
+    rc_ = AKT.aktualisieren(o_, laden=_laden218(_neu218("0.34.300")), nur_pruefen=True, sagen=_still218)
+    pruef("aktualisieren --pruefen: meldet nur, aendert nichts",
+          rc_ == 0 and (o_ / "dustfront/__init__.py").read_text(encoding="utf-8") == "# alt\n")
+
+    # Echtes Aktualisieren mit Spielstand, portable.txt und eigener Datei.
+    o_ = _tmp218 / "spiel"
+    _spiel218(o_, "0.34.100", {"daten/spielstand.json": "MEIN STAND", "portable.txt": "",
+                                "assets/mein_eigenes.png": "selbst gemalt",
+                                "dustfront/selbst.py": "# selbst geschrieben"})
+    rc_ = AKT.aktualisieren(o_, laden=_laden218(_neu218("0.34.218")), sagen=_still218)
+    pruef("aktualisieren: neue Version eingespielt (ersetzt und neu dazu)",
+          rc_ == 0 and AKT.version_lesen((o_ / "rustfront_menu.py").read_text(encoding="utf-8")) == "0.34.218"
+          and (o_ / "dustfront/__init__.py").read_text(encoding="utf-8") == "# neu\n"
+          and (o_ / "dustfront/ganz_neu.py").is_file(), str(rc_))
+    pruef("aktualisieren: Spielstand (daten/) und portable.txt bleiben unberuehrt",
+          (o_ / "daten/spielstand.json").read_text(encoding="utf-8") == "MEIN STAND"
+          and (o_ / "portable.txt").read_text(encoding="utf-8") == "")
+    pruef("aktualisieren: selbst hinzugefuegte Dateien bleiben (Assets und Code)",
+          (o_ / "assets/mein_eigenes.png").read_text(encoding="utf-8") == "selbst gemalt"
+          and (o_ / "dustfront/selbst.py").is_file())
+    pruef("aktualisieren: ohne Liste wird nichts geloescht (alt_weg.py bleibt beim ersten Mal)",
+          (o_ / "dustfront/alt_weg.py").is_file())
+    pruef("aktualisieren: kein Rest von Download und Auspacken bleibt liegen",
+          not (o_ / AKT.LADUNG).exists() and not (o_ / AKT.NEU).exists() and (o_ / AKT.LISTE).is_file())
+    if os.name != "nt":
+        pruef("aktualisieren: ausfuehrbare Dateien bleiben ausfuehrbar (.command)",
+              os.access(str(o_ / "AKTUALISIEREN.command"), os.X_OK))
+
+    # Zweites Mal: eine Datei faellt weg, ein Asset wurde selbst geaendert.
+    (o_ / "assets/bild.txt").write_text("SELBST UEBERMALT", encoding="utf-8")
+    (o_ / "dustfront/geaendert.py").write_text("# vom Repo", encoding="utf-8")
+    l2_ = _neu218("0.34.219", bild="repo-bild-3\n")
+    l2_["dustfront/geaendert.py"] = "# vom Repo"
+    AKT.aktualisieren(o_, laden=_laden218(l2_), sagen=_still218)
+    pruef("aktualisieren: ein selbst geaendertes Asset (seit dem letzten Mal) bleibt",
+          (o_ / "assets/bild.txt").read_text(encoding="utf-8") == "SELBST UEBERMALT")
+    (o_ / "dustfront/geaendert.py").write_text("# selbst geaendert", encoding="utf-8")
+    l3_ = _neu218("0.34.220", bild="repo-bild-4\n")
+    l3_.pop("dustfront/ganz_neu.py")
+    AKT.aktualisieren(o_, laden=_laden218(l3_), sagen=_still218)
+    pruef("aktualisieren: was es hinlegte und es nicht mehr gibt, wird entfernt ...",
+          not (o_ / "dustfront/ganz_neu.py").exists())
+    pruef("... aber nur unveraendert: eine selbst geaenderte Datei bleibt",
+          (o_ / "dustfront/geaendert.py").read_text(encoding="utf-8") == "# selbst geaendert")
+    pruef("... und das selbst geaenderte Asset bleibt auch beim naechsten Mal",
+          (o_ / "assets/bild.txt").read_text(encoding="utf-8") == "SELBST UEBERMALT")
+
+    # Ein ZIP, das aus dem Ordner heraus schreiben will.
+    o_ = _tmp218 / "schlitz"
+    _spiel218(o_, "0.34.100")
+    boes_ = _neu218("0.34.218")
+    boes_["../ausserhalb.txt"] = "boese"
+    boes_["dustfront/../../auch_ausserhalb.txt"] = "boese"
+    AKT.aktualisieren(o_, laden=_laden218(boes_), sagen=_still218)
+    pruef("aktualisieren: Pfade mit .. im ZIP landen nie ausserhalb des Spielordners",
+          not (_tmp218 / "ausserhalb.txt").exists() and not (_tmp218 / "auch_ausserhalb.txt").exists()
+          and AKT.version_lesen((o_ / "rustfront_menu.py").read_text(encoding="utf-8")) == "0.34.218")
+
+    # Kaputter Download: das Spiel bleibt, wie es war.
+    o_ = _tmp218 / "kaputt"
+    _spiel218(o_, "0.34.100")
+    rc_ = AKT.aktualisieren(o_, laden=_laden218(_neu218("0.34.218"), roh=b"kein zip"), sagen=_still218)
+    pruef("aktualisieren: kaputter Download -> Fehler, am Spiel nichts geaendert",
+          rc_ == 1 and AKT.version_lesen((o_ / "rustfront_menu.py").read_text(encoding="utf-8")) == "0.34.100"
+          and not (o_ / AKT.NEU).exists() and not (o_ / AKT.LADUNG).exists(), str(rc_))
+    fremd_ = {"README.md": "kein Spiel", "rustfront_menu.py": 'VERSION = "0.34.218"\n'}
+    rc_ = AKT.aktualisieren(o_, laden=_laden218(fremd_), sagen=_still218)
+    pruef("aktualisieren: ein ZIP ohne dustfront/ wird abgelehnt",
+          rc_ == 1 and (o_ / "dustfront/__init__.py").read_text(encoding="utf-8") == "# alt\n")
+    def _kein_netz(url):
+        raise OSError("kein Netz")
+    pruef("aktualisieren: ohne Netz -> Fehler 1, keine Ausnahme",
+          AKT.aktualisieren(o_, laden=_kein_netz, sagen=_still218) == 1)
+
+    # Ein git-Ordner wird nie ueberschrieben.
+    o_ = _tmp218 / "git"
+    _spiel218(o_, "0.34.100")
+    (o_ / ".git").mkdir()
+    l_ = _laden218(_neu218("0.34.218"))
+    pruef("aktualisieren: im git-Ordner nichts tun (git pull), nicht einmal fragen",
+          AKT.aktualisieren(o_, laden=l_, sagen=_still218) == 2 and not l_.gerufen
+          and (o_ / "dustfront/__init__.py").read_text(encoding="utf-8") == "# alt\n")
+finally:
+    shutil.rmtree(str(_tmp218), ignore_errors=True)
+
+# Die Startdateien liegen im Download und rufen das Skript.
+_wurzel218 = Path(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+_bat218 = (_wurzel218 / "AKTUALISIEREN.bat").read_bytes()
+_cmd218 = (_wurzel218 / "AKTUALISIEREN.command").read_bytes()
+pruef("AKTUALISIEREN.bat: Windows-Zeilenenden, ruft aktualisieren.py in einem ( ) -Block",
+      b"\r\n" in _bat218 and b"\n" not in _bat218.replace(b"\r\n", b"")
+      and b"aktualisieren.py" in _bat218 and b"exit /b" in _bat218)
+pruef("AKTUALISIEREN.command: Unix-Zeilenenden, ruft aktualisieren.py, steht in { }",
+      b"\r" not in _cmd218 and b"aktualisieren.py" in _cmd218 and b"{" in _cmd218 and b"exit 0" in _cmd218)
+if os.name != "nt":
+    pruef("AKTUALISIEREN.command ist ausfuehrbar (Doppelklick im Finder)",
+          os.access(str(_wurzel218 / "AKTUALISIEREN.command"), os.X_OK))
+
+
 print()
 print("FEHLER:", fails or "keine")
 pygame.quit()

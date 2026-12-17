@@ -6,7 +6,7 @@ Ausrüstung, Steuerung und Darstellung an.
 
 Geschrieben in Python mit pygame-ce. Schulprojekt, in Arbeit.
 
-**Aktuell: Version 0.34.217, PRE-ALPHA.** Was das heisst, steht weiter unten
+**Aktuell: Version 0.34.218, PRE-ALPHA.** Was das heisst, steht weiter unten
 unter [Versionsnummern](#versionsnummern).
 
 ## Mitwirkende
@@ -53,6 +53,7 @@ alles Weitere folgt mit der Kampagne, Schritt für Schritt.
 | Was | Windows | macOS, Linux |
 | --- | --- | --- |
 | Das ganze Spiel, mit Menü und Intro | `DUSTFRONT.bat` | `DUSTFRONT.command` |
+| Das Spiel auf den neuesten Stand bringen | `AKTUALISIEREN.bat` | `AKTUALISIEREN.command` |
 
 Die Datei sucht sich Python selbst, installiert pygame-ce beim ersten Mal
 nach und startet dann. Geht etwas schief, bleibt das Fenster offen und sagt
@@ -66,6 +67,20 @@ kommt man zurück ins Hauptmenü.
 
 Unter macOS beim allerersten Mal Rechtsklick auf die Datei und dann
 *Öffnen* wählen - danach reicht der Doppelklick.
+
+**Aktualisieren:** `AKTUALISIEREN` (vorher das Spiel schliessen) fragt
+GitHub nach der neuesten Version vom Zweig `multiplayer-test`, lädt sie als
+ZIP und spielt sie in den Ordner ein. Dein Spielstand, Konto und deine
+Einstellungen liegen ausserhalb des Spielordners (oder in `daten/` bei
+`portable.txt`) und bleiben unberührt; selbst hinzugefügte Dateien auch.
+Eigene Bilder in `assets/`, die eine Datei vom Spiel ersetzen, bleiben ab
+dem zweiten Aktualisieren erhalten (beim ersten Mal weiss es noch nicht,
+was vom Spiel kam). Dateien, die das Spiel nicht mehr braucht, räumt es weg,
+aber nur unverändert. Geht etwas schief (kein Netz, kaputter Download),
+bleibt das Spiel, wie es war. Gastgeber und Gast sollten beide vor dem
+Spielen aktualisieren, dann haben sie dieselbe Version. In einem
+git-Ordner tut es nichts - dort `git pull`. Von Hand:
+`python aktualisieren.py` (`--pruefen` sagt nur, ob es Neues gibt).
 
 **iPhone und iPad:** derselbe Code als App, mit Touch-Steuerung und
 Crossplay mit Windows und Mac. Gebaut wird sie auf einem Mac mit Xcode:
@@ -594,6 +609,8 @@ Aussen liegt das Menü, innen das Spiel. Das Spiel läuft auch allein (`python -
 | --- | --- |
 | `DUSTFRONT.bat` | Startdatei zum Doppelklicken, Windows |
 | `DUSTFRONT.command` | Startdatei zum Doppelklicken, macOS und Linux |
+| `AKTUALISIEREN.bat`, `AKTUALISIEREN.command` | Holt die neueste Version von GitHub, Windows bzw. macOS und Linux |
+| `aktualisieren.py` | Das Aktualisieren selbst (nur Python, ohne pygame; laeuft auch, wenn das Spiel kaputt ist) |
 | `SPIELTEST.command` | Direkt ins Spiel, macOS und Linux |
 | `werkzeug_aufnahme.py` | Nimmt Gefechte aus dem Testmodus als Video auf (braucht ffmpeg) |
 | `ios/bauen.sh` | Baut auf dem Mac die App für iPhone und iPad (Anleitung `ios/LIESMICH.md`) |
@@ -858,6 +875,7 @@ Die Phase hängt nur davon ab, wie weit das Spiel ist, nicht von der Nummer.
 
 | Version | Was dazukam |
 | --- | --- |
+| 0.34.218 | **AKTUALISIEREN zum Doppelklicken** (gewuenscht: "eine ausfuehrbare Datei, die im Download immer dabei ist und das Spiel auf den neuesten Stand bringt"). Neu `AKTUALISIEREN.bat` (Windows), `AKTUALISIEREN.command` (macOS/Linux) und `aktualisieren.py` (nur Standardbibliothek, braucht weder pygame noch ein heiles Spiel). Fragt GitHub nach der Version auf `multiplayer-test`, laedt nur bei einer neueren das ZIP, packt es neben dem Spiel aus und tauscht dann Datei fuer Datei. Nie angefasst: `daten/`, `portable.txt`, Spielstand und Konto (liegen ohnehin ausserhalb), selbst hinzugefuegte Dateien. Merkt sich in `.aktualisieren_liste.json`, was es hinlegte: so bleiben selbst geaenderte Bilder in `assets/`, und nur unveraenderte, nicht mehr gebrauchte Dateien werden entfernt. ZIP-Eintraege mit `..` werden uebersprungen; ein kaputter Download aendert nichts; besetzte Dateien (Spiel laeuft noch) werden gemeldet. In einem git-Ordner tut es nichts (`git pull`). Optionen `--pruefen`, `--erzwingen`, `--zweig NAME`. Tests in `test_spiel.py` (Abschnitt 0.34.218, ohne Netz). **Netz/Gefecht/Karten: unveraendert** - es hilft nur, dass Gastgeber und Gast leichter dieselbe Version haben. |
 | 0.34.217 | **Offene Spielarten auf jeder Karte** (gewuenscht: "bei so offenen Sachen wie PvP, PvE und so immer alle Maps auswaehlen"). PVP, PVE, PVPVE, TEAM, VERSUS und HUEGEL bieten in der Lobby jetzt jede Karte an, auch die Frontkarten (Flusstal, Kanalstadt), die Festung und die Heerstrasse. Neue Angabe `alle_karten` in `MODI` (`config.py`), `regeln._karten_passend` gibt dann alle Karten zurueck. Wer von SCHLACHT/UEBERFALL auf eine offene Spielart wechselt, behaelt die Karte; SCHLACHT, STELLUNG, UEBERFALL und die Arena-Spielarten (MECHKOENIG usw.) bleiben auf ihren Karten. Test 0.34.204 angepasst. **Fehler aus 0.34.216 behoben:** In PVP/PVPVE mit NACHSCHUB oeffnete TAB nur die Punktetafel, das Nachschubmenue ging nie auf (der Test hatte den Kauf direkt aufgerufen). Jetzt oeffnet TAB dort wie in SCHLACHT den Nachschub; der Test drueckt jetzt wirklich TAB, bei Gastgeber und Gast. **Netz/Lobby: ja** - Gastgeber und Gast brauchen beide 0.34.217. |
 | 0.34.216 | **NACHSCHUB in jeder gegen jeden** (gewuenscht: "PvP ... wo aber auch das Stratagem-System verfuegbar ist ... alle gegen alle PvP am liebsten"). Neue Regel in der Lobby fuer PVP und PVPVE: NACHSCHUB AN/AUS (Vorgabe AUS) und STARTPUNKTE (0, 10, 20, 40, 80; Vorgabe 20). Mit AN hat jeder eigene Punkte, Abschuesse bringen welche wie in SCHLACHT, und TAB oeffnet dieselbe Tafel: Fahrzeuge, Mechs, Helis, Abwuerfe, Napalm. Gesperrt ist, was an zwei Seiten haengt (Truppenkapsel, Aufklaerung, Funkwagen, Bauen), es gibt keine Besatzung, und nichts landet naeher als 350 px an einem anderen (`K.PVP_NACHSCHUB`). Ohne die Regel bleibt PVP wie es war. **Netz/Gefecht: ja** - neue Regeln `pvp_nachschub`, `pvp_punkte`; Gastgeber und Gast brauchen beide 0.34.216. Pruefungen im Abschnitt 0.34.216 von `tests/test_spiel.py`. |
 | 0.34.215 | **Der Name folgt der Anmeldung** (gemeldet: "dass manchmal bei Leuten nicht ihr Playername angezeigt wird, sondern sowas wie Spieler 120, Spieler 13. Das wird auch bei anderen Leuten so angezeigt ... das war immer quasi random"). Ursache: der Name wurde nur einmal gesetzt, als die eigene Lobby aufging. Wer sich erst danach anmeldete - beim ersten Mal fragt die Lobby selbst danach, sonst ESC > KONTO -, hiess weiter SPIELER mit dem Ende seiner Adresse (`sitzung.spielername`), bis er die Lobby wechselte; wer schon vor dem Start angemeldet war, hiess richtig. Dazu zeigte der Gast einen Namen nur so, wie er ihn beim ersten Mal sah. Jetzt folgen Name und Konto der Anmeldung (`Gefecht._name_beobachten`): beim Gastgeber sofort, der Gast meldet es dem Gastgeber (Nachricht `name`), und der Gast uebernimmt jeden neuen Namen aus der Weltmeldung. Auch die Statistik fuehrt ihn dann unter seinem Konto. **Netz/Gefecht: ja** - neue Nachricht `name` vom Gast; Gastgeber und Gast brauchen beide 0.34.215. Pruefungen im Abschnitt 0.34.215 von `tests/test_spiel.py`. |
