@@ -34,6 +34,7 @@ from . import fahrzeug as fahrzeug_modul
 from . import kapsel as kapsel_modul
 from . import truppenkapsel
 from .font import SCHRIFT
+from . import schlaege
 
 S = K.SCHLACHT
 
@@ -209,6 +210,7 @@ class SchlachtTeil:
         self.kapseln: list = []       # [Ort, Ebene, Art, Rest bis zum Aufsprengen, Code] (seit 0.34.155)
         self.ueberfluege: list = []
         self.luftangriffe: list = []
+        schlaege.anlegen(self)          # Heilfelder, Atomschlaege (seit 0.34.220)
         self._napalm_start = None
         self.belohnung_offen = False
         self.belohnung_wahl = 0
@@ -227,6 +229,7 @@ class SchlachtTeil:
         self.truppenkapseln = []
         self.ueberfluege = []
         self.luftangriffe = []
+        schlaege.anlegen(self)
         self.verstaerkung_weg()
         # Was zu Rundenbeginn schon steht (seit 0.34.129 nach FREISCHALTEN;
         # spaetere Stufen kommen mit basis_nachschub).
@@ -376,6 +379,7 @@ class SchlachtTeil:
             self._ueberflug_markieren(ue)
             if ue.alter >= ue.dauer:
                 self.ueberfluege.remove(ue)
+        schlaege.schritt(self, dt)          # Heilfelder, Atomschlaege (seit 0.34.220)
 
     # ---- Landen, ohne auf etwas zu fallen (seit 0.34.100) --------------------
     # Gewuenscht: "stell sicher, dass du dir eine Loesung ueberlegt hast, was
@@ -1154,6 +1158,16 @@ class SchlachtTeil:
                     if q.distance_to(feind) < S["abwurf"]["sperre_basis"]:
                         return "BAHN ZU NAH AN DER FEINDLICHEN BASIS"
             return ""
+        if was in ("heilfeld", "atomschlag"):
+            # Seit 0.34.220 (schlaege.py). Der Atomschlag reicht weit: sein
+            # ganzer Kreis muss ausserhalb der Sperre um die Feindbasis liegen.
+            grund = schlaege.gesperrt(self, k, was)
+            if grund:
+                return grund
+            if (was == "atomschlag" and feind is not None
+                    and punkt.distance_to(feind) < S["abwurf"]["sperre_basis"] + K.ATOMSCHLAG["radius"]):
+                return "ZU NAH AN DER FEINDLICHEN BASIS"
+            return "" if self.welt.frei(punkt, 6.0, 0) else "KEIN FREIER BODEN"
         if truppenkapsel.ist(was):
             # Die Truppenkapsel (seit 0.34.186, statt der Fallschirmjaeger): nie
             # in der eigenen Basis, Platz fuer Rumpf und Rampen genau hier (die
@@ -1211,6 +1225,9 @@ class SchlachtTeil:
             self.luftangriffe.append(Luftangriff(punkt, self.napalm_ende(punkt, punkt2),
                                                  k.team, k.fraktion, von=k))
             return ""
+        if was in ("heilfeld", "atomschlag"):
+            schlaege.rufen(self, k, was, punkt)           # seit 0.34.220
+            return ""
         zone = Dropzone(punkt, k.team, was, 0.0, einmalig=True)
         zone.besatzung = besatzung
         # Eine Kapsel (gerufene Waffe, seit 0.34.155) kommt viel schneller.
@@ -1245,6 +1262,8 @@ class SchlachtTeil:
             "st": self.stellung_meldung(),
             # UEBERFALL (seit 0.34.195): Form, Ziele, gesperrte Stationen, Leben.
             "uf": self.uf_meldung(),
+            # Heilfelder und Atomschlaege (seit 0.34.220): Art, Ort, Seite, Alter.
+            "hl": schlaege.meldung(self),
         }
 
     def schlacht_uebernehmen(self, m) -> None:
@@ -1308,6 +1327,7 @@ class SchlachtTeil:
             self.stellung_uebernehmen(m["st"])
         if m.get("uf"):
             self.uf_uebernehmen(m["uf"])
+        schlaege.uebernehmen(self, m.get("hl"))       # seit 0.34.220
 
     # ---- Bild: am Boden -------------------------------------------------------
     def dropzonen_zeichnen(self, flaeche, ebene: int, ecke) -> None:

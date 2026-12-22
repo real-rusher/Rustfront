@@ -239,7 +239,8 @@ def _beruehrt(fz, vor, mitte, r: float) -> bool:
 
 # ──────────────────────────────── Feuer an Holzkisten
 
-def waermen(welt, pos, ebene: int, dt: float, radius: float = 0.0) -> None:
+def waermen(welt, pos, ebene: int, dt: float, radius: float = 0.0,
+            ohne_gestruepp: bool = False) -> None:
     """Feuer ist an dieser Stelle (eine Brandflaeche, der Flammenstrahl):
     Holzkisten darin werden warm. `brand_schritt` kuehlt sie wieder ab."""
     if not getattr(welt, "zerstoerung_an", True):
@@ -249,13 +250,27 @@ def waermen(welt, pos, ebene: int, dt: float, radius: float = 0.0) -> None:
     r = max(1.0, radius)
     for ty in range(int((pos.y - r) // T), int((pos.y + r) // T) + 1):
         for tx in range(int((pos.x - r) // T), int((pos.x + r) // T) + 1):
-            if e.kachel(tx, ty) != K.HOLZKISTE:
+            kachel = e.kachel(tx, ty)
+            if not brennbar(kachel) or (ohne_gestruepp and kachel == K.GESTRUEPP):
                 continue
             if _abstand_zur_kachel(pygame.Vector2(pos), tx, ty) > r:
                 continue
             eintrag = welt.brennt.setdefault((ebene, tx, ty), [0.0, -1.0, welt.zeit])
             eintrag[0] += dt
             eintrag[2] = welt.zeit
+
+
+def brennbar(kachel: int) -> bool:
+    """Faengt diese Kachel Feuer? Holzkisten, seit 0.34.220 auch Kakteen und
+    Gestruepp (K.ZERSTOERUNG brand andere)."""
+    return kachel == K.HOLZKISTE or kachel in K.ZERSTOERUNG["brand"]["andere"]
+
+
+def _brand_werte(kachel: int) -> tuple:
+    """(zuenden, brenndauer) fuer diese Kachel."""
+    b = K.ZERSTOERUNG["brand"]
+    eigen = b["andere"].get(kachel, {})
+    return eigen.get("zuenden", b["zuenden"]), eigen.get("brenndauer", b["brenndauer"])
 
 
 def brand_schritt(welt, dt: float) -> None:
@@ -267,22 +282,29 @@ def brand_schritt(welt, dt: float) -> None:
     from .entities import Brandflaeche
     for schluessel, eintrag in list(welt.brennt.items()):
         ebene, tx, ty = schluessel
-        if welt.ebene(ebene).kachel(tx, ty) != K.HOLZKISTE:
+        kachel = welt.ebene(ebene).kachel(tx, ty)
+        if not brennbar(kachel):
             welt.brennt.pop(schluessel, None)
             continue
+        zuenden, brenndauer = _brand_werte(kachel)
         if eintrag[1] < 0.0:
             if welt.zeit - eintrag[2] > dt * 1.5:
                 eintrag[0] -= b["abkuehlen"] * dt
                 if eintrag[0] <= 0.0:
                     welt.brennt.pop(schluessel, None)
                     continue
-            if eintrag[0] >= b["zuenden"]:
+            if eintrag[0] >= zuenden:
                 eintrag[1] = welt.zeit
-                welt.feuer.append(Brandflaeche(_mitte(tx, ty), ebene, radius=b["radius"],
-                                               dauer=b["brenndauer"] + 1.0))
-        elif welt.zeit - eintrag[1] >= b["brenndauer"]:
+                flaeche = Brandflaeche(_mitte(tx, ty), ebene, radius=b["radius"],
+                                       dauer=brenndauer + 1.0)
+                flaeche.kachelbrand = True
+                welt.feuer.append(flaeche)
+        elif welt.zeit - eintrag[1] >= brenndauer:
             welt.brennt.pop(schluessel, None)
-            zerstoeren(welt, ebene, tx, ty, -90.0, 0.25)
+            if material(kachel) is not None:
+                zerstoeren(welt, ebene, tx, ty, -90.0, 0.25)
+            else:
+                welt.kachel_aendern(ebene, tx, ty, K.BODEN)   # Gestruepp brennt ab
 
 
 # ──────────────────────────────── Scheinschaden (nur Splitter)

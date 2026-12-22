@@ -31324,6 +31324,231 @@ if os.name != "nt":
           os.access(str(_wurzel218 / "DATEIEN_PRUEFEN.command"), os.X_OK))
 
 
+
+print("\n-- 0.34.220: Feuer zuendet Figuren an, Kakteen und Gestruepp brennen")
+# Gewuenscht (Liste "Neue Sachen"): "Feuer soll Bots/Spieler anzuenden",
+# "Feuer zuendet mehr Gegenstaende an".
+from dustfront import brennen as _br220
+from dustfront import zerstoerung as _z220
+from dustfront.entities import Brandflaeche as _BF220
+w220, g220 = gefechtspaar("pvp", karte="flusstal")
+_gn220 = g220.meine_nummer
+_k220 = w220.kaempfer[_gn220]
+_k220.unverwundbar = 0.0       # der Einstiegsschutz
+_leben220 = _k220.leben
+w220.welt.feuer.append(_BF220(pygame.Vector2(_k220.pos), _k220.ebene, von=w220.ich))
+for _ in range(6):
+    w220.schritt(K.NETZ["takt"])
+    g220.schritt(K.NETZ["takt"])
+pruef("Wer im Feuer steht, faengt Feuer (beim Gastgeber)",
+      _k220.__dict__.get("brand_rest", 0.0) > 0.0, str(_k220.__dict__.get("brand_rest")))
+w220.welt.feuer.clear()
+# Heraus aus dem Feuer: er brennt weiter und verliert Leben.
+_e220 = w220.welt.ebene(_k220.ebene)
+_trocken220 = None
+for _ty in range(2, _e220.hoehe - 2):
+    for _tx in range(2, _e220.breite - 2):
+        _q = pygame.Vector2((_tx + 0.5) * K.TILE, (_ty + 0.5) * K.TILE)
+        if (_q.distance_to(_k220.pos) > 200 and w220.welt.frei(_q, 10, _k220.ebene)
+                and w220.welt.wasser(_q, _k220.ebene) == 0):
+            _trocken220 = _q
+            break
+    if _trocken220 is not None:
+        break
+_k220.pos.update(_trocken220)
+_l220 = _k220.leben
+for _ in range(10):
+    w220.schritt(K.NETZ["takt"])
+    g220.schritt(K.NETZ["takt"])
+pruef("... ausserhalb der Flammen brennt er nach und verliert Leben",
+      _k220.__dict__.get("brand_rest", 0.0) > 0.0 and _k220.leben < _l220,
+      "%s %.1f -> %.1f" % (_k220.__dict__.get("brand_rest"), _l220, _k220.leben))
+pruef("... der Gast weiss, dass er brennt (Flammen an seiner Figur)",
+      g220.ich.__dict__.get("brand_rest", 0.0) > 0.0, str(g220.ich.__dict__.get("brand_rest")))
+_vor220 = len(g220.welt.partikel)
+_br220.bild_schritt(g220.welt, 0.2)
+pruef("... und legt dafuer Flammen an", len(g220.welt.partikel) > _vor220)
+for _ in range(int((K.BRENNEN["dauer"] + 0.5) / K.NETZ["takt"])):
+    w220.schritt(K.NETZ["takt"])
+    g220.schritt(K.NETZ["takt"])
+pruef("... nach der Brenndauer ist es aus (Gastgeber und Gast)",
+      _k220.__dict__.get("brand_rest", 0.0) == 0.0 and g220.ich.__dict__.get("brand_rest", 0.0) == 0.0)
+# Wasser loescht sofort.
+_nass220 = None
+for _ty in range(2, _e220.hoehe - 2):
+    for _tx in range(2, _e220.breite - 2):
+        if _e220.kachel(_tx, _ty) == K.WASSER_SEICHT:
+            _nass220 = pygame.Vector2((_tx + 0.5) * K.TILE, (_ty + 0.5) * K.TILE)
+            break
+    if _nass220 is not None:
+        break
+_br220.anzuenden(_k220, w220.ich)
+_k220.pos.update(_nass220)
+w220.schritt(K.NETZ["takt"])
+pruef("Seichtes Wasser loescht sofort", _nass220 is not None and _k220.__dict__.get("brand_rest", 0.0) == 0.0)
+# Wer selbst Feuer legt, brennt nicht; im Fahrzeug brennt man nicht.
+class _Brandstifter220:
+    art = "brandstifter"; leben = 100.0; fraktion = "zombie"
+pruef("Brandstifter fangen kein Feuer", not _br220.brennbar(_Brandstifter220()))
+# Gestruepp: brennt ab, aber ein Kachelfeuer zuendet kein Gestruepp (kein Flaechenbrand).
+_tx220, _ty220 = int(_trocken220.x // K.TILE), int(_trocken220.y // K.TILE)
+_e220.setzen(_tx220, _ty220, K.GESTRUEPP)
+g220.welt.ebene(_k220.ebene).setzen(_tx220, _ty220, K.GESTRUEPP)
+_k220.pos.update(_nass220)
+_bf220 = _BF220(pygame.Vector2(_trocken220), _k220.ebene, radius=20.0, dauer=1.5)
+_bf220.kachelbrand = True
+w220.welt.feuer.append(_bf220)
+for _ in range(int(1.6 / K.NETZ["takt"])):
+    w220.schritt(K.NETZ["takt"])
+pruef("Ein Kachelfeuer zuendet kein Gestruepp an (sonst brennen ganze Felder)",
+      _e220.kachel(_tx220, _ty220) == K.GESTRUEPP and (_k220.ebene, _tx220, _ty220) not in w220.welt.brennt)
+w220.welt.feuer.append(_BF220(pygame.Vector2(_trocken220), _k220.ebene, radius=30.0, dauer=2.0))
+for _ in range(int(5.5 / K.NETZ["takt"])):
+    w220.schritt(K.NETZ["takt"])
+    g220.schritt(K.NETZ["takt"])
+pruef("Molotow-Feuer: das Gestruepp faengt Feuer und brennt zu Boden ab, beim Gast auch",
+      _e220.kachel(_tx220, _ty220) == K.BODEN
+      and g220.welt.ebene(_k220.ebene).kachel(_tx220, _ty220) == K.BODEN,
+      "%s %s" % (_e220.kachel(_tx220, _ty220), g220.welt.ebene(_k220.ebene).kachel(_tx220, _ty220)))
+pruef("Kakteen fangen auch Feuer", _z220.brennbar(K.KAKTUS) and _z220.brennbar(K.HOLZKISTE)
+      and not _z220.brennbar(K.KISTE))
+w220.verlassen(); g220.verlassen()
+
+
+print("\n-- 0.34.220: Heilfeld und Atomschlag im Nachschub")
+# Gewuenscht (Liste "Neue Sachen"): "Heil feld?", "eine Nuke".
+from dustfront import regeln as _R220
+from dustfront import schlaege as _sl220
+_w220s, _g220s = gefechtspaar("schlacht", karte="staubtal_offen")
+_w220s._regeln_setzen(dict(_R220.vorgabe(), modus="schlacht", karte="staubtal_offen", freischalten="aus"))
+for _ in range(10):
+    _w220s.schritt(K.NETZ["takt"]); _g220s.schritt(K.NETZ["takt"])
+_g220s.regelwerk = dict(_w220s.regelwerk)
+pruef("Heilfeld und Atomschlag stehen in der Nachschubtafel (UNTERSTUETZUNG)",
+      "heilfeld" in K.SCHLACHT["nachschub_gruppen"][0][2] and "atomschlag" in K.SCHLACHT["nachschub_gruppen"][0][2])
+_ich220 = _w220s.ich
+_ich220.schlacht_punkte = 100
+# Weit weg von beiden Basen.
+_mitte220 = None
+_e220s = _w220s.welt.ebene(0)
+for _r in range(0, 40):
+    for _q in (pygame.Vector2(_e220s.pixel_breite / 2 + _r * 40, _e220s.pixel_hoehe / 2),
+               pygame.Vector2(_e220s.pixel_breite / 2, _e220s.pixel_hoehe / 2 + _r * 40)):
+        if _w220s.welt.frei(_q, 14, 0) and _w220s.belohnung_pruefen(_ich220, "heilfeld", _q) == "":
+            _mitte220 = _q
+            break
+    if _mitte220 is not None:
+        break
+_ich220.pos.update(_mitte220)
+_ich220.leben = 30.0
+_ich220.unverwundbar = 0.0
+pruef("Heilfeld kaufen geht", _w220s.belohnung_kaufen(_ich220, "heilfeld", _mitte220) == "", str(_mitte220))
+for _ in range(int((K.HEILFELD["vorlauf"] + 2.0) / K.NETZ["takt"])):
+    _w220s.schritt(K.NETZ["takt"]); _g220s.schritt(K.NETZ["takt"])
+    _ich220.pos.update(_mitte220)
+pruef("... nach dem Vorlauf heilt es den, der darin steht",
+      _ich220.leben > 30.0 + K.HEILFELD["heilung"] * 1.5, "%.1f" % _ich220.leben)
+pruef("... der Gast sieht das Feld (aktiv)",
+      len(_g220s.heilfelder) == 1 and _g220s.heilfelder[0].aktiv)
+# Der Atomschlag: ein Gegner (der Gast) steht in der Mitte.
+_gn220s = _g220s.meine_nummer
+_opfer220 = _w220s.kaempfer[_gn220s]
+_ziel220 = None
+for _r in range(0, 60):
+    for _q in (pygame.Vector2(_e220s.pixel_breite / 2 + _r * 40, _e220s.pixel_hoehe / 2),
+               pygame.Vector2(_e220s.pixel_breite / 2 - _r * 40, _e220s.pixel_hoehe / 2),
+               pygame.Vector2(_e220s.pixel_breite / 2, _e220s.pixel_hoehe / 2 + _r * 40)):
+        if _w220s.belohnung_pruefen(_ich220, "atomschlag", _q) == "":
+            _ziel220 = _q
+            break
+    if _ziel220 is not None:
+        break
+pruef("Es gibt eine Stelle fuer einen Atomschlag (weit genug von der Feindbasis)", _ziel220 is not None)
+_ich220.pos.update(_ziel220 + pygame.Vector2(K.ATOMSCHLAG["rand"] + 300, 0))
+_opfer220.unverwundbar = 0.0
+pruef("Atomschlag kaufen geht", _w220s.belohnung_kaufen(_ich220, "atomschlag", _ziel220) == "")
+pruef("... ein zweiter derselben Seite nicht, solange einer unterwegs ist",
+      _w220s.belohnung_pruefen(_ich220, "atomschlag", _ziel220) == "NOCH EIN ATOMSCHLAG UNTERWEGS")
+for _ in range(10):
+    _w220s.schritt(K.NETZ["takt"]); _g220s.schritt(K.NETZ["takt"])
+pruef("... der Gast sieht den roten Kreis mit Rueckzaehlung",
+      len(_g220s.atomschlaege) == 1 and not _g220s.atomschlaege[0].gezuendet
+      and 0 < _g220s.atomschlaege[0].rest < K.ATOMSCHLAG["vorlauf"])
+pruef("... und alle lesen die Ansage", "ATOMSCHLAG" in str(_g220s._meldung))
+# Der Rufer steht weit draussen. Wie es ihm geht, zaehlt nur im Schritt der
+# Explosion - vorher schiessen die Bots der SCHLACHT auf ihn.
+# Wen die Explosion trifft, steht im Protokoll (entities.schaden_an mit dem
+# Rufer als Urheber) - die Bots der SCHLACHT schiessen nebenbei auch.
+import dustfront.entities as _ent220
+_echt220 = _ent220.schaden_an
+_getroffen220 = []
+_zuendet220 = [False]
+def _zaehl220(ziel, menge, *a, **kw):
+    if _zuendet220[0]:
+        _getroffen220.append(ziel)
+    return _echt220(ziel, menge, *a, **kw)
+_ent220.schaden_an = _zaehl220
+_echt_zuenden220 = _sl220.zuenden
+def _zuenden220(g_, a_):
+    _zuendet220[0] = True
+    try:
+        _echt_zuenden220(g_, a_)
+    finally:
+        _zuendet220[0] = False
+_sl220.zuenden = _zuenden220
+for _ in range(int((K.ATOMSCHLAG["vorlauf"] + 0.6) / K.NETZ["takt"])):
+    _opfer220.pos.update(_ziel220 + pygame.Vector2(30, 0))
+    _opfer220.unverwundbar = 0.0
+    _ich220.unverwundbar = 0.0
+    _ich220.pos.update(_ziel220 + pygame.Vector2(K.ATOMSCHLAG["rand"] + 300, 0))
+    _w220s.schritt(K.NETZ["takt"]); _g220s.schritt(K.NETZ["takt"])
+_ent220.schaden_an = _echt220
+_sl220.zuenden = _echt_zuenden220
+pruef("... dann stirbt der Gegner in der Mitte (liegt oder ist tot)",
+      not _opfer220.lebt or _opfer220.am_boden, "%s %s %.0f" % (_opfer220.lebt, _opfer220.am_boden, _opfer220.leben))
+pruef("... die Explosion trifft den Gegner in der Mitte, nicht den Rufer weit draussen (hinter `rand`)",
+      _opfer220 in _getroffen220 and _ich220 not in _getroffen220)
+pruef("... beim Gast blitzt es (das Bild kommt als Wirkung)",
+      _g220s.welt.__dict__.get("atom_blitz") is not None)
+pruef("... und es brennt ringsum", len(_w220s.welt.feuer) >= 3, str(len(_w220s.welt.feuer)))
+_w220s.verlassen(); _g220s.verlassen()
+
+
+print("\n-- 0.34.220: Monster greifen Spieler im Fahrzeug an, Abpraller an Mauern")
+# Gewuenscht (Liste "Neue Sachen"): "Monster sollen auch Spieler in
+# Fahrzeugen angreifen koennen", "Kugeln koennen abprallen".
+from dustfront.mehrspieler import KampfGegner as _KG220
+from dustfront import fahrzeug as _fz220
+_w220m, _g220m = gefechtspaar("pvp")
+_w220m.gegner_offen = []; _w220m.welle_rest = []
+_bu220 = _fz220.neu("buggy", pygame.Vector2(_w220m.ich.pos) + pygame.Vector2(80, 0), _w220m.ich.ebene, 0.0)
+_bu220.welt = _w220m.welt
+_w220m.fahrzeuge.append(_bu220)
+_w220m.welt.dazu(_bu220)
+_w220m.ich.pos.update(_bu220.ausstiegsorte(9.0)[0])
+_w220m._einsteigen(_w220m.ich, _bu220)
+pruef("... der Spieler sitzt drin", _w220m.ich.im_fahrzeug)
+_z220 = _KG220(_bu220.pos + pygame.Vector2(_bu220.radius + 40, 0), "laeufer", _bu220.ebene, _w220m)
+_w220m.welt.dazu(_z220)
+_leben_wagen220 = _bu220.leben
+_leben_ich220 = _w220m.ich.leben
+for _ in range(int(6.0 / K.NETZ["takt"])):
+    _w220m.schritt(K.NETZ["takt"]); _g220m.schritt(K.NETZ["takt"])
+pruef("Der Zombie greift den Wagen an, in dem der Spieler sitzt (der Wagen nimmt Schaden)",
+      _bu220.leben < _leben_wagen220, "%.1f -> %.1f" % (_leben_wagen220, _bu220.leben))
+pruef("... sein Ziel ist der Wagen, nicht die Figur darin",
+      _KG220._fahrzeug_statt(_w220m.ich) is _bu220)
+class _Flieger220:
+    im_fahrzeug = True
+    class fahrzeug:
+        lebt = True; kaputt = False; in_der_luft = True
+pruef("... einen Flieger in der Luft jagt er nicht", _KG220._fahrzeug_statt(_Flieger220()) is None)
+_w220m.verlassen(); _g220m.verlassen()
+# Abpraller: ein flacher Streifschuss an einer Mauer prallt (oft) ab, ein steiler nie.
+from dustfront.entities import Geschoss as _Gs220
+pruef("Mauer und Fels lassen flache Streifschuesse abprallen (K.ZERSTOERUNG stein_*)",
+      0.0 < K.ZERSTOERUNG["stein_abprall"] <= 1.0 and 0.0 < K.ZERSTOERUNG["stein_winkel"] < 45.0)
+
 print()
 print("FEHLER:", fails or "keine")
 pygame.quit()

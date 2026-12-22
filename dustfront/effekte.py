@@ -1104,6 +1104,49 @@ def bombe(welt, pos, ebene: int) -> None:
     welt.brand_dekal(pygame.Vector2(x, y), ebene, 2, r.uniform(0, 360))
 
 
+def atom(welt, pos, ebene: int, radius: float) -> None:
+    """Der Atomschlag (seit 0.34.220, schlaege.py): ein weisser Blitz ueber das
+    ganze Bild (schlaege.blitz_zeichnen liest `atom_blitz`), ein riesiger
+    Feuerball, zwei Druckringe, eine Staubwand bis zum Rand, eine Saeule aus
+    Rauch und Feuer und oben der Pilz, der lange stehen bleibt."""
+    r = _rnd(pos, 23)
+    x, y = pos[0], pos[1]
+    radius = max(100.0, float(radius))
+    welt.atom_blitz = (welt.zeit, pygame.Vector2(x, y))
+    blitz(welt, x, y, 30, ebene, int(radius * 0.9), 0.9)
+    ring(welt, x, y, ebene, 20, radius * 1.5, 1.6, (255, 236, 190), boden=True)
+    ring(welt, x, y, ebene, 10, radius * 0.9, 1.1, (255, 170, 90), boden=True)
+    staubwand(welt, r, x, y, ebene, radius, 40, "staub", tempo=radius * 1.3, groesse=(10, 18),
+              dauer=3.4, dicht=1.4)
+    # Der Feuerball am Boden.
+    for i in range(16):
+        w = r.uniform(0, 2 * math.pi)
+        d = r.uniform(0, radius * 0.35)
+        feuer(welt, r, x + math.cos(w) * d, y + math.sin(w) * d, r.uniform(10, 50), ebene,
+              r.uniform(10, 20), r.uniform(26, 44), r.uniform(1.4, 2.4), vz=r.uniform(20, 80))
+    # Die Saeule und der Pilz: Rauch, der hoch steigt und oben breit wird.
+    for i in range(22):
+        hoch = 40 + i * 14
+        breit = 12 + (i / 22.0) ** 2 * radius * 0.5
+        w = r.uniform(0, 2 * math.pi)
+        rauch(welt, r, x + math.cos(w) * breit * 0.4, y + math.sin(w) * breit * 0.25, hoch, ebene,
+              "schwarz" if i % 3 else "grau", 10, 18 + breit * 0.15, r.uniform(6.0, 9.0),
+              vx=math.cos(w) * breit * 0.3, vy=math.sin(w) * breit * 0.15, vz=r.uniform(6, 18),
+              zaeh=0.5, verzoegert=i * 0.05, dicht=1.6)
+    for i in range(14):
+        w = 2 * math.pi * i / 14
+        rauch(welt, r, x + math.cos(w) * radius * 0.25, y + math.sin(w) * radius * 0.12, 330, ebene,
+              "grau", 14, 34, r.uniform(8.0, 11.0), vx=math.cos(w) * 22, vy=math.sin(w) * 10, vz=4,
+              zaeh=0.4, verzoegert=0.9, dicht=1.6)
+    brockenwurf(welt, r, x, y, 6, ebene, 40, radius * 0.8, "erde", (1, 3), hoch=(1.6, 3.0), liegen=6.0)
+    for i in range(6):
+        w = r.uniform(0, 360)
+        d = r.uniform(0, radius * 0.4)
+        welt.brand_dekal(pygame.Vector2(x, y) + pygame.Vector2(d, 0).rotate(w), ebene, 3, r.uniform(0, 360))
+    welt.ruckeln(14.0, "explosion", pygame.Vector2(x, y), ebene)
+    welt.klang("c4_explosion", 1.0, pygame.Vector2(x, y), ebene)
+
+
 # ══════════════════════════════════════════════════════════════════
 # Dekale am Boden
 # ══════════════════════════════════════════════════════════════════
@@ -1692,6 +1735,7 @@ ARTEN = {
     # Raketen des Kampfhelis (seit 0.34.188): r = raketen_code(Richtung, Groesse).
     "rakete_einschlag": lambda w, p, e, r: rakete_einschlag(w, p, e, r),
     "bombe": lambda w, p, e, r: bombe(w, p, e),
+    "atom": lambda w, p, e, r: atom(w, p, e, r),                      # r = Radius (seit 0.34.220)
     "bombe_los": lambda w, p, e, r: bombe_los(w, p, e, r),            # r = Hoehe
     "heli_treffer": lambda w, p, e, r: heli_treffer(w, p, e, r),      # r = Hoehe (seit 0.34.127)
     "jagd_einschlag": lambda w, p, e, r: jagd_einschlag(w, p, e, r),  # r = Flugrichtung (seit 0.34.154)

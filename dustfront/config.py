@@ -1922,6 +1922,10 @@ SCHLACHT = dict(
         ("krad", 2, "DROPZONE: KRAD"),
         ("aufklaerung", 4, "AUFKLÄRUNGSDROHNE"),
         ("napalm", 7, "NAPALM-ANGRIFF"),
+        # Seit 0.34.220 (schlaege.py): heilt die eigene Seite im Kreis.
+        ("heilfeld", 4, "HEILFELD"),
+        # Seit 0.34.220: der teuerste Eintrag. Toetet alles im Kreis, jede Seite.
+        ("atomschlag", 30, "ATOMSCHLAG"),
         # Die Truppenkapsel (seit 0.34.186) ersetzt die Fallschirmjaeger: vier
         # Bots statt fuenf, dafuer schnell und mit Einschlag.
         ("truppenkapsel", 6, "TRUPPENKAPSEL"),
@@ -1963,7 +1967,8 @@ SCHLACHT = dict(
     # je Gruppe eine Ueberschrift. (Ueberschrift, Spalte, Eintraege). Was hier
     # fehlt, steht unten in der rechten Spalte unter SONST.
     nachschub_gruppen=(
-        ("UNTERSTÜTZUNG", 0, ("munition", "medkit", "aufklaerung", "truppenkapsel", "napalm")),
+        ("UNTERSTÜTZUNG", 0, ("munition", "medkit", "heilfeld", "aufklaerung", "truppenkapsel", "napalm",
+                              "atomschlag")),
         ("WAFFEN", 0, ("waffe_flammenwerfer", "waffe_panzerbuechse", "waffe_minigun",
                        "waffe_raketenbuendel", "waffe_spule")),
         ("SCHWER", 0, ("panzer", "jagdpanzer", "werfer")),
@@ -1979,6 +1984,7 @@ SCHLACHT = dict(
     # Kurze Namen fuer die Tafel (der volle steht unten, wenn man waehlt).
     nachschub_kurz=dict(munition="MUNITION", medkit="SANITÄT", aufklaerung="DROHNE",
                         truppenkapsel="TRUPPENKAPSEL", napalm="NAPALM", bau_sandsack="SANDSACKWALL",
+                        heilfeld="HEILFELD", atomschlag="ATOMSCHLAG",
                         bau_ausbessern="AUSBESSERN", bau_mg="MG-NEST",
                         # Seit 0.34.188 kurz: daneben stehen fuenf Kaestchen (Besatzung).
                         panzerwagen="PZ-WAGEN"),
@@ -1993,7 +1999,7 @@ SCHLACHT = dict(
                panzerwagen=1, flakwagen=1, funkwagen=1, truppenkapsel=1, napalm=1,
                panzer=2, jagdpanzer=2, flakpanzer=2, schreiter=2, spulenwagen=2, tragschrauber=2,
                brecher=2, glutstampfer=2, bollwerk=2,
-               werfer=3, kampfheli=3,
+               werfer=3, kampfheli=3, heilfeld=1, atomschlag=3,
                waffe_flammenwerfer=0, waffe_panzerbuechse=0, waffe_minigun=1, waffe_raketenbuendel=1,
                waffe_spule=1),
     freischalten=dict(
@@ -5837,7 +5843,12 @@ ZERSTOERUNG = dict(
     # kommt ... kontinuierlich, nicht nur einmal kurz"): Feuer an der Kiste
     # waermt sie um 1 je Sekunde, ohne kuehlt sie mit `abkuehlen`; ab `zuenden`
     # brennt sie `brenndauer` s (eine Brandflaeche darauf) und ist dann weg.
-    brand=dict(zuenden=0.9, abkuehlen=0.6, brenndauer=6.0, radius=20.0),
+    brand=dict(zuenden=0.9, abkuehlen=0.6, brenndauer=6.0, radius=20.0,
+               # Seit 0.34.220 (gewuenscht "Feuer zuendet mehr Gegenstaende an")
+               # fangen auch Kakteen und Gestruepp Feuer - mit eigener Zeit bis
+               # zum Zuenden und eigener Brenndauer. Gestruepp brennt zu Boden ab.
+               andere={KAKTUS: dict(zuenden=1.6, brenndauer=5.0),
+                       GESTRUEPP: dict(zuenden=0.45, brenndauer=3.0)}),
     # Fass (Metall): so oft prallt eine Kugel ab (mit Klang), statt stecken
     # zu bleiben; der Rest des Schadens nach dem Abprall.
     fass_abprall=0.35, fass_abprall_faktor=0.4,
@@ -5846,6 +5857,10 @@ ZERSTOERUNG = dict(
     # so weit (px). Weiter flogen sie bis zu den eigenen Schuetzen zurueck und
     # drueckten sie in Deckung (Szene feuerschutz, gemessen).
     fass_abprall_weite=110.0,
+    # Seit 0.34.220 (gewuenscht "Kugeln koennen abprallen"): auch an Mauer und
+    # Fels prallt ein Streifschuss ab - nur ein sehr flacher (`stein_winkel`),
+    # mit `stein_abprall` Anteil, danach so viel Schaden und so weit wie oben.
+    stein_abprall=0.55, stein_winkel=22.0,
 )
 
 # Wasser (seit 0.34.131): wie sehr seichtes Wasser bremst. Tiefes sperrt
@@ -7775,6 +7790,33 @@ for _nk in NAHKAMPF["waehlbar"]:
 #
 # Der Schaden laeuft je Sekunde und nicht in Stufen: wer hindurchhechtet,
 # soll dafuer bezahlen, aber weiterleben; wer stehenbleibt, nicht.
+# Wer brennt, brennt nach (seit 0.34.220, brennen.py; gewuenscht "Feuer soll
+# Bots/Spieler anzuenden"). Wer Feuer abbekommt, brennt `dauer` s weiter, auch
+# ausserhalb der Flammen, mit `schaden` je Sekunde. Wasser und Einsteigen
+# loeschen. `waermen`: so stark (x Brandflaeche) waermt er Kisten, an denen er
+# vorbeilaeuft. `flammen`: Flammenteilchen je Sekunde an der Figur.
+BRENNEN = dict(
+    dauer=3.0,
+    schaden=9.0,
+    waermen=0.6,
+    flammen=34.0,
+    feuerfest=("brandstifter", "boss_brandstifter", "blaeher"),
+)
+
+# Heilfeld und Atomschlag (seit 0.34.220, schlaege.py; Liste "Neue Sachen":
+# "Heil feld?", "eine Nuke"). Beides ueber den Nachschub.
+#   Heilfeld:   nach `vorlauf` s leuchtet `dauer` s ein Kreis `radius`; wer von
+#               der eigenen Seite darin steht, bekommt `heilung` Leben je s.
+#   Atomschlag: `vorlauf` s Warnung (roter Kreis, Sirene, Rueckzaehlung), dann
+#               stirbt alles im Kreis `radius` - jede Seite -, bis `rand` nimmt
+#               der Schaden nach aussen ab. Fahrzeuge `fahrzeug`. Zerstoerbares
+#               im Kreis `zerstoeren` ist weg, `feuer` Brandflaechen ringsum.
+#               `blitz`: so lange ist das Bild weiss; `nach`: so lange bleibt
+#               der Eintrag nach der Explosion (fuer Gast und Karte).
+HEILFELD = dict(vorlauf=1.5, dauer=18.0, radius=95.0, heilung=16.0)
+ATOMSCHLAG = dict(vorlauf=12.0, radius=430.0, rand=700.0, schaden=2500.0, fahrzeug=4000.0,
+                  zerstoeren=330.0, feuer=10, blitz=1.6, nach=2.0)
+
 FEUER = dict(
     radius=62.0,              # so weit reicht die Flaeche
     dauer=7.5,                # so lange brennt sie

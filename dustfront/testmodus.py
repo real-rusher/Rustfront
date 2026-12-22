@@ -540,6 +540,12 @@ def eintraege() -> list:
         # Bots, die ueber die sechs Rampen aussteigen (truppenkapsel.py).
         Eintrag("TRUPPENKAPSEL", "NACHSCHUB", ("team",),
                 lambda t, p, e, w: t.nachschub_setzen("truppenkapsel", p, w), mehrfach=False),
+        # Seit 0.34.220 (schlaege.py): heilt die Seite TEAM im Kreis.
+        Eintrag("HEILFELD", "NACHSCHUB", ("team",),
+                lambda t, p, e, w: t.nachschub_setzen("heilfeld", p, w), mehrfach=False),
+        # Seit 0.34.220: der Atomschlag - Warnung, dann stirbt alles im Kreis.
+        Eintrag("ATOMSCHLAG", "NACHSCHUB", ("team",),
+                lambda t, p, e, w: t.nachschub_setzen("atomschlag", p, w), mehrfach=False),
         Eintrag("MEDKIT", "BEUTE", ("anzahl", "streuung"), _beute_setzer("medkit")),
         Eintrag("MUNITIONSKISTE", "BEUTE", ("anzahl", "streuung"),
                 _beute_setzer("munition")),
@@ -1932,6 +1938,17 @@ class Testmodus(Gefecht):
             return self.fallschirmjaeger_abwerfen(pos, team)
         if was == "truppenkapsel":
             return self.truppenkapsel_rufen(pos, team, vorlauf=1.0)
+        if was in ("heilfeld", "atomschlag"):
+            # Seit 0.34.220 (schlaege.py): wie gekauft, ohne Rufer.
+            from . import schlaege
+            if was == "heilfeld":
+                f_ = schlaege.Heilfeld(pos, team)
+                self.heilfelder.append(f_)
+                return f_
+            a_ = schlaege.Atomschlag(pos, team)
+            self.atomschlaege.append(a_)
+            self.ansagen("ATOMSCHLAG IN %d SEKUNDEN" % int(K.ATOMSCHLAG["vorlauf"]), 3.0)
+            return a_
         if was == "napalm":
             from .schlacht import Luftangriff
             richtung = pygame.Vector2(1, 0).rotate(float(w.get("winkel", 0.0) or 0.0))
@@ -2053,7 +2070,8 @@ class Testmodus(Gefecht):
         self.welt.brennt.clear()
         for e in self.welt.ebenen:
             e.dekale.clear()
-        for name in ("abwuerfe", "kapseln", "truppenkapseln", "ueberfluege", "luftangriffe"):
+        for name in ("abwuerfe", "kapseln", "truppenkapseln", "ueberfluege", "luftangriffe",
+                     "heilfelder", "atomschlaege"):
             if isinstance(getattr(self, name, None), list):
                 setattr(self, name, [])
         if isinstance(self.__dict__.get("_bot_geraeusche"), list):
@@ -3435,6 +3453,9 @@ class Testmodus(Gefecht):
         g_ = getattr(h, "g", None)
         if g_ is not None and h.__dict__.get("_schreck_bis", 0.0) > g_.welt.zeit:
             zustand += " DREHT SICH UM"
+        # Brennt er (seit 0.34.220, brennen.py)?
+        if h.k.__dict__.get("brand_rest", 0.0) > 0.0:
+            zustand += " BRENNT"
         return zustand
 
     def aktion_text(self, w) -> str:

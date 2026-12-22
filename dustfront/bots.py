@@ -4006,6 +4006,11 @@ class BotHirn(Taktik):
         for g in getattr(welt, "gas", ()):
             if g.lebt and g.ebene == k.ebene:
                 raus.append((pygame.Vector2(g.pos), g.radius + rand))
+        # Ein angekuendigter Atomschlag (seit 0.34.220, schlaege.py): den roten
+        # Kreis sieht jeder, und jeder laeuft hinaus - auch die eigene Seite.
+        for a_ in getattr(self.g, "atomschlaege", ()):
+            if not a_.gezuendet:
+                raus.append((pygame.Vector2(a_.pos), K.ATOMSCHLAG["radius"] + rand * 3))
         if self.geblendet > 0.0:
             self._flaechen = list(raus)
             return raus                  # was fliegt und liegt, sieht er nicht

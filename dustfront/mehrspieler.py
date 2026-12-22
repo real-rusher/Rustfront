@@ -57,6 +57,7 @@ from . import bestenliste
 from . import config as K
 from . import plattform
 from . import ablage
+from . import schlaege
 from .anzeige import RAND_OBEN, RAND_UNTEN, Anzeige
 from . import konto as konto_modul
 from . import netz
@@ -830,7 +831,7 @@ class KampfGegner(Gegner):
         draht = getattr(self, "draht_rest", 0.0) > 0.0
         stand = pygame.Vector2(self.pos) if self.fest_rest > 0.0 or draht else None
         vorher = self.welt.held
-        self.welt.held = self._ziel_waehlen(dt)
+        self.welt.held = self._fahrzeug_statt(self._ziel_waehlen(dt))
         try:
             super().schritt(dt)
         finally:
@@ -845,6 +846,22 @@ class KampfGegner(Gegner):
         self._haenger_pruefen(dt)
         if getattr(self._gefecht, "in_lobby", False):
             self._gefecht._im_gehege_halten(self)
+
+    @staticmethod
+    def _fahrzeug_statt(ziel):
+        """Sitzt das Ziel in einem Fahrzeug, greift er das Fahrzeug an (seit
+        0.34.220, gewuenscht: "Monster sollen auch Spieler in Fahrzeugen
+        angreifen koennen"). Vorher lief er hin und schlug auf einen, der im
+        Wagen keinen Schaden nimmt. Ein Flieger in der Luft ist ausser
+        Reichweite - dann jagt er ihn nicht."""
+        if ziel is None or not getattr(ziel, "im_fahrzeug", False):
+            return ziel
+        wagen = getattr(ziel, "fahrzeug", None) or getattr(ziel, "mitfahrt", None)
+        if wagen is None or not getattr(wagen, "lebt", False) or getattr(wagen, "kaputt", False):
+            return ziel
+        if getattr(wagen, "in_der_luft", False):
+            return None
+        return wagen
 
     # ---- Die Zielpuppe ---------------------------------------------------
     def _puppe_schritt(self, dt: float) -> None:
@@ -6689,7 +6706,9 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                 "fz": k.im_fahrzeug,
                 # Zustaende (seit 0.34.66): betaeubt, gefroren, fest.
                 "zs": [round(k.betaeubt_rest, 1), round(k.gefroren_rest, 1),
-                       round(k.fest_rest, 1)],
+                       round(k.fest_rest, 1),
+                       # Brennt er (seit 0.34.220, brennen.py)?
+                       round(k.__dict__.get("brand_rest", 0.0), 1)],
                 # Wie weit Spule oder Kettenblitz geladen sind (seit 0.34.68).
                 "ld": round(k.ladung, 2),
                 # Eigene Treffer und Erledigte, als Zaehler - daraus macht
@@ -6767,7 +6786,9 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                 gegner.append([round(w.pos.x, 1), round(w.pos.y, 1),
                                round(w.winkel, 1), w.ebene, w.art,
                                round(max(0.0, w.leben) / w.max_leben, 2),
-                               w.kennung, round(w.f_vorlauf, 2)])
+                               w.kennung, round(w.f_vorlauf, 2),
+                               # Brennt er (seit 0.34.220)? Fuer die Flammen beim Gast.
+                               1 if w.__dict__.get("brand_rest", 0.0) > 0.0 else 0])
                 continue
             if isinstance(w, KampfBeute):
                 beute.append([round(w.pos.x, 1), round(w.pos.y, 1),
@@ -7111,6 +7132,10 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         # Der Gast simuliert nichts, seine Rueckmeldungen muessen aber
         # trotzdem laufen: Staubringe und Aufschriften altern hier.
         self.welt.effekte_schritt(dt)
+        # Flammen an brennenden Gegnern (seit 0.34.220): die kennt der Gast nur als Liste.
+        if self.__dict__.get("_fremde_brennen"):
+            from . import brennen
+            brennen.fremde_bild(self.welt, dt, self._fremde_brennen)
         for b in self.fahrzeuge:
             b.staub_gast(dt)
         self._aufsetzen_erkennen()
@@ -7406,10 +7431,12 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             except (TypeError, ValueError):
                 k.ladung = 0.0
             zs = eintrag.get("zs")
-            if isinstance(zs, list) and len(zs) == 3:
+            if isinstance(zs, list) and len(zs) in (3, 4):
                 try:
                     k.betaeubt_rest, k.gefroren_rest, k.fest_rest = (
-                        max(0.0, float(z)) for z in zs)
+                        max(0.0, float(z)) for z in zs[:3])
+                    # Brennt er (seit 0.34.220)? Die Flammen legt der Gast selbst an.
+                    k.brand_rest = max(0.0, float(zs[3])) if len(zs) > 3 else 0.0
                 except (TypeError, ValueError):
                     pass
             # Auch vom Gastgeber nur, was es gibt - ein unbekannter Name
@@ -7531,6 +7558,8 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         """
         vorher = {e[6]: e for e in self._fremde_gegner if len(e) > 6}
         raus = []
+        # Brennende Gegner (seit 0.34.220): nur fuer die Flammen im Bild.
+        self._fremde_brennen = []
         for e in eintraege:
             if not isinstance(e, (list, tuple)) or len(e) < 6:
                 continue
@@ -7543,6 +7572,8 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                 # Gegner steht trotzdem da.
                 kennung = int(e[6]) if len(e) > 6 else 0
                 vorlauf = float(e[7]) if len(e) > 7 else 0.0
+                if len(e) > 8 and e[8]:
+                    self._fremde_brennen.append((x, y, ebene, 12.0))
             except (TypeError, ValueError):
                 continue
             alt = vorher.get(kennung) if kennung else None
@@ -8925,6 +8956,8 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             self.ueberfluege_zeichnen(ziel)
             self.abwuerfe_zeichnen(ziel, misch)
             self.napalm_bomben_zeichnen(ziel)       # seit 0.34.130
+            schlaege.zeichnen(self, ziel)           # Heilfeld, Atomschlag (seit 0.34.220)
+        schlaege.blitz_zeichnen(self, ziel)         # der Blitz des Atomschlags (seit 0.34.220)
         # Ziellinie und Streukegel nicht, solange man ein Medkit anlegt:
         # dann schiesst man nicht, und eine Linie saehe aus, als ob.
         if not self.__dict__.get("_zielhilfen_spaeter"):

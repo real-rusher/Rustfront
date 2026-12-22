@@ -27,6 +27,7 @@ import pygame
 
 from . import config as K
 from . import effekte as effekte_modul
+from . import brennen as brennen_modul
 
 # Zeichen -> Kachel. Alles, was hier nicht steht, wird zu Boden.
 ZEICHEN = {
@@ -993,6 +994,8 @@ class Welt:
             a[4] -= dt
         if any(a[4] <= 0 for a in self.aufschriften):
             self.aufschriften = [a for a in self.aufschriften if a[4] > 0]
+        # Flammen an brennenden Figuren (seit 0.34.220) - beim Gast auch.
+        brennen_modul.bild_schritt(self, dt)
         for p in self.partikel:
             p.schritt(dt)
         if any(not p.lebt for p in self.partikel):
@@ -1155,10 +1158,13 @@ class Welt:
             from . import zerstoerung
             for b in self.feuer:
                 if b.lebt:
-                    zerstoerung.waermen(self, b.pos, b.ebene, dt, b.radius + 4.0)
+                    zerstoerung.waermen(self, b.pos, b.ebene, dt, b.radius + 4.0,
+                                        ohne_gestruepp=b.kachelbrand)
         if self.brennt:
             from . import zerstoerung
             zerstoerung.brand_schritt(self, dt)
+        # Brennende Wesen (seit 0.34.220): nachbrennen, loeschen, Kisten waermen.
+        brennen_modul.schritt(self, dt)
         if any(not b.lebt for b in self.feuer):
             self.feuer = [b for b in self.feuer if b.lebt]
         for n in self.naegel:

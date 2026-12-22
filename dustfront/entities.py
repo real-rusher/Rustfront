@@ -437,8 +437,12 @@ def schaden_an(ziel, menge, schub=None, von=None, art=None, herkunft=None,
         m *= getattr(getattr(ziel, "fahrer", None), "fahrzeug_schutz", 1.0)
         ziel.schaden(m, schub, von, art=art, herkunft=herkunft)
     else:
-        if art == "feuer":
+        if art in ("feuer", "brand"):
             menge *= getattr(ziel, "feuer_schutz", 1.0)   # Flammentrupp (0.34.73)
+        if art == "feuer":
+            # Wer Feuer abbekommt, faengt selbst Feuer (seit 0.34.220, brennen.py).
+            from . import brennen
+            brennen.anzuenden(ziel, von)
         if getattr(ziel, "schild", False):
             # Was durchs Schild geht (seit 0.34.86, K.SCHILD "durchschlag").
             s = K.SCHILD
@@ -707,9 +711,16 @@ class Geschoss(Wesen):
         """Vom Fass (Metall) prallt eine Kugel manchmal ab, mit Klang (seit
         0.34.170, K.ZERSTOERUNG fass_abprall). Ob, haengt am Treffpunkt -
         so prallt sie beim Gast, der die Kugel mitrechnet, genauso ab."""
-        if kachel != K.KISTE or type(self) is not Geschoss or self._fass_einmal:
-            return False
         Z = K.ZERSTOERUNG
+        # Seit 0.34.220 auch an Mauer und Fels (K.ZERSTOERUNG stein_*).
+        if kachel == K.KISTE:
+            anteil, winkel, klang = Z["fass_abprall"], Z["fass_winkel"], "metall_abprall"
+        elif kachel in (K.WAND, K.FELS):
+            anteil, winkel, klang = Z["stein_abprall"], Z["stein_winkel"], ""
+        else:
+            return False
+        if type(self) is not Geschoss or self._fass_einmal:
+            return False
         # Nur ein Streifschuss prallt ab (flacher als `fass_winkel` zur
         # Oberflaeche); wer das Fass mitten trifft, bleibt stecken.
         # Der Treffpunkt, nicht self.pos: die Kugel ist schon zurueckgesetzt
@@ -720,10 +731,10 @@ class Geschoss(Wesen):
         if normal.length_squared() < 1.0 or self.tempo.length_squared() < 1.0:
             return False
         flach = 90.0 - abs(pygame.Vector2(self.tempo).normalize().angle_to(-normal.normalize()))
-        if abs((flach + 180.0) % 360.0 - 180.0) > Z["fass_winkel"]:
+        if abs((flach + 180.0) % 360.0 - 180.0) > winkel:
             return False
         los = (int(self.pos.x * 7.0) + int(self.pos.y * 13.0)) % 100
-        if los >= int(Z["fass_abprall"] * 100):
+        if los >= int(anteil * 100):
             return False
         self._fass_einmal = True
         self.abprall, faktor = 1, self.abprall_faktor
@@ -731,7 +742,12 @@ class Geschoss(Wesen):
         Geschoss._abprallen(self, teil)
         self.abprall_faktor = faktor
         self.rest = min(self.rest, Z["fass_abprall_weite"])
-        self.welt.klang("metall_abprall", 0.5, pygame.Vector2(self.pos), self.ebene)
+        if klang:
+            self.welt.klang(klang, 0.5, pygame.Vector2(self.pos), self.ebene)
+        else:
+            # Stein: Funken und ein wenig Staub statt Blechklang.
+            wolke(self.welt, pygame.Vector2(self.pos), 5, 150, 0.18, (240, 214, 160), self.ebene,
+                  1, "funke", 50.0, self.winkel)
         return True
 
     def _gelaende_pruefen(self) -> None:
@@ -1923,7 +1939,7 @@ class Brandflaeche:
 
     __slots__ = ("pos", "ebene", "radius", "dauer", "alter", "lebt",
                  "kennung", "von", "verschont", "_saat", "_feld",
-                 "_funkenrest", "napalm", "_rauchrest")
+                 "_funkenrest", "napalm", "_rauchrest", "kachelbrand")
 
     _naechste_kennung = 0
 
@@ -1936,6 +1952,10 @@ class Brandflaeche:
         # napalm_*), mehr Funken und schwarzer Rauch.
         self.napalm = bool(napalm)
         self._rauchrest = 0.0
+        # Brennt hier eine Kachel (Kiste, Kaktus, Gestruepp; seit 0.34.220)?
+        # Dann zuendet es kein Gestruepp an - sonst liefe ein Feuer durch
+        # ganze Felder davon (Flusstal: Tausende Kacheln).
+        self.kachelbrand = False
         self.pos = pygame.Vector2(pos)
         self.ebene = int(ebene)
         self.radius = float(f["radius"] if radius is None else radius)
@@ -4623,7 +4643,11 @@ class Gegner(Wesen):
         schub = ziel.pos - self.pos
         if schub.length_squared() > 0.01:
             schub = schub.normalize() * 150
-        schaden_an(ziel, self.daten["schaden"], schub, self, "nahkampf", self.pos)
+        # Ein Wagen (seit 0.34.220, Monster greifen Leute im Fahrzeug an):
+        # Klauen und Gewicht wirken wie Rammen - als Nahkampf kratzten sie am
+        # Buggy kaum (gemessen 3 Leben in 6 s).
+        art = "ramm" if getattr(ziel, "ist_fahrzeug", False) else "nahkampf"
+        schaden_an(ziel, self.daten["schaden"], schub, self, art, self.pos)
         wolke(self.welt, (self.pos + ziel.pos) / 2, 5, 150, 0.2, K.C_ORANGE,
               self.ebene, 1, "funke")
 
