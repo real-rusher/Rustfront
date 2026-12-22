@@ -31614,6 +31614,30 @@ pruef("... sie schaltet das Lauftempo weiter (100 -> 115 %)", abs(_tm221.welt.la
       str(_tm221.welt.lauf_faktor))
 _tm221.verlassen()
 
+
+print("\n-- 0.34.222: Hoellenkapsel ohne Ruckler")
+from dustfront import art_kapsel as _ak222
+_ak222._MERK.clear()
+_d222, _h222 = int(K.ABSPRUNG["laenge"]), int(K.ABSPRUNG["hoehe"])
+_ak222._FALL_BAU["zeit"] = None
+_a222 = _ak222._fall_zylinder(_d222, _h222, 0, False, 0.0, 5.0)
+_vor222 = len(_ak222._MERK)
+_b222 = _ak222._fall_zylinder(_d222, _h222, 0, False, 90.0, 5.0)
+pruef("Hoechstens ein neues Kapselbild je Bild (sonst ein schon gebautes)",
+      len(_ak222._MERK) == _vor222 and _b222 is _a222, "%d -> %d Bilder" % (_vor222, len(_ak222._MERK)))
+_c222 = _ak222._fall_zylinder(_d222, _h222, 0, False, 90.0, 5.1)
+pruef("... im naechsten Bild kommt das richtige", _c222 is not _a222)
+_ak222._MERK.clear()
+_ak222.fall_vorbauen((0,))
+_zahl222 = len(_ak222._MERK)
+_ak222._FALL_BAU["zeit"] = None
+for _i222 in range(40):
+    _ak222._fall_zylinder(_d222, _h222, 0, _i222 % 2 == 0, _i222 * 9.3, 7.0 + _i222)
+pruef("Nach dem Vorbauen baut der Fall kein Bild mehr", len(_ak222._MERK) == _zahl222,
+      "%d -> %d" % (_zahl222, len(_ak222._MERK)))
+pruef("Die Viertel zum Aufsprengen sind mit vorgebaut",
+      all(("zyl", _d222, _h222, 0, False, 0.0, _t) in _ak222._MERK for _t in range(4)))
+
 print()
 print("FEHLER:", fails or "keine")
 pygame.quit()

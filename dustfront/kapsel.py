@@ -251,7 +251,10 @@ def fx_zeichnen(ziel, f, x: float, y: float) -> None:
         ziel.blit(sch, (int(x - sch.get_width() / 2 + 2), int(y - sch.get_height() / 2 + 3)))
         if person:
             # Stehend mit Hoehe (seit 0.34.183, art_kapsel.zylinder_zeichnen).
-            ak.zylinder_zeichnen(ziel, x, y, d, int(K.ABSPRUNG["hoehe"]), team, licht, f.winkel)
+            # Das Nachfedern als Versatz nach oben statt groesser (seit
+            # 0.34.222): jede Groesse war ein neues Bild, gebaut im Einschlag.
+            ak.zylinder_zeichnen(ziel, x, y - 2 * max(0.0, sack) * 2, laenge, int(K.ABSPRUNG["hoehe"]),
+                                 team, licht, ak._fall_winkel(f.winkel))
         else:
             s = zu_bild(d, team, licht, f.winkel)
             ziel.blit(s, (int(round(x - s.get_width() / 2)), int(round(y - s.get_height() / 2))))

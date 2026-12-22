@@ -586,6 +586,12 @@ class App:
             # Hintergrund, ohne Fenster (Tests) nie.
             from . import musik
             musik.MUSIK.starten()
+            # Die Bilder der fallenden Hoellenkapsel (seit 0.34.222): vorher
+            # baute der erste Absprung jedes einzeln, mitten im Fall.
+            import threading
+            from . import art_kapsel
+            threading.Thread(target=art_kapsel.fall_vorbauen, name="kapselbilder",
+                             daemon=True).start()
         self.klaenge.lautstaerke_setzen(self.opt["ton_gesamt"] / 100.0,
                                         self.opt["ton_effekte"] / 100.0)
         self.eingabe = Eingabe(self.opt.tastentabelle())

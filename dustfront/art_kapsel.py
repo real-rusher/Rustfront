@@ -604,9 +604,12 @@ def fall(ziel, boden, anteil: float, laenge: int, team: int, winkel: float, zeit
     dreh = winkel + zeit * K.ABSPRUNG["drall"] * (0.3 + 0.7 * a)
     if person:
         # Stehend, mit Hoehe (zylinder_zeichnen): der Fuss mit dem Hitzeschild
-        # unten in der Glut, der Deckel mit dem Licht oben.
+        # unten in der Glut, der Deckel mit dem Licht oben. Der Winkel in
+        # groben Stufen und hoechstens ein neues Bild je Bild (seit 0.34.222).
         hoch = int(K.ABSPRUNG["hoehe"])
-        zylinder_zeichnen(ziel, px, py, d, hoch, team, licht, dreh)
+        s = _fall_zylinder(d, hoch, team, licht, dreh, zeit)
+        n = s.get_width()
+        ziel.blit(s, (int(round(px - n / 2)), int(round(py - (n // 2) - hoch))))
         py -= hoch
     else:
         s = rumpf(d, team, licht, dreh)
@@ -806,6 +809,54 @@ def zylinder(d: int, hoch: int, team: int, licht: bool, winkel: float = 0.0, tei
     hoch = max(0, int(hoch))
     w = _stufe(winkel)
     return _merk(("zyl", d, hoch, team, licht, w, teil), lambda: _zylinder_roh(d, hoch, team, licht, w, teil))
+
+
+_FALL_BAU = {"zeit": None}
+
+
+def _fall_winkel(dreh: float) -> float:
+    st = K.ABSPRUNG["fall_stufe"]
+    return _stufe((round(float(dreh) / st) * st) % 360.0)
+
+
+def _fall_zylinder(d: int, hoch: int, team: int, licht: bool, dreh: float, zeit: float):
+    """Das Bild einer fallenden Kapsel (seit 0.34.222). Fehlt es noch und wurde
+    in diesem Bild (gleiche `zeit`) schon eines gebaut, nimmt es das naechste
+    schon gebaute Bild derselben Kapsel - lieber kurz der falsche Winkel als
+    ein Ruckler; im naechsten Bild kommt das richtige."""
+    d = max(12, int(d))
+    hoch = max(0, int(hoch))
+    w = _fall_winkel(dreh)
+    schluessel = ("zyl", d, hoch, team, licht, w, None)
+    s = _MERK.get(schluessel)
+    if s is not None:
+        return s
+    if _FALL_BAU["zeit"] == zeit:
+        st = K.ABSPRUNG["fall_stufe"]
+        for i in range(1, int(360 / st) // 2 + 1):
+            for v in (w + i * st, w - i * st):
+                s = _MERK.get(("zyl", d, hoch, team, licht, _stufe(v % 360.0), None))
+                if s is None:
+                    s = _MERK.get(("zyl", d, hoch, team, not licht, _stufe(v % 360.0), None))
+                if s is not None:
+                    return s
+    _FALL_BAU["zeit"] = zeit
+    return zylinder(d, hoch, team, licht, w)
+
+
+def fall_vorbauen(teams=(-1, 0, 1)) -> None:
+    """Alle Bilder einer fallenden Menschenkapsel fuer diese Seiten bauen -
+    im Faden aus dem Hauptmenue (core.App), damit der erste Absprung nicht
+    ruckelt (seit 0.34.222). Gemessen rund 35 ms je Bild, 40 je Seite."""
+    d = int(K.ABSPRUNG["laenge"])
+    hoch = int(K.ABSPRUNG["hoehe"])
+    st = K.ABSPRUNG["fall_stufe"]
+    for team in teams:
+        for i in range(int(round(360.0 / st))):
+            for licht in (False, True):
+                zylinder(d, hoch, team, licht, _fall_winkel(i * st))
+        for teil in range(4):
+            zylinder(d, hoch, team, False, 0.0, teil)     # die Viertel beim Aufsprengen
 
 
 def zylinder_zeichnen(ziel, x: float, y: float, d: int, hoch: int, team: int, licht: bool,

@@ -1753,6 +1753,12 @@ ABSPRUNG = dict(
     # Aussehen (art_kapsel.hoellenkapsel): immer gleich gross (vorher schrumpfte
     # sie zum Boden hin - gemeldet "wtf?"), so schnell dreht sie sich im Fall.
     drall=40.0,
+    # Im Fall nur alle `fall_stufe` Grad ein eigenes Bild (seit 0.34.222,
+    # gewuenscht "Hellpods-Lag reparieren"): jedes neue kostete gemessen 30 bis
+    # 60 ms, und mit 6 Grad baute jede Kapsel im Fall rund 15 davon - mit
+    # mehreren Kapseln zugleich ruckelte das Bild. 18 Grad sieht beim Drehen
+    # genauso aus; die Bilder baut ein Faden schon im Hauptmenue.
+    fall_stufe=18.0,
     # Waehrend des eigenen Falls zoomt das Bild so weit hinaus (man sieht, wohin
     # man lenken kann) und zum Einschlag wieder zurueck.
     zoom=1.5,
