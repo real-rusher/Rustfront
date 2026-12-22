@@ -2471,7 +2471,7 @@ class Testmodus(Gefecht):
     MENUE = pygame.Rect(92, 12, 456, 336)
     MENUE_BEREICHE = (
         ("SPIEL", ("karte", "match", "match_bots", "neu", "respawn", "wieder", "heilen", "einstellungen", "hauptmenue")),
-        ("ZEIT / ANSICHT", ("zeit", "faktor", "flug", "info", "sauber", "runde", "karte_alles",
+        ("ZEIT / ANSICHT", ("zeit", "faktor", "lauftempo", "flug", "info", "sauber", "runde", "karte_alles",
                             "nebel", "fernglas", "wasser", "ruecken", "bildrate", "blend", "ruckeln")),
         ("GOTT", ("gott:",)),
         ("KI DER BOTS", ("ki", "ki_daten", "erzwingen", "innen", "verwundete", "sprint", "denktakt", "fliehen",
