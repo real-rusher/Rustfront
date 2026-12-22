@@ -15095,8 +15095,8 @@ if _kl114.ok:
         def play(self, s):
             _gespielt114.append((self.v, s))
 
-    _finde114 = pygame.mixer.find_channel
-    pygame.mixer.find_channel = lambda force=False: _Kanal114()
+    # Seit 0.34.223 waehlt Klaenge den Kanal selbst (die Musik behaelt ihre).
+    _kl114._kanal_waehlen = lambda: _Kanal114()
     _s114 = _kl114.klang("schuss_sturm")[0]
     try:
         _kl114.versatz = 0.05
@@ -15105,7 +15105,7 @@ if _kl114.ok:
         _kl114._abspielen(_s114, 0.7)
         _kl114._abspielen(_s114, 0.2)
     finally:
-        pygame.mixer.find_channel = _finde114
+        del _kl114._kanal_waehlen
         _kl114.versatz = 0.0
     (_l1_114, _v1_114), (_l2_114, _v2_114), (_l3_114, _v3_114) = _gespielt114
     _rate114, _form114, _kan114 = pygame.mixer.get_init()
