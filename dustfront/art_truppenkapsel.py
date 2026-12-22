@@ -894,6 +894,48 @@ def bild(team: int, phi: float, schicht: str = "alles", dx: float = 0.0, dy: flo
     return b
 
 
+# Mehrere Kapseln zugleich (seit 0.34.223, gewuenscht "Hellpods-Lag reparieren"):
+# ein neues Bild kostet 1,5 bis 2 ms, und im Fall oder beim Laufen braucht jede
+# Kapsel fast in jedem Bild eines. Darum erneuern sie sich reihum, zusammen
+# hoechstens zwei je Bild; bis sie dran ist, zeigt eine Kapsel ihr letztes Bild.
+# Der Blickwinkel haengt dabei ein paar Bilder nach, das sieht man nicht.
+_STAND: dict = {}             # (wer, Schicht) -> [Bild, Runde des Baus, zuletzt gezeigt]
+_RUNDE = {"nr": 0, "gesehen": set(), "zahl": 0, "gebaut": 0}
+JE_BILD = 2                   # so viele neue Bilder je Bild, alle Kapseln zusammen
+
+
+def bild_reihum(wer, team: int, phi: float, schicht: str, dx: float, dy: float, s: float,
+                auge: float | None) -> tuple:
+    """Wie `bild`, aber fuer die Kapsel `wer` nicht oefter neu als noetig."""
+    if wer is None:
+        return bild(team, phi, schicht, dx, dy, s, auge)
+    r = _RUNDE
+    ich = (wer, schicht)
+    if ich in r["gesehen"]:
+        # Sie war in dieser Runde schon dran: ein neues Bild beginnt.
+        r["nr"] += 1
+        r["zahl"] = len(r["gesehen"])
+        r["gesehen"], r["gebaut"] = set(), 0
+        if len(_STAND) > 64:
+            for alt in [k for k, v in _STAND.items() if r["nr"] - v[2] > 600]:
+                del _STAND[alt]
+    r["gesehen"].add(ich)
+    stand = _STAND.get(ich)
+    if stand is not None:
+        stand[2] = r["nr"]
+        # Aufgerundet: abgerundet waeren bei drei Kapseln immer dieselben zwei
+        # dran, und die dritte behielte ihr Bild von ganz oben.
+        if r["gebaut"] >= JE_BILD or r["nr"] - stand[1] < -(-r["zahl"] // JE_BILD):
+            return stand[0]
+    b = bild(team, phi, schicht, dx, dy, s, auge)
+    if stand is None:
+        _STAND[ich] = [b, r["nr"], r["nr"]]
+    elif b is not stand[0]:
+        stand[0], stand[1] = b, r["nr"]
+        r["gebaut"] += 1
+    return b
+
+
 _SCHATTEN: dict = {}
 
 
@@ -938,7 +980,7 @@ def kuppel_punkt(dx: float, dy: float, s: float = 1.0, auge: float | None = None
 
 
 def zeichnen(ziel, x: float, y: float, team: int, t: float, schicht: str, zeit: float,
-             deck: int = 255, s: float = 1.0, auge: float | None = None) -> None:
+             deck: int = 255, s: float = 1.0, auge: float | None = None, wer=None) -> None:
     """Die stehende Kapsel `t` Sekunden nach dem Einschlag, ihr Fusspunkt bei
     (x, y) auf `ziel` (die Flaeche, auf die die Welt gezeichnet wird; ihre
     Mitte ist die Bildmitte, ueber der das Auge steht). `schicht`: "boden"
@@ -956,7 +998,7 @@ def zeichnen(ziel, x: float, y: float, team: int, t: float, schicht: str, zeit: 
         welche = "boden"
     else:
         welche = "oben" if offen else "alles"
-    b, (ox, oy) = bild(team, phi, welche, dx, dy, s, auge)
+    b, (ox, oy) = bild_reihum(wer, team, phi, welche, dx, dy, s, auge)
     if deck < 255:
         b.set_alpha(deck)
     ziel.blit(b, (int(round(x - ox)), int(round(y - oy))))
@@ -978,7 +1020,49 @@ def massstab_im_fall(anteil: float) -> float:
     return 1.0 + TK["perspektive"] * a ** 1.15
 
 
+# Der Glutsaum, vorgebaut (seit 0.34.223): je Groesse und Hitze `_GLUT_PHASEN`
+# Bilder, die der Reihe nach flackern. Vorher wuerfelte ihn jede Kapsel in jedem
+# Bild Punkt fuer Punkt neu (1 bis 3 ms).
+_GLUT_BILDER: dict = {}
+_GLUT_PHASEN = 12
+_GLUT_MASS = (1.0, 1.6, 2.3)
+_GLUT_HITZE = (0.45, 0.7, 0.95)
+
+
+def _glut_bild(mass: float, hitze: float, phase: int):
+    schluessel = (mass, hitze, phase)
+    s = _GLUT_BILDER.get(schluessel)
+    if s is None:
+        s = _GLUT_BILDER[schluessel] = _glut_malen((_M["R"] + 0.6) * mass, hitze, phase / 30.0)
+    return s
+
+
+def vorbauen() -> None:
+    """Alle Glutbilder und die festen Teile beider Farben, im Faden beim Start
+    des Spiels (core.App)."""
+    for team in (0, 1):
+        _feste_teile(team)
+        _luken(team, _stufe_phi(_M["phi_zu"]))
+    for mass in _GLUT_MASS:
+        for hitze in _GLUT_HITZE:
+            for phase in range(_GLUT_PHASEN):
+                _glut_bild(mass, hitze, phase)
+
+
 def _glutrand(ziel, px: float, py: float, r: float, hitze: float, zeit: float) -> None:
+    """Den Glutsaum mit Radius `r` um (px, py): das naechste vorgebaute Bild,
+    auf die Groesse gezogen."""
+    grund = _M["R"] + 0.6
+    mass = min(_GLUT_MASS, key=lambda m: abs(m * grund - r))
+    heiss = min(_GLUT_HITZE, key=lambda h: abs(h - hitze))
+    s = _glut_bild(mass, heiss, int(zeit * 30) % _GLUT_PHASEN)
+    n = int(round(s.get_width() * r / (mass * grund)))
+    if n != s.get_width():
+        s = pygame.transform.scale(s, (n, n))
+    ziel.blit(s, (int(px - n / 2.0), int(py - n / 2.0)), special_flags=pygame.BLEND_RGB_ADD)
+
+
+def _glut_malen(r: float, hitze: float, zeit: float):
     """Die Glut, die unter der Grundplatte hervorschlaegt: ein unruhiger Saum
     rund um das Sechseck, innen weiss, aussen rot."""
     n = int(r * 3.4) + 6
@@ -997,11 +1081,11 @@ def _glutrand(ziel, px: float, py: float, r: float, hitze: float, zeit: float) -
             farbe = AK.GLUT[min(4, j + (1 if rnd.random() < 0.4 else 0))]
             k = hitze * (1.0 - 0.25 * j)
             s.fill(tuple(int(c * k) for c in farbe), (int(m + math.cos(w) * rr), int(m + math.sin(w) * rr), 2, 2))
-    ziel.blit(s, (int(px - m), int(py - m)), special_flags=pygame.BLEND_RGB_ADD)
+    return s
 
 
 def fall(ziel, boden, anteil: float, team: int, zeit: float, alter: float = 0.0, eigen: bool = False,
-         auge: float | None = None) -> None:
+         auge: float | None = None, wer=None) -> None:
     """Die fallende Truppenkapsel ueber `boden` (Bildpunkt ihrer Stelle am
     Boden), `anteil` 1 = ganz oben, 0 = am Boden. Sie faellt mit der
     Grundplatte voran: darunter Glut, hinter ihr Rauch; am Boden Schatten,
@@ -1046,7 +1130,7 @@ def fall(ziel, boden, anteil: float, team: int, zeit: float, alter: float = 0.0,
         ziel.blit(g, (int(px - g.get_width() / 2), int(py - g.get_height() / 2)), special_flags=pygame.BLEND_RGB_ADD)
     _glutrand(ziel, px, py, (R + 0.6) * s, hitze, zeit)
     cx, cy = ziel.get_width() / 2.0, ziel.get_height() / 2.0
-    b, (ox, oy) = bild(team, _M["phi_zu"], "alles", px - cx, py - cy, s, auge)
+    b, (ox, oy) = bild_reihum(wer, team, _M["phi_zu"], "alles", px - cx, py - cy, s, auge)
     ziel.blit(b, (int(round(px - ox)), int(round(py - oy))))
     rand = AK._schein(int(R * s * 0.95), AK.GLUT[1], int(80 * hitze * nah))
     ziel.blit(rand, (int(px - rand.get_width() / 2), int(py - rand.get_height() / 2)), special_flags=pygame.BLEND_RGB_ADD)

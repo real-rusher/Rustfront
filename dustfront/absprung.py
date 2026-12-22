@@ -463,15 +463,22 @@ class AbsprungTeil:
         r = int(A["lenk_weite"])
         an = rest > A["lenk_aus"]
         farbe = kapsel_modul.teamfarbe(self.ich.team) if an else (140, 130, 120)
-        deck = 90 if an else 45
-        s = pygame.Surface((r * 2 + 4, r * 2 + 4), pygame.SRCALPHA)
+        deck = (90 if an else 45) / 255.0
+        mx, my = int(mitte[0]), int(mitte[1])
+        rahmen = ziel.get_rect()
         teile = 48
+        # Jeder Strich gleich mit dem Boden darunter gemischt (seit 0.34.223) -
+        # vorher ging der Kreis je Bild ueber eine neue Flaeche von 884 x 884.
         for i in range(teile):
             w0 = math.radians(i * 360.0 / teile + zeit * 4.0)
             w1 = w0 + math.radians(360.0 / teile * 0.55)
-            pygame.draw.line(s, farbe + (deck,), (r + 2 + r * math.cos(w0), r + 2 + r * math.sin(w0)),
-                             (r + 2 + r * math.cos(w1), r + 2 + r * math.sin(w1)), 1)
-        ziel.blit(s, (int(mitte[0]) - r - 2, int(mitte[1]) - r - 2))
+            a = (mx + r * math.cos(w0), my + r * math.sin(w0))
+            b = (mx + r * math.cos(w1), my + r * math.sin(w1))
+            punkt = (int((a[0] + b[0]) / 2), int((a[1] + b[1]) / 2))
+            if not rahmen.collidepoint(punkt):
+                continue
+            boden = ziel.get_at(punkt)
+            pygame.draw.line(ziel, [int(boden[j] + (farbe[j] - boden[j]) * deck) for j in range(3)], a, b, 1)
 
     def absprung_zoom(self):
         """Wie weit das Bild waehrend des eigenen Falls hinauszoomt (oder None):

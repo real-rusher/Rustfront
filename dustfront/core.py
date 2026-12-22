@@ -28,6 +28,7 @@ angefasst werden muessen:
 
 from __future__ import annotations
 
+import gc
 import math
 import os
 import warnings
@@ -587,11 +588,15 @@ class App:
             from . import musik
             musik.MUSIK.starten()
             # Die Bilder der fallenden Hoellenkapsel (seit 0.34.222): vorher
-            # baute der erste Absprung jedes einzeln, mitten im Fall.
+            # baute der erste Absprung jedes einzeln, mitten im Fall. Beim
+            # zweiten Spiel im selben Lauf sind sie schon da.
             import threading
-            from . import art_kapsel
-            threading.Thread(target=art_kapsel.fall_vorbauen, name="kapselbilder",
-                             daemon=True).start()
+            from . import art_kapsel, art_truppenkapsel
+
+            def bauen():
+                art_kapsel.fall_vorbauen()
+                art_truppenkapsel.vorbauen()            # seit 0.34.223
+            threading.Thread(target=bauen, name="kapselbilder", daemon=True).start()
         self.klaenge.lautstaerke_setzen(self.opt["ton_gesamt"] / 100.0,
                                         self.opt["ton_effekte"] / 100.0)
         self.eingabe = Eingabe(self.opt.tastentabelle())
@@ -601,6 +606,7 @@ class App:
         self.fps_grenze = int(self.opt["bildrate"] or 0)
         self.debug = False
         self.zeitlupe = 0.0            # Restsekunden kurzer Verlangsamung
+        self.speicher_bald = False     # ein Gefecht hat begonnen, siehe _speicher_ordnen
         self._rest = 0.0
         self.fps = 0.0
         # Das Konto. Es haengt an der App und nicht an einer Szene: eine
@@ -1049,6 +1055,8 @@ class App:
             self.ereignisse()
             if not self.laeuft or not self.stapel:
                 break
+            if self.speicher_bald:
+                self._speicher_ordnen()
 
             # Das Konto laeuft mit der echten Zeit, nicht mit dem festen
             # Schritt: es simuliert nichts, es holt nur Antworten ab.
@@ -1070,13 +1078,29 @@ class App:
                 self.touch.zeichnen(self.flaeche)
             self.ausgeben()
             plattform.tastatur_abgleichen()
+        gc.unfreeze()                  # siehe _speicher_ordnen
         if not self.laeuft:
             self._fenster_zu()
         self.klaenge.stille()
         if beenden:
+            from . import musik
+            musik.MUSIK.anhalten()
             self.klaenge.werkstatt_anhalten()
             self.gpu_freigeben()
             pygame.quit()
+
+    def _speicher_ordnen(self) -> None:
+        """Einmal zu Beginn eines Gefechts (seit 0.34.223): Muell wegraeumen
+        und alles, was jetzt da ist (Karte, Bilder, Module), von Pythons
+        Speicherbereinigung ausnehmen. Sonst durchsucht sie das alles mitten im
+        Kampf immer wieder - gemessen 44 ms Stillstand, meist genau dann, wenn
+        viel Neues entsteht. `unfreeze` zuerst, damit die Welt der letzten Runde
+        frei wird."""
+        self.speicher_bald = False
+        gc.unfreeze()
+        gc.collect()
+        gc.freeze()
+        self.takt_neu()
 
     def takt_neu(self) -> None:
         """Die Uhr neu stellen, nach einem langen Aufbau (seit 0.34.143):

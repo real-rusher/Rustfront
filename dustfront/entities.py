@@ -725,10 +725,23 @@ class Geschoss(Wesen):
         # Oberflaeche); wer das Fass mitten trifft, bleibt stecken.
         # Der Treffpunkt, nicht self.pos: die Kugel ist schon zurueckgesetzt
         # und steht oft in der Kachel davor.
-        T = K.TILE
-        mitte = pygame.Vector2((int(treffpunkt.x // T) + 0.5) * T, (int(treffpunkt.y // T) + 0.5) * T)
-        normal = treffpunkt - mitte
-        if normal.length_squared() < 1.0 or self.tempo.length_squared() < 1.0:
+        if self.tempo.length_squared() < 1.0:
+            return False
+        if kachel == K.KISTE:
+            # Das Fass ist rund: die Oberflaeche steht quer zur Mitte.
+            T = K.TILE
+            mitte = pygame.Vector2((int(treffpunkt.x // T) + 0.5) * T, (int(treffpunkt.y // T) + 0.5) * T)
+            normal = treffpunkt - mitte
+        else:
+            # Mauer und Fels sind gerade Flaechen (seit 0.34.223): es zaehlt
+            # die Achse, die anstoesst. Bis dahin galt auch hier die Mitte der
+            # Kachel - gemessen prallte ein 5-Grad-Streifschuss nur zu 22 %
+            # ab, einer mit 45 Grad aber zu 16 %.
+            x_stoesst, y_stoesst = self._stoss_achsen(teil)
+            if x_stoesst == y_stoesst:
+                return False                 # genau in eine Ecke: bleibt stecken
+            normal = pygame.Vector2(-self.tempo.x, 0) if x_stoesst else pygame.Vector2(0, -self.tempo.y)
+        if normal.length_squared() < 1.0:
             return False
         flach = 90.0 - abs(pygame.Vector2(self.tempo).normalize().angle_to(-normal.normalize()))
         if abs((flach + 180.0) % 360.0 - 180.0) > winkel:
@@ -780,12 +793,17 @@ class Geschoss(Wesen):
         gepanzerten Wagen, solange Durchschlag uebrig ist."""
         return self.durch > 0 and not getattr(ziel, "rechteckig", False)
 
+    def _stoss_achsen(self, teil) -> tuple:
+        """(x stoesst an, y stoesst an) fuer den naechsten Teilschritt."""
+        w = self.welt
+        return (w.schuss_halt(self.pos + pygame.Vector2(teil.x, 0), self.ebene, self.radius),
+                w.schuss_halt(self.pos + pygame.Vector2(0, teil.y), self.ebene, self.radius))
+
     def _abprallen(self, teil) -> None:
         """An der Wand gespiegelt: welche Achse stoesst an, die kehrt um.
         Mit jedem Abprall staerker (Waffenpaket, SPIEGELLASER)."""
         w = self.welt
-        x_stoesst = w.schuss_halt(self.pos + pygame.Vector2(teil.x, 0), self.ebene, self.radius)
-        y_stoesst = w.schuss_halt(self.pos + pygame.Vector2(0, teil.y), self.ebene, self.radius)
+        x_stoesst, y_stoesst = self._stoss_achsen(teil)
         if x_stoesst or not y_stoesst:
             self.tempo.x = -self.tempo.x
         if y_stoesst or not x_stoesst:
@@ -4306,7 +4324,7 @@ class Gegner(Wesen):
                 ziel = None
             elif held.ebene == self.ebene:
                 abstand = self.pos.distance_to(held.pos)
-                if abstand < d["reichweite"] + held.radius and self.schlag_rest <= 0:
+                if self.schlag_rest <= 0 and self.reicht_an(held):
                     self.schlagen(held)
                 # Ein Speier will gar nicht heran. Er haelt Abstand und
                 # spuckt - und wenn man ihn draengt, weicht er zurueck.
@@ -4640,14 +4658,23 @@ class Gegner(Wesen):
             schub = None
         super().schaden(menge, schub, von)
 
+    def reicht_an(self, ziel) -> bool:
+        """Kommt der Schlag bis zu diesem Ziel (seit 0.34.223)? Bei einem Wagen
+        zaehlt das Blech und nicht die Mitte: ein Panzer ist laenger als sein
+        Radius, und wer vor oder hinter ihm stand, traf ihn bis dahin nie."""
+        weit = self.daten["reichweite"]
+        if getattr(ziel, "ist_fahrzeug", False):
+            return ziel.beruehrt(self.pos, weit)
+        return self.pos.distance_to(ziel.pos) < weit + ziel.radius
+
     def schlagen(self, ziel) -> None:
         self.schlag_rest = self.daten["schlagtakt"]
         schub = ziel.pos - self.pos
         if schub.length_squared() > 0.01:
             schub = schub.normalize() * 150
         # Ein Wagen (seit 0.34.220, Monster greifen Leute im Fahrzeug an):
-        # Klauen und Gewicht wirken wie Rammen - als Nahkampf kratzten sie am
-        # Buggy kaum (gemessen 3 Leben in 6 s).
+        # Klauen und Gewicht wirken wie Rammen (K.PANZERUNG ramm). Als
+        # Nahkampf kaeme am Panzer nur ein Zwanzigstel an.
         art = "ramm" if getattr(ziel, "ist_fahrzeug", False) else "nahkampf"
         schaden_an(ziel, self.daten["schaden"], schub, self, art, self.pos)
         wolke(self.welt, (self.pos + ziel.pos) / 2, 5, 150, 0.2, K.C_ORANGE,

@@ -19,7 +19,9 @@ Wer brennt, waermt Holzkisten und Kakteen, an denen er vorbeilaeuft - so
 kann ein brennender Zombie eine Deckung in Brand stecken.
 
 Wer selbst Feuer legt (Brandstifter, K.BRENNEN `feuerfest`), brennt nicht.
-Der Flammentrupp (`feuer_schutz`) brennt kuerzer und schwaecher.
+Der Flammentrupp (`feuer_schutz`) brennt kuerzer und schwaecher. Wer gerade
+nicht verletzt werden kann (Einstiegsschutz, Kapsel) oder hier nicht getroffen
+werden darf (Lobby), faengt auch kein Feuer (seit 0.34.223).
 
 Zahlen in K.BRENNEN. Gerechnet beim Gastgeber (`schritt`); die Flammen im
 Bild (`bild_schritt`) legt jeder Rechner selbst an - der Gast aus dem, was
@@ -53,7 +55,10 @@ def brennbar(ziel) -> bool:
 
 def anzuenden(ziel, von=None) -> None:
     """Feuer abbekommen: `ziel` brennt jetzt (wieder) volle Zeit nach."""
-    if not brennbar(ziel):
+    if not brennbar(ziel) or getattr(ziel, "unverwundbar", 0.0) > 0.0:
+        return
+    darf = getattr(getattr(ziel, "welt", None), "darf_treffen", None)
+    if darf is not None and hasattr(ziel, "am_boden") and not darf(ziel, von):
         return
     b = K.BRENNEN
     dauer = b["dauer"] * min(1.0, float(getattr(ziel, "feuer_schutz", 1.0)))
@@ -88,8 +93,8 @@ def schritt(welt, dt: float) -> None:
         w.brand_rest = max(0.0, rest - dt)
         # Wie die Brandflaeche: der Schaden geht auf den, der das Feuer
         # gelegt hat (Wesen.schaden merkt sich den Urheber).
-        menge = b["schaden"] * min(1.0, float(getattr(w, "feuer_schutz", 1.0))) * dt
-        schaden_an(w, menge, None, w.__dict__.get("brand_von"), "brand")
+        # `feuer_schutz` rechnet schaden_an - hier noch einmal waere doppelt.
+        schaden_an(w, b["schaden"] * dt, None, w.__dict__.get("brand_von"), "brand")
         if b["waermen"] and getattr(welt, "zerstoerung_an", True):
             if zerst is None:
                 from . import zerstoerung as zerst

@@ -340,29 +340,20 @@ class Konsole:
         """Unter dem Zustand (seit 0.34.221): wie schnell er faehrt, als
         Leiste mit Strichen - und ist er fast hin, stattdessen rot blinkend
         RAUS mit der Taste zum Aussteigen. Das Tempo liest der Gast aus der
-        Bewegung zwischen zwei Bildern, weil ihm `geschw` nicht gemeldet wird."""
+        Bewegung (_tempo_messen), weil ihm `geschw` nicht gemeldet wird."""
         f = K.KONSOLE
         if b.kaputt:
             return
         self._platte(ziel, rect, KANTE)
         if anteil <= f["kritisch"]:
             an = int(jetzt * 4) % 2 == 0
-            taste = g._tastenname("nutzen")[:1] if hasattr(g, "_tastenname") else "E"
-            _text(ziel, "RAUS [%s]" % taste, rect.centerx, rect.y + 4,
+            # In der Luft landet dieselbe Taste, wenn man sie haelt.
+            _text(ziel, "%s [%s]" % ("LANDEN" if getattr(b, "in_der_luft", False) else "RAUS",
+                                     g._tastenname("nutzen") if hasattr(g, "_tastenname") else "E"),
+                  rect.centerx, rect.y + 4,
                   K.C_RED if an else _mischen(K.C_RED, K.C_CREAM, 0.4), "mitte")
             return
-        geschw = getattr(b, "geschw", None)
-        tempo = geschw.length() if geschw is not None and getattr(g, "ist_gastgeber", True) else 0.0
-        if not getattr(g, "ist_gastgeber", True) or geschw is None:
-            alt = self.__dict__.get("_tempo_alt")
-            if alt is not None and jetzt > alt[1]:
-                tempo = b.pos.distance_to(alt[0]) / (jetzt - alt[1])
-            self._tempo_alt = (pygame.Vector2(b.pos), jetzt)
-        # Weich nachziehen, sonst zittert die Leiste mit jedem Bild.
-        weich = self.__dict__.get("_tempo_weich", 0.0)
-        weich += (tempo - weich) * 0.25
-        self._tempo_weich = weich
-        teil = max(0.0, min(1.0, weich / f["tempo_skala"]))
+        teil = max(0.0, min(1.0, self._tempo_messen(g, b, jetzt) / f["tempo_skala"]))
         striche = 10
         breite = rect.w - 10
         for i in range(striche):
@@ -371,6 +362,28 @@ class Konsole:
             hoch = 4 + i // 2
             farbe = (K.C_TEAL if i < 6 else K.C_AMBER if i < 9 else K.C_RED) if voll else LEER
             pygame.draw.rect(ziel, farbe, (x, rect.bottom - 3 - hoch, max(2, breite // striche - 2), hoch))
+
+    def _tempo_messen(self, g, b, jetzt: float) -> float:
+        """Das Tempo in px/s, geglaettet. Gemessen ueber `tempo_fenster` s und
+        nicht von Bild zu Bild (seit 0.34.223): zwischen zwei Bildern liegt oft
+        kein Rechenschritt, und dann stand der Wagen scheinbar."""
+        f = K.KONSOLE
+        m = self.__dict__.get("_tempo_stand")
+        if m is None or m["wagen"] is not b or jetzt < m["zeit"]:
+            # Eingestiegen oder umgestiegen: von vorn.
+            m = self._tempo_stand = dict(wagen=b, ort=pygame.Vector2(b.pos), zeit=jetzt, roh=0.0, wert=0.0,
+                                         bild=jetzt)
+        geschw = getattr(b, "geschw", None)
+        if geschw is not None and getattr(g, "ist_gastgeber", True):
+            m["roh"] = geschw.length()
+        elif jetzt - m["zeit"] >= f["tempo_fenster"]:
+            m["roh"] = b.pos.distance_to(m["ort"]) / (jetzt - m["zeit"])
+            m["ort"], m["zeit"] = pygame.Vector2(b.pos), jetzt
+        # Nach der Uhr nachziehen, nicht je Bild - sonst haengt es an der Bildrate.
+        dt = max(0.0, min(0.5, jetzt - m["bild"]))
+        m["bild"] = jetzt
+        m["wert"] += (m["roh"] - m["wert"]) * (1.0 - 0.5 ** (dt / f["tempo_halb"]))
+        return m["wert"]
 
     def _umriss(self, g, b, farbe):
         """Das Bild des Fahrzeugs als Umriss, Nase oben, in 48 Pixeln: hell

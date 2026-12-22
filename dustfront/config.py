@@ -1545,19 +1545,17 @@ STURMLANDUNG = dict(
     bot_mast_abschlag=700.0,
 )
 
-# UEBERFALL (seit 0.34.195, ueberfall.py): die Spielart. Die Kolonne selbst
-# (Aufstellung, Formation, KI) steht in K.KOLONNE.
+# Lobby-Regel LAUFTEMPO (seit 0.34.221, gewuenscht "schnellere Geschwindigkeit"):
+# alle Figuren - Spieler und Bots - laufen um so viele Prozent schneller.
+# Fahrzeuge, Monster und Geschosse bleiben, wie sie sind.
+LAUFTEMPO = dict(wahl=(100, 115, 130, 150), vorgabe=100)
+
 # NACHSCHUB in JEDER GEGEN JEDEN (seit 0.34.216, gewuenscht: "PvP ... wo aber
 # auch das Stratagem-System verfuegbar ist ... alle gegen alle"): eine Regel
 # der Lobby fuer PVP und PVPVE. Jeder hat eigene Punkte, Abschuesse bringen
 # welche (K.SCHLACHT punkte), TAB oeffnet dieselbe Tafel wie in SCHLACHT.
 # Gesperrt ist, was an zwei Seiten haengt: Bots aus der Kapsel (wem
 # gehorchen sie?), Aufklaerung und Funkwagen (fuer eine Seite), Bauen.
-# Lobby-Regel LAUFTEMPO (seit 0.34.221, gewuenscht "schnellere Geschwindigkeit"):
-# alle Figuren - Spieler und Bots - laufen um so viele Prozent schneller.
-# Fahrzeuge, Monster und Geschosse bleiben, wie sie sind.
-LAUFTEMPO = dict(wahl=(100, 115, 130, 150), vorgabe=100)
-
 PVP_NACHSCHUB = dict(
     modi=("pvp", "pvpve"),
     punkte_start=20,                 # so viele hat jeder zu Beginn der Runde
@@ -1566,7 +1564,8 @@ PVP_NACHSCHUB = dict(
     abstand=350.0,                   # so nah an einem anderen Kaempfer landet nichts (px)
 )
 
-
+# UEBERFALL (seit 0.34.195, ueberfall.py): die Spielart. Die Kolonne selbst
+# (Aufstellung, Formation, KI) steht in K.KOLONNE.
 UEBERFALL = dict(
     karte="heerstrasse",
     # Wie oft jeder von ROT wieder einsteigt (Regel WIEDEREINSTIEG, 0 = ohne Grenze).
@@ -1753,12 +1752,11 @@ ABSPRUNG = dict(
     # Aussehen (art_kapsel.hoellenkapsel): immer gleich gross (vorher schrumpfte
     # sie zum Boden hin - gemeldet "wtf?"), so schnell dreht sie sich im Fall.
     drall=40.0,
-    # Im Fall nur alle `fall_stufe` Grad ein eigenes Bild (seit 0.34.222,
-    # gewuenscht "Hellpods-Lag reparieren"): jedes neue kostete gemessen 30 bis
-    # 60 ms, und mit 6 Grad baute jede Kapsel im Fall rund 15 davon - mit
-    # mehreren Kapseln zugleich ruckelte das Bild. 18 Grad sieht beim Drehen
-    # genauso aus; die Bilder baut ein Faden schon im Hauptmenue.
-    fall_stufe=18.0,
+    # Im Fall alle `fall_stufe` Grad ein eigenes Bild (seit 0.34.222, gewuenscht
+    # "Hellpods-Lag reparieren"). Jedes kostet 2 bis 7 ms; seit 0.34.223 baut
+    # ein Faden alle beim Start des Spiels, darum sind es wieder 6 Grad - mit 18
+    # drehte sich die Kapsel in sichtbaren Spruengen.
+    fall_stufe=6.0,
     # Waehrend des eigenen Falls zoomt das Bild so weit hinaus (man sieht, wohin
     # man lenken kann) und zum Einschlag wieder zurueck.
     zoom=1.5,
@@ -7801,33 +7799,6 @@ for _nk in NAHKAMPF["waehlbar"]:
 #
 # Der Schaden laeuft je Sekunde und nicht in Stufen: wer hindurchhechtet,
 # soll dafuer bezahlen, aber weiterleben; wer stehenbleibt, nicht.
-# Wer brennt, brennt nach (seit 0.34.220, brennen.py; gewuenscht "Feuer soll
-# Bots/Spieler anzuenden"). Wer Feuer abbekommt, brennt `dauer` s weiter, auch
-# ausserhalb der Flammen, mit `schaden` je Sekunde. Wasser und Einsteigen
-# loeschen. `waermen`: so stark (x Brandflaeche) waermt er Kisten, an denen er
-# vorbeilaeuft. `flammen`: Flammenteilchen je Sekunde an der Figur.
-BRENNEN = dict(
-    dauer=3.0,
-    schaden=9.0,
-    waermen=0.6,
-    flammen=34.0,
-    feuerfest=("brandstifter", "boss_brandstifter", "blaeher"),
-)
-
-# Heilfeld und Atomschlag (seit 0.34.220, schlaege.py; Liste "Neue Sachen":
-# "Heil feld?", "eine Nuke"). Beides ueber den Nachschub.
-#   Heilfeld:   nach `vorlauf` s leuchtet `dauer` s ein Kreis `radius`; wer von
-#               der eigenen Seite darin steht, bekommt `heilung` Leben je s.
-#   Atomschlag: `vorlauf` s Warnung (roter Kreis, Sirene, Rueckzaehlung), dann
-#               stirbt alles im Kreis `radius` - jede Seite -, bis `rand` nimmt
-#               der Schaden nach aussen ab. Fahrzeuge `fahrzeug`. Zerstoerbares
-#               im Kreis `zerstoeren` ist weg, `feuer` Brandflaechen ringsum.
-#               `blitz`: so lange ist das Bild weiss; `nach`: so lange bleibt
-#               der Eintrag nach der Explosion (fuer Gast und Karte).
-HEILFELD = dict(vorlauf=1.5, dauer=18.0, radius=95.0, heilung=16.0)
-ATOMSCHLAG = dict(vorlauf=12.0, radius=430.0, rand=700.0, schaden=2500.0, fahrzeug=4000.0,
-                  zerstoeren=330.0, feuer=10, blitz=1.6, nach=2.0)
-
 FEUER = dict(
     radius=62.0,              # so weit reicht die Flaeche
     dauer=7.5,                # so lange brennt sie
@@ -7894,6 +7865,38 @@ FEUER = dict(
     ),
 )
 
+# Wer brennt, brennt nach (seit 0.34.220, brennen.py; gewuenscht "Feuer soll
+# Bots/Spieler anzuenden"). Wer Feuer abbekommt, brennt `dauer` s weiter, auch
+# ausserhalb der Flammen, mit `schaden` je Sekunde. Wasser und Einsteigen
+# loeschen. `waermen`: so stark (x Brandflaeche) waermt er Kisten, an denen er
+# vorbeilaeuft. `flammen`: Flammenteilchen je Sekunde an der Figur.
+BRENNEN = dict(
+    dauer=3.0,
+    schaden=9.0,
+    waermen=0.6,
+    flammen=34.0,
+    feuerfest=("brandstifter", "boss_brandstifter", "blaeher"),
+)
+
+# Heilfeld und Atomschlag (seit 0.34.220, schlaege.py; Liste "Neue Sachen":
+# "Heil feld?", "eine Nuke"). Beides ueber den Nachschub.
+#   Heilfeld:   nach `vorlauf` s leuchtet `dauer` s ein Kreis `radius`; wer von
+#               der eigenen Seite darin steht, bekommt `heilung` Leben je s.
+#   Atomschlag: `vorlauf` s Warnung (roter Kreis, Sirene, Rueckzaehlung), dann
+#               stirbt alles im Kreis `radius` - jede Seite -, bis `rand` nimmt
+#               der Schaden nach aussen ab. Fahrzeuge `fahrzeug`. Zerstoerbares
+#               im Kreis `zerstoeren` ist weg, `feuer` Brandflaechen ringsum.
+#               `blitz`: so lange ist das Bild weiss; `nach`: so lange bleibt
+#               der Eintrag nach der Explosion (fuer Gast und Karte).
+#               `zaehlen_ab`: ab so vielen Sekunden zaehlt die Ansage mit -
+#               vorher steht dort, was zu tun ist. `gesperrt`: Regelwerke, in
+#               denen es ihn nicht gibt (seit 0.34.223): im UEBERFALL beendete
+#               ein einziger die Runde (12 von 16 Fahrzeugen weg, gemessen).
+HEILFELD = dict(vorlauf=1.5, dauer=18.0, radius=95.0, heilung=16.0)
+ATOMSCHLAG = dict(vorlauf=12.0, radius=430.0, rand=700.0, schaden=2500.0, fahrzeug=4000.0,
+                  zerstoeren=330.0, feuer=10, blitz=1.6, nach=2.0,
+                  zaehlen_ab=9, gesperrt=("ueberfall",))
+
 # Die Minikarte oben links (minikarte.py), ein Versuch. Groesse in
 # Spielpixeln: hoechstens so breit und hoch, die Seiten wie die Karte.
 # Die Anzeige im Gefecht (seit 0.34.92, nach der Skizze): unten links die
@@ -7911,7 +7914,9 @@ KONSOLE = dict(links_breite=72, rechts_breite=96, oben=86, luecke=4,
                # Seit 0.34.221 (gewuenscht "bessere Overlays in Fahrzeugen"):
                # unter dem Zustand eine Tempoleiste - voll bei `tempo_skala`
                # px/s - und ab `kritisch` Anteil Leben die Warnung RAUS.
-               tempo_skala=280.0, kritisch=0.25)
+               # `tempo_fenster`: ueber so viele s misst der Gast die Bewegung,
+               # `tempo_halb`: Halbwertszeit der Glaettung.
+               tempo_skala=280.0, kritisch=0.25, tempo_fenster=0.12, tempo_halb=0.08)
 
 HUD = dict(
     karte_d=84,               # Durchmesser der runden Karte (seit 0.34.100 groesser, vorher 72)

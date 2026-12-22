@@ -63,7 +63,8 @@ _WINKEL_STUFE = 6.0              # Grad je gemerktem Winkel
 def _merk(schluessel, bauen):
     s = _MERK.get(schluessel)
     if s is None:
-        if len(_MERK) > 900:
+        # Platz fuer alles, was fall_vorbauen baut (gut 900), und den Rest.
+        if len(_MERK) > 1400:
             _MERK.clear()
         s = _MERK[schluessel] = bauen()
     return s
@@ -604,8 +605,8 @@ def fall(ziel, boden, anteil: float, laenge: int, team: int, winkel: float, zeit
     dreh = winkel + zeit * K.ABSPRUNG["drall"] * (0.3 + 0.7 * a)
     if person:
         # Stehend, mit Hoehe (zylinder_zeichnen): der Fuss mit dem Hitzeschild
-        # unten in der Glut, der Deckel mit dem Licht oben. Der Winkel in
-        # groben Stufen und hoechstens ein neues Bild je Bild (seit 0.34.222).
+        # unten in der Glut, der Deckel mit dem Licht oben. Hoechstens ein
+        # neues Bild je Bild (seit 0.34.222).
         hoch = int(K.ABSPRUNG["hoehe"])
         s = _fall_zylinder(d, hoch, team, licht, dreh, zeit)
         n = s.get_width()
@@ -846,8 +847,8 @@ def _fall_zylinder(d: int, hoch: int, team: int, licht: bool, dreh: float, zeit:
 
 def fall_vorbauen(teams=(-1, 0, 1)) -> None:
     """Alle Bilder einer fallenden Menschenkapsel fuer diese Seiten bauen -
-    im Faden aus dem Hauptmenue (core.App), damit der erste Absprung nicht
-    ruckelt (seit 0.34.222). Gemessen rund 35 ms je Bild, 40 je Seite."""
+    im Faden beim Start des Spiels (core.App), damit der erste Absprung nicht
+    ruckelt (seit 0.34.222). Zusammen rund 0,7 s, je Bild 2 bis 7 ms."""
     d = int(K.ABSPRUNG["laenge"])
     hoch = int(K.ABSPRUNG["hoehe"])
     st = K.ABSPRUNG["fall_stufe"]

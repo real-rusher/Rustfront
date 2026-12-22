@@ -96,7 +96,7 @@ class GegnerHirn:
         fakten = dict(
             ziel_da=z is not None,
             ziel_gleiche_ebene=gleich,
-            ziel_nah=gleich and abstand < d["reichweite"] + z.radius,
+            ziel_nah=gleich and g.reicht_an(z),
             kann_spucken=bool(fern),
             im_band=im_band,
             boss=g.ist_boss,
@@ -163,8 +163,7 @@ class GegnerHirn:
 
     def _schlagen_wenn_nah(self, z) -> None:
         g = self.g
-        if (z.ebene == g.ebene and g.schlag_rest <= 0
-                and g.pos.distance_to(z.pos) < g.daten["reichweite"] + z.radius):
+        if z.ebene == g.ebene and g.schlag_rest <= 0 and g.reicht_an(z):
             g.schlagen(z)
 
     def tun_hinlaufen(self, dt, z):

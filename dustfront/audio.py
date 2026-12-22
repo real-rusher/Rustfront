@@ -1497,6 +1497,12 @@ def alle_anhalten() -> None:
         k.werkstatt_anhalten()
 
 
+def _effekt_kanaele() -> range:
+    """Die Kanaele fuer Klaenge: alle nach denen der Spielmusik (musik.py)."""
+    from .musik import EBENEN
+    return range(len(EBENEN), pygame.mixer.get_num_channels())
+
+
 class Klaenge:
     FASSUNGEN = K.ASSETS["platzhalter_fassungen"]
 
@@ -1526,6 +1532,8 @@ class Klaenge:
         # braucht, wartet darauf, statt ihn ein zweites Mal zu bauen.
         self._schloss = threading.Lock()
         self._baut: dict[str, threading.Event] = {}
+        self._reihe = 0               # wie viele Klaenge schon liefen ...
+        self._belegt: dict[int, int] = {}      # ... und welcher zuletzt auf welchem Kanal
         self._faden: threading.Thread | None = None
         self._halt = False
         try:
@@ -1843,7 +1851,7 @@ class Klaenge:
         try:
             if self.versatz >= K.AUDIO["versatz_ab"]:
                 s = self._verzoegert(s, self.versatz)
-            kanal = pygame.mixer.find_channel(True)
+            kanal = self._kanal_waehlen()
             if kanal is None:
                 return None
             kanal.set_volume(laut)
@@ -1851,6 +1859,21 @@ class Klaenge:
             return kanal
         except pygame.error:
             return None
+
+    def _kanal_waehlen(self):
+        """Ein freier Kanal, sonst der, der am laengsten spielt - aber nie
+        einer der Spielmusik (seit 0.34.223). `find_channel(True)` raeumt auch
+        reservierte, und die Musik spielt immer am laengsten: im vollen
+        Gefecht ging sie als Erstes verloren."""
+        frei = _effekt_kanaele()
+        if not frei:
+            return pygame.mixer.find_channel(True)
+        nr = next((i for i in frei if not pygame.mixer.Channel(i).get_busy()), None)
+        if nr is None:
+            nr = min(frei, key=lambda i: self._belegt.get(i, 0))
+        self._reihe += 1
+        self._belegt[nr] = self._reihe
+        return pygame.mixer.Channel(nr)
 
     def _verzoegert(self, s, sekunden: float):
         """Derselbe Klang mit so viel Stille davor, wie er warten soll.
@@ -1884,9 +1907,13 @@ class Klaenge:
         self._abspielen(ton, laut)
 
     def stille(self) -> None:
+        """Alle Klaenge aus. Die Spielmusik laeuft weiter (seit 0.34.223):
+        sie gehoert auch dem Hauptmenue, und nach EINSTELLUNGEN finge sie
+        sonst jedes Mal von vorn an."""
         if self.ok:
             try:
-                pygame.mixer.stop()
+                for i in _effekt_kanaele():
+                    pygame.mixer.Channel(i).stop()
             except pygame.error:
                 pass
 

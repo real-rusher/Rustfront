@@ -96,6 +96,11 @@ def rufen(g, k, was: str, punkt) -> None:
                   3.0)
 
 
+def nicht_hier(g, was: str) -> bool:
+    """Gibt es das in dieser Spielart gar nicht (seit 0.34.223)?"""
+    return was == "atomschlag" and any(getattr(g, art, False) for art in K.ATOMSCHLAG["gesperrt"])
+
+
 def gesperrt(g, k, was: str) -> str:
     """Ein Grund, warum es gerade nicht geht, sonst leer."""
     if was == "atomschlag":
@@ -131,9 +136,12 @@ def schritt(g, dt: float) -> None:
         vorher = a.rest
         a.alter += dt
         if not a.gezuendet:
-            # Die Rueckzaehlung fuer alle, in ganzen Sekunden.
+            # Die Rueckzaehlung fuer alle, in ganzen Sekunden. Der Text erst ab
+            # `zaehlen_ab`: sonst verdraengte er nach einer Sekunde die Ansage,
+            # dass man aus dem Kreis laufen soll.
             if int(math.ceil(vorher)) != int(math.ceil(a.rest)) and a.rest > 0.0:
-                g.ansagen("ATOMSCHLAG IN %d" % int(math.ceil(a.rest)), 1.1)
+                if a.rest <= K.ATOMSCHLAG["zaehlen_ab"]:
+                    g.ansagen("ATOMSCHLAG IN %d" % int(math.ceil(a.rest)), 1.1)
                 g.welt.klang("erfasst", 0.8, a.pos, 0)
             if a.rest <= 0.0:
                 a.gezuendet = True
@@ -164,8 +172,8 @@ def zuenden(g, a) -> None:
             anteil = 1.0 - (weit - A["radius"]) / max(1.0, A["rand"] - A["radius"])
         ab = z.pos - p
         schub = ab.normalize() * 600.0 * anteil if ab.length_squared() > 1.0 else None
-        # Auch wer in der Kapsel steckt oder im Wagen sitzt: der Wagen nimmt
-        # `fahrzeug`, wer drin sitzt, stirbt mit ihm (oder steigt beschaedigt aus).
+        # Ein Wagen nimmt `fahrzeug`; wer drin sitzt, teilt sein Schicksal. Wer
+        # noch in der Kapsel faellt oder fliegt, ist nicht `trefferbar` (oben).
         schaden_an(z, A["schaden"] * anteil, schub, a.von, "spreng", p, A["fahrzeug"] * anteil)
         if getattr(z, "lebt", False) and anteil > 0.3:
             from . import brennen
@@ -237,6 +245,20 @@ def uebernehmen(g, eintraege) -> None:
 
 # ---- Bild ------------------------------------------------------------------------
 
+_SCHEIBE = {}
+
+
+def _scheibe(r: int, farbe) -> pygame.Surface:
+    """Eine gefuellte Scheibe, einmal gebaut (seit 0.34.223): vorher entstand
+    fuer den Atomkreis in jedem Bild eine neue Flaeche von 864 x 864."""
+    s = _SCHEIBE.get((r, farbe))
+    if s is None:
+        s = pygame.Surface((r * 2 + 4, r * 2 + 4), pygame.SRCALPHA)
+        pygame.draw.circle(s, farbe, (r + 2, r + 2), r)
+        _SCHEIBE[(r, farbe)] = s
+    return s
+
+
 def zeichnen(g, ziel) -> None:
     """Kreise am Boden: gruen fuer das Heilfeld, rot fuer den Atomschlag."""
     felder = getattr(g, "heilfelder", ())
@@ -272,13 +294,13 @@ def zeichnen(g, ziel) -> None:
         if a.gezuendet:
             continue
         r = int(A["radius"])
-        flaeche = pygame.Surface((r * 2 + 4, r * 2 + 4), pygame.SRCALPHA)
+        flaeche = _scheibe(r, (220, 40, 30))
         c = r + 2
         schnell = 2.0 + 10.0 * (1.0 - a.rest / A["vorlauf"])
         puls = 0.5 + 0.5 * math.sin(zeit * schnell)
-        pygame.draw.circle(flaeche, (220, 40, 30, int(20 + 30 * puls)), (c, c), r)
-        pygame.draw.circle(flaeche, (255, 80, 60, 210), (c, c), r, 3)
+        flaeche.set_alpha(int(20 + 30 * puls))
         ziel.blit(flaeche, (m[0] - c, m[1] - c))
+        pygame.draw.circle(ziel, (232, 72, 54), m, r, 3)
         # Das Warnzeichen in der Mitte und die Rueckzaehlung.
         pygame.draw.circle(ziel, (250, 210, 40), m, 14)
         for i in range(3):
@@ -308,6 +330,9 @@ def blitz_zeichnen(g, ziel) -> None:
         return
     hell = 1.0 - alter / dauer
     schleier = pygame.Surface(ziel.get_size())
-    schleier.fill((255, 250, 235))
+    # Wer in den Optionen BLENDUNG auf SCHWARZ hat, vertraegt kein grelles Bild.
+    opt = getattr(getattr(g, "app", None), "opt", None)
+    schwarz = opt is not None and opt["blendung"] == "schwarz"
+    schleier.fill((0, 0, 0) if schwarz else (255, 250, 235))
     schleier.set_alpha(int(255 * hell * hell))
     ziel.blit(schleier, (0, 0))

@@ -22,6 +22,13 @@ werden: `Gefecht.musik_staerke`), desto lauter werden sie. Weil alle
 Ebenen gleich lang sind und im selben Augenblick starten, bleiben sie im
 Takt - die Mischung aendert sich, das Stueck nicht.
 
+Seit 0.34.223 spielt sie vom Hauptmenue an durch. Bis dahin kam sie nach dem
+ersten Gefecht nie zurueck (`Klaenge.stille` hielt alle Kanaele an), und im
+vollen Gefecht nahm der naechste Knall ihr den Kanal weg: geraeumt wurde immer
+der, der am laengsten spielt. Beides laesst ihre Kanaele jetzt in Ruhe
+(audio._effekt_kanaele). Haelt sie trotzdem jemand an, setzt der Faden sie nach
+`PAUSE` s mit allen Ebenen zugleich neu ein.
+
 Die Lautstaerke folgt dem Regler MUSIK (Einstellungen > TON) mal GESAMT.
 Ohne Fenster (Tests, Werkzeuge) spielt nichts.
 """
@@ -44,6 +51,9 @@ from . import config as K
 # liegt im Datenordner noch die alte und wird geladen.
 FASSUNG = 2
 EBENEN = ("flaeche", "melodie", "bass", "trommel")
+
+# So lange bleibt es still, nachdem jemand alle Kanaele angehalten hat.
+PAUSE = 0.6
 
 # Lautstaerke je Ebene: (Menue, Gefecht ruhig, Gefecht heftig).
 MISCHUNG = {
@@ -245,18 +255,27 @@ class Musik:
         self.staerke = 0.0          # 0 ruhig bis 1 heftig (nur im Gefecht)
         self._jetzt = {name: 0.0 for name in EBENEN}
         self._kanaele: dict = {}
+        self._klaenge: dict = {}
+        self._stumm_seit = None
         self._faden = None
         self._halt = False
         self.bereit = False
 
     def starten(self) -> None:
-        if self._faden is not None or not pygame.mixer.get_init():
+        if self._faden is not None and self._faden.is_alive():
             return
+        if not pygame.mixer.get_init():
+            return
+        self._halt = False
         self._faden = threading.Thread(target=self._lauf, name="musik", daemon=True)
         self._faden.start()
 
     def anhalten(self) -> None:
+        """Vor dem Beenden: der Faden darf den Mischer nicht mehr anfassen."""
         self._halt = True
+        if self._faden is not None and self.bereit:
+            self._faden.join(0.5)
+        self.bereit = False
         for k in self._kanaele.values():
             try:
                 k.stop()
@@ -266,24 +285,49 @@ class Musik:
     def _lauf(self) -> None:
         try:
             rate, _groesse, kanaele = pygame.mixer.get_init()
-            klaenge = {name: _laden_oder_bauen(name, rate, kanaele) for name in EBENEN}
+            self._klaenge = {name: _laden_oder_bauen(name, rate, kanaele) for name in EBENEN}
             if self._halt:
                 return
             # Die ersten Kanaele gehoeren der Musik; die Klaenge suchen sich
             # die anderen (Sound.play nimmt keinen reservierten).
             pygame.mixer.set_reserved(len(EBENEN))
-            for i, name in enumerate(EBENEN):
-                k = pygame.mixer.Channel(i)
-                k.set_volume(0.0)
-                self._kanaele[name] = k
-            for name in EBENEN:
-                self._kanaele[name].play(klaenge[name], loops=-1)
+            self._kanaele = {name: pygame.mixer.Channel(i) for i, name in enumerate(EBENEN)}
+            self._anstimmen()
             self.bereit = True
         except (pygame.error, OSError, ValueError, TypeError):
             return
         while not self._halt:
-            self._regeln(0.1)
+            try:
+                self._wachen()
+                self._regeln(0.1)
+            except pygame.error:
+                return                    # der Mischer ist zu: starten() faengt neu an
             time.sleep(0.1)
+
+    def _anstimmen(self) -> None:
+        """Alle Ebenen zugleich von vorn, aus der Stille."""
+        self._stumm_seit = None
+        for name, k in self._kanaele.items():
+            self._jetzt[name] = 0.0
+            k.stop()
+            k.set_volume(0.0)
+        for name, k in self._kanaele.items():
+            k.play(self._klaenge[name], loops=-1)
+
+    def laeuft(self) -> bool:
+        """Spielen alle Ebenen, und auf ihren Kanaelen nichts anderes?"""
+        return bool(self._kanaele) and all(
+            k.get_busy() and k.get_sound() is self._klaenge[name] for name, k in self._kanaele.items())
+
+    def _wachen(self) -> None:
+        """Hat jemand die Kanaele angehalten? Dann nach einer kurzen Pause neu
+        einsetzen - alle zusammen, sonst liefen sie nicht mehr im Takt."""
+        if self.laeuft():
+            self._stumm_seit = None
+        elif self._stumm_seit is None:
+            self._stumm_seit = time.monotonic()
+        elif time.monotonic() - self._stumm_seit >= PAUSE:
+            self._anstimmen()
 
     def ziel(self, name: str) -> float:
         m = MISCHUNG[name]
@@ -302,24 +346,33 @@ class Musik:
             schritt = dt * (0.8 if soll > jetzt else 0.3)
             jetzt = min(soll, jetzt + schritt) if soll > jetzt else max(soll, jetzt - schritt)
             self._jetzt[name] = jetzt
-            try:
-                k.set_volume(jetzt)
-            except pygame.error:
-                pass
+            k.set_volume(jetzt)
 
 
 MUSIK = Musik()
 
 
+def _lautstaerke(opt) -> None:
+    if opt is None:
+        return
+    try:
+        MUSIK.laut = opt["ton_gesamt"] / 100.0 * opt["ton_musik"] / 100.0
+    except (KeyError, TypeError):
+        pass
+
+
+def im_hauptmenue(opt) -> None:
+    """Aus dem Hauptmenue (rustfront_menu), beim Start und nach jedem Spiel:
+    die ruhige Fassung, mit der Lautstaerke aus den Optionen."""
+    _lautstaerke(opt)
+    MUSIK.stimmung = "menue"
+    MUSIK.starten()
+
+
 def aus_app(app) -> None:
     """Je Bild aus der Spielschleife: Lautstaerke aus den Optionen, Stimmung
     aus der obersten Szene (hat sie `musik_staerke`, ist es ein Gefecht)."""
-    opt = getattr(app, "opt", None)
-    if opt is not None:
-        try:
-            MUSIK.laut = opt["ton_gesamt"] / 100.0 * opt["ton_musik"] / 100.0
-        except (KeyError, TypeError):
-            pass
+    _lautstaerke(getattr(app, "opt", None))
     stapel = getattr(app, "stapel", None)
     oben = stapel[-1] if stapel else None
     fn = getattr(oben, "musik_staerke", None)

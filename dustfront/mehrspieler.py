@@ -779,7 +779,8 @@ class KampfGegner(Gegner):
     def _ziel_waehlen(self, dt: float):
         self._ziel_rest -= dt
         if (self._ziel is not None and self._ziel.lebt
-                and not self._ziel.am_boden and self._ziel_rest > 0):
+                and not self._ziel.am_boden and self._ziel_rest > 0
+                and not self._fliegt(self._ziel)):
             return self._ziel
         g = K.GEGNER_MP
         last = self._gefecht.gegnerlast
@@ -792,6 +793,8 @@ class KampfGegner(Gegner):
                 continue       # im Gehege jagt er nur, wer drin ist
             if self.ist_boss and k.ebene != self.ebene:
                 continue       # ein Boss wartet auf seiner Ebene
+            if self._fliegt(k):
+                continue       # im Heli in der Luft: der Naechste am Boden
             wert = self.pos.distance_to(k.pos)
             if k.ebene != self.ebene:
                 wert += g["ebenen_strafe"]
@@ -848,19 +851,23 @@ class KampfGegner(Gegner):
             self._gefecht._im_gehege_halten(self)
 
     @staticmethod
+    def _fliegt(k) -> bool:
+        """Sitzt dieser Kaempfer in einem Heli in der Luft (seit 0.34.223)?
+        Den kann kein Monster erreichen; es waehlt ihn darum gar nicht erst."""
+        wagen = getattr(k, "fahrzeug", None) or getattr(k, "mitfahrt", None)
+        return wagen is not None and bool(getattr(wagen, "in_der_luft", False))
+
+    @staticmethod
     def _fahrzeug_statt(ziel):
         """Sitzt das Ziel in einem Fahrzeug, greift er das Fahrzeug an (seit
         0.34.220, gewuenscht: "Monster sollen auch Spieler in Fahrzeugen
         angreifen koennen"). Vorher lief er hin und schlug auf einen, der im
-        Wagen keinen Schaden nimmt. Ein Flieger in der Luft ist ausser
-        Reichweite - dann jagt er ihn nicht."""
+        Wagen keinen Schaden nimmt."""
         if ziel is None or not getattr(ziel, "im_fahrzeug", False):
             return ziel
         wagen = getattr(ziel, "fahrzeug", None) or getattr(ziel, "mitfahrt", None)
         if wagen is None or not getattr(wagen, "lebt", False) or getattr(wagen, "kaputt", False):
             return ziel
-        if getattr(wagen, "in_der_luft", False):
-            return None
         return wagen
 
     # ---- Die Zielpuppe ---------------------------------------------------
@@ -1303,6 +1310,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         bei 0,00 sass. Dazwischen liegt jetzt eine Rechnung, die fragt,
         ob die Meldung diesen Zuschauer ueberhaupt angeht.
         """
+        self.app.speicher_bald = True        # seit 0.34.223, core.App._speicher_ordnen
         self.welt.ruckeln = self._ruckeln
         self.welt.klang = self._klang
         # Zerstoert wird nur, wo gerechnet wird (seit 0.34.170): der Gast
@@ -6259,6 +6267,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         k.ebene = 0
         k.flug = 0.0
         k.sturz_rest = 0.0
+        k.brand_rest = 0.0          # wer brennend starb, kommt nicht brennend zurueck
         k.lebt = True
         k.abgerechnet = False
         k.toeter = None

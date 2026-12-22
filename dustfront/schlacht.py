@@ -946,6 +946,8 @@ class SchlachtTeil:
         """Leer, wenn `was` schon freigeschaltet ist - sonst ab wann."""
         if getattr(self, "ffa_nachschub", False) and was in K.PVP_NACHSCHUB["gesperrt"]:
             return "NICHT BEI JEDER GEGEN JEDEN"     # seit 0.34.216
+        if schlaege.nicht_hier(self, was):
+            return "AUS"                             # seit 0.34.223
         stufe = int(S["stufe"].get(was, 0))
         if stufe <= self.freischalt_stufe():
             return ""
@@ -1122,6 +1124,8 @@ class SchlachtTeil:
             return "AUSSERHALB DER KARTE"
         if not gratis and self.funk_gestoert_bei(punkt, k.team):
             return "GESTÖRT: FUNKWAGEN DER GEGNER"       # seit 0.34.111
+        if schlaege.nicht_hier(self, was):
+            return "GIBT ES IN DIESER SPIELART NICHT"
         # Seit 0.34.129: Stufe, Hoechstzahl je Seite, eigene Haelfte.
         bis = self.gesperrt_bis(was)
         if bis:
@@ -1579,7 +1583,8 @@ class SchlachtTeil:
                 ich = getattr(self, "ich", None)
                 art_truppenkapsel.fall(ziel, (boden.x, boden.y), truppenkapsel.anteil(alter), ab.team,
                                        self._zeit_jetzt(), alter,
-                                       eigen=ich is not None and getattr(ich, "team", -2) == ab.team)
+                                       eigen=ich is not None and getattr(ich, "team", -2) == ab.team,
+                                       wer=(int(ab.pos.x), int(ab.pos.y), ab.team))
                 continue
             if kapsel_modul.ist_kapsel(ab.art):
                 # Die Abwurfkapsel (seit 0.34.155): ihre Hoehe folgt aus dem Alter -
@@ -1947,8 +1952,10 @@ class SchlachtTeil:
     # je Gruppe eine Ueberschrift (KOPF). Vorher eine Liste von 24 Zeilen zu
     # 10 Pixeln - zu eng zum Lesen und Treffen.
     SPALTE_BREIT = 122
-    ZEILE = 14
-    KOPF = 12
+    # Seit 0.34.223 eine Spur enger: HEILFELD und ATOMSCHLAG brauchten links zwei
+    # Zeilen mehr, und Hilfe und ADMIN-Zeile rutschten aus dem Bild.
+    ZEILE = 13
+    KOPF = 11
 
     @staticmethod
     def _zeilen_schritt() -> int:
@@ -1974,7 +1981,7 @@ class SchlachtTeil:
             gruppen.append(("SONST", 1, rest))
         koepfe, zeilen, reihe = [], {}, []
         # Mit BAUEN (drei Zeilen mehr rechts) etwas enger, damit Hilfe und ADMIN passen.
-        zeile = cls.ZEILE - (2 if bauen else 0)
+        zeile = cls.ZEILE - (1 if bauen else 0)
         for spalte in (0, 1):
             x = 16 + spalte * (cls.SPALTE_BREIT + 4)
             y = cls.TAFEL_OBEN

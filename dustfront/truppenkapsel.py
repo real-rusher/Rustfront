@@ -202,7 +202,8 @@ def fx_zeichnen(ziel, f, x: float, y: float) -> None:
     deck = 255 if rest >= 3.0 else max(0, int(255 * rest / 3.0))
     if deck <= 0:
         return
-    atk.zeichnen(ziel, x, y, int(f.variante), f.alter, "boden" if f.boden else "oben", f.alter, deck)
+    atk.zeichnen(ziel, x, y, int(f.variante), f.alter, "boden" if f.boden else "oben", f.alter, deck,
+                 wer=(id(f), int(f.variante)))
 
 
 # ══════════════════════════════════════════════════════════════════

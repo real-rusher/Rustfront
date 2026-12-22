@@ -3285,13 +3285,14 @@ oben = Brandflaeche(pygame.Vector2(brand.pos), brand.ebene + 1)
 oben.alter = 2.0
 w.welt.feuer.append(oben)
 opfer.leben = 100.0
+opfer.brand_rest = 0.0      # er brennt vom Feuer eben noch nach (seit 0.34.220)
 opfer.ebene = 0
 opfer.pos.update(brand.pos); opfer.vorher.update(opfer.pos)
 for _ in range(int(1.5 / K.FIXED_DT)):
     opfer.unverwundbar = 0.0
     w.welt.schritt(K.FIXED_DT)
-pruef("Feuer eine Ebene hoeher tut unten gar nichts", opfer.leben == 100.0,
-      "%.0f Leben" % opfer.leben)
+pruef("Feuer eine Ebene hoeher tut unten gar nichts, auch nicht anzuenden",
+      opfer.leben == 100.0 and opfer.brand_rest == 0.0, "%.0f Leben" % opfer.leben)
 w.welt.feuer = [brand]
 brand.lebt = True
 pruef("Und die Flaeche sagt das auch",
@@ -17194,7 +17195,8 @@ _feuer_vorher301 = len(w301.welt.feuer)
 for _ in range(int((_la301.dauer + 0.5) / K.FIXED_DT)):
     _ich301.unverwundbar = 1.0
     w301.schritt(K.FIXED_DT); g301.schritt(K.FIXED_DT)
-_neu301 = [f_ for f_ in w301.welt.feuer][_feuer_vorher301:]
+# Ohne die kurzen Feuer auf brennenden Kakteen und Gestruepp (seit 0.34.220).
+_neu301 = [f_ for f_ in w301.welt.feuer[_feuer_vorher301:] if not f_.kachelbrand]
 pruef("Jede Bombe hinterlaesst ein laenger brennendes Feuer",
       len(_neu301) >= len(_bomben301) - 2
       and all(f_.dauer >= K.SCHLACHT["napalm"]["dauer"][0] > K.FEUER["dauer"] for f_ in _neu301),
@@ -19597,11 +19599,11 @@ _preis129 = {n_: c_ for n_, c_, _t in K.SCHLACHT["belohnungen"]}
 pruef("Preise: alles billiger als im Vorschlag, der Konter Flak billiger als der Tragschrauber",
       # Seit 0.34.154 kommen die gerufenen Waffen dazu (waffe_*), seit 0.34.163 der
       # SCHREITER, seit 0.34.170 die weiteren Mechs, seit 0.34.173 BAUEN (bau_*, nur
-      # STELLUNG), seit 0.34.187 der KAMPFHELI, seit 0.34.203 der FLAKPANZER - die gab
-      # es im Vorschlag nicht.
+      # STELLUNG), seit 0.34.187 der KAMPFHELI, seit 0.34.203 der FLAKPANZER, seit
+      # 0.34.220 HEILFELD und ATOMSCHLAG - die gab es im Vorschlag nicht.
       set(_vorschlag129) <= set(_preis129)
       and all(n_ in _vorschlag129 or n_.startswith("waffe_") or n_.startswith("bau_")
-              or n_ in K.MECH_ARTEN or n_ in ("kampfheli", "flakpanzer") for n_ in _preis129)
+              or n_ in K.MECH_ARTEN or n_ in ("kampfheli", "flakpanzer", "heilfeld", "atomschlag") for n_ in _preis129)
       and all(_preis129[n_] < _vorschlag129[n_] for n_ in _vorschlag129)
       and _preis129["flakwagen"] < _preis129["tragschrauber"], str(_preis129))
 pruef("... Panzer, Napalm und Tragschrauber frueher als im Vorschlag (dort erst ganz am Ende)",
@@ -28884,7 +28886,9 @@ _tm207.verlassen()
 _preis207 = dict((a_, p_) for a_, p_, _n in K.SCHLACHT["belohnungen"])
 pruef("Der Kampfheli kostet deutlich mehr (24 statt 16) - mehr als jedes andere Fahrzeug",
       _preis207["kampfheli"] == 24
-      and all(p_ < 24 for a_, p_ in _preis207.items() if a_ != "kampfheli"), str(_preis207["kampfheli"]))
+      # Der Atomschlag (30, seit 0.34.220) ist kein Fahrzeug.
+      and all(p_ < 24 for a_, p_ in _preis207.items() if a_ not in ("kampfheli", "atomschlag")),
+      str(_preis207["kampfheli"]))
 
 
 print("\n-- 0.34.207: Liegen alle Bots einer Seite, sterben sie sofort")
@@ -31386,6 +31390,25 @@ _br220.anzuenden(_k220, w220.ich)
 _k220.pos.update(_nass220)
 w220.schritt(K.NETZ["takt"])
 pruef("Seichtes Wasser loescht sofort", _nass220 is not None and _k220.__dict__.get("brand_rest", 0.0) == 0.0)
+# Feuerschutz zaehlt je Sekunde einmal (bis 0.34.222 doppelt), der
+# Einstiegsschutz haelt auch das Anzuenden ab, und mit dem Tod ist es aus.
+_k220.pos.update(_trocken220)
+def _brandschaden220(schutz_):
+    _k220.feuer_schutz = schutz_
+    _k220.leben, _k220.unverwundbar, _k220.brand_rest = 90.0, 0.0, 1.0
+    _br220.schritt(w220.welt, 0.1)
+    return 90.0 - _k220.leben
+_voll220, _halb220 = _brandschaden220(1.0), _brandschaden220(0.5)
+pruef("Halber Feuerschutz heisst halber Brandschaden, nicht ein Viertel",
+      _voll220 > 0.0 and abs(_halb220 - _voll220 * 0.5) < 1e-6, "%.3f gegen %.3f" % (_halb220, _voll220))
+_k220.feuer_schutz = 1.0
+_k220.brand_rest, _k220.unverwundbar = 0.0, 2.0
+_br220.anzuenden(_k220, w220.ich)
+pruef("Im Einstiegsschutz faengt niemand Feuer", _k220.brand_rest == 0.0)
+_k220.unverwundbar, _k220.brand_rest = 0.0, 2.0
+w220._wieder_einsteigen(_k220)
+pruef("Wer brennend starb, steigt nicht brennend wieder ein", _k220.brand_rest == 0.0)
+_k220.unverwundbar = 0.0
 # Wer selbst Feuer legt, brennt nicht; im Fahrzeug brennt man nicht.
 class _Brandstifter220:
     art = "brandstifter"; leben = 100.0; fraktion = "zombie"
@@ -31474,7 +31497,10 @@ for _ in range(10):
 pruef("... der Gast sieht den roten Kreis mit Rueckzaehlung",
       len(_g220s.atomschlaege) == 1 and not _g220s.atomschlaege[0].gezuendet
       and 0 < _g220s.atomschlaege[0].rest < K.ATOMSCHLAG["vorlauf"])
-pruef("... und alle lesen die Ansage", "ATOMSCHLAG" in str(_g220s._meldung))
+for _ in range(int(1.6 / K.NETZ["takt"])):
+    _w220s.schritt(K.NETZ["takt"]); _g220s.schritt(K.NETZ["takt"])
+pruef("... und alle lesen, was zu tun ist - die Rueckzaehlung verdraengt es nicht gleich",
+      "RAUS AUS DEM ROTEN KREIS" in str(_g220s._meldung), str(_g220s._meldung))
 # Der Rufer steht weit draussen. Wie es ihm geht, zaehlt nur im Schritt der
 # Explosion - vorher schiessen die Bots der SCHLACHT auf ihn.
 # Wen die Explosion trifft, steht im Protokoll (entities.schaden_an mit dem
@@ -31512,6 +31538,17 @@ pruef("... beim Gast blitzt es (das Bild kommt als Wirkung)",
       _g220s.welt.__dict__.get("atom_blitz") is not None)
 pruef("... und es brennt ringsum", len(_w220s.welt.feuer) >= 3, str(len(_w220s.welt.feuer)))
 _w220s.verlassen(); _g220s.verlassen()
+# Im UEBERFALL beendete ein einziger die Runde (12 von 16 Fahrzeugen weg,
+# gemessen) - dort gibt es ihn seit 0.34.223 nicht.
+_w223u, _g223u = gefechtspaar("ueberfall", karte="heerstrasse")
+_w223u.ich.schlacht_punkte = 200
+_ort223u = pygame.Vector2(_w223u.ich.pos)
+pruef("Im UEBERFALL gibt es keinen Atomschlag, das Heilfeld schon",
+      _w223u.belohnung_kaufen(_w223u.ich, "atomschlag", _ort223u) == "GIBT ES IN DIESER SPIELART NICHT"
+      and not _w223u.atomschlaege and _w223u.ich.schlacht_punkte == 200
+      and _w223u.gesperrt_bis("atomschlag") != "" and _w223u.gesperrt_bis("heilfeld") == "",
+      str(_w223u.gesperrt_bis("heilfeld")))
+_w223u.verlassen(); _g223u.verlassen()
 
 
 print("\n-- 0.34.220: Monster greifen Spieler im Fahrzeug an, Abpraller an Mauern")
@@ -31538,16 +31575,81 @@ pruef("Der Zombie greift den Wagen an, in dem der Spieler sitzt (der Wagen nimmt
       _bu220.leben < _leben_wagen220, "%.1f -> %.1f" % (_leben_wagen220, _bu220.leben))
 pruef("... sein Ziel ist der Wagen, nicht die Figur darin",
       _KG220._fahrzeug_statt(_w220m.ich) is _bu220)
-class _Flieger220:
-    im_fahrzeug = True
-    class fahrzeug:
-        lebt = True; kaputt = False; in_der_luft = True
-pruef("... einen Flieger in der Luft jagt er nicht", _KG220._fahrzeug_statt(_Flieger220()) is None)
-_w220m.verlassen(); _g220m.verlassen()
-# Abpraller: ein flacher Streifschuss an einer Mauer prallt (oft) ab, ein steiler nie.
+_z220.lebt = False
+# Von jeder Seite (seit 0.34.223): gerechnet wurde mit dem Radius um die Mitte,
+# und vor oder hinter dem langen Panzer traf bis dahin kein Schlag.
+_w220m._fahrzeug_loesen(_w220m.ich)
+_bu220.lebt = False
+_w220m.fahrzeuge.remove(_bu220)
+_pz220 = _fz220.neu("panzer", pygame.Vector2(_bu220.pos), _bu220.ebene, 0.0)
+_pz220.welt = _w220m.welt
+for _art220, _seite220 in (("laeufer", (1, 0)), ("laeufer", (-1, 0)), ("laeufer", (0, 1)), ("brecher", (1, 0))):
+    _zz220 = _KG220(pygame.Vector2(0, 0), _art220, _pz220.ebene, _w220m)
+    _zz220.welt = _w220m.welt
+    _f220 = _pz220.werte
+    _weit220 = {(1, 0): _f220["vorn"], (-1, 0): -_f220["hinten"], (0, 1): _f220["halb"]}[_seite220]
+    _zz220.pos = _pz220.pos + pygame.Vector2(_seite220) * (_weit220 + _zz220.radius + 1.0)
+    _vor220 = _pz220.leben
+    if _zz220.reicht_an(_pz220):
+        _zz220.schlagen(_pz220)
+    pruef("Ein Monster (%s) am Blech des Panzers trifft ihn, Seite %s" % (_art220, _seite220),
+          _pz220.leben < _vor220, "%.1f -> %.1f" % (_vor220, _pz220.leben))
+    _zz220.pos = _pz220.pos + pygame.Vector2(_seite220) * (_weit220 + _zz220.daten["reichweite"] + 6.0)
+    pruef("... aus ein paar Pixeln mehr als seiner Reichweite nicht", not _zz220.reicht_an(_pz220))
+# Wer im Heli fliegt, ist kein Ziel - das Monster nimmt den Naechsten am Boden
+# (bis 0.34.222 blieb es stehen und tat gar nichts).
+class _Heli220:
+    in_der_luft = True; lebt = True; kaputt = False
+_gast220 = _w220m.kaempfer[_g220m.meine_nummer]
+_gast220.lebt = True; _gast220.am_boden = False
+_zf220 = _KG220(pygame.Vector2(_w220m.ich.pos) + pygame.Vector2(20, 0), "laeufer", _w220m.ich.ebene, _w220m)
+_zf220.welt = _w220m.welt
+_w220m.ich.lebt = True; _w220m.ich.am_boden = False
+_erst220 = _zf220._ziel_waehlen(0.1)
+_echt_fz220 = _w220m.ich.fahrzeug
+_w220m.ich.fahrzeug = _Heli220()
+_dann220 = _zf220._ziel_waehlen(0.1)
+_w220m.ich.fahrzeug = _echt_fz220
+pruef("Hebt sein Ziel mit dem Heli ab, jagt das Monster den Naechsten am Boden",
+      _erst220 is _w220m.ich and _dann220 is _gast220)
+
+# Abpraller: ein flacher Streifschuss an einer geraden Mauer prallt ab, ein
+# steiler nie, und es geht gespiegelt weiter. Gemessen an einer gebauten Mauer.
 from dustfront.entities import Geschoss as _Gs220
-pruef("Mauer und Fels lassen flache Streifschuesse abprallen (K.ZERSTOERUNG stein_*)",
-      0.0 < K.ZERSTOERUNG["stein_abprall"] <= 1.0 and 0.0 < K.ZERSTOERUNG["stein_winkel"] < 45.0)
+# Auf beiden Rechnern derselbe freie Platz mit einer geraden Mauer darunter.
+_mauer220 = (8, 14)
+for _w_ in (_w220m.welt, _g220m.welt):
+    for _x in range(_mauer220[0] - 1, _mauer220[0] + 17):
+        for _y in range(_mauer220[1] - 5, _mauer220[1] + 1):
+            _w_.ebene(0).setzen(_x, _y, K.WAND if _y == _mauer220[1] else K.BODEN)
+    # Nur die Mauer zaehlt hier: niemand steht im Weg.
+    _w_.treffer = lambda *a_, **k_: None
+def _streif220(welt_, grad_, zahl_=120):
+    """(Anteil abgeprallt, alle gespiegelt?) fuer Schuesse von oben auf die Mauer."""
+    ab_, gut_, orte_ = 0, True, []
+    for i_ in range(zahl_):
+        ziel_ = pygame.Vector2((_mauer220[0] + 5 + 6.0 * i_ / zahl_) * K.TILE, _mauer220[1] * K.TILE)
+        r_ = pygame.Vector2(1, 0).rotate(grad_)
+        g_ = _Gs220(ziel_ - r_ * 30.0, grad_, dict(K.WAFFEN["sturm"]), 0)
+        g_.welt = welt_
+        g_.rest = 200.0
+        for _ in range(40):
+            if not g_.lebt or g_._fass_einmal:
+                break
+            g_.schritt(K.FIXED_DT)
+        orte_.append(g_._fass_einmal)
+        if g_._fass_einmal:
+            ab_ += 1
+            gut_ = gut_ and g_.tempo.y < 0 < g_.tempo.x
+    return ab_ / float(zahl_), gut_, orte_
+_flach220, _spiegel220, _orte220 = _streif220(_w220m.welt, 8.0)
+pruef("Ein flacher Streifschuss prallt so oft ab wie eingestellt, und zwar gespiegelt",
+      abs(_flach220 - K.ZERSTOERUNG["stein_abprall"]) < 0.15 and _spiegel220, "%.0f %%" % (_flach220 * 100))
+_steil220 = [(_g_, _streif220(_w220m.welt, _g_)[0]) for _g_ in (K.ZERSTOERUNG["stein_winkel"] + 4.0, 45.0, 70.0, 90.0)]
+pruef("... ein steilerer nie, auch nicht an den Kanten der Kacheln",
+      all(_a_ == 0.0 for _g_, _a_ in _steil220), str(_steil220))
+pruef("... beim Gast prallen genau dieselben Kugeln ab", _streif220(_g220m.welt, 8.0)[2] == _orte220)
+_w220m.verlassen(); _g220m.verlassen()
 
 
 print("\n-- 0.34.221: Musik, Spiel-Icon, Fahrzeugkonsole, LAUFTEMPO")
@@ -31569,7 +31671,13 @@ pruef("LAUFTEMPO kommt beim Gast an", abs(getattr(_g221, "lauf_faktor", 1.0) - 1
       str(getattr(_g221, "lauf_faktor", None)))
 _ich221 = _w221.ich
 _ich221.unverwundbar = 0.0
-_start221 = pygame.Vector2(_ich221.pos)
+# Auf freiem Boden: vom zufaelligen Einstiegsort aus lief er sonst gegen eine Mauer.
+for _x in range(6, 32):
+    for _y in range(8, 15):
+        _w221.welt.ebene(0).setzen(_x, _y, K.BODEN)
+_ich221.ebene = 0
+_start221 = pygame.Vector2(8.5 * K.TILE, 11.5 * K.TILE)
+_ich221.pos.update(_start221); _ich221.tempo.update(0, 0)
 for _ in range(int(1.0 / K.FIXED_DT)):
     _ich221.will.update(1, 0)
     _ich221.schritt(K.FIXED_DT)
@@ -31580,7 +31688,8 @@ for _ in range(int(1.0 / K.FIXED_DT)):
     _ich221.will.update(1, 0)
     _ich221.schritt(K.FIXED_DT)
 _weg100 = _ich221.pos.distance_to(_start221)
-pruef("Mit LAUFTEMPO 130 % laeuft man weiter als mit 100 %", _weg130 > _weg100 * 1.15,
+pruef("Mit LAUFTEMPO 130 % laeuft man rund 30 % weiter als mit 100 %",
+      _weg100 > 60.0 and 1.2 < _weg130 / _weg100 < 1.4,
       "%.0f px gegen %.0f px" % (_weg130, _weg100))
 _st221 = _w221.musik_staerke()
 pruef("Im Gefecht meldet es eine Musikstaerke (0 bis 1)", _st221 is not None and 0.0 <= _st221 <= 1.0, str(_st221))
@@ -31603,6 +31712,27 @@ for _ in range(int(0.6 / K.NETZ["takt"])):
     _w221.schritt(K.NETZ["takt"]); _g221.schritt(K.NETZ["takt"])
     _w221.zeichnen(_bild221, 1.0); _g221.zeichnen(_bild221, 1.0)
 pruef("Die Fahrzeugkonsole zeichnet Tempo und RAUS (Gastgeber und Gast)", _ich221.im_fahrzeug)
+# Die Tempoleiste beim Gast (seit 0.34.223): er kennt nur die Orte, und mehrere
+# Bilder liegen zwischen zwei Rechenschritten. Bis dahin fiel sie dann auf null.
+from dustfront.fahrzeug_konsole import Konsole as _Ko221
+class _GastG221:
+    ist_gastgeber = False
+class _Wagen221:
+    def __init__(self): self.pos = pygame.Vector2(0, 0)
+def _leiste221(bildrate_, konsole_, wagen_, tempo_=140.0, dauer_=1.5):
+    werte_ = []
+    for i_ in range(int(dauer_ * bildrate_)):
+        schritt_ = int(i_ / float(bildrate_) / K.NETZ["takt"]) * K.NETZ["takt"]     # die Uhr der Welt
+        wagen_.pos.x = tempo_ * schritt_
+        werte_.append(konsole_._tempo_messen(_GastG221(), wagen_, schritt_))
+    return werte_[len(werte_) // 2:]
+for _rate221 in (30, 60, 144, 240):
+    _ko221 = _Ko221.__new__(_Ko221)
+    _wa221 = _Wagen221()
+    _werte221 = _leiste221(_rate221, _ko221, _wa221)
+    pruef("Tempoleiste beim Gast stimmt und flackert nicht bei %d Bildern je Sekunde" % _rate221,
+          min(_werte221) > 119.0 and max(_werte221) < 161.0, "%.0f bis %.0f statt 140" % (min(_werte221), max(_werte221)))
+pruef("... nach dem Umsteigen beginnt sie bei null", _ko221._tempo_messen(_GastG221(), _Wagen221(), 9.0) == 0.0)
 _w221.verlassen(); _g221.verlassen()
 # Testmodus: Zeile LAUFTEMPO
 from dustfront.testmodus import Testmodus as _TM221
@@ -31637,6 +31767,96 @@ pruef("Nach dem Vorbauen baut der Fall kein Bild mehr", len(_ak222._MERK) == _za
       "%d -> %d" % (_zahl222, len(_ak222._MERK)))
 pruef("Die Viertel zum Aufsprengen sind mit vorgebaut",
       all(("zyl", _d222, _h222, 0, False, 0.0, _t) in _ak222._MERK for _t in range(4)))
+
+print("\n-- 0.34.223: Die Spielmusik ueberlebt volle Gefechte und das Ende eines Spiels")
+# Mit kurzen Ersatztoenen, eigenem Musikfaden und ohne in den Datenordner zu schreiben.
+import array as _arr223
+import time as _time223
+from dustfront import audio as _AU223, musik as _mu223
+_kl223 = _AU223.Klaenge.geteilt(None)
+if _kl223.ok:
+    _echt223 = _mu223._laden_oder_bauen
+    _mu223._laden_oder_bauen = lambda n_, r_, k_: pygame.mixer.Sound(buffer=bytes(r_ * 2 * k_ // 2))
+    _m223 = _mu223.Musik()
+    _m223.starten()
+    def _warten223(bedingung_, hoechstens_=5.0):
+        ende_ = _time223.time() + hoechstens_
+        while not bedingung_() and _time223.time() < ende_:
+            _time223.sleep(0.02)
+        return bedingung_()
+    pruef("Die Musik spielt auf ihren vier Kanaelen", _warten223(lambda: _m223.bereit and _m223.laeuft()))
+    _lang223 = pygame.mixer.Sound(buffer=_arr223.array("h", [300] * 44100 * 2 * 4).tobytes())
+    _kan223 = [_kl223._abspielen(_lang223, 0.4) for _ in range(pygame.mixer.get_num_channels() + 20)]
+    pruef("Mehr Klaenge als Kanaele: jeder spielt, keiner nimmt der Musik einen weg",
+          all(k_ is not None for k_ in _kan223) and _m223.laeuft())
+    _kl223.stille()
+    pruef("Am Ende eines Spiels sind die Klaenge aus, die Musik laeuft weiter",
+          _m223.laeuft() and not any(pygame.mixer.Channel(i_).get_busy() for i_ in _AU223._effekt_kanaele()))
+    pygame.mixer.stop()
+    pruef("Haelt jemand alles an, setzt sie von selbst wieder ein", _warten223(_m223.laeuft))
+    _m223.anhalten()
+    pruef("... und nach dem Anhalten bleibt sie aus",
+          not _m223._faden.is_alive() and not any(k_.get_busy() for k_ in _m223._kanaele.values()))
+    _mu223._laden_oder_bauen = _echt223
+    pygame.mixer.set_reserved(0)
+else:
+    print("  (kein Mischer - Musik nicht geprueft)")
+
+print("\n-- 0.34.223: Die fallende Kapsel dreht sich weich")
+_winkel223 = [_ak222._fall_winkel(i_ * 1.0) for i_ in range(360)]
+_spruenge223 = [min(abs(a_ - b_), 360 - abs(a_ - b_)) for a_, b_ in zip(_winkel223, _winkel223[1:])]
+pruef("Beim Drehen springt das Bild hoechstens 6 Grad (mit 18 sah man es ruckeln)", max(_spruenge223) <= 6.0,
+      "%.0f Grad" % max(_spruenge223))
+_ak222._MERK.clear()
+_ak222.fall_vorbauen()
+pruef("Alle vorgebauten Bilder passen in den Merker und bleiben darin", len(_ak222._MERK) >= 3 * 120,
+      str(len(_ak222._MERK)))
+
+print("\n-- 0.34.223: Mehrere Truppenkapseln zugleich, keine Aussetzer im Gefecht")
+from dustfront import art_truppenkapsel as _at223
+_echt_bild223 = _at223.bild
+_neu223 = []
+_at223.bild = lambda *a_, **k_: _neu223.append(a_) or (object(), (0, 0))
+_meist223, _warten_max223, _anlauf223 = 0, {}, {}
+for _zahl_k223 in range(1, 10):
+    _at223._STAND.clear()
+    _at223._RUNDE.update(nr=0, gesehen=set(), zahl=0, gebaut=0)
+    _zuletzt223 = [0] * _zahl_k223
+    for _i223 in range(60):
+        _neu223.clear()
+        for _w223 in range(_zahl_k223):
+            _vorher223 = len(_neu223)
+            _at223.bild_reihum(_w223, 0, 110.0, "alles", _i223 * 4.0, 0.0, 1.0, None)
+            if len(_neu223) > _vorher223:
+                _zuletzt223[_w223] = _i223
+            # Am Anfang entstehen alle zugleich und staffeln sich erst.
+            _liste223 = _anlauf223 if _i223 < 12 else _warten_max223
+            _liste223[_zahl_k223] = max(_liste223.get(_zahl_k223, 0), _i223 - _zuletzt223[_w223])
+        if _i223 > 0:
+            _meist223 = max(_meist223, len(_neu223))
+_at223.bild = _echt_bild223
+_at223._STAND.clear()
+pruef("Mehrere Truppenkapseln bauen zusammen hoechstens zwei neue Bilder je Bild", _meist223 <= 2, str(_meist223))
+pruef("... und keine bleibt auf ihrem alten Bild sitzen (1 bis 9 Kapseln)",
+      all(w_ < max(1, (z_ + 1) // 2) or w_ == 0 for z_, w_ in _warten_max223.items())
+      and all(w_ < 2 * ((z_ + 1) // 2) for z_, w_ in _anlauf223.items()), "%s, am Anfang %s" % (_warten_max223, _anlauf223))
+_at223.vorbauen()
+_zahl223 = len(_at223._GLUT_BILDER)
+_leer223 = pygame.Surface((400, 400))
+for _i223 in range(80):
+    _at223._glutrand(_leer223, 200, 200, 27.0 + _i223, 0.3 + _i223 * 0.01, _i223 * 0.13)
+pruef("Der Glutsaum kommt aus vorgebauten Bildern und ist zu sehen",
+      len(_at223._GLUT_BILDER) == _zahl223 and pygame.mask.from_threshold(
+          _leer223, (255, 160, 40), (120, 140, 140)).count() > 20, "%d Bilder" % _zahl223)
+
+import gc as _gc223
+_tm223 = _TM87.Testmodus(app, karte="staubtal")
+pruef("Ein neues Gefecht laesst einmal den Speicher ordnen", app.speicher_bald)
+app._speicher_ordnen()
+pruef("... danach durchsucht die Speicherbereinigung das Vorhandene nicht mehr",
+      not app.speicher_bald and _gc223.get_freeze_count() > 10000, str(_gc223.get_freeze_count()))
+_tm223.verlassen()
+_gc223.unfreeze()
 
 print()
 print("FEHLER:", fails or "keine")
