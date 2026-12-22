@@ -127,8 +127,11 @@ class Anzeige:
                 self._gefallen(ziel, ich)
             else:
                 self._panzerung(ziel, ich, mitte, radius)
-                self._faehigkeit_rund(ziel, ich)
                 wagen, platz = self.konsole_wagen(ich)
+                if wagen is None:
+                    # Am Steuer geht keine Faehigkeit (_fahren nimmt die
+                    # Tasten) - seit 0.34.221 steht sie dort auch nicht mehr.
+                    self._faehigkeit_rund(ziel, ich)
                 if wagen is None:
                     self.konsole.zeichnen(ziel, g, None, 0, g.welt.zeit)
                     self._hotbar(ziel, ich)

@@ -3281,6 +3281,8 @@ class Spieler(Wesen):
             luft *= K.ZIEHEN["tempo"]
         # Wer wiederbelebt wurde, geht langsamer (seit 0.34.40, Testmodus).
         luft *= self.tempo_anteil
+        if self.welt is not None:
+            luft *= getattr(self.welt, "lauf_faktor", 1.0)   # Lobby LAUFTEMPO (0.34.221)
         if self.sprintet:
             luft *= K.SPRINT["faktor"]        # Bots sprinten (seit 0.34.50)
         if self.sturz_rest <= 0 and self.welt is not None:

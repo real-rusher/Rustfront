@@ -31549,6 +31549,71 @@ from dustfront.entities import Geschoss as _Gs220
 pruef("Mauer und Fels lassen flache Streifschuesse abprallen (K.ZERSTOERUNG stein_*)",
       0.0 < K.ZERSTOERUNG["stein_abprall"] <= 1.0 and 0.0 < K.ZERSTOERUNG["stein_winkel"] < 45.0)
 
+
+print("\n-- 0.34.221: Musik, Spiel-Icon, Fahrzeugkonsole, LAUFTEMPO")
+from dustfront import musik as _mu221, spielsymbol as _ss221
+_lang221 = set(len(_mu221.erzeugen(_n, 22050)) for _n in _mu221.EBENEN)
+pruef("Alle vier Musikebenen sind gleich lang (bleiben im Takt)", len(_lang221) == 1, str(_lang221))
+_mu221.MUSIK.laut = 1.0; _mu221.MUSIK.stimmung = "menue"
+pruef("Im Menue schweigen Bass und Trommel", _mu221.MUSIK.ziel("trommel") == 0.0 and _mu221.MUSIK.ziel("flaeche") > 0.0)
+_mu221.MUSIK.stimmung = "gefecht"; _mu221.MUSIK.staerke = 1.0
+_heftig221 = _mu221.MUSIK.ziel("trommel")
+_mu221.MUSIK.staerke = 0.0
+pruef("Im heftigen Gefecht ist die Trommel lauter als im ruhigen", _heftig221 > _mu221.MUSIK.ziel("trommel"))
+_mu221.MUSIK.stimmung = "menue"
+_ic221 = _ss221.zeichnen(64)
+pruef("Das Spiel-Icon ist 64x64 und an den Ecken durchsichtig",
+      _ic221.get_size() == (64, 64) and _ic221.get_at((0, 0)).a == 0 and _ic221.get_at((32, 32)).a == 255)
+_w221, _g221 = gefechtspaar("pvp", regeln={"lauftempo": 130})
+pruef("LAUFTEMPO kommt beim Gast an", abs(getattr(_g221, "lauf_faktor", 1.0) - 1.3) < 1e-6,
+      str(getattr(_g221, "lauf_faktor", None)))
+_ich221 = _w221.ich
+_ich221.unverwundbar = 0.0
+_start221 = pygame.Vector2(_ich221.pos)
+for _ in range(int(1.0 / K.FIXED_DT)):
+    _ich221.will.update(1, 0)
+    _ich221.schritt(K.FIXED_DT)
+_weg130 = _ich221.pos.distance_to(_start221)
+_w221.lauf_faktor = 1.0; _w221.welt.lauf_faktor = 1.0
+_ich221.pos.update(_start221); _ich221.tempo.update(0, 0)
+for _ in range(int(1.0 / K.FIXED_DT)):
+    _ich221.will.update(1, 0)
+    _ich221.schritt(K.FIXED_DT)
+_weg100 = _ich221.pos.distance_to(_start221)
+pruef("Mit LAUFTEMPO 130 % laeuft man weiter als mit 100 %", _weg130 > _weg100 * 1.15,
+      "%.0f px gegen %.0f px" % (_weg130, _weg100))
+_st221 = _w221.musik_staerke()
+pruef("Im Gefecht meldet es eine Musikstaerke (0 bis 1)", _st221 is not None and 0.0 <= _st221 <= 1.0, str(_st221))
+_ich221.leben -= 20
+for _ in range(3):
+    _w221.welt.zeit += 0.1
+    _st221b = _w221.musik_staerke()
+pruef("... ein Treffer hebt sie", _st221b > _st221, "%.2f -> %.2f" % (_st221, _st221b))
+# Fahrzeugkonsole: Tempoleiste und RAUS bei wenig Leben, ohne Fehler beim Gast.
+from dustfront import fahrzeug as _fz221
+_bu221 = _fz221.neu("buggy", pygame.Vector2(_ich221.pos) + pygame.Vector2(80, 0), _ich221.ebene, 0.0)
+_bu221.welt = _w221.welt; _w221.fahrzeuge.append(_bu221); _w221.welt.dazu(_bu221)
+_ich221.pos.update(_bu221.ausstiegsorte(9.0)[0])
+_w221._einsteigen(_ich221, _bu221)
+for _ in range(10):
+    _w221.schritt(K.NETZ["takt"]); _g221.schritt(K.NETZ["takt"])
+_bu221.leben = _bu221.max_leben * 0.1
+_bild221 = pygame.Surface((K.GAME_W, K.GAME_H))
+for _ in range(int(0.6 / K.NETZ["takt"])):
+    _w221.schritt(K.NETZ["takt"]); _g221.schritt(K.NETZ["takt"])
+    _w221.zeichnen(_bild221, 1.0); _g221.zeichnen(_bild221, 1.0)
+pruef("Die Fahrzeugkonsole zeichnet Tempo und RAUS (Gastgeber und Gast)", _ich221.im_fahrzeug)
+_w221.verlassen(); _g221.verlassen()
+# Testmodus: Zeile LAUFTEMPO
+from dustfront.testmodus import Testmodus as _TM221
+_tm221 = _TM221(app, karte="staubtal")
+for _ in range(3): _tm221.schritt(K.FIXED_DT)
+pruef("Testmenue hat die Zeile LAUFTEMPO", any(z[0] == "lauftempo" for z in _tm221._menue_zeilen()))
+_tm221.menue_wirken("lauftempo", 1)
+pruef("... sie schaltet das Lauftempo weiter (100 -> 115 %)", abs(_tm221.welt.lauf_faktor - 1.15) < 1e-6,
+      str(_tm221.welt.lauf_faktor))
+_tm221.verlassen()
+
 print()
 print("FEHLER:", fails or "keine")
 pygame.quit()

@@ -582,6 +582,10 @@ class App:
         else:
             self.klaenge = Klaenge.geteilt(asset_ordner)
             self.klaenge.vorbauen()
+            # Spielmusik (seit 0.34.221): erzeugt sich beim ersten Mal im
+            # Hintergrund, ohne Fenster (Tests) nie.
+            from . import musik
+            musik.MUSIK.starten()
         self.klaenge.lautstaerke_setzen(self.opt["ton_gesamt"] / 100.0,
                                         self.opt["ton_effekte"] / 100.0)
         self.eingabe = Eingabe(self.opt.tastentabelle())
@@ -645,6 +649,13 @@ class App:
             self.fenster = pygame.display.set_mode(K.START_FENSTER)
             self.viewport_rechnen()
             return
+        try:
+            # Das Spiel-Icon (seit 0.34.221) - vor set_mode, sonst greift es
+            # unter Windows erst beim naechsten Fenster.
+            from . import spielsymbol
+            pygame.display.set_icon(spielsymbol.zeichnen(64))
+        except pygame.error:
+            pass
         modus = self.opt["fenstermodus"] if self.vollbild else "fenster"
         if war_gpu and self._gpu_gewuenscht():
             # GRUND (seit 0.34.150, mit valgrind gefunden): pygame-ce 2.5 liest
@@ -1039,6 +1050,9 @@ class App:
                 self._konto.schritt(echt)
 
             self._rechnen(echt, bild_dauer)
+            if not self.headless:
+                from . import musik
+                musik.aus_app(self)
 
             # Begrenzt auf 0..1: pygame-ce wirft bei lerp sonst einen Fehler.
             alpha = min(1.0, max(0.0, self._rest / K.FIXED_DT))

@@ -334,6 +334,43 @@ class Konsole:
               K.C_RED if getroffen else K.C_CREAM, "mitte")
         if heli:
             self._hoehenmesser(ziel, g, b, pygame.Rect(rect.right - 15, rect.y + 5, 10, 64), jetzt)
+        self._tempo(ziel, g, b, pygame.Rect(rect.x, rect.bottom + 3, rect.w, 16), anteil, jetzt)
+
+    def _tempo(self, ziel, g, b, rect, anteil, jetzt) -> None:
+        """Unter dem Zustand (seit 0.34.221): wie schnell er faehrt, als
+        Leiste mit Strichen - und ist er fast hin, stattdessen rot blinkend
+        RAUS mit der Taste zum Aussteigen. Das Tempo liest der Gast aus der
+        Bewegung zwischen zwei Bildern, weil ihm `geschw` nicht gemeldet wird."""
+        f = K.KONSOLE
+        if b.kaputt:
+            return
+        self._platte(ziel, rect, KANTE)
+        if anteil <= f["kritisch"]:
+            an = int(jetzt * 4) % 2 == 0
+            taste = g._tastenname("nutzen")[:1] if hasattr(g, "_tastenname") else "E"
+            _text(ziel, "RAUS [%s]" % taste, rect.centerx, rect.y + 4,
+                  K.C_RED if an else _mischen(K.C_RED, K.C_CREAM, 0.4), "mitte")
+            return
+        geschw = getattr(b, "geschw", None)
+        tempo = geschw.length() if geschw is not None and getattr(g, "ist_gastgeber", True) else 0.0
+        if not getattr(g, "ist_gastgeber", True) or geschw is None:
+            alt = self.__dict__.get("_tempo_alt")
+            if alt is not None and jetzt > alt[1]:
+                tempo = b.pos.distance_to(alt[0]) / (jetzt - alt[1])
+            self._tempo_alt = (pygame.Vector2(b.pos), jetzt)
+        # Weich nachziehen, sonst zittert die Leiste mit jedem Bild.
+        weich = self.__dict__.get("_tempo_weich", 0.0)
+        weich += (tempo - weich) * 0.25
+        self._tempo_weich = weich
+        teil = max(0.0, min(1.0, weich / f["tempo_skala"]))
+        striche = 10
+        breite = rect.w - 10
+        for i in range(striche):
+            x = rect.x + 5 + i * breite // striche
+            voll = teil * striche > i + 0.15
+            hoch = 4 + i // 2
+            farbe = (K.C_TEAL if i < 6 else K.C_AMBER if i < 9 else K.C_RED) if voll else LEER
+            pygame.draw.rect(ziel, farbe, (x, rect.bottom - 3 - hoch, max(2, breite // striche - 2), hoch))
 
     def _umriss(self, g, b, farbe):
         """Das Bild des Fahrzeugs als Umriss, Nase oben, in 48 Pixeln: hell

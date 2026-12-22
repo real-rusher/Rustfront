@@ -477,7 +477,7 @@ HILFE = {
     ],
     "ton_musik": [
         "LAUTSTÄRKE DER MUSIK.",
-        "NOCH OHNE WIRKUNG - ES GIBT BISHER KEINE STÜCKE.",
+        "IM MENÜ RUHIG, IM GEFECHT LAUTER, JE MEHR LOS IST.",
     ],
     "probe": ["SPIELT EINEN SCHUSS, DAMIT MAN DIE LAUTSTÄRKE HÖRT."],
     "vignette": ["DUNKLE ECKEN. ZIEHT DEN BLICK ZUR MITTE."],
@@ -657,12 +657,12 @@ class Einstellungen(Menue):
                       o["ton_gesamt"]),
             ui.Regler(self._reihe(zx, zy, zw, 1), "EFFEKTE", "ton_effekte",
                       o["ton_effekte"]),
+            # Seit 0.34.221 gibt es Musik (musik.py) - und damit den Regler.
+            ui.Regler(self._reihe(zx, zy, zw, 2), "MUSIK", "ton_musik",
+                      o["ton_musik"]),
         ]
-        # Musik gibt es noch nicht. Der Regler stand frueher trotzdem da
-        # und liess sich ziehen - ohne jede Wirkung. Seit 0.34.79 steht
-        # auch kein grauer Platzhalter mehr da: er sagte Neuen nur, was
-        # fehlt. Das Brummen im Hauptmenue und sein Regler sind seit
-        # 0.34.136 weg (gewuenscht); der Wert ton_menue bleibt in der Datei.
+        # Das Brummen im Hauptmenue und sein Regler sind seit 0.34.136 weg
+        # (gewuenscht); der Wert ton_menue bleibt in der Datei.
         self.elemente.append(ui.Knopf(self._reihe(zx, zy, 128, 4), "PROBE HÖREN",
                                       "probe"))
 

@@ -1553,6 +1553,11 @@ STURMLANDUNG = dict(
 # welche (K.SCHLACHT punkte), TAB oeffnet dieselbe Tafel wie in SCHLACHT.
 # Gesperrt ist, was an zwei Seiten haengt: Bots aus der Kapsel (wem
 # gehorchen sie?), Aufklaerung und Funkwagen (fuer eine Seite), Bauen.
+# Lobby-Regel LAUFTEMPO (seit 0.34.221, gewuenscht "schnellere Geschwindigkeit"):
+# alle Figuren - Spieler und Bots - laufen um so viele Prozent schneller.
+# Fahrzeuge, Monster und Geschosse bleiben, wie sie sind.
+LAUFTEMPO = dict(wahl=(100, 115, 130, 150), vorgabe=100)
+
 PVP_NACHSCHUB = dict(
     modi=("pvp", "pvpve"),
     punkte_start=20,                 # so viele hat jeder zu Beginn der Runde
@@ -7896,7 +7901,11 @@ FEUER = dict(
 # `hilfe_aus` s aus.
 KONSOLE = dict(links_breite=72, rechts_breite=96, oben=86, luecke=4,
                einfahren=0.35, treffer_blitz=0.25, schuss_blitz=0.12,
-               hilfe_aus=0.6)
+               hilfe_aus=0.6,
+               # Seit 0.34.221 (gewuenscht "bessere Overlays in Fahrzeugen"):
+               # unter dem Zustand eine Tempoleiste - voll bei `tempo_skala`
+               # px/s - und ab `kritisch` Anteil Leben die Warnung RAUS.
+               tempo_skala=280.0, kritisch=0.25)
 
 HUD = dict(
     karte_d=84,               # Durchmesser der runden Karte (seit 0.34.100 groesser, vorher 72)

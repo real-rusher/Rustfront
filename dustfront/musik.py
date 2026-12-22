@@ -1,0 +1,334 @@
+"""
+DUSTFRONT - Spielmusik (seit 0.34.221)
+======================================
+
+Gewuenscht (Liste "Neue Sachen"): "Spiel Musik". Ohne neue Dateien zum
+Herunterladen: die Musik wird beim ersten Start einmal im Hintergrund
+erzeugt (ein paar Sekunden, das Spiel laeuft derweil) und dann im
+Datenordner abgelegt (`musik/`), beim naechsten Start nur noch geladen.
+
+Aufbau: ein Stueck in d-Moll, 92 Schlaege je Minute, vier Takte
+(Dm - B - F - C), die sich wiederholen - aus vier **Ebenen**, die immer
+zugleich laufen und nur lauter oder leiser werden:
+
+* FLAECHE   weiche Akkorde (Dreieck, leicht verstimmt, langsam ein- und ausblendend)
+* MELODIE   ein Arpeggio darueber, mit Echo
+* BASS      gezupfte Achtel auf dem Grundton
+* TROMMEL   Kick, Snare, Hi-Hat
+
+Im Menue klingen nur Flaeche und Melodie. Im Gefecht kommen Bass und
+Trommel dazu, und je mehr um einen herum los ist (schiessen, getroffen
+werden: `Gefecht.musik_staerke`), desto lauter werden sie. Weil alle
+Ebenen gleich lang sind und im selben Augenblick starten, bleiben sie im
+Takt - die Mischung aendert sich, das Stueck nicht.
+
+Die Lautstaerke folgt dem Regler MUSIK (Einstellungen > TON) mal GESAMT.
+Ohne Fenster (Tests, Werkzeuge) spielt nichts.
+"""
+
+from __future__ import annotations
+
+import array
+import math
+import random
+import threading
+import time
+import wave
+from pathlib import Path
+
+import pygame
+
+from . import config as K
+
+# Was sich an der Komposition aendert, braucht eine neue Fassung - sonst
+# liegt im Datenordner noch die alte und wird geladen.
+FASSUNG = 2
+EBENEN = ("flaeche", "melodie", "bass", "trommel")
+
+# Lautstaerke je Ebene: (Menue, Gefecht ruhig, Gefecht heftig).
+MISCHUNG = {
+    "flaeche": (0.85, 0.70, 0.60),
+    "melodie": (0.55, 0.25, 0.50),
+    "bass":    (0.00, 0.35, 0.85),
+    "trommel": (0.00, 0.15, 0.90),
+}
+
+TEMPO = 92.0                       # Schlaege je Minute
+TAKTE = 4
+# Die Akkorde (Grundton in Hz, Toene als Halbtoene ueber dem Grundton).
+AKKORDE = ((146.83, (0, 3, 7)),    # d-Moll
+           (116.54, (0, 4, 7)),    # B-Dur
+           (174.61, (0, 4, 7)),    # F-Dur
+           (130.81, (0, 4, 7)))    # C-Dur
+
+
+def _halbton(f: float, n: int) -> float:
+    return f * (2.0 ** (n / 12.0))
+
+
+# ---- Erzeugen ---------------------------------------------------------------
+
+def _laenge(rate: int) -> int:
+    return int(rate * 60.0 / TEMPO * 4 * TAKTE)
+
+
+def _flaeche(rate: int) -> list:
+    n = _laenge(rate)
+    raus = [0.0] * n
+    takt = n // TAKTE
+    ein, aus = int(rate * 0.6), int(rate * 0.9)
+    for t, (grund, toene) in enumerate(AKKORDE):
+        start = t * takt
+        for ton in toene:
+            for verstimmt in (-0.003, 0.003):
+                f = _halbton(grund, ton) * (1.0 + verstimmt)
+                schritt = f / rate
+                phase = 0.0
+                # Ueber das Taktende hinaus ausklingen lassen (in den naechsten
+                # Takt hinein, am Ende wieder vorn - die Schleife ist nahtlos).
+                for i in range(takt + aus):
+                    a = 1.0
+                    if i < ein:
+                        a = i / ein
+                    elif i > takt:
+                        a = 1.0 - (i - takt) / aus
+                    phase += schritt
+                    p = phase - int(phase)
+                    wert = (4.0 * p - 1.0) if p < 0.5 else (3.0 - 4.0 * p)    # Dreieck
+                    raus[(start + i) % n] += wert * a * 0.06
+    return raus
+
+
+def _melodie(rate: int) -> list:
+    n = _laenge(rate)
+    raus = [0.0] * n
+    schlag = n // (TAKTE * 4)
+    achtel = schlag // 2
+    dauer = int(rate * 0.45)
+    muster = (0, 1, 2, 1, 2, 3, 2, 1)          # Arpeggio: Akkordtoene auf und ab
+    for t, (grund, toene) in enumerate(AKKORDE):
+        leiter = [_halbton(grund * 2, x) for x in toene] + [grund * 4]
+        for j, stufe in enumerate(muster):
+            f = leiter[stufe]
+            start = t * (n // TAKTE) + j * achtel
+            schritt = f / rate
+            phase = 0.0
+            for i in range(dauer):
+                phase += schritt
+                p = phase - int(phase)
+                wert = 1.0 if p < 0.3 else -1.0      # schmaler Puls: hell, aber nicht schrill
+                huelle = math.exp(-i / (rate * 0.12))
+                v = wert * huelle * 0.035
+                k = (start + i) % n
+                raus[k] += v
+                # Echo nach drei Achteln, leiser.
+                raus[(k + achtel * 3) % n] += v * 0.35
+    return raus
+
+
+def _bass(rate: int) -> list:
+    n = _laenge(rate)
+    raus = [0.0] * n
+    achtel = n // (TAKTE * 8)
+    dauer = int(achtel * 0.95)
+    for t, (grund, _toene) in enumerate(AKKORDE):
+        f0 = grund / 2.0
+        for j in range(8):
+            f = f0 * (2.0 if j in (3, 7) else 1.0)        # zwei Achtel eine Oktave hoeher
+            start = t * (n // TAKTE) + j * achtel
+            schritt = f / rate
+            phase = 0.0
+            for i in range(dauer):
+                phase += schritt
+                p = phase - int(phase)
+                wert = 2.0 * p - 1.0                       # Saege
+                huelle = math.exp(-i / (rate * 0.09))
+                raus[(start + i) % n] += wert * huelle * 0.11
+    return raus
+
+
+def _trommel(rate: int) -> list:
+    n = _laenge(rate)
+    raus = [0.0] * n
+    rnd = random.Random(92)
+    achtel = n // (TAKTE * 8)
+    for a in range(TAKTE * 8):
+        start = a * achtel
+        im_takt = a % 8
+        if im_takt in (0, 4, 7):                           # Kick
+            phase = 0.0
+            for i in range(int(rate * 0.28)):
+                f = 45.0 + 95.0 * math.exp(-i / (rate * 0.03))
+                phase += f / rate
+                raus[(start + i) % n] += math.sin(2 * math.pi * phase) * math.exp(-i / (rate * 0.11)) * 0.42
+        if im_takt in (2, 6):                              # Snare
+            alt = 0.0
+            for i in range(int(rate * 0.2)):
+                r = rnd.uniform(-1.0, 1.0)
+                alt = alt * 0.4 + r * 0.6
+                ton = math.sin(2 * math.pi * 190.0 * i / rate) * 0.3
+                raus[(start + i) % n] += (alt + ton) * math.exp(-i / (rate * 0.055)) * 0.2
+        # Hi-Hat auf jedem Achtel: Rauschen, nur der helle Teil.
+        alt = 0.0
+        laut = 0.07 if im_takt % 2 else 0.05
+        for i in range(int(rate * 0.045)):
+            r = rnd.uniform(-1.0, 1.0)
+            hell = r - alt
+            alt = r
+            raus[(start + i) % n] += hell * math.exp(-i / (rate * 0.012)) * laut
+    return raus
+
+
+_BAUER = {"flaeche": _flaeche, "melodie": _melodie, "bass": _bass, "trommel": _trommel}
+
+
+def erzeugen(name: str, rate: int) -> array.array:
+    """Eine Ebene als 16-Bit-Proben, einkanalig."""
+    werte = _BAUER[name](rate)
+    # 1.5: gemessen lag die Mischung bei -25 dBFS - unter den Klaengen gut,
+    # aber bei Regler 60 kaum zu hoeren.
+    return array.array("h", [max(-32767, min(32767, int(v * 32767 * 1.5))) for v in werte])
+
+
+def _datei(name: str, rate: int) -> Path | None:
+    try:
+        from . import pfade
+        ordner = pfade.ordner()
+    except Exception:
+        ordner = None
+    if ordner is None:
+        return None
+    return ordner / "musik" / ("%s_%d_%d.wav" % (name, FASSUNG, rate))
+
+
+def _laden_oder_bauen(name: str, rate: int, kanaele: int):
+    """Aus dem Datenordner, sonst erzeugen und dort ablegen."""
+    datei = _datei(name, rate)
+    if datei is not None and datei.is_file():
+        try:
+            return pygame.mixer.Sound(str(datei))
+        except pygame.error:
+            pass
+    mono = erzeugen(name, rate)
+    if kanaele == 2:
+        proben = array.array("h", bytes(len(mono) * 4))
+        proben[0::2] = mono
+        proben[1::2] = mono
+    else:
+        proben = mono
+    if datei is not None:
+        try:
+            datei.parent.mkdir(parents=True, exist_ok=True)
+            # Aeltere Fassungen dieser Ebene wegraeumen, sie werden nie mehr geladen.
+            for alt in datei.parent.glob("%s_*.wav" % name):
+                if alt != datei:
+                    alt.unlink()
+            with wave.open(str(datei), "wb") as w:
+                w.setnchannels(kanaele)
+                w.setsampwidth(2)
+                w.setframerate(rate)
+                w.writeframes(proben.tobytes())
+        except OSError:
+            pass
+    return pygame.mixer.Sound(buffer=proben.tobytes())
+
+
+# ---- Abspielen ----------------------------------------------------------------
+
+class Musik:
+    """Ein Faden baut die Ebenen und regelt dann zehnmal je Sekunde ihre
+    Lautstaerke. Die Spielschleife sagt nur, was gerade los ist."""
+
+    def __init__(self) -> None:
+        self.laut = 0.6             # Regler MUSIK mal GESAMT
+        self.stimmung = "menue"
+        self.staerke = 0.0          # 0 ruhig bis 1 heftig (nur im Gefecht)
+        self._jetzt = {name: 0.0 for name in EBENEN}
+        self._kanaele: dict = {}
+        self._faden = None
+        self._halt = False
+        self.bereit = False
+
+    def starten(self) -> None:
+        if self._faden is not None or not pygame.mixer.get_init():
+            return
+        self._faden = threading.Thread(target=self._lauf, name="musik", daemon=True)
+        self._faden.start()
+
+    def anhalten(self) -> None:
+        self._halt = True
+        for k in self._kanaele.values():
+            try:
+                k.stop()
+            except pygame.error:
+                pass
+
+    def _lauf(self) -> None:
+        try:
+            rate, _groesse, kanaele = pygame.mixer.get_init()
+            klaenge = {name: _laden_oder_bauen(name, rate, kanaele) for name in EBENEN}
+            if self._halt:
+                return
+            # Die ersten Kanaele gehoeren der Musik; die Klaenge suchen sich
+            # die anderen (Sound.play nimmt keinen reservierten).
+            pygame.mixer.set_reserved(len(EBENEN))
+            for i, name in enumerate(EBENEN):
+                k = pygame.mixer.Channel(i)
+                k.set_volume(0.0)
+                self._kanaele[name] = k
+            for name in EBENEN:
+                self._kanaele[name].play(klaenge[name], loops=-1)
+            self.bereit = True
+        except (pygame.error, OSError, ValueError, TypeError):
+            return
+        while not self._halt:
+            self._regeln(0.1)
+            time.sleep(0.1)
+
+    def ziel(self, name: str) -> float:
+        m = MISCHUNG[name]
+        if self.stimmung != "gefecht":
+            soll = m[0]
+        else:
+            s = max(0.0, min(1.0, self.staerke))
+            soll = m[1] + (m[2] - m[1]) * s
+        return soll * self.laut
+
+    def _regeln(self, dt: float) -> None:
+        for name, k in self._kanaele.items():
+            soll = self.ziel(name)
+            jetzt = self._jetzt[name]
+            # Langsam ueberblenden: hoch in gut einer Sekunde, runter in drei.
+            schritt = dt * (0.8 if soll > jetzt else 0.3)
+            jetzt = min(soll, jetzt + schritt) if soll > jetzt else max(soll, jetzt - schritt)
+            self._jetzt[name] = jetzt
+            try:
+                k.set_volume(jetzt)
+            except pygame.error:
+                pass
+
+
+MUSIK = Musik()
+
+
+def aus_app(app) -> None:
+    """Je Bild aus der Spielschleife: Lautstaerke aus den Optionen, Stimmung
+    aus der obersten Szene (hat sie `musik_staerke`, ist es ein Gefecht)."""
+    opt = getattr(app, "opt", None)
+    if opt is not None:
+        try:
+            MUSIK.laut = opt["ton_gesamt"] / 100.0 * opt["ton_musik"] / 100.0
+        except (KeyError, TypeError):
+            pass
+    stapel = getattr(app, "stapel", None)
+    oben = stapel[-1] if stapel else None
+    fn = getattr(oben, "musik_staerke", None)
+    if callable(fn):
+        wert = fn()
+        if wert is None:
+            MUSIK.stimmung = "menue"
+        else:
+            MUSIK.stimmung = "gefecht"
+            MUSIK.staerke = float(wert)
+    else:
+        MUSIK.stimmung = "menue"

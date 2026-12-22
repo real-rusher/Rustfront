@@ -47,7 +47,7 @@ SPIEL_TITEL = "DUSTFRONT"         # <- hier den Spielnamen ändern
 # Versionsnummer nach dem Schema in der README: MAJOR.MINOR.PATCH
 #   MINOR +1  etwas Neues kam dazu      PATCH +1  nur repariert oder justiert
 #   1.0.0     erstmals von vorn bis hinten spielbar
-VERSION = "0.34.220"
+VERSION = "0.34.221"
 PHASE = "PRE-ALPHA"        # PRE-ALPHA | ALPHA | BETA | RELEASE
 
 VW, VH = 480, 270                  # virtuelle Aufloesung (alles wird hochskaliert)
@@ -1283,7 +1283,10 @@ def build_app() -> App:
     app.apply_display()
     app.canvas = app.canvas.convert()
     pygame.display.set_caption(SPIEL_TITEL)
-    icon = pygame.transform.scale(build_hull(), (64, 64))
+    # Seit 0.34.221 ein eigenes Icon (dustfront/spielsymbol.py) statt des
+    # verkleinerten Laeuferrumpfs.
+    from dustfront import spielsymbol
+    icon = spielsymbol.zeichnen(64)
     pygame.display.set_icon(icon)
     pygame.key.set_repeat(320, 55)
     return app

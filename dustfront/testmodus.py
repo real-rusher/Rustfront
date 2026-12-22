@@ -2727,6 +2727,8 @@ class Testmodus(Gefecht):
             ("faktor", "ZEITFAKTOR", "x%g" % self.zeitfaktor),
             ("ki", "KI", "STOP" if self.ki_stopp else "AN"),
             ("flug", "FLUGTEMPO", "%d PX/S" % K.TESTMODUS["flug"][self.flug_nr % len(K.TESTMODUS["flug"])]),
+            # Die Lobby-Regel LAUFTEMPO (seit 0.34.221) zum Ausprobieren.
+            ("lauftempo", "LAUFTEMPO (FIGUREN)", "%d %%" % round(getattr(self, "lauf_faktor", 1.0) * 100)),
             ("info", "INFO (TASTE 8)", INFO_STUFEN[self.info]),
             ("ki_daten", "KI-DATEN NEU LADEN (WESEN/)", ""),
             ("erzwingen", "ZIEL ERZWINGEN (GEDANKEN)", self._erzwungen_text()),
@@ -3011,6 +3013,13 @@ class Testmodus(Gefecht):
                 self.match_starten(wahl)
             else:
                 self._match_wahl = arten[(arten.index(wahl) + schritt) % len(arten)]
+            return
+        if schluessel == "lauftempo":
+            wahl = list(K.LAUFTEMPO["wahl"])
+            jetzt = int(round(getattr(self, "lauf_faktor", 1.0) * 100))
+            nr = min(range(len(wahl)), key=lambda i: abs(wahl[i] - jetzt))
+            self.lauf_faktor = wahl[(nr + schritt) % len(wahl)] / 100.0
+            self.welt.lauf_faktor = self.lauf_faktor
             return
         if schluessel == "match_bots":
             zahlen = list(K.TESTMODUS["match"]["bot_zahlen"])

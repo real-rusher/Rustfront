@@ -2512,6 +2512,10 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         self.bosse_an = bool(d["bosse"])
         self.huegel_zeit = float(d["huegel_zeit"])
         self.huegel_verfall = bool(d["huegel_verfall"])
+        try:
+            self.lauf_faktor = max(0.5, min(2.0, float(d.get("lauftempo", 100)) / 100.0))
+        except (TypeError, ValueError):
+            self.lauf_faktor = 1.0
 
     def _fest_loadout(self) -> dict | None:
         """Das Loadout, das bei "eines fuer alle" jeder traegt.
@@ -7830,6 +7834,9 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             self._start_ausfuehren()
             return
         self._zeit += dt
+        # LAUFTEMPO (seit 0.34.221): die Figuren lesen es aus der Welt - die
+        # wird mit jeder Karte neu angelegt, deshalb hier je Schritt.
+        self.welt.lauf_faktor = getattr(self, "lauf_faktor", 1.0)
         self._munitions_regeln()
         if not self.vorbei:
             self._rundenzeit += dt
@@ -8723,6 +8730,46 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
 
 
     # ---- Bild ----------------------------------------------------------
+    def musik_staerke(self):
+        """Wie heftig es gerade fuer mich ist, 0 bis 1 - fuer die Spielmusik
+        (musik.py, seit 0.34.221). None in der Lobby: dort laeuft die ruhige
+        Menuemusik. Schiessen, getroffen werden und Feinde in der Naehe
+        heben den Wert; er faellt in gut zehn Sekunden wieder ab."""
+        if getattr(self, "in_lobby", False) or self.ich is None:
+            return None
+        ich, w = self.ich, self.welt
+        jetzt = w.zeit
+        alt = self.__dict__.get("_musik", None)
+        if alt is None:
+            alt = self._musik = {"wert": 0.0, "zeit": jetzt, "leben": ich.leben}
+        dt = max(0.0, min(0.5, jetzt - alt["zeit"]))
+        alt["zeit"] = jetzt
+        anstoss = 0.0
+        if getattr(ich, "takt", 0.0) > 0.0:
+            anstoss += 0.5 * dt                     # schiesst gerade
+        if ich.leben < alt["leben"] - 0.5:
+            anstoss += 0.25                         # getroffen
+        alt["leben"] = ich.leben
+        if int(jetzt * 2) != alt.get("zaehl"):
+            # Feinde in der Naehe nur zweimal je Sekunde zaehlen - reicht fuer
+            # Musik, und w.nahe kostet in einer vollen Kolonne.
+            alt["zaehl"] = int(jetzt * 2)
+            feinde = 0
+            for x in w.nahe(ich.pos, 360, ich.ebene):
+                if x is ich or not getattr(x, "lebt", False) or not hasattr(x, "leben"):
+                    continue
+                if getattr(x, "ist_fahrzeug", False):
+                    continue
+                if getattr(x, "raus", False) or getattr(x, "ist_puppe", False):
+                    continue
+                if getattr(x, "fraktion", "") != getattr(ich, "fraktion", ""):
+                    feinde += 1
+            alt["nah"] = min(1.0, feinde / 6.0)
+        boden = alt.get("nah", 0.0) * 0.6
+        wert = alt["wert"] + anstoss - dt * 0.09
+        alt["wert"] = max(boden, min(1.0, wert))
+        return alt["wert"]
+
     def zeichnen(self, ziel, alpha: float) -> None:
         if getattr(self, "_start_bald", None) is not None:
             self._ladebild(ziel)
