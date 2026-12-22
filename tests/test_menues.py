@@ -133,11 +133,21 @@ pruef("Aenderung steht sofort in der Datei",
 
 opt.seite_wechseln(1)
 regler = [el for el in opt.elemente if isinstance(el, ui.Regler)]
-# Seit 0.34.79 steht hier auch das Brummen des Hauptmenues (das keine
-# eigene Einstellungsseite mehr hat). Musik gibt es weiter nicht.
-pruef("Tonseite: Gesamt und Effekte - kein Brummen (seit 0.34.136), keine Musik",
-      [el.name for el in regler] == ["ton_gesamt", "ton_effekte"],   # seit 0.34.136 kein Brummen mehr
+# Das Brummen des Hauptmenues ist seit 0.34.136 weg, die Spielmusik seit
+# 0.34.221 da (gewuenscht, Liste "Neue Sachen") - mit eigenem Regler.
+pruef("Tonseite: genau Gesamt, Effekte und Musik - kein Brummen (seit 0.34.136)",
+      [el.name for el in regler] == ["ton_gesamt", "ton_effekte", "ton_musik"],
       str([el.name for el in regler]))
+from dustfront import musik as _musik
+_musik_vorher = app.opt["ton_musik"]
+_musik._lautstaerke(app.opt)
+_laut_vorher = _musik.MUSIK.laut
+opt.wahl = opt.elemente.index(regler[2])
+taste(opt, pygame.K_LEFT)
+_musik._lautstaerke(app.opt)               # im Spiel in jedem Bild (musik.aus_app)
+pruef("Der Regler MUSIK macht die Musik leiser", 0.0 <= _musik.MUSIK.laut < _laut_vorher,
+      "%.2f -> %.2f" % (_laut_vorher, _musik.MUSIK.laut))
+app.opt["ton_musik"] = _musik_vorher
 opt.wahl = opt.elemente.index(regler[0])
 vorher = app.opt["ton_gesamt"]
 taste(opt, pygame.K_LEFT)
