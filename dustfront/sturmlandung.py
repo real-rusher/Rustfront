@@ -28,6 +28,7 @@ import random
 import pygame
 
 from . import config as K
+from .absprung import seite_mit_lack
 from .ausruestung import Ausruestung
 
 SL = K.STURMLANDUNG
@@ -151,7 +152,7 @@ class SturmlandungTeil:
         from . import kapsel as kapsel_modul
         from .entities import schaden_an
         winkel = random.uniform(0, 360)
-        self.welt.explosion(pygame.Vector2(ziel), 0, kapsel_modul.kodieren(SL["kapsel_laenge"], k.team, winkel),
+        self.welt.explosion(pygame.Vector2(ziel), 0, kapsel_modul.kodieren(SL["kapsel_laenge"], seite_mit_lack(k), winkel),
                             "kapsel_einschlag")
         # Alle Kaempfer direkt (nicht welt.nahe: das Raster zieht erst im
         # naechsten Schritt nach, wer gerade eingesetzt wurde, fehlte darin).

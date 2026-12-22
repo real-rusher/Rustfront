@@ -1445,6 +1445,22 @@ def _geschoss():
     return s
 
 
+def _geschoss_bunt(dunkel, farbe, hell):
+    """Eine Leuchtspur aus dem Demo-Shop (K.LADEN["spuren"], seit 0.34.224):
+    dieselbe Form wie das gewoehnliche Geschoss."""
+    s = _flaeche(8, 4)
+    pygame.draw.rect(s, dunkel, (0, 1, 8, 2))
+    pygame.draw.rect(s, farbe, (3, 1, 5, 2))
+    pygame.draw.rect(s, hell, (6, 1, 2, 2))
+    return s
+
+
+for _spur_id, _spur_farben in K.LADEN["spuren"].items():
+    # REGENBOGEN hat kein eigenes Bild: jeder Schuss nimmt eines der anderen.
+    platzhalter("geschoss_" + _spur_id)(
+        lambda f=_spur_farben or ((90, 90, 90), (255, 255, 255), (255, 255, 255)): _geschoss_bunt(*f))
+
+
 @platzhalter("muendung")
 def _muendung():
     s = _flaeche(20, 20)

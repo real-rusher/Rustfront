@@ -112,6 +112,14 @@ VORGABE = {
     # eine Kennung aus K.FIGUREN, leer fuer die alte Figur. Alle anderen
     # sehen es auch - es geht mit der Weltmeldung mit.
     "aussehen": "",
+    # Der Demo-Shop (seit 0.34.224, laden.py): Guthaben in Cent - kein echtes
+    # Geld -, was gekauft ist (Kennungen mit Komma) und was davon angelegt ist.
+    "guthaben": 0,
+    "gekauft": "",
+    "zier_spur": "",
+    "zier_lack": "",
+    "zier_auftritt": "",
+    "zier_titel": "",
     # Was frueher nur das Hauptmenue einstellen konnte (seit 0.34.79 hier,
     # damit es nur noch einen Ort fuer Einstellungen gibt): Scanlinien im
     # Hauptmenue, die Startsequenz und das Brummen des Reaktors dort.
@@ -131,7 +139,8 @@ KONTO_WERTE = ("bildschirm_ruckeln", "vignette", "partikel",
                "tracer", "tracer_weit", "ton_gesamt", "ton_effekte",
                "ton_musik", "obere_ebenen", "blendung", "kamera_blick",
                "kamera_blick_weite", "blendung_ton", "aussehen",
-               "eigene_standardrunde")
+               "eigene_standardrunde", "guthaben", "gekauft", "zier_spur",
+               "zier_lack", "zier_auftritt", "zier_titel")
 
 AUFLOESUNGEN = ["960x540", "1280x720", "1600x900", "1920x1080", "2560x1440"]
 FENSTERMODI = ["fenster", "randlos", "vollbild"]

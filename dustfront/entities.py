@@ -598,6 +598,13 @@ class Geschoss(Wesen):
         if daten.get("bild_flug"):
             self.bild = daten["bild_flug"]
             self.spur = None
+        elif von is not None and self.bild == "geschoss":
+            # Eine Leuchtspur aus dem Demo-Shop (seit 0.34.224): nur eine
+            # andere Farbe. Das Bild traegt sie zu den Gaesten.
+            zier = von.__dict__.get("zier_spur", "")
+            if zier:
+                from .laden import spur_bild
+                self.bild, self.spur = spur_bild(zier, self.kennung)
         # Welche Zeile von K.PANZERUNG gilt (seit 0.34.65).
         self.schadensart = daten.get("schadensart") or (
             "panzerbrechend" if self.gegen_fahrzeug else "kugel")

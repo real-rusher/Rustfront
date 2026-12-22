@@ -51,6 +51,11 @@ from . import kapsel as kapsel_modul
 A = K.ABSPRUNG
 
 
+def seite_mit_lack(k) -> int:
+    """Die Seite von `k` samt dem Lack seiner Kapsel (Demo-Shop, seit 0.34.224)."""
+    return kapsel_modul.mit_lack(k.team, k.__dict__.get("zier_lack", ""))
+
+
 def im_absprung(w) -> bool:
     """Faellt `w` gerade in einer Kapsel oder steckt noch darin?"""
     return getattr(w, "kapsel_rest", 0.0) > 0.0 or getattr(w, "kapsel_steckt", 0.0) > 0.0
@@ -260,7 +265,7 @@ class AbsprungTeil:
             if hasattr(k, "vorher"):
                 k.vorher.update(k.pos)
             if k.kapsel_steckt <= 0.0:
-                code = kapsel_modul.kodieren(A["laenge"], k.team, k.kapsel_winkel)
+                code = kapsel_modul.kodieren(A["laenge"], seite_mit_lack(k), k.kapsel_winkel)
                 self.welt.explosion(pygame.Vector2(k.pos), int(k.ebene), code, "hoellenkapsel_auf")
                 huelle_weg(k)
                 k.trefferbar = True
@@ -274,7 +279,7 @@ class AbsprungTeil:
             k.vorher.update(stelle)
         ebene = self.welt.oberste_ebene(stelle)
         k.ebene = ebene
-        code = kapsel_modul.kodieren(A["laenge"], k.team, k.kapsel_winkel)
+        code = kapsel_modul.kodieren(A["laenge"], seite_mit_lack(k), k.kapsel_winkel)
         self.welt.explosion(pygame.Vector2(stelle), ebene, code, "hoellenkapsel_einschlag")
         self._kapsel_treffen(k, stelle, ebene)
         k.kapsel_rest = 0.0
@@ -451,7 +456,7 @@ class AbsprungTeil:
                 if start is not None:
                     self._kapsel_bereich(ziel, start - ecke, rest, zeit)
             liste = [((p.x - ecke.x, p.y - ecke.y), an, zeit - t) for p, an, t in spur[:-1]]
-            art_kapsel.fall(ziel, (boden.x, boden.y), anteil, A["laenge"], k.team,
+            art_kapsel.fall(ziel, (boden.x, boden.y), anteil, A["laenge"], seite_mit_lack(k),
                             k.__dict__.get("kapsel_winkel", 0.0), zeit, liste, eigen=eigen,
                             hub_px=hub_px, person=True)
         for n in [n for n in spuren if n not in da]:

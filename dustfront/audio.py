@@ -754,6 +754,27 @@ def _menue_ok(seed=0):
                     _schlag(880, 1180, 0.08, 0.14, 3.2))
 
 
+# Der Demo-Shop (seit 0.34.224): warm und tief - ein helles Klingeln war bei
+# den Kapseln schon einmal unerwuenscht.
+@platzhalter_klang("laden_kauf")
+def _laden_kauf(seed=0):
+    """Gekauft: eine Schublade rastet ein, darunter ein kurzer Akkord."""
+    return _mischen(_rauschen(0.05, 0.35, 5200, 1800, 5.0, seed + 301),
+                    [0.0] * int(RATE * 0.05) + _schlag(262, 262, 0.42, 0.22, 2.6),
+                    [0.0] * int(RATE * 0.11) + _schlag(330, 330, 0.42, 0.2, 2.6),
+                    [0.0] * int(RATE * 0.17) + _schlag(392, 392, 0.5, 0.2, 2.4))
+
+
+@platzhalter_klang("laden_gut")
+def _laden_gut(seed=0):
+    """Guthaben kommt dazu: Muenzen auf Holz."""
+    teile = [_schlag(196, 196, 0.6, 0.2, 2.2)]
+    for i, ab in enumerate((0.0, 0.07, 0.12, 0.2, 0.26, 0.35)):
+        teile.append([0.0] * int(RATE * ab) + _mischen(_schlag(900 + 70 * (i % 3), 860, 0.09, 0.16, 4.0),
+                                                       _rauschen(0.03, 0.2, 6000, 2500, 6.0, seed + 310 + i)))
+    return _mischen(*teile)
+
+
 @platzhalter_klang("schuss")
 def _schuss(seed=0):
     return _schuss_repetierer(seed)

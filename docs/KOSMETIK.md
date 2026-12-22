@@ -1,4 +1,46 @@
-# DUSTFRONT - Kosmetik, vorgezeichnet
+# DUSTFRONT - Der Demo-Shop (seit 0.34.224)
+
+Gewuenscht: ein Shop "wie in Spielen, wo man wirklich mit Echtgeld was kaufen
+kann" - "halt nur als Demo". Er sieht darum aus wie einer: Guthaben in Dollar,
+Seiten zum Aufladen, Bestelluebersicht, Kasse. Und er ist keiner:
+
+* **Es gibt keine Bezahlung.** Kein Feld fuer Karte, Konto, Adresse oder Namen,
+  keine Verbindung zu einem Anbieter. JETZT BEZAHLEN fuehrt auf eine Seite, die
+  sagt, dass hier Schluss ist. Ein Test prueft, dass auf keiner Seite ein
+  Eingabefeld steht und dass der Hinweis ueberall steht.
+* **Nur Aussehen.** Keine Ware aendert Schaden, Tempo, Sicht oder Deckung. Die
+  Farbe der Mannschaft (Leuchtstreifen, Band und Licht der Kapsel) bleibt.
+* **Nichts wird ausgelost, nichts laeuft ab.** Keine Kisten, keine Uhr.
+* **Guthaben** kommt nur auf einem Weg herein, den die Entwickler kennen. Im
+  Code steht davon nur eine Pruefsumme (`K.LADEN["wort_hash"]`). Zu sehen ist es
+  nur im Shop. Ein neues Wort: `laden._summe("...")` (klein geschrieben, nur
+  Buchstaben) eintragen und `wort_laenge` pruefen. Schreibt es nirgends hin.
+
+| Wo | Was |
+| --- | --- |
+| `K.LADEN` in `config.py` | Waren, Preise in Cent, Pakete, Farben der Leuchtspuren, Lacke |
+| `K.FIGUREN`, Abschnitt LADEN | die 16 Figuren des Shops (Koepfe: `art_figuren._KOEPFE_LADEN`) |
+| `laden.py` | kaufen, anlegen, Guthaben, was ueber das Netz geht |
+| `ladenseite.py` | alle Seiten |
+| `auftritt.py` | die acht Auftritte fuer das Podest |
+| `art_kapsel._lack` | die Muster der Kapsellacke |
+
+**Neue Ware:** ein Eintrag in `K.LADEN["waren"]` genuegt, dazu je nach Art die
+Figur, die drei Farben der Leuchtspur, der Lack oder eine Funktion in
+`auftritt.py`. Der Test "Jede Ware hat Name, Text ..." sagt, was fehlt.
+
+**Gespeichert** wird in den Einstellungen (`guthaben`, `gekauft`, `zier_*`), sie
+wandern mit dem Konto. Im Netz geht nur, was angelegt ist (`zi`, siehe
+`docs/MEHRSPIELER.md`). Wer die Datei von Hand aendert, bekommt die Sachen auch
+so - es ist eine Demo, geschuetzt ist da nichts.
+
+---
+
+# Der Entwurf von 0.24: Kisten und zweite Siegtafel
+
+Was ab hier steht, ist **nicht eingebaut** und bleibt als Entwurf stehen. Vom
+Band mit den Kisten ist im Shop bewusst nichts uebrig: dort weiss man vorher,
+was man bekommt.
 
 **Was das hier ist.** Fuenf Bilder und die Begruendung dazu. Kisten, Skins,
 Musikkits und eine zweite Siegtafel - wie sie aussehen wuerden, wenn es sie
@@ -139,7 +181,7 @@ sonst ein Loch.
 | --- | --- |
 | Woher ein Gegenstand kommt - Kisten? Spielzeit? Beides? | Das ist eine Entscheidung ueber das Spiel, nicht ueber die Anzeige. |
 | Wo er liegt | Das Konto koennte es (Profil, Fassungszaehler, `docs/KONTO.md` Abschnitt 3), aber solange es nichts zu speichern gibt, wird nichts gespeichert. |
-| Handel, Preise, Schluessel, Geld | Steht nicht zur Debatte. |
+| Handel, Schluessel, echtes Geld | Steht nicht zur Debatte. Preise gibt es seit 0.34.224 nur in der Demo oben. |
 | Ob Skins ueberhaupt kommen | Offen. Dieses Dokument macht die Frage beantwortbar, es beantwortet sie nicht. |
 
 ---

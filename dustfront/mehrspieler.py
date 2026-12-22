@@ -85,6 +85,7 @@ from . import klassen as klassen_modul
 from . import ausruestung as ausruestung_modul
 from . import world as welt_modul
 from . import art_figuren as figuren
+from . import laden
 from .core import Bilder, Szene
 from .entities import (Aufsammler, Brandflaeche, C4Ladung, Gaswolke, Nagelfeld, Gegner, Geschoss, Granate,
                        Rakete, Rauchwolke, Spieler, Wesen, wolke)
@@ -214,6 +215,9 @@ class Kaempfer(Spieler):
         # art_figuren.saeubern durchgelassen hat, oder leer fuer die alte
         # Figur. Geht mit der Weltmeldung an alle ("sk").
         self.skin = ""
+        # Was er aus dem Demo-Shop angelegt hat (seit 0.34.224, laden.py):
+        # Leuchtspur, Kapsellack, Auftritt, Titel - "zi" in der Weltmeldung.
+        laden.zier_setzen(self, ("", "", "", ""))
         # Munitionsvorrat
         self.knapp = knapp
         self.vorrat = {w: self.vorrat_voll(w) for w in self.waffen}
@@ -1202,7 +1206,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         # (Gastgeber) wurde - siehe _loadout_beobachten.
         self._lo_zuletzt = None
         # Ebenso das eigene Aussehen (seit 0.34.60, _aussehen_beobachten).
-        self._sk_zuletzt = ""
+        self._sk_zuletzt = ("", ("", "", "", ""))
         # Und der eigene Name mit Konto (seit 0.34.215, _name_beobachten):
         # woraus er sich ergibt (Anmeldung, Name aus der Lobbysuche) - nur
         # wenn sich das aendert, wird nachgesehen.
@@ -1256,7 +1260,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         self._karte_geladen()
         self._fahrzeuge_aufstellen()
         self._lo_zuletzt = copy.deepcopy(self.mein_loadout())
-        self._sk_zuletzt = self.mein_aussehen()
+        self._sk_zuletzt = (self.mein_aussehen(), self.meine_zier())
         self.wunsch = self._wunsch_lesen()
 
         if self.ist_gastgeber:
@@ -1267,6 +1271,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                                   self.mein_loadout())
             self.ich.konto = self._meine_kontokennung()
             self.ich.skin = self.mein_aussehen()
+            laden.zier_setzen(self.ich, self.meine_zier())
             self._namen_merken(self.ich)
             if self.in_lobby:
                 self._lobby_bestuecken()
@@ -1287,7 +1292,9 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                               # diesem Zeitpunkt wissen, was sie traegt.
                               "lo": self.mein_loadout(),
                               # Und wie sie aussieht (seit 0.34.60).
-                              "sk": self.mein_aussehen()})
+                              "sk": self.mein_aussehen(),
+                              # Und was sie aus dem Shop traegt (seit 0.34.224).
+                              "zi": list(self.meine_zier())})
 
     def _welt_verdrahten(self) -> None:
         """Die Rueckmeldungen der Welt anschliessen: Ton, Ruckeln, Flecken.
@@ -2583,7 +2590,13 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         opt = getattr(self.app, "opt", None)
         if opt is None:
             return ""
-        return figuren.saeubern(opt["aussehen"])
+        sk = figuren.saeubern(opt["aussehen"])
+        # Eine Figur aus dem Shop nur, wenn sie einem gehoert.
+        return "" if sk in laden.WAREN and not laden.hat(opt, sk) else sk
+
+    def meine_zier(self) -> tuple:
+        """Was man aus dem Demo-Shop angelegt hat (laden.meine_zier)."""
+        return laden.meine_zier(getattr(self.app, "opt", None))
 
     @property
     def schutz_zeit(self) -> float:
@@ -3701,16 +3714,17 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         """Hat sich das eigene Aussehen geaendert (Menue AUSRUESTUNG)?
         Anders als das Loadout gilt es sofort: es ist nur ein Bild und kein
         Vorteil. Der Gast meldet es, der Gastgeber setzt es selbst."""
-        sk = self.mein_aussehen()
-        if sk == self._sk_zuletzt:
+        sk, zier = self.mein_aussehen(), self.meine_zier()
+        if (sk, zier) == self._sk_zuletzt:
             return
         if not self.ist_gastgeber:
             if not (self.gast.offen and self._kos_zugelassen):
                 return
-            self.gast.senden({"t": "aussehen", "sk": sk})
+            self.gast.senden({"t": "aussehen", "sk": sk, "zi": list(zier)})
         elif self.ich is not None:
             self.ich.skin = sk
-        self._sk_zuletzt = sk
+            laden.zier_setzen(self.ich, zier)
+        self._sk_zuletzt = (sk, zier)
 
     def _name_quelle_lesen(self) -> tuple:
         """Woraus sich der eigene Name ergibt (sitzung.spielername): ob und
@@ -5054,6 +5068,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                                        nachricht.get("lo")))
                     k.konto = str(nachricht.get("kt") or "")[:64]
                     k.skin = figuren.saeubern(nachricht.get("sk"))
+                    laden.zier_setzen(k, laden.zier_saeubern(nachricht.get("zi")))
                     self._namen_merken(k)
                     self.gastgeber.an_einen(nummer, self._willkommen(nummer, k))
                     # Und gleich den Plan: wer in die Lobby kommt, soll
@@ -5111,6 +5126,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                 k = self.kaempfer.get(nummer)
                 if k is not None:
                     k.skin = figuren.saeubern(nachricht.get("sk"))
+                    laden.zier_setzen(k, laden.zier_saeubern(nachricht.get("zi")))
             elif art == "name":
                 # Der Gast hat sich angemeldet oder umbenannt (seit
                 # 0.34.215, _name_beobachten): Name und Konto gelten ab
@@ -6761,6 +6777,9 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                 "fh": {a: round(r, 1) for a, r in
                        getattr(k, "faehigkeit_rest", {}).items() if r > 0.0},
             })
+            if any(k.zier):
+                # Aus dem Demo-Shop (seit 0.34.224) - nur, wenn etwas angelegt ist.
+                spieler[-1]["zi"] = list(k.zier)
             lauf = k.__dict__.get("_uebernehmen")
             if lauf is not None:
                 # Wie weit das Halten zum Uebernehmen beim Gastgeber ist (seit
@@ -7455,6 +7474,9 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             # Auch vom Gastgeber nur, was es gibt - ein unbekannter Name
             # waere sonst ein rotes Fehlbild.
             k.skin = figuren.saeubern(eintrag.get("sk", ""))
+            zier = laden.zier_saeubern(eintrag.get("zi"))
+            if zier != k.zier:
+                laden.zier_setzen(k, zier)
             kl = eintrag.get("kl", "")
             if isinstance(kl, str) and (kl in K.KLASSEN or kl == ""):
                 if kl != getattr(k, "klasse", ""):
@@ -8139,6 +8161,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                           konto.name.upper() if konto and konto.angemeldet
                           else "NICHT ANGEMELDET"))
         eintraege.append(("kosmetik", "KOSMETIK", "BLENDGRANATE: TON UND BILD"))
+        eintraege.append(("shop", "SHOP", "DEMO"))
         eintraege.append(("einstellungen", "EINSTELLUNGEN", ""))
         if self.in_lobby:
             # Von Lobby zu Lobby (seit 0.32): beitreten geht aus jeder
@@ -8354,7 +8377,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
     # gefaehrlich: ein Druck daneben haette das Gefecht beendet.
     TATEN = ("weiter", "raus", "teams", "neu", "ausruestung", "konto", "kosmetik",
              "planen", "starten", "starten_kos", "lobby", "suchen",
-             "beenden", "einstellungen", "code", "respawn")
+             "beenden", "einstellungen", "code", "respawn", "shop")
 
     def _menue_wirken(self, schluessel: str, vor: bool, waehlen: bool) -> None:
         if schluessel in self.TATEN and not waehlen:
@@ -8398,6 +8421,12 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         if schluessel == "planen":
             self._menue_zu()
             self.planung_oeffnen()
+            return
+        if schluessel == "shop":
+            # Der Demo-Shop (seit 0.34.224); das Gefecht laeuft darunter weiter.
+            from .ladenseite import Shop
+            self._menue_zu()
+            self.app.schieben(Shop(self.app))
             return
         if schluessel == "kosmetik":
             # Seit 0.34.135 im Spiel (gewuenscht); das Gefecht laeuft darunter
@@ -9684,7 +9713,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             # Flach wie beim Gastgeber (seit 0.34.34 wieder ohne Hoehe).
             ziel.blit(s, (p.x - s.get_width() / 2, p.y - s.get_height() / 2))
         for (x, y, winkel, ebene, name, hoehe, _kn, vx, vy) in self._fremde_schuesse:
-            if hoehe > 0 or ebene != ebene_i or name in self._LUFT_BILDER:
+            if hoehe > 0 or ebene != ebene_i or name.startswith(self._LUFT_BILDER):
                 continue
             x, y = self._gemischt(x, y, vx, vy, misch)
             s = self.renderer.bilder.gedreht(name, winkel)
@@ -9696,11 +9725,19 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         if ebene_i != self.blick:
             return
         for (x, y, winkel, ebene, name, hoehe, _kn, vx, vy) in self._fremde_schuesse:
-            if hoehe > 0 or ebene != ebene_i or name not in self._LUFT_BILDER:
+            if hoehe > 0 or ebene != ebene_i or not name.startswith(self._LUFT_BILDER):
                 continue
             x, y = self._gemischt(x, y, vx, vy, misch)
             if self.renderer.verdeckt(self.welt, ebene_i, (x, y), K.HOEHEN["lauf"]):
                 continue
+            if name.startswith("geschoss"):
+                # Die Linie dahinter wie beim Gastgeber (seit 0.34.224,
+                # render.luft_zeichnen): bis dahin flog beim Gast nur der Kopf.
+                dunkel, farbe = laden.spur_farben(name)
+                r = pygame.Vector2(1, 0).rotate(winkel)
+                p = pygame.Vector2(x - ecke.x, y - ecke.y)
+                pygame.draw.line(ziel, dunkel, p - r * 17, p - r * 5, 1)
+                pygame.draw.line(ziel, farbe, p - r * 6, p, 1)
             s = self.renderer.bilder.gedreht(name, winkel)
             ziel.blit(s, (x - ecke.x - s.get_width() / 2,
                           y - ecke.y - s.get_height() / 2))
@@ -10286,6 +10323,13 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             belegt.append(feld)
             SCHRIFT.zeichnen(ziel, k.name, int(p.x), feld.y, farbe, 1,
                              ausrichtung="mitte")
+            if self.in_lobby and k.zier_titel:
+                # Der Titel aus dem Demo-Shop (seit 0.34.224) - nur in der
+                # Lobby und auf dem Podest, im Gefecht stoerte er.
+                feld_t = pygame.Rect(feld.x, feld.y - 10, feld.width, 8)
+                belegt.append(feld_t)
+                SCHRIFT.zeichnen(ziel, laden.titel_text(k.zier_titel), int(p.x), feld_t.y,
+                                 laden.stufe(k.zier_titel)["farbe"], 1, ausrichtung="mitte")
             # Auch was ein anderer Gastgeber noch schickt, bleibt weg, solange
             # die Untertitel aus sind (seit 0.34.46).
             if (K.BOTS["callouts"] or self.funk_an) and k.funk and k.funk_rest > 0.0 \
@@ -10403,7 +10447,8 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         "ausruestung": "KLASSE, WAFFEN, AUSSEHEN. IN DER LOBBY SOFORT, IN EINER "
                        "RUNDE AB DEM NÄCHSTEN EINSTIEG.",
         "konto": "ANMELDEN, ABMELDEN, DEINE ZAHLEN.",
-        "kosmetik": "TON UND BILD DEINER BLENDGRANATE BEARBEITEN (SEIT 0.34.135 IM SPIEL).",
+        "kosmetik": "TON UND BILD DEINER BLENDGRANATE BEARBEITEN.",
+        "shop": "FIGUREN, LEUCHTSPUREN, KAPSELN UND MEHR. EINE DEMO: KEIN ECHTES GELD.",
         "einstellungen": "BILD, TON, STEUERUNG, BARRIEREFREIHEIT, NETZ.",
         "code": "KOPIERT DEN CODE. WER IHN UNTER MITSPIELEN EINGIBT, KOMMT REIN.",
         "suchen": "LOBBYS IM SELBEN NETZ - ANKLICKEN UND UMSTEIGEN.",

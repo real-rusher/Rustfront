@@ -84,7 +84,7 @@ def starten(headless: bool = False, beenden: bool = True,
         match = app.auftrag.get("match") or ""
         karte = app.auftrag.get("karte") or (testmodus.match_karte(match) if match else "staubtal")
         app.schieben(testmodus.Testmodus(app, karte=karte, zustand={"match": match} if match else None))
-    elif app.auftrag.get("action") in ("einstellungen", "ausruestung", "konto"):
+    elif app.auftrag.get("action") in ("einstellungen", "ausruestung", "konto", "shop"):
         # Seit 0.34.79 oeffnet das Hauptmenue die Menues des Spiels selbst,
         # statt eigene, kleinere zu haben: so gibt es jede Einstellung
         # genau einmal. Ist das Menue zu, ist der Stapel leer, und es geht
@@ -95,6 +95,9 @@ def starten(headless: bool = False, beenden: bool = True,
             app.schieben(menues.Einstellungen(app))
         elif art == "ausruestung":
             app.schieben(menues.Ausruestung(app))
+        elif art == "shop":
+            from .ladenseite import Shop
+            app.schieben(Shop(app))
         else:
             app.schieben(menues.Anmeldung(app))
     else:
@@ -661,6 +664,16 @@ def aus_argumenten(argumente: list[str]) -> int:
         return 0
     if "--konto" in argumente:
         return konten(argumente, wert)
+    if "--guthaben" in argumente:
+        # Fuer Entwickler (seit 0.34.224): Guthaben fuer den Demo-Shop, kein
+        # echtes Geld. Ohne das richtige Wort geschieht nichts (laden.befehl).
+        from . import laden
+        from .einstellungen import Einstellungen
+        i = argumente.index("--guthaben")
+        rest = [a for a in argumente[i + 1:i + 3] if not a.startswith("--")] + ["", ""]
+        ok, text = laden.befehl(Einstellungen(), rest[0], rest[1])
+        print(text)
+        return 0 if ok else 1
     if "--vorlagen" in argumente:
         from .vorlagen import schreiben
         schreiben()

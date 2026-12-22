@@ -47,7 +47,7 @@ SPIEL_TITEL = "DUSTFRONT"         # <- hier den Spielnamen ändern
 # Versionsnummer nach dem Schema in der README: MAJOR.MINOR.PATCH
 #   MINOR +1  etwas Neues kam dazu      PATCH +1  nur repariert oder justiert
 #   1.0.0     erstmals von vorn bis hinten spielbar
-VERSION = "0.34.223"
+VERSION = "0.34.224"
 PHASE = "PRE-ALPHA"        # PRE-ALPHA | ALPHA | BETA | RELEASE
 
 VW, VH = 480, 270                  # virtuelle Aufloesung (alles wird hochskaliert)
@@ -670,7 +670,8 @@ class MainPage(Page):
     gerade die, fuer die er gedacht war.
     """
     key, tab = "main", "HAUPTMENÜ"
-    px, py, pw = 26, 72, 196
+    px, py, pw = 26, 70, 196
+    row_h = 16                          # zehn Eintraege seit dem Shop (0.34.224)
     karte = True
 
     def build(self):
@@ -697,7 +698,7 @@ class MainPage(Page):
                          "> DER ZIFFERNBLOCK (ODER ANTIPPEN) SIND DIE WERKZEUGE. "
                          "F2: SIEHT AUS WIE EINE NORMALE RUNDE."),
                    accent=C_TEAL),
-            Spacer(5),
+            Spacer(4),
             Action("AUSRÜSTUNG", lambda a: a.start_game("ausruestung"),
                    titel="KLASSE & WAFFEN",
                    info=("WÄHLE DEINE KLASSE, ZWEI WAFFEN, EINE WURFWAFFE "
@@ -713,13 +714,21 @@ class MainPage(Page):
                          "BESTENLISTE UND NIMMT AUSRÜSTUNG UND EINSTELLUNGEN "
                          "AN JEDEN RECHNER MIT.",
                          "> OHNE KONTO KANNST DU GENAUSO SPIELEN.")),
+            Action("SHOP (DEMO)", lambda a: a.start_game("shop"),
+                   titel="SHOP",
+                   info=("FIGUREN, LEUCHTSPUREN, KAPSELLACKE, TITEL.",
+                         "NUR AUSSEHEN: NICHTS DAVON MACHT DICH STÄRKER. "
+                         "DU KANNST DIR ALLES IN BEWEGUNG ANSEHEN.",
+                         "> EINE DEMO. ES GIBT KEIN ECHTES GELD UND KEINE "
+                         "BEZAHLUNG."),
+                   accent=C_AMBER),
             Action("EINSTELLUNGEN", lambda a: a.start_game("einstellungen"),
                    info=("BILD, TON, GRAFIK, TASTEN, BARRIEREFREIHEIT, NETZ.",
                          "ALLES AN EINEM ORT - ES GILT IM MENÜ UND IM SPIEL "
                          "GLEICHERMASSEN.",
                          "> F11 SCHALTET JEDERZEIT ZWISCHEN FENSTER UND "
                          "VOLLBILD.")),
-            Spacer(5),
+            Spacer(4),
             Action("SO SPIELST DU", lambda a: a.goto("controls"),
                    info=("DIE WICHTIGSTEN TASTEN UND DIE ERSTEN SCHRITTE.",
                          "LIES DAS EINMAL, BEVOR DU DIE ERSTE RUNDE STARTEST. "

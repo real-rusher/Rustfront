@@ -508,6 +508,8 @@ def _kopf(s, c, d) -> None:
         draw.rect(s, akz, (hx + 4, hy - 1, 1, 1))
         draw.rect(s, akz, (hx + 4, hy + 1, 1, 1))
         brille()
+    elif t in _KOEPFE_LADEN:
+        _KOEPFE_LADEN[t](s, hx, hy, k, f, akz, haut, grund)
     else:
         _kopf_grund(s, c, d, t, f, haut, grund)
 
@@ -625,6 +627,215 @@ def _kopf_grund(s, c, d, t, f, haut, grund) -> None:
         draw.rect(s, (20, 20, 20), (hx + 3, hy - 2, 1, 4))
         draw.rect(s, (180, 220, 230), (hx + 4, hy - 2, 1, 1))
         draw.rect(s, (180, 220, 230), (hx + 4, hy + 1, 1, 1))
+
+
+# ──────────────────────────────── Koepfe aus dem Demo-Shop (seit 0.34.224)
+#
+# Hoechstens 7 Pixel um die Kopfmitte: sonst laegen Hut und Helm auf den
+# Neon-Streifen der Mannschaft (siehe _markierung), und die sind wichtiger.
+
+def _kopf_krone(s, hx, hy, k, f, akz, haut, grund) -> None:
+    grund(f)
+    draw.circle(s, _hell(f, 20), (hx, hy), 2)
+    draw.circle(s, _misch(_GOLD, k, 0.45), (hx, hy), 5, 2)
+    for i in range(8):                                                # Zacken
+        a = i * math.pi / 4
+        x, y = int(round(hx + 5 * math.cos(a))), int(round(hy + 5 * math.sin(a)))
+        draw.rect(s, (255, 226, 130), (x, y, 1, 1))
+        draw.rect(s, _GOLD, (int(round(hx + 4 * math.cos(a))), int(round(hy + 4 * math.sin(a))), 1, 1))
+    draw.rect(s, akz, (hx + 4, hy - 1, 2, 2))                          # der Stein vorn
+
+
+def _kopf_astro(s, hx, hy, k, f, akz, haut, grund) -> None:
+    grund(f, 6)
+    draw.circle(s, _misch(f, k, 0.25), (hx, hy), 5, 1)
+    draw.ellipse(s, (60, 44, 20), (hx, hy - 4, 6, 9))                  # das goldene Visier
+    draw.ellipse(s, akz, (hx + 1, hy - 3, 4, 7))
+    draw.rect(s, (255, 244, 206), (hx + 2, hy - 2, 1, 2))
+    draw.rect(s, (214, 60, 50), (hx - 3, hy - 4, 2, 1))                # Streifen
+    draw.rect(s, (60, 110, 190), (hx - 3, hy + 3, 2, 1))
+
+
+def _kopf_taucher(s, hx, hy, k, f, akz, haut, grund) -> None:
+    grund(f, 6)
+    draw.circle(s, _hell(f, 34), (hx - 1, hy - 1), 3)
+    draw.circle(s, _misch(f, k, 0.35), (hx, hy), 5, 1)
+    for x, y in ((hx, hy - 5), (hx, hy + 4)):                          # Fenster seitlich
+        draw.rect(s, k, (x - 1, y, 3, 2))
+        draw.rect(s, akz, (x, y, 1, 1))
+    draw.circle(s, k, (hx + 4, hy), 3)                                 # Fenster vorn
+    draw.circle(s, akz, (hx + 4, hy), 2)
+    draw.rect(s, (230, 255, 255), (hx + 4, hy - 1, 1, 1))
+    draw.rect(s, _misch(f, k, 0.5), (hx - 2, hy, 2, 1))                # Ventil
+
+
+def _kopf_schweisser(s, hx, hy, k, f, akz, haut, grund) -> None:
+    grund(f)
+    draw.circle(s, _hell(f, 22), (hx - 1, hy - 1), 2)
+    draw.line(s, _misch(f, k, 0.5), (hx - 1, hy - 4), (hx - 1, hy + 4))
+    draw.polygon(s, k, [(hx + 1, hy - 6), (hx + 5, hy - 4), (hx + 6, hy + 4), (hx + 1, hy + 6)])
+    draw.polygon(s, _hell(f, 8), [(hx + 1, hy - 5), (hx + 4, hy - 3), (hx + 4, hy + 3), (hx + 1, hy + 5)])
+    draw.rect(s, (14, 20, 14), (hx + 3, hy - 3, 2, 7))                 # der Schlitz glueht
+    draw.rect(s, akz, (hx + 4, hy - 2, 1, 5))
+    draw.rect(s, (226, 255, 226), (hx + 4, hy, 1, 1))
+
+
+def _kopf_kabuto(s, hx, hy, k, f, akz, haut, grund) -> None:
+    for dy in (-6, 3):                                                 # Nackenschutz
+        draw.ellipse(s, k, (hx - 5, hy + dy, 7, 4))
+        draw.ellipse(s, _misch(f, k, 0.3), (hx - 4, hy + dy + 1, 5, 2))
+    grund(f)
+    for dy in (-2, 0, 2):                                              # Rippen
+        draw.line(s, _hell(f, 26) if dy == 0 else _misch(f, k, 0.35), (hx - 3, hy + dy), (hx + 2, hy + dy))
+    for vz in (-1, 1):                                                 # die Hoerner
+        draw.line(s, akz, (hx + 3, hy + vz), (hx + 5, hy + vz * 4))
+        draw.rect(s, _hell(akz, 30), (hx + 5, hy + vz * 5 - (1 if vz < 0 else 0), 1, 2))
+    draw.rect(s, akz, (hx + 3, hy - 1, 2, 3))
+    draw.rect(s, (30, 12, 12), (hx + 4, hy, 1, 1))
+
+
+def _kopf_ritter(s, hx, hy, k, f, akz, haut, grund) -> None:
+    grund(f)
+    draw.circle(s, _hell(f, 26), (hx - 1, hy - 2), 2)
+    draw.polygon(s, _misch(f, k, 0.3), [(hx + 1, hy - 4), (hx + 5, hy), (hx + 1, hy + 4)])
+    draw.line(s, (18, 18, 22), (hx + 2, hy - 3), (hx + 2, hy + 3))     # Sehschlitz
+    draw.rect(s, (18, 18, 22), (hx + 4, hy, 1, 1))
+    draw.line(s, _misch(akz, k, 0.4), (hx - 6, hy + 1), (hx, hy + 1), 2)   # der Federbusch
+    draw.line(s, akz, (hx - 6, hy), (hx + 1, hy), 2)
+    draw.line(s, _hell(akz, 40), (hx - 4, hy - 1), (hx, hy - 1))
+
+
+def _kopf_gasmaske(s, hx, hy, k, f, akz, haut, grund) -> None:
+    grund(f)
+    draw.circle(s, _hell(f, 20), (hx - 1, hy - 1), 2)
+    draw.line(s, _misch(f, k, 0.4), (hx - 3, hy), (hx, hy))            # Naht der Haube
+    draw.ellipse(s, (30, 30, 28), (hx, hy - 4, 5, 9))
+    for dy in (-3, 1):                                                 # zwei runde Glaeser
+        draw.rect(s, akz, (hx + 1, hy + dy, 3, 2))
+        draw.rect(s, (236, 255, 236), (hx + 2, hy + dy, 1, 1))
+    draw.circle(s, (24, 24, 22), (hx + 5, hy), 2)                      # der Filter
+    draw.rect(s, (120, 122, 112), (hx + 5, hy - 1, 1, 2))
+
+
+def _kopf_cowboy(s, hx, hy, k, f, akz, haut, grund) -> None:
+    # Krempe an den Seiten hochgebogen: laenger als breit.
+    draw.ellipse(s, k, (hx - 7, hy - 6, 14, 13))
+    draw.ellipse(s, f, (hx - 6, hy - 5, 12, 11))
+    for dy in (-5, 4):
+        draw.line(s, _hell(f, 24), (hx - 3, hy + dy), (hx + 2, hy + dy))
+    draw.ellipse(s, k, (hx - 4, hy - 3, 8, 7))
+    draw.ellipse(s, _hell(f, 14), (hx - 3, hy - 2, 6, 5))
+    draw.line(s, _misch(f, k, 0.5), (hx - 2, hy), (hx + 1, hy))        # der Kniff
+    draw.rect(s, akz, (hx + 3, hy - 1, 2, 2))                          # der Stern am Band
+
+
+def _kopf_robo(s, hx, hy, k, f, akz, haut, grund) -> None:
+    draw.rect(s, k, (hx - 5, hy - 5, 11, 11), border_radius=2)
+    draw.rect(s, f, (hx - 4, hy - 4, 9, 9), border_radius=1)
+    draw.line(s, _hell(f, 36), (hx - 3, hy - 4), (hx + 3, hy - 4))
+    draw.rect(s, _misch(f, k, 0.35), (hx - 2, hy - 1, 3, 3), 1)        # Wartungsklappe
+    draw.rect(s, (16, 22, 24), (hx + 3, hy - 3, 2, 7))                 # das Augenband
+    draw.rect(s, akz, (hx + 4, hy - 2, 1, 5))
+    draw.rect(s, (236, 255, 252), (hx + 4, hy, 1, 1))
+    draw.line(s, k, (hx - 1, hy - 5), (hx - 3, hy - 7))                # die Antenne
+    draw.rect(s, (255, 92, 70), (hx - 4, hy - 7, 2, 1))
+
+
+def _kopf_hai(s, hx, hy, k, f, akz, haut, grund) -> None:
+    form = [(hx - 5, hy - 3), (hx, hy - 6), (hx + 7, hy - 1), (hx + 7, hy + 1), (hx, hy + 6), (hx - 5, hy + 3)]
+    draw.polygon(s, k, form)
+    draw.polygon(s, f, [(hx - 4, hy - 2), (hx, hy - 5), (hx + 6, hy), (hx, hy + 5), (hx - 4, hy + 2)])
+    draw.line(s, _hell(f, 30), (hx - 1, hy - 3), (hx + 3, hy - 1))
+    for y in range(hy - 3, hy + 4, 2):                                 # die Zaehne
+        draw.rect(s, akz, (hx + 4 - abs(y - hy) // 2, y, 1, 1))
+    for dy in (-4, 4):
+        draw.rect(s, (12, 14, 18), (hx + 1, hy + dy, 1, 1))            # die Augen
+    draw.line(s, _misch(f, k, 0.6), (hx - 5, hy), (hx - 1, hy), 2)     # die Flosse
+    draw.line(s, _hell(f, 14), (hx - 5, hy), (hx - 2, hy))
+
+
+def _kopf_stroh(s, hx, hy, k, f, akz, haut, grund) -> None:
+    draw.circle(s, k, (hx, hy), 7)
+    draw.circle(s, f, (hx, hy), 6)
+    for i in range(12):                                                # Halme, zur Mitte hin
+        a = i * math.pi / 6
+        draw.line(s, _misch(f, k, 0.32 if i % 2 else 0.18), (hx + 2 * math.cos(a), hy + 2 * math.sin(a)),
+                  (hx + 6 * math.cos(a), hy + 6 * math.sin(a)))
+    draw.circle(s, _hell(f, 24), (hx, hy), 2)
+    for x, y in ((hx + 6, hy - 3), (hx + 5, hy + 4), (hx - 2, hy + 6)):
+        draw.rect(s, _hell(f, 10), (x, y, 1, 1))                       # abstehende Halme
+    draw.circle(s, (150, 60, 44), (hx, hy), 3, 1)                      # das Hutband
+
+
+def _kopf_disko(s, hx, hy, k, f, akz, haut, grund) -> None:
+    grund(f, 6)
+    farben = (f, _hell(f, 40), (120, 130, 160), akz, (130, 220, 255), (255, 226, 130), (170, 176, 196))
+    for y in range(hy - 5, hy + 6, 2):
+        for x in range(hx - 5, hx + 6, 2):
+            if (x - hx) ** 2 + (y - hy) ** 2 <= 22:                    # Spiegelplaettchen
+                draw.rect(s, farben[(x * 7 + y * 13 + (x * y) % 5) % len(farben)], (x, y, 1, 1))
+                draw.rect(s, _misch(f, k, 0.3), (x + 1, y, 1, 1))
+    draw.rect(s, (255, 255, 255), (hx - 2, hy - 3, 2, 2))
+    draw.rect(s, (255, 255, 255), (hx + 3, hy + 1, 1, 1))
+
+
+def _kopf_kuerbis(s, hx, hy, k, f, akz, haut, grund) -> None:
+    grund(f, 6)
+    for dy in (-3, 0, 3):                                              # die Rippen
+        draw.ellipse(s, _misch(f, k, 0.3), (hx - 5, hy + dy - 2, 10, 4), 1)
+    draw.ellipse(s, _hell(f, 26), (hx - 3, hy - 3, 4, 2))
+    draw.rect(s, (70, 96, 40), (hx - 1, hy - 1, 3, 3))                 # der Stiel
+    draw.rect(s, (112, 146, 62), (hx - 1, hy - 1, 2, 1))
+    for y in (hy - 3, hy + 2):                                         # es leuchtet von innen
+        draw.rect(s, akz, (hx + 3, y, 2, 2))
+    draw.rect(s, (255, 170, 60), (hx + 5, hy - 1, 1, 3))
+
+
+def _kopf_fuchs(s, hx, hy, k, f, akz, haut, grund) -> None:
+    for vz in (-1, 1):                                                 # die Ohren
+        draw.polygon(s, k, [(hx - 3, hy + vz * 3), (hx - 2, hy + vz * 7), (hx + 2, hy + vz * 4)])
+        draw.polygon(s, _misch(f, k, 0.25), [(hx - 2, hy + vz * 4), (hx - 1, hy + vz * 6), (hx + 1, hy + vz * 4)])
+    grund(f)
+    draw.polygon(s, k, [(hx + 2, hy - 4), (hx + 7, hy - 1), (hx + 7, hy + 1), (hx + 2, hy + 4)])
+    draw.polygon(s, akz, [(hx + 2, hy - 3), (hx + 6, hy), (hx + 2, hy + 3)])   # die Schnauze
+    draw.line(s, f, (hx + 1, hy), (hx + 4, hy), 2)
+    draw.rect(s, (18, 14, 14), (hx + 6, hy, 1, 1))
+    for dy in (-3, 2):
+        draw.rect(s, (24, 18, 14), (hx + 2, hy + dy, 1, 1))
+    draw.circle(s, _hell(f, 26), (hx - 2, hy - 1), 1)
+
+
+def _kopf_monitor(s, hx, hy, k, f, akz, haut, grund) -> None:
+    draw.rect(s, k, (hx - 5, hy - 6, 11, 13), border_radius=1)
+    draw.rect(s, f, (hx - 4, hy - 5, 8, 11))
+    draw.line(s, _hell(f, 26), (hx - 4, hy - 5), (hx + 2, hy - 5))
+    for y in range(hy - 3, hy + 4, 2):                                 # Lueftungsschlitze
+        draw.line(s, _misch(f, k, 0.5), (hx - 3, y), (hx, y))
+    draw.rect(s, (18, 26, 30), (hx + 3, hy - 5, 3, 11))                # die Bildroehre
+    for i, y in enumerate(range(hy - 4, hy + 5)):
+        draw.rect(s, akz if i % 3 else _hell(akz, 60), (hx + 4, y, 1, 1))
+    draw.line(s, (150, 150, 150), (hx - 2, hy - 1), (hx - 5, hy - 4))  # Zimmerantenne
+    draw.line(s, (150, 150, 150), (hx - 2, hy + 1), (hx - 5, hy + 4))
+
+
+def _kopf_panda(s, hx, hy, k, f, akz, haut, grund) -> None:
+    for dy in (-5, 5):                                                 # die Ohren
+        draw.circle(s, (22, 22, 24), (hx - 2, hy + dy), 2)
+    grund(f)
+    draw.circle(s, _misch(f, k, 0.12), (hx - 1, hy), 2)
+    for dy in (-3, 1):                                                 # die Augenflecken
+        draw.rect(s, (26, 26, 28), (hx + 1, hy + dy, 3, 2))
+        draw.rect(s, (250, 250, 250), (hx + 3, hy + dy + (1 if dy < 0 else 0), 1, 1))
+    draw.rect(s, (26, 26, 28), (hx + 4, hy, 1, 1))
+
+
+_KOEPFE_LADEN = {
+    "krone": _kopf_krone, "astro": _kopf_astro, "taucher": _kopf_taucher,
+    "schweisser": _kopf_schweisser, "kabuto": _kopf_kabuto, "ritter": _kopf_ritter,
+    "gasmaske": _kopf_gasmaske, "cowboy": _kopf_cowboy, "robo": _kopf_robo, "hai": _kopf_hai,
+    "stroh": _kopf_stroh, "disko": _kopf_disko, "kuerbis": _kopf_kuerbis, "fuchs": _kopf_fuchs,
+    "monitor": _kopf_monitor, "panda": _kopf_panda,
+}
 
 
 # ──────────────────────────────── Die Figur

@@ -299,6 +299,7 @@ PAUSE_HILFE = {
     "ausruestung": "KLASSE, ZWEI WAFFEN, WURFWAFFE UND AUSSEHEN.",
     "konto": "ANMELDEN ODER ANLEGEN. DAS KONTO ZÄHLT DEINE ZAHLEN.",
     "kosmetik": "TON UND BILD DEINER BLENDGRANATE BEARBEITEN.",
+    "shop": "FIGUREN, LEUCHTSPUREN, KAPSELN. EINE DEMO: KEIN ECHTES GELD.",
     "opt": "BILD, TON, GRAFIK, TASTEN, BARRIEREFREIHEIT, NETZ.",
     "tasten": "ALLE TASTEN - UND JEDE LÄSST SICH UMLEGEN.",
     "credits": "WER DAS SPIEL GEMACHT HAT.",
@@ -334,6 +335,7 @@ class Pause(Menue):
             ("AUSRÜSTUNG", "ausruestung"),
             ("KONTO", "konto"),
             ("KOSMETIK", "kosmetik"),
+            ("SHOP (DEMO)", "shop"),
             ("EINSTELLUNGEN", "opt"),
             ("STEUERUNG", "tasten"),
             ("MITWIRKENDE", "credits"),
@@ -355,6 +357,9 @@ class Pause(Menue):
         elif el.name == "kosmetik":
             from .kosmetik_bearbeiten import KosmetikBearbeiten
             self.app.schieben(KosmetikBearbeiten(self.app))
+        elif el.name == "shop":
+            from .ladenseite import Shop
+            self.app.schieben(Shop(self.app))
         elif el.name == "opt":
             self.app.schieben(Einstellungen(self.app))
         elif el.name == "tasten":
@@ -1403,8 +1408,13 @@ class Ausruestung(Menue):
         y += 24
         # Das Aussehen (seit 0.34.60). Haengt nicht am Satz: man ist
         # derselbe, egal was man traegt.
-        aussehen = [""] + figuren.waehlbar()
+        from . import laden
+        aussehen = ([""] + figuren.waehlbar()
+                    # Dazu, was man im Demo-Shop gekauft hat (seit 0.34.224).
+                    + [i for i in laden.besitz(self.app.opt) if laden.WAREN[i]["art"] == "figur"])
         jetzt = figuren.saeubern(self.app.opt["aussehen"])
+        if jetzt not in aussehen:
+            jetzt = ""
         self.elemente.append(ui.Wahl(
             (bx, y, bw, 16), "AUSSEHEN", "aussehen", aussehen,
             aussehen.index(jetzt), {k: figuren.name_zeigen(k) for k in aussehen}))

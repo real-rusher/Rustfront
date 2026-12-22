@@ -972,6 +972,8 @@ KLANG_NAMEN = (
     "herzschlag",
     "menue",
     "menue_ok",
+    "laden_kauf",           # der Demo-Shop (seit 0.34.224)
+    "laden_gut",
 )
 
 # Einige Aufnahmen sind absichtlich in Unterordnern nach Art sortiert.
@@ -987,7 +989,7 @@ KLANG_ORDNER = {
 # Klaenge, die **nicht** gedaempft werden, wenn es einem schlecht geht.
 # Der eigene Herzschlag wird ja gerade lauter, nicht leiser, und die
 # Menuetoene gehoeren nicht in die Welt.
-NIE_DUMPF = ("herzschlag", "menue", "menue_ok")
+NIE_DUMPF = ("herzschlag", "menue", "menue_ok", "laden_kauf", "laden_gut")
 
 AUDIO = dict(
     gesamt=0.75,              # Gesamtlautstaerke
@@ -8242,6 +8244,25 @@ FIGUREN = {
     "wuestenschuetze": dict(name='WÜSTENSCHÜTZE', text='Shemagh, Sandtarn', rumpf=(172, 146, 104), kante=(68, 54, 34), akzent=(220, 120, 60), kopf='shemagh', kopffarbe=(196, 180, 140), tarn=((170, 146, 102), (130, 106, 70), (186, 166, 124)), weste='platten', westenfarbe=(140, 118, 80)),
     "stadtkaempfer": dict(name='STADTKÄMPFER', text='Grautarn, Visier', rumpf=(100, 102, 104), kante=(34, 36, 38), akzent=(120, 200, 230), kopf='visier', kopffarbe=(70, 72, 76), tarn=((96, 98, 100), (60, 62, 66), (130, 132, 132)), weste='platten', westenfarbe=(60, 62, 66)),
     "wachposten": dict(name='WACHPOSTEN', text='Mütze, Lampe an der Schulter - ohne Mantel', rumpf=(104, 110, 70), kante=(38, 40, 22), akzent=(230, 200, 120), arme='waffe', kopf='muetze', kopffarbe=(70, 76, 50), mantel=(80, 84, 62), ruecken='schulterlampe', tarn=((70, 84, 48), (52, 60, 36), (110, 100, 64))),
+    # LADEN (seit 0.34.224): was es nur im Demo-Shop gibt (dustfront/laden.py).
+    # Nur Aussehen: dieselbe Groesse und dieselbe Markierung der Mannschaft wie
+    # jede andere Figur.
+    "aschekoenig": dict(name='ASCHEKÖNIG', text='Eine Krone aus Schrott. Regiert über alles, was nicht mehr brennt.', rumpf=(58, 44, 62), kante=(20, 14, 24), akzent=(236, 64, 60), kopf='krone', kopffarbe=(44, 36, 48), weste='platten', westenfarbe=(78, 58, 86)),
+    "sternenfahrer": dict(name='STERNENFAHRER', text='Falscher Planet, richtiger Anzug.', rumpf=(214, 216, 214), kante=(78, 82, 90), akzent=(240, 188, 74), kopf='astro', kopffarbe=(232, 234, 232), weste='platten', westenfarbe=(150, 156, 164)),
+    "tieftaucher": dict(name='TIEFTAUCHER', text='Sucht seit Jahren das Meer. Fand bisher nur Sand.', rumpf=(96, 78, 54), kante=(34, 26, 16), akzent=(96, 214, 220), kopf='taucher', kopffarbe=(186, 132, 62), weste='kreuz'),
+    "schweisser": dict(name='SCHWEISSER', text='Repariert alles. Auch Dinge, die noch ganz waren.', rumpf=(92, 78, 62), kante=(30, 24, 18), akzent=(120, 255, 120), kopf='schweisser', kopffarbe=(66, 68, 70), weste='schwer', westenfarbe=(122, 84, 46)),
+    "kabuto": dict(name='KABUTO', text='Roter Lack, goldene Hörner, sehr gute Haltung.', rumpf=(122, 30, 30), kante=(38, 10, 12), akzent=(240, 196, 84), kopf='kabuto', kopffarbe=(156, 36, 34), weste='schwer', westenfarbe=(64, 22, 24)),
+    "ritter": dict(name='RITTER', text='Die Rüstung hält Pfeile ab. Pfeile gibt es hier keine.', rumpf=(150, 156, 164), kante=(48, 52, 60), akzent=(214, 52, 52), kopf='ritter', kopffarbe=(178, 184, 192), weste='schwer', westenfarbe=(118, 124, 134)),
+    "seuchentrupp": dict(name='SEUCHENTRUPP', text='Gelb ist die Farbe der Vorsicht. Und dieses Anzugs.', rumpf=(214, 184, 54), kante=(74, 60, 14), akzent=(130, 255, 130), kopf='gasmaske', kopffarbe=(226, 196, 66), weste='kreuz'),
+    "marshal": dict(name='MARSHAL', text='Im Staubtal gilt sein Gesetz. Meistens bis Mittag.', rumpf=(110, 74, 46), kante=(38, 24, 14), akzent=(246, 206, 92), haut=(196, 150, 112), kopf='cowboy', kopffarbe=(134, 92, 54), weste='bandelier'),
+    "einheit_7": dict(name='EINHEIT 7', text='Einheit 1 bis 6 haben gekündigt.', rumpf=(112, 122, 130), kante=(34, 38, 44), akzent=(90, 240, 220), kopf='robo', kopffarbe=(142, 152, 160), weste='platten', westenfarbe=(76, 84, 92)),
+    "sandhai": dict(name='SANDHAI', text='Man sieht erst die Flosse. Dann nichts mehr.', rumpf=(84, 104, 124), kante=(26, 34, 44), akzent=(236, 240, 240), kopf='hai', kopffarbe=(98, 120, 142), weste='platten', westenfarbe=(206, 212, 214)),
+    "vogelscheuche": dict(name='VOGELSCHEUCHE', text='Steht gern still. Die Vögel sind trotzdem weg.', rumpf=(126, 92, 58), kante=(42, 30, 18), akzent=(236, 190, 90), haut=(204, 176, 120), kopf='stroh', kopffarbe=(214, 180, 92), tarn=((150, 60, 44), (92, 104, 62), (180, 140, 78)), weste='kreuz'),
+    "discofieber": dict(name='DISCOFIEBER', text='Gute Tarnung, solange überall Lichter blinken.', rumpf=(108, 44, 128), kante=(36, 14, 44), akzent=(255, 120, 220), kopf='disko', kopffarbe=(190, 196, 210), weste='bandelier', patronen=(255, 150, 230)),
+    "kuerbiskopf": dict(name='KÜRBISKOPF', text='Selbst geschnitzt. Das ganze Jahr über passend.', rumpf=(50, 46, 48), kante=(16, 14, 16), akzent=(255, 214, 90), kopf='kuerbis', kopffarbe=(222, 118, 36), weste='kreuz'),
+    "aschefuchs": dict(name='ASCHEFUCHS', text='Schlau, schnell und hat dein Medkit.', rumpf=(150, 82, 40), kante=(50, 26, 12), akzent=(240, 236, 226), kopf='fuchs', kopffarbe=(206, 112, 48), tarn=((168, 92, 44), (120, 62, 30), (224, 214, 196))),
+    "sendeschluss": dict(name='SENDESCHLUSS', text='Auf allen Kanälen läuft nur noch Rauschen.', rumpf=(84, 80, 72), kante=(28, 26, 22), akzent=(130, 230, 255), kopf='monitor', kopffarbe=(120, 104, 82), weste='platten', westenfarbe=(56, 54, 50)),
+    "bambusbaer": dict(name='BAMBUSBÄR', text='Kuschelig, bis jemand den Bambus anfasst.', rumpf=(44, 44, 46), kante=(14, 14, 16), akzent=(120, 200, 90), kopf='panda', kopffarbe=(232, 232, 226), weste='platten', westenfarbe=(222, 222, 216)),
     # NPC
     "haendler": dict(name='HÄNDLER', text='Turban', rumpf=(150, 92, 54), kante=(56, 32, 18), akzent=(60, 140, 160), arme='vorne', haut=(122, 84, 58), kopf='turban', kopffarbe=(196, 180, 140), gemerkt=dict(ruecken='riesen')),
     "aerztin": dict(name='ÄRZTIN', text='OP-Kleidung, Armbinde, Klemmbrett - ohne Kittel', rumpf=(92, 140, 132), kante=(30, 56, 52), akzent=(120, 180, 220), armbinde=True, arme='klemmbrett', kopf='zopf', kopffarbe=(110, 70, 40), mantel=(206, 202, 190), gemerkt=dict(ruecken='sanitasche_klein')),
@@ -8263,6 +8284,10 @@ FIGUREN_GRUPPEN = {
                "stadtkaempfer", "wachposten"),
     "NPC": ("haendler", "aerztin", "wissenschaftler", "fluechtling", "pilger", "schmuggler",
             "hirte", "ueberlebende"),
+    # Nur im Demo-Shop (seit 0.34.224, LADEN weiter unten).
+    "LADEN": ("aschekoenig", "sternenfahrer", "tieftaucher", "schweisser", "kabuto", "ritter",
+              "seuchentrupp", "marshal", "einheit_7", "sandhai", "vogelscheuche", "discofieber",
+              "kuerbiskopf", "aschefuchs", "sendeschluss", "bambusbaer"),
 }
 
 # Die Mannschaft an der Figur: zwei Neon-Streifen auf den Schultern und ein
@@ -8336,11 +8361,12 @@ for _art, _t in TIERE.items():
                   else "tier_%s_%s" % (_art, bild_kennung(_fn))] = _t["mass"]
 
 
-# Seltenheitsstufen. **Noch nicht eingebaut** - sie stehen hier, weil
-# die Farben an einer Stelle gehoeren und nicht in einem Entwurf.
+# Seltenheitsstufen: Name und Farbe der Waren im Demo-Shop (LADEN, seit
+# 0.34.224).
 #
 # Die Reihenfolge ist die Reihenfolge: je weiter hinten, desto seltener.
-# Die Wahrscheinlichkeiten sind ein Vorschlag und keine Zusage.
+# `anteil` gehoert nur zum alten Kistenentwurf (kosmetik.py) - ausgelost
+# wird im Spiel nichts.
 SELTENHEIT = (
     dict(name="GEBRAUCHT",  farbe=(132, 124, 110), anteil=0.60),
     dict(name="INSTAND",    farbe=(96, 150, 196),  anteil=0.25),
@@ -8348,6 +8374,138 @@ SELTENHEIT = (
     dict(name="RAR",        farbe=(206, 84, 168),  anteil=0.04),
     dict(name="LEGENDE",    farbe=(232, 168, 56),  anteil=0.01),
 )
+
+# ── Der Demo-Shop (seit 0.34.224, dustfront/laden.py) ──────────────
+#
+# Gewuenscht: "wie in Spielen, wo man wirklich mit Echtgeld was kaufen kann" -
+# aber nur als Demo. Darum: alle Preise in Cent, ein Guthaben in Dollar, eine
+# Kasse - und nirgends ein Feld fuer eine Karte oder ein Konto, keine
+# Verbindung nach draussen, auf jeder Seite der Hinweis. Verkauft wird nur
+# Aussehen, nie ein Vorteil; nichts wird ausgelost, und nichts laeuft ab.
+#
+# Eine Ware: art (figur | spur | kapsel | auftritt | titel), name, text, preis
+# in Cent, stufe (K.SELTENHEIT). Eine Figur heisst wie in K.FIGUREN.
+LADEN = dict(
+    waehrung="$",
+    guthaben_max=999999,              # 9.999,99 - mehr passt nicht in die Anzeige
+    # Das Wort, das Guthaben gibt, steht hier nur als Pruefsumme (laden.wort_passt).
+    wort_hash="2b8e267243e9142c7fd826c07d24d950ce39cefe6bd3f2d27068021df4254ba7",
+    wort_laenge=(6, 24),
+    wort_gutschrift=5000,
+    # Was die Seite GUTHABEN AUFLADEN anbietet: (Betrag, Gutschrift obendrauf).
+    aufladen=((499, 0), (999, 50), (1999, 150), (4999, 500), (9999, 1500)),
+    # Leuchtspur: (dunkel, Farbe, hell). Alle hell: schlechter zu sehen als die
+    # gewoehnliche ist keine - das waere ein Vorteil.
+    spuren=dict(
+        smaragd=((24, 96, 50), (70, 230, 110), (214, 255, 220)),
+        amethyst=((74, 36, 128), (176, 96, 255), (238, 218, 255)),
+        polarlicht=((20, 100, 110), (80, 240, 220), (224, 255, 250)),
+        zuckerwatte=((130, 40, 96), (255, 120, 200), (255, 226, 244)),
+        lava=((120, 26, 14), (255, 84, 40), (255, 220, 170)),
+        weissglut=((120, 116, 104), (246, 244, 232), (255, 255, 255)),
+        goldregen=((128, 88, 16), (255, 210, 60), (255, 248, 200)),
+        regenbogen=None,              # jeder Schuss eine andere von oben
+    ),
+    # Der Lack der Hoellenkapsel: zwei Farben und ein Muster (art_kapsel._lack).
+    # Das Band und das Licht der Mannschaft bleiben, wie sie sind.
+    lacke=dict(
+        rennstreifen=dict(grund=(196, 190, 176), zweit=(40, 42, 46), muster="streifen"),
+        flammenmeer=dict(grund=(44, 40, 42), zweit=(236, 120, 36), muster="flammen"),
+        schachmatt=dict(grund=(206, 202, 190), zweit=(46, 46, 50), muster="schach"),
+        bonbon=dict(grund=(232, 150, 190), zweit=(250, 240, 244), muster="ringe"),
+        froschteich=dict(grund=(86, 148, 70), zweit=(196, 224, 110), muster="punkte"),
+        sternennacht=dict(grund=(40, 38, 78), zweit=(250, 236, 180), muster="sterne"),
+        kupferkessel=dict(grund=(178, 106, 60), zweit=(214, 150, 96), muster="ringe"),
+        eiszeit=dict(grund=(164, 206, 220), zweit=(236, 250, 255), muster="flammen"),
+    ),
+    # Der Auftritt auf dem Podest nach der Runde (sequenz_buehne.py).
+    auftritte=("konfetti", "feuerwerk", "funkenfontaene", "rauchzeichen", "blitzlicht",
+               "goldschauer", "huehnerparade", "seifenblasen"),
+    waren=dict(
+        # Figuren
+        aschekoenig=dict(art="figur", preis=1499, stufe=4),
+        sternenfahrer=dict(art="figur", preis=1499, stufe=4),
+        kabuto=dict(art="figur", preis=1299, stufe=4),
+        discofieber=dict(art="figur", preis=1299, stufe=4),
+        ritter=dict(art="figur", preis=999, stufe=3),
+        tieftaucher=dict(art="figur", preis=999, stufe=3),
+        einheit_7=dict(art="figur", preis=999, stufe=3),
+        sendeschluss=dict(art="figur", preis=999, stufe=3),
+        kuerbiskopf=dict(art="figur", preis=799, stufe=3),
+        sandhai=dict(art="figur", preis=799, stufe=2),
+        aschefuchs=dict(art="figur", preis=799, stufe=2),
+        bambusbaer=dict(art="figur", preis=799, stufe=2),
+        seuchentrupp=dict(art="figur", preis=599, stufe=2),
+        marshal=dict(art="figur", preis=599, stufe=2),
+        schweisser=dict(art="figur", preis=499, stufe=1),
+        vogelscheuche=dict(art="figur", preis=499, stufe=1),
+        # Leuchtspuren
+        regenbogen=dict(art="spur", name="REGENBOGEN", preis=799, stufe=4, text="Jeder Schuss in einer anderen Farbe."),
+        goldregen=dict(art="spur", name="GOLDREGEN", preis=499, stufe=3, text="Verschwendung kann so schön aussehen."),
+        polarlicht=dict(art="spur", name="POLARLICHT", preis=399, stufe=2, text="Kühles Licht für heiße Läufe."),
+        amethyst=dict(art="spur", name="AMETHYST", preis=399, stufe=2, text="Violett. Wie der Himmel nach dem Sturm."),
+        zuckerwatte=dict(art="spur", name="ZUCKERWATTE", preis=299, stufe=2, text="Rosa. Die Wirkung bleibt dieselbe."),
+        smaragd=dict(art="spur", name="SMARAGD", preis=299, stufe=1, text="Grün wie die Pflanzen, die es hier nicht gibt."),
+        lava=dict(art="spur", name="LAVA", preis=299, stufe=1, text="Glüht dunkelrot nach."),
+        weissglut=dict(art="spur", name="WEISSGLUT", preis=199, stufe=0, text="Schlicht, hell, sauber."),
+        # Kapseln
+        sternennacht=dict(art="kapsel", name="STERNENNACHT", preis=799, stufe=4, text="Nachthimmel mit Aufprall."),
+        flammenmeer=dict(art="kapsel", name="FLAMMENMEER", preis=599, stufe=3, text="Gemalte Flammen für den Weg durch die echten."),
+        bonbon=dict(art="kapsel", name="BONBON", preis=499, stufe=2, text="Süß bis zur Bodenberührung."),
+        froschteich=dict(art="kapsel", name="FROSCHTEICH", preis=499, stufe=2, text="Quakt nicht. Landet trotzdem platschend."),
+        eiszeit=dict(art="kapsel", name="EISZEIT", preis=499, stufe=2, text="Schmilzt beim Eintritt nur ein bisschen."),
+        schachmatt=dict(art="kapsel", name="SCHACHMATT", preis=399, stufe=1, text="Der letzte Zug geht nach unten."),
+        rennstreifen=dict(art="kapsel", name="RENNSTREIFEN", preis=399, stufe=1, text="Fällt gefühlt ein Drittel schneller."),
+        kupferkessel=dict(art="kapsel", name="KUPFERKESSEL", preis=299, stufe=0, text="Handgeschlagen, mit Beulen ab Werk."),
+        # Auftritte
+        feuerwerk=dict(art="auftritt", name="FEUERWERK", preis=699, stufe=4, text="Der Himmel feiert mit."),
+        huehnerparade=dict(art="auftritt", name="HÜHNERPARADE", preis=699, stufe=4, text="Niemand weiß, wem die Hühner gehören."),
+        goldschauer=dict(art="auftritt", name="GOLDSCHAUER", preis=499, stufe=3, text="Es regnet Münzen. Leider aus Blech."),
+        blitzlicht=dict(art="auftritt", name="BLITZLICHT", preis=399, stufe=2, text="Die Presse ist auch da."),
+        funkenfontaene=dict(art="auftritt", name="FUNKENFONTÄNE", preis=399, stufe=2, text="Zwei Fontänen, eine davon genehmigt."),
+        seifenblasen=dict(art="auftritt", name="SEIFENBLASEN", preis=299, stufe=1, text="Ein sanfter Abschluss."),
+        rauchzeichen=dict(art="auftritt", name="RAUCHZEICHEN", preis=299, stufe=1, text="Heißt übersetzt: gewonnen."),
+        konfetti=dict(art="auftritt", name="KONFETTI", preis=199, stufe=0, text="Der Klassiker. Findet man noch Wochen später."),
+        # Titel
+        t_schrottbaron=dict(art="titel", name="SCHROTTBARON", preis=299, stufe=3, text="Alter Adel aus Altmetall."),
+        t_letzter_mann=dict(art="titel", name="LETZTER IM TRUPP", preis=199, stufe=2, text="Einer muss das Licht ausmachen."),
+        t_staubfresser=dict(art="titel", name="STAUBFRESSER", preis=199, stufe=2, text="Lag schon überall einmal."),
+        t_kapselpilot=dict(art="titel", name="KAPSELPILOT", preis=199, stufe=2, text="Lenken ist möglich. Bremsen nicht."),
+        t_nur_kurz=dict(art="titel", name="NUR NOCH EINE RUNDE", preis=99, stufe=1, text="Das war vor vier Stunden."),
+        t_medkit=dict(art="titel", name="MEDKIT-SAMMLER", preis=99, stufe=1, text="Für schlechte Zeiten. Und gute."),
+        t_ping=dict(art="titel", name="ES WAR DER PING", preis=99, stufe=1, text="Immer."),
+        t_zielscheibe=dict(art="titel", name="LAUFENDE ZIELSCHEIBE", preis=99, stufe=0, text="Lenkt ab. Freiwillig oder nicht."),
+        t_plan=dict(art="titel", name="HAT EINEN PLAN", preis=99, stufe=0, text="Er ist nur noch nicht fertig."),
+        t_probe=dict(art="titel", name="PROFI AUF PROBE", preis=99, stufe=0, text="Die Probezeit läuft seit Jahren."),
+        t_huhn=dict(art="titel", name="FREUND DER HÜHNER", preis=99, stufe=1, text="Eine Ehre. Fragt die Hühner."),
+        t_falsch=dict(art="titel", name="FALSCH ABGEBOGEN", preis=99, stufe=0, text="Und trotzdem angekommen."),
+    ),
+    # Pakete: was darin ist, und wie viel Prozent man spart. Was man schon hat,
+    # zieht die Kasse ab (laden.preis).
+    pakete=dict(
+        p_orbit=dict(name="ORBIT-PAKET", text="Alles für den Sturz aus großer Höhe.", stufe=4, rabatt=30,
+                     inhalt=("sternenfahrer", "polarlicht", "sternennacht", "t_kapselpilot")),
+        p_hofstaat=dict(name="HOFSTAAT", text="König, Gold und ein Feuerwerk dazu.", stufe=4, rabatt=30,
+                        inhalt=("aschekoenig", "goldregen", "feuerwerk", "t_schrottbaron")),
+        p_tanzboden=dict(name="TANZBODEN", text="Für alle, die im Gefecht ihren eigenen Takt haben.", stufe=4, rabatt=30,
+                         inhalt=("discofieber", "regenbogen", "konfetti", "bonbon")),
+        p_tierheim=dict(name="TIERHEIM", text="Fuchs, Bär, Hai und eine sehr stolze Hühnerschar.", stufe=3, rabatt=35,
+                        inhalt=("aschefuchs", "bambusbaer", "sandhai", "huehnerparade", "t_huhn")),
+        p_werkstatt=dict(name="WERKSTATT", text="Funken, Kupfer und ein ehrlicher Beruf.", stufe=2, rabatt=25,
+                         inhalt=("schweisser", "lava", "kupferkessel", "funkenfontaene")),
+        p_wilder_westen=dict(name="HOHER MITTAG", text="Stern, Strohhut und Rauch am Horizont.", stufe=2, rabatt=25,
+                             inhalt=("marshal", "vogelscheuche", "rauchzeichen", "t_staubfresser")),
+    ),
+)
+# Name und Text der Figuren stehen schon in FIGUREN - an einer Stelle.
+for _id, _w in LADEN["waren"].items():
+    if _w["art"] == "figur":
+        _w.update(name=FIGUREN[_id]["name"], text=FIGUREN[_id]["text"])
+# Jede Leuchtspur ist ein eigenes Geschossbild (art.py): der Name geht mit der
+# Weltmeldung an die Gaeste, wie jedes andere Bild auch.
+for _id in LADEN["spuren"]:
+    BILD_MASS["geschoss_" + _id] = BILD_MASS["geschoss"]
+
 
 # Was gerade gewaehlt ist. Leer heisst: die Vorgabe aus SKIN_ROLLEN.
 SKIN_WAHL: dict[str, str] = {}

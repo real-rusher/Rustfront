@@ -92,23 +92,40 @@ def tempo(alter: float) -> float:
     return d["tempo"] + d["beschl"] * max(0.0, float(alter))
 
 
+def mit_lack(team: int, lack: str = "") -> int:
+    """Seite und Lack (K.LADEN["lacke"], seit 0.34.224) in einer Zahl: ueberall,
+    wo die Bilder der Kapsel eine Seite (-1, 0, 1) nehmen, geht auch die."""
+    namen = list(K.LADEN["lacke"])
+    nr = namen.index(lack) + 1 if lack in K.LADEN["lacke"] else 0
+    return nr * 10 + max(-1, min(1, int(team)))
+
+
+def seite_von(team: int) -> int:
+    """Nur die Seite aus `mit_lack`."""
+    return (int(team) + 1) % 10 - 1
+
+
 def kodieren(laenge: int, team: int, winkel: float) -> float:
     """Groesse, Seite und Richtung in einer Zahl fuer Welt.explosion (die geht
-    auf 0,1 gerundet an den Gast): Laenge * 1000 + (Seite + 1) * 100 + Winkel / 4."""
+    auf 0,1 gerundet an den Gast): Laenge * 1000 + (Seite + 1) * 100 + Winkel / 4.
+    Der Lack (seit 0.34.224, `mit_lack`) steht davor: * 100000."""
     w = int(round((float(winkel) % 360.0) / 4.0)) % 90
-    t = max(0, min(2, int(team) + 1))
-    return float(max(8, min(99, int(laenge))) * 1000 + t * 100 + w)
+    t = max(0, min(2, seite_von(team) + 1))
+    lack = max(0, min(99, (int(team) + 1) // 10))
+    return float(lack * 100000 + max(8, min(99, int(laenge))) * 1000 + t * 100 + w)
 
 
 def dekodieren(code: float) -> tuple:
     c = int(round(float(code)))
+    lack, c = c // 100000, c % 100000
     laenge = c // 1000
-    team = (c // 100) % 10 - 1
+    team = lack * 10 + (c // 100) % 10 - 1
     winkel = (c % 100) * 4.0
     return max(8, laenge), team, winkel
 
 
 def teamfarbe(team: int) -> tuple:
+    team = seite_von(team)
     if 0 <= team < len(K.TEAMS["kombi"]):
         return tuple(K.TEAMS["kombi"][team]["hud"])
     return (200, 200, 190)

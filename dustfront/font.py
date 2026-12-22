@@ -135,9 +135,27 @@ def darstellbar(zeichen: str) -> bool:
     return all(c == " " or c in _G or c in _PUNKTE for c in t)
 
 
+# Was die Schrift zeigen kann, aber in keinem Namen stehen darf (seit
+# 0.34.224): darstellbar() fragt nur _G. Das Dollarzeichen fuer den Demo-Shop
+# und der Haken fuer "gehoert dir", dazu Zeichen fuer laengere Texte.
+_G_ZUSATZ = {
+    "$": "00100/01111/10100/01110/00101/11110/00100",
+    "\u2713": "00000/00001/00001/00010/10010/01100/00100",
+    "\u00d7": "00000/00000/10001/01010/00100/01010/10001",
+    "\u2192": "00000/00100/00010/11111/00010/00100/00000",
+    "&": "01100/10010/10100/01000/10101/10010/01101",
+    "'": "00100/00100/00000/00000/00000/00000/00000",
+    '"': "01010/01010/00000/00000/00000/00000/00000",
+    ";": "00000/01100/01100/00000/01100/00100/01000",
+    "\u2013": "00000/00000/00000/11111/00000/00000/00000",
+}
+
+
 class Schrift:
     def __init__(self, menue: bool = False) -> None:
-        zeichen = dict(_G, **_G_MENUE) if menue else _G
+        zeichen = dict(_G_ZUSATZ, **_G)
+        if menue:
+            zeichen.update(_G_MENUE)
         self._rows = {k: v.split("/") for k, v in zeichen.items()}
         self._cache: dict[tuple, pygame.Surface] = {}
         # Das Hauptmenue zeigt runde Klammern als runde Klammern.

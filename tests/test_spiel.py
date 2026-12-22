@@ -31858,6 +31858,225 @@ pruef("... danach durchsucht die Speicherbereinigung das Vorhandene nicht mehr",
 _tm223.verlassen()
 _gc223.unfreeze()
 
+print("\n-- 0.34.224: Der Demo-Shop")
+from dustfront import laden as _la224, ladenseite as _ls224, kapsel as _ka224, auftritt as _au224
+from dustfront import art_figuren as _fig224
+from dustfront.font import SCHRIFT as _sch224, Schrift as _Sch224
+
+
+class _Opt224(dict):
+    """Einstellungen ohne Datei."""
+    def speichern(self):
+        self["gespeichert"] = self.get("gespeichert", 0) + 1
+
+
+def _opt_neu224(**werte):
+    from dustfront.einstellungen import VORGABE
+    o_ = _Opt224(VORGABE)
+    o_.update(werte)
+    return o_
+
+
+_w224 = K.LADEN["waren"]
+_schlecht224 = [i_ for i_, d_ in _w224.items()
+                if d_["art"] not in _la224.ARTEN or not d_["name"] or not d_["text"] or not 50 <= d_["preis"] <= 1999
+                or not 0 <= d_["stufe"] < len(K.SELTENHEIT)
+                or (d_["art"] == "figur" and i_ not in K.FIGUREN) or (d_["art"] == "spur" and i_ not in K.LADEN["spuren"])
+                or (d_["art"] == "kapsel" and i_ not in K.LADEN["lacke"])
+                or (d_["art"] == "auftritt" and i_ not in _au224._ARTEN)]
+pruef("Jede Ware hat Name, Text, Preis, Stufe und das, was sie zeigt", not _schlecht224 and len(_w224) >= 50,
+      "%d Waren, %s" % (len(_w224), _schlecht224))
+pruef("Pakete enthalten nur Waren, die es gibt, und sind guenstiger als einzeln",
+      all(all(i_ in _w224 for i_ in p_["inhalt"]) and 0 < _la224.preis(_opt_neu224(), n_) < _la224.einzelpreis(n_)
+          for n_, p_ in K.LADEN["pakete"].items()))
+_o224 = _opt_neu224()
+pruef("Ohne Guthaben kauft man nichts", _la224.kaufen(_o224, "ritter") == "guthaben" and not _la224.besitz(_o224))
+_la224.gutschreiben(_o224, 3000)
+pruef("Kaufen zieht den Preis ab und legt die Ware in den Besitz",
+      _la224.kaufen(_o224, "ritter") == "" and _la224.guthaben(_o224) == 3000 - _w224["ritter"]["preis"]
+      and _la224.besitz(_o224) == ["ritter"] and _la224.kaufen(_o224, "ritter") == "schon")
+_o224p = _opt_neu224(guthaben=9000)
+_voll224 = _la224.preis(_o224p, "p_tierheim")
+_la224.kaufen(_o224p, "sandhai")
+pruef("Im Paket kostet nichts, was man schon hat", _la224.preis(_o224p, "p_tierheim") < _voll224 - 300,
+      "%d statt %d" % (_la224.preis(_o224p, "p_tierheim"), _voll224))
+_vor224 = _la224.guthaben(_o224p)
+_kostet224 = _la224.preis(_o224p, "p_tierheim")
+_la224.kaufen(_o224p, "p_tierheim")
+pruef("Ein Paket legt alles auf einmal in den Besitz", _la224.hat(_o224p, "p_tierheim")
+      and _la224.guthaben(_o224p) == _vor224 - _kostet224 and len(_la224.besitz(_o224p)) == 5)
+pruef("Anlegen geht nur, was einem gehoert, und ein zweites Mal legt ab",
+      not _la224.anlegen(_o224, "kabuto") and _la224.anlegen(_o224, "ritter") and _o224["aussehen"] == "ritter"
+      and _la224.anlegen(_o224, "ritter") and _o224["aussehen"] == "")
+_o224k = _opt_neu224(guthaben="viel", gekauft="ritter,quatsch,,ritter,p_orbit", zier_spur="lava", aussehen="kabuto")
+pruef("Unsinn in den Einstellungen schadet nicht", _la224.guthaben(_o224k) == 0 and _la224.besitz(_o224k) == ["ritter"]
+      and _la224.meine_zier(_o224k) == ("", "", "", ""))
+pruef("Preise stehen mit Komma und Dollar da", _la224.geld(1499) == "14,99 $" and _la224.geld(123405) == "1.234,05 $"
+      and _la224.geld(-5) == "-0,05 $")
+pruef("Die Shop-Figuren stehen niemandem ohne Kauf offen - auch keinem Bot",
+      not set(_fig224.waehlbar()) & set(K.FIGUREN_GRUPPEN["LADEN"]) and len(K.FIGUREN_GRUPPEN["LADEN"]) == 16)
+pruef("Fuer Namen bleibt das Dollarzeichen verboten, anzeigen kann es die Schrift",
+      not __import__("dustfront.font", fromlist=["x"]).darstellbar("$")
+      and not _gleich60(_sch224.flaeche("$", (255, 255, 255)), _sch224.flaeche("?", (255, 255, 255))))
+
+# Der Weg der Entwickler - mit einem Wort nur fuer diesen Test.
+_hash224 = K.LADEN["wort_hash"]
+K.LADEN["wort_hash"] = _la224._summe("nurzumtesten")
+pruef("Das Wort zaehlt nur ganz, auch nach anderem Getippten",
+      _la224.wort_passt("xyznurzumtesten") and _la224.wort_passt("NurZumTesten")
+      and not _la224.wort_passt("nurzumteste") and not _la224.wort_passt("") and not _la224.wort_passt("nurzumtestenx"))
+_o224b = _opt_neu224()
+pruef("Auf der Kommandozeile: falsches Wort nichts, richtiges bucht den Betrag",
+      not _la224.befehl(_o224b, "falsch", "100")[0] and _la224.guthaben(_o224b) == 0
+      and _la224.befehl(_o224b, "nurzumtesten", "12,50")[0] and _la224.guthaben(_o224b) == 1250
+      and not _la224.befehl(_o224b, "nurzumtesten", "abc")[0])
+
+# Die Seiten: jede laesst sich zeichnen, auf jeder steht der Hinweis, nirgends
+# ein Feld zum Eintippen.
+_opt_alt224, _sich224 = app.opt, app.konto_sichern
+app.opt = _opt_neu224()
+app.konto_sichern = lambda *a_, **k_: None
+_texte224 = []
+_zeichnen224 = _sch224.zeichnen
+_sch224.zeichnen = lambda ziel_, text_, *a_, **k_: (_texte224.append(str(text_)), _zeichnen224(ziel_, text_, *a_, **k_))[1]
+_bild224 = pygame.Surface((K.GAME_W, K.GAME_H))
+_shop224 = _ls224.Shop(app)
+app.stapel.append(_shop224)
+for _z224 in "nurzumtesten":
+    _shop224.taste(pygame.event.Event(pygame.KEYDOWN, key=ord(_z224), unicode=_z224))
+pruef("Im Shop getippt, gibt das Wort Guthaben", _la224.guthaben(app.opt) == K.LADEN["wort_gutschrift"],
+      str(_la224.guthaben(app.opt)))
+K.LADEN["wort_hash"] = _hash224
+_ohne224, _feld224, _breit224 = [], [], []
+for _s224, _r224 in ([("regal", r_) for _t, r_ in _ls224.REITER] + [("ware", i_) for i_ in list(_w224) + list(K.LADEN["pakete"])]
+                     + [("kauf", "ritter"), ("aufladen", ""), ("kasse", ""), ("schluss", ""), ("ausgepackt", "kabuto")]):
+    if _s224 == "regal":
+        _shop224.reiter = _r224
+    else:
+        _shop224.ware = _r224
+    _shop224.gehe(_s224)
+    _shop224.schritt(1 / 60.0)
+    _shop224.seit = 3.0
+    _shop224.aufbauen()
+    _texte224.clear()
+    _shop224.zeichnen(_bild224, 0.0)
+    if _ls224.HINWEIS not in _texte224:
+        _ohne224.append((_s224, _r224))
+    if any(isinstance(e_, _ls224.ui.Textfeld) for e_ in _shop224.elemente):
+        _feld224.append(_s224)
+    _breit224 += [(_s224, _r224, e_.name) for e_ in _shop224.elemente
+                  if not pygame.Rect(0, 0, K.GAME_W, K.GAME_H).contains(e_.rect)]
+_sch224.zeichnen = _zeichnen224
+pruef("Auf jeder Seite des Shops steht: Demo, kein echtes Geld", not _ohne224, str(_ohne224[:4]))
+pruef("Nirgends im Shop kann man etwas eintippen (keine Karte, kein Konto)", not _feld224, str(_feld224))
+pruef("Alles liegt im Bild", not _breit224, str(_breit224[:4]))
+
+
+def _druecken224(name_):
+    _shop224.ausloesen(next(e_ for e_ in _shop224.elemente if e_.name == name_))
+
+
+_shop224.reiter = "figur"
+_shop224.gehe("regal")
+_druecken224("ware:kabuto")
+_druecken224("kaufen")
+_druecken224("ja")
+pruef("Durchgeklickt: Regal, Ware, Kaufen, Bestaetigen - ausgepackt", _shop224.seite == "ausgepackt"
+      and _la224.besitz(app.opt) == ["kabuto"])
+for _i224 in range(140):
+    _shop224.schritt(1 / 60.0)
+_druecken224("gleich_anlegen")
+pruef("... und gleich angelegt", app.opt["aussehen"] == "kabuto")
+_geld224 = _la224.guthaben(app.opt)
+_shop224.gehe("aufladen")
+_druecken224("betrag:4")
+_gesperrt224 = next(e_ for e_ in _shop224.elemente if e_.name == "zahlen").gesperrt
+_shop224.verstanden = True
+_shop224.aufbauen()
+_druecken224("zahlen")
+pruef("An der Kasse ist Schluss: kein Guthaben, erst nach dem Haken",
+      _gesperrt224 and _shop224.seite == "schluss" and _la224.guthaben(app.opt) == _geld224)
+_shop224.reiter = "besitz"
+_shop224.gehe("regal")
+_druecken224("reset")
+_noch224 = _la224.besitz(app.opt)
+_druecken224("reset")
+pruef("Zuruecksetzen fragt nach und legt die Figur mit ab", _noch224 == ["kabuto"] and not _la224.besitz(app.opt)
+      and app.opt["aussehen"] == "" and _la224.guthaben(app.opt) == 0)
+app.stapel.remove(_shop224)
+
+# Im Netz: was angelegt ist, sehen alle; was es nicht gibt, niemand.
+pruef("Aus dem Netz kommt nur, was es in seiner Art gibt",
+      _la224.zier_saeubern(["lava", "bonbon", "konfetti", "t_ping"]) == ("lava", "bonbon", "konfetti", "t_ping")
+      and _la224.zier_saeubern(["bonbon", 5, None, "../x"]) == ("", "", "", "")
+      and _la224.zier_saeubern("lava") == ("", "", "", "") and _la224.zier_saeubern(None) == ("", "", "", ""))
+app.opt = _opt_alt224
+_gemerkt224 = {n_: app.opt[n_] for n_ in ("gekauft", "zier_spur", "zier_lack", "zier_titel", "aussehen")}
+for _n224, _wert224 in dict(gekauft="lava,bonbon,t_ping,ritter", zier_spur="lava", zier_lack="bonbon",
+                            zier_titel="t_ping", aussehen="ritter").items():
+    app.opt[_n224] = _wert224
+_w224s, _g224s = gefechtspaar("pvp")
+_k224 = _w224s.kaempfer[_g224s.ich.nummer]
+pruef("Der Gast bringt seine Sachen mit, der Gastgeber sieht sie", _k224.zier == ("lava", "bonbon", "", "t_ping")
+      and _k224.skin == "ritter", "%s %s" % (_k224.zier, _k224.skin))
+pruef("... und der Gast sieht die des Gastgebers", _g224s.kaempfer[_w224s.ich.nummer].zier == ("lava", "bonbon", "", "t_ping"))
+app.opt["zier_spur"], app.opt["aussehen"] = "", "kabuto"
+for _ in range(20):
+    _w224s.schritt(K.NETZ["takt"])
+    _g224s.schritt(K.NETZ["takt"])
+pruef("Abgelegt mitten in der Runde gilt gleich - und Ungekauftes traegt niemand",
+      _k224.zier == ("", "bonbon", "", "t_ping") and _k224.skin == "", "%s %r" % (_k224.zier, _k224.skin))
+_la224.zier_setzen(_w224s.ich, ("smaragd", "", "", ""))
+from dustfront.entities import Geschoss as _Ge224
+_da224 = dict(K.WAFFEN["sturm"])
+_schuss224 = _Ge224(_w224s.ich.pos, 0.0, _da224, 0, von=_w224s.ich)
+_schlicht224 = _Ge224(_w224s.ich.pos, 0.0, _da224, 0, von=_k224)
+pruef("Die Leuchtspur aendert nur das Bild: Schaden, Tempo und Groesse bleiben",
+      _schuss224.bild == "geschoss_smaragd" and _schlicht224.bild == "geschoss"
+      and _schuss224.schaden_wert == _schlicht224.schaden_wert > 0 and _schuss224.tempo == _schlicht224.tempo
+      and _schuss224.radius == _schlicht224.radius
+      and app.bilder.bild("geschoss_smaragd").get_size() == app.bilder.bild("geschoss").get_size())
+pruef("Beim Gast ist die farbige Leuchtspur ein Geschoss wie jedes andere",
+      all(("geschoss_" + s_).startswith(_g224s._LUFT_BILDER) for s_ in K.LADEN["spuren"])
+      and _la224.spur_farben("geschoss_smaragd")[1] == K.LADEN["spuren"]["smaragd"][1])
+_regen224 = {_la224.spur_bild("regenbogen", i_)[0] for i_ in range(20)}
+pruef("REGENBOGEN wechselt die Farbe von Schuss zu Schuss", len(_regen224) >= 5, str(len(_regen224)))
+for _p224 in (_w224s, _g224s):
+    _p224.verlassen()
+for _n224, _wert224 in _gemerkt224.items():
+    app.opt[_n224] = _wert224
+app.konto_sichern = _sich224
+
+_rund224 = [(t_, l_, _ka224.dekodieren(_ka224.kodieren(30, _ka224.mit_lack(t_, l_), 88.0))) for t_ in (-1, 0, 1)
+            for l_ in [""] + list(K.LADEN["lacke"])]
+pruef("Der Lack der Kapsel geht mit ihrer Seite ueber das Netz und zurueck",
+      all(c_ == (30, _ka224.mit_lack(t_, l_), 88.0) and _ka224.seite_von(c_[1]) == t_ for t_, l_, c_ in _rund224))
+_ohne224 = _ak222.zylinder(int(K.ABSPRUNG["laenge"]), int(K.ABSPRUNG["hoehe"]), 0, False, 0.0)
+_mit224 = [_ak222.zylinder(int(K.ABSPRUNG["laenge"]), int(K.ABSPRUNG["hoehe"]), _ka224.mit_lack(0, l_), False, 0.0)
+           for l_ in K.LADEN["lacke"]]
+pruef("Jeder Lack sieht anders aus, gleich gross, und die Farbe der Mannschaft bleibt",
+      all(m_.get_size() == _ohne224.get_size() and not _gleich60(m_, _ohne224) for m_ in _mit224)
+      and _ak222.teamfarbe(_ka224.mit_lack(1, "bonbon")) == _ak222.teamfarbe(1))
+
+_tm224 = _TM87.Testmodus(app, karte="staubtal", zustand={"laden_probe": 1})
+_b224 = _tm224.bot_setzen(pygame.Vector2(_tm224._geist.pos), 0, {"team": 0, "hirn": "puppe", "anzahl": 1})
+_b224 = _b224[0] if isinstance(_b224, list) else _b224
+_erst224 = _b224.zier
+_tm224.menue_wirken("laden", True, True)
+pruef("Testmenue: SHOP-WARE legt allen Figuren Leuchtspur und Lack an, jede Stufe andere",
+      _erst224[0] and _erst224[1] and _b224.zier[0] and _b224.zier != _erst224
+      and any(z_[0] == "laden" for z_ in _tm224._menue_zeilen()), "%s -> %s" % (_erst224, _b224.zier))
+_tm224.verlassen()
+_flaeche224 = pygame.Surface((220, 140))
+_leer224b = []
+for _a224 in K.LADEN["auftritte"]:
+    _flaeche224.fill((0, 0, 0))
+    for _t224 in (0.9, 1.3, 1.7):
+        _au224.zeichnen(_flaeche224, _a224, (110, 120), _t224)
+    if pygame.mask.from_threshold(_flaeche224, (255, 255, 255), (215, 215, 215)).count() < 12:
+        _leer224b.append(_a224)
+pruef("Jeder Auftritt zeigt etwas", not _leer224b, str(_leer224b))
+
 print()
 print("FEHLER:", fails or "keine")
 pygame.quit()

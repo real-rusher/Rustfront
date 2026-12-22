@@ -65,6 +65,7 @@ from . import plattform
 from . import ui
 from .anzeige import Anzeige
 from . import art_figuren as figuren
+from . import laden
 from .entities import Granate, Nagelfeld, Rakete, Wesen, tod_zeigen
 from . import ausruestung as ausruestung_modul
 from . import fahrzeug as fahrzeug_modul
@@ -233,10 +234,10 @@ OPTIONEN = {
     "wichtig": ("WICHTIG", lambda: [True, False], lambda v: "JA" if v else "NEIN"),
     # Seit 0.34.60: das Aussehen einer Figur (art_figuren). ZUFALL ist bei
     # Bots ein Soldat wie im Spiel, sonst irgendeins.
-    "aussehen": ("AUSSEHEN", lambda: ["zufall", ""] + figuren.waehlbar(),
+    "aussehen": ("AUSSEHEN", lambda: ["zufall", ""] + figuren.waehlbar() + list(K.FIGUREN_GRUPPEN["LADEN"]),
                  lambda v: "ZUFALL" if v == "zufall" else figuren.name_zeigen(v)),
     # Wer selbst eine Figur steuert: als Vorgabe das eigene Aussehen.
-    "aussehen_ich": ("AUSSEHEN", lambda: ["eigen", ""] + figuren.waehlbar(),
+    "aussehen_ich": ("AUSSEHEN", lambda: ["eigen", ""] + figuren.waehlbar() + list(K.FIGUREN_GRUPPEN["LADEN"]),
                      lambda v: "EIGENES" if v == "eigen" else figuren.name_zeigen(v)),
     # Seit 0.34.61: jede Waffe aus dem Waffenpaket, auch die noch nicht
     # spielbaren - zum Ansehen an einer Figur.
@@ -765,6 +766,11 @@ class _TestAnzeige(Anzeige):
 # Die Stufen der Zeile SKINS: RUECKEN (seit 0.34.210).
 RUECKEN_PROBEN = ("WIE IM SPIEL - OHNE GEPÄCK", "GEMERKTES ZEIGEN", "GHILLIE AN ALLEN (PROBE)")
 
+# Die Stufen der Zeile SHOP-WARE (seit 0.34.224): (Text, Leuchtspur, Kapsellack).
+LADEN_PROBEN = (("AUS - WIE IM SPIEL", "", ""),) + tuple(
+    ("%s + %s" % (K.LADEN["waren"][s]["name"], K.LADEN["waren"][k]["name"]), s, k)
+    for s, k in zip(K.LADEN["spuren"], K.LADEN["lacke"]))
+
 
 class Testmodus(Gefecht):
     """Ein Gefecht zum Ausprobieren. Siehe oben."""
@@ -846,6 +852,7 @@ class Testmodus(Gefecht):
         # Skins (seit 0.34.210): 0 wie im Spiel (Gepaeck abgelegt, Ruecken wie die
         # Standardfigur), 1 das Gemerkte zeigen, 2 den Ghillie an allen probieren.
         self.ruecken_probe = int(z.get("ruecken_probe", 0)) % 3
+        self.laden_probe = int(z.get("laden_probe", 0)) % len(LADEN_PROBEN)
         # Uebermut (seit 0.34.58): wie die Flucht in Runden aus, zum
         # Vergleichen einschaltbar.
         self.bot_uebermut = bool(z.get("bot_uebermut", False))
@@ -1472,6 +1479,7 @@ class Testmodus(Gefecht):
         # ZUFALL: der Soldat, den _bot_dazu ihm schon gegeben hat.
         if w.get("aussehen", "zufall") != "zufall":
             k.skin = figuren.saeubern(w["aussehen"])
+        self._laden_probe_an(k)
         if w.get("waffe", "zufall") != "zufall":
             # Die zweite aus den Waffen der Bots (seit 0.34.62): mit den
             # neuen in der Auswahl hielt ein Bot sonst oft eine, mit der er
@@ -1730,6 +1738,7 @@ class Testmodus(Gefecht):
             alle = figuren.waehlbar()
             aussehen = random.Random(k.name).choice(alle) if alle else ""
         k.skin = figuren.saeubern(aussehen)
+        self._laden_probe_an(k)
         self._waffe_geben(k, w.get("waffe_figur", "alle"))
         self._figur_platz(k, pos, ebene)
         self.welt.wesen.extend(self.welt.neue)
@@ -2472,7 +2481,7 @@ class Testmodus(Gefecht):
     MENUE_BEREICHE = (
         ("SPIEL", ("karte", "match", "match_bots", "neu", "respawn", "wieder", "heilen", "einstellungen", "hauptmenue")),
         ("ZEIT / ANSICHT", ("zeit", "faktor", "lauftempo", "flug", "info", "sauber", "runde", "karte_alles",
-                            "nebel", "fernglas", "wasser", "ruecken", "bildrate", "blend", "ruckeln")),
+                            "nebel", "fernglas", "wasser", "ruecken", "laden", "bildrate", "blend", "ruckeln")),
         ("GOTT", ("gott:",)),
         ("KI DER BOTS", ("ki", "ki_daten", "erzwingen", "innen", "verwundete", "sprint", "denktakt", "fliehen",
                          "uebermut", "vielfalt", "panzerjaeger", "vorstoss", "armee_modus")),
@@ -2570,6 +2579,12 @@ class Testmodus(Gefecht):
         if neu != figuren.PROBE:
             figuren.PROBE.update(neu)
             self.app.bilder.vergessen()
+
+    def _laden_probe_an(self, k) -> None:
+        """Leuchtspur und Kapsellack der Stufe an einen Kaempfer (seit 0.34.224)."""
+        _text, spur, lack = LADEN_PROBEN[self.laden_probe]
+        laden.zier_setzen(k, (spur, lack, "", "") if spur or lack else
+                          (self.meine_zier() if k is self.ich else ("", "", "", "")))
 
     def verlassen(self) -> None:
         # Ausserhalb des Testmodus zeichnet jede Figur wie im Spiel.
@@ -2785,6 +2800,8 @@ class Testmodus(Gefecht):
             ("wasser", "WASSER", "OHNE KACHELN" if self.wasser_neu else "ALT - KACHELBILDER"),
             # Seit 0.34.210: was die Skins am Ruecken abgelegt haben.
             ("ruecken", "SKINS: RÜCKEN", RUECKEN_PROBEN[self.ruecken_probe]),
+            # Seit 0.34.224: Leuchtspur und Kapsellack aus dem Demo-Shop an allen Figuren.
+            ("laden", "SHOP-WARE AN ALLEN FIGUREN", LADEN_PROBEN[self.laden_probe][0]),
             ("fliehen", "BOTS FLIEHEN IN PANIK", "AN - WIE KAMPAGNE" if self.bot_fliehen else "AUS - WIE IN RUNDEN"),
             ("uebermut", "BOTS ÜBERMÜTIG", "AN - WIE KAMPAGNE" if self.bot_uebermut else "AUS - WIE IN RUNDEN"),
             ("vielfalt", "BOTS: VIELE WAFFEN", "AN - WIE IN RUNDEN" if self.bots_vielfalt else "AUS - DIE FÜNF"),
@@ -2830,7 +2847,7 @@ class Testmodus(Gefecht):
                     entf_toetet=self.entf_toetet, verwundete=self.verwundete,
                     bot_sprint=self.bot_sprint, denktakt_lage=self.denktakt_lage,
                     fernglas=self.fernglas, nebel=self.nebel, bot_fliehen=self.bot_fliehen,
-                    wasser_neu=self.wasser_neu, ruecken_probe=self.ruecken_probe,
+                    wasser_neu=self.wasser_neu, ruecken_probe=self.ruecken_probe, laden_probe=self.laden_probe,
                     bot_uebermut=self.bot_uebermut, bildrate_nr=self.bildrate_nr,
                     bots_vielfalt=self.bots_vielfalt, panzerjaeger_an=self.panzerjaeger_an,
                     vorstoss_an=self.vorstoss_an, front_test=self.front_test,
@@ -3153,6 +3170,10 @@ class Testmodus(Gefecht):
         elif schluessel == "ruecken":
             self.ruecken_probe = (self.ruecken_probe + 1) % len(RUECKEN_PROBEN)
             self._ruecken_probe_setzen()
+        elif schluessel == "laden":
+            self.laden_probe = (self.laden_probe + 1) % len(LADEN_PROBEN)
+            for k in self.kaempfer.values():
+                self._laden_probe_an(k)
         elif schluessel == "fliehen":
             self.bot_fliehen = not self.bot_fliehen
         elif schluessel == "uebermut":

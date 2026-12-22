@@ -60,7 +60,26 @@ _MERK: dict = {}
 _WINKEL_STUFE = 6.0              # Grad je gemerktem Winkel
 
 
+# Lackierte Kapseln (seit 0.34.224) in einem eigenen Speicher: sonst haetten
+# zwei bunte Mitspieler den Vorrat der gewoehnlichen vergessen lassen, und der
+# naechste Absprung haette alles neu gebaut.
+_MERK_LACK: dict = {}
+_STELLE_SEITE = {"rumpf": 2, "ring": 2, "klappe": 2, "wand": 3, "zyl": 3, "zyld": 3}
+
+
+def _speicher(schluessel) -> dict:
+    stelle = _STELLE_SEITE.get(schluessel[0])
+    return _MERK_LACK if stelle is not None and schluessel[stelle] > 1 else _MERK
+
+
 def _merk(schluessel, bauen):
+    if _speicher(schluessel) is _MERK_LACK:
+        s = _MERK_LACK.get(schluessel)
+        if s is None:
+            if len(_MERK_LACK) > 1600:
+                _MERK_LACK.clear()
+            s = _MERK_LACK[schluessel] = bauen()
+        return s
     s = _MERK.get(schluessel)
     if s is None:
         # Platz fuer alles, was fall_vorbauen baut (gut 900), und den Rest.
@@ -78,7 +97,37 @@ def _hell(farbe, f: float) -> tuple:
     return tuple(max(0, min(255, int(c * f))) for c in farbe)
 
 
+def _lack(team: int, blech: tuple, a: float, v: float) -> tuple:
+    """Die Farbe des Blechs an einer Stelle: `blech` ohne Lack, sonst das
+    Muster aus K.LADEN["lacke"] (seit 0.34.224). `a` Grad rund um die Kapsel,
+    `v` 0 unten bis 1 oben (am Deckel: 0 aussen, 1 in der Mitte)."""
+    nr = (int(team) + 1) // 10
+    if nr <= 0:
+        return blech
+    alle = list(K.LADEN["lacke"].values())
+    d = alle[(nr - 1) % len(alle)]
+    grund, zweit, muster = d["grund"], d["zweit"], d["muster"]
+    if muster == "streifen":
+        an = a % 90.0 < 14.0 or 26.0 < a % 90.0 < 40.0
+    elif muster == "ringe":
+        an = int(v * 5.0) % 2 == 1
+    elif muster == "schach":
+        an = (int(a // 30.0) + int(v * 4.0)) % 2 == 1
+    elif muster == "flammen":
+        an = v < 0.28 + 0.34 * abs(math.sin(math.radians(a * 4.0))) + 0.12 * math.sin(math.radians(a * 7.0))
+    elif muster == "punkte":
+        an = ((a % 40.0) - 20.0) ** 2 / 90.0 + ((v * 3.0) % 1.0 - 0.5) ** 2 / 0.09 < 1.0
+    elif muster == "sterne":
+        an = _zufall(int(a // 7.0) * 313 + int(v * 9.0) * 17 + 5) < 0.13
+    else:
+        an = False
+    farbe = zweit if an else grund
+    # Ein Rest vom Blech darunter: aufgemalt, nicht leuchtend.
+    return _misch(farbe, blech, 0.22)
+
+
 def teamfarbe(team: int) -> tuple:
+    team = (int(team) + 1) % 10 - 1                  # ohne den Lack (kapsel.mit_lack)
     if 0 <= team < len(K.TEAMS["kombi"]):
         return tuple(K.TEAMS["kombi"][team]["hud"])
     return (190, 186, 170)
@@ -202,7 +251,7 @@ def _rumpf_roh(d: int, team: int, licht: bool, rund: bool = False) -> pygame.Sur
             elif rho >= 0.27:
                 # Die Klappen: leicht gewoelbt.
                 hell = 0.9 + 0.2 * licht_w * (0.3 + 0.7 * rho)
-                farbe = _hell(STAHL, hell)
+                farbe = _hell(_lack(team, STAHL, w, 1.0 - (rho - 0.27) / 0.47), hell)
                 # Der Streifen der Seite: ein schmales Band je Klappe.
                 ww = w % 90.0
                 if 0.6 <= rho <= 0.68 and 14.0 <= ww <= 76.0:
@@ -693,6 +742,7 @@ def _wand_farbe(i: int, hoch: int, x: float, r: float, team: int, winkel: float)
     q = (a - winkel) % 90.0                         # Stelle im Teil (0..90)
     oben = hoch - 1 - i                              # Zeilen von oben
     stahl = _misch(STAHL, ANLAUF, 0.3 * (1.0 - i / float(max(1, hoch))))
+    stahl = _lack(team, stahl, (a - winkel) % 360.0, i / float(max(1, hoch)))
     if i <= 1:
         farbe = _misch(RUSS, STAHL_DUNKEL, 0.3 * i)
     elif i <= 3:
@@ -829,16 +879,17 @@ def _fall_zylinder(d: int, hoch: int, team: int, licht: bool, dreh: float, zeit:
     hoch = max(0, int(hoch))
     w = _fall_winkel(dreh)
     schluessel = ("zyl", d, hoch, team, licht, w, None)
-    s = _MERK.get(schluessel)
+    vorrat = _speicher(schluessel)
+    s = vorrat.get(schluessel)
     if s is not None:
         return s
     if _FALL_BAU["zeit"] == zeit:
         st = K.ABSPRUNG["fall_stufe"]
         for i in range(1, int(360 / st) // 2 + 1):
             for v in (w + i * st, w - i * st):
-                s = _MERK.get(("zyl", d, hoch, team, licht, _stufe(v % 360.0), None))
+                s = vorrat.get(("zyl", d, hoch, team, licht, _stufe(v % 360.0), None))
                 if s is None:
-                    s = _MERK.get(("zyl", d, hoch, team, not licht, _stufe(v % 360.0), None))
+                    s = vorrat.get(("zyl", d, hoch, team, not licht, _stufe(v % 360.0), None))
                 if s is not None:
                     return s
     _FALL_BAU["zeit"] = zeit

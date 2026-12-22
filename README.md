@@ -6,7 +6,7 @@ Ausrüstung, Steuerung und Darstellung an.
 
 Geschrieben in Python mit pygame-ce. Schulprojekt, in Arbeit.
 
-**Aktuell: Version 0.34.223, PRE-ALPHA.** Was das heisst, steht weiter unten
+**Aktuell: Version 0.34.224, PRE-ALPHA.** Was das heisst, steht weiter unten
 unter [Versionsnummern](#versionsnummern).
 
 ## Mitwirkende
@@ -675,6 +675,8 @@ Das Spiel selbst liegt im Paket `dustfront/`:
 | `minikarte.py` | Die Minikarte oben links |
 | `windows_tls.py` | Unter Windows: Zertifikate von Windows prüfen lassen |
 | `spielerkosmetik.py` | Eigener Ton und eigenes Bild für die Blendgranate: prüfen, verteilen, zeigen |
+| `laden.py`, `ladenseite.py` | Der Demo-Shop: Waren, Guthaben, Besitz; alle Seiten |
+| `auftritt.py` | Die acht Auftritte fuer das Podest nach der Runde |
 | `bestenliste.py` | MVP-Punkte und Auszeichnungen über alle Runden |
 | `konto.py` | Anmeldung, Profil, Loadouts, das Journal der Runden |
 | `ablage.py` | Wo Konten und Zahlen liegen: Datei oder Server |
@@ -718,7 +720,7 @@ Daneben liegt `docs/`:
 | `KARTE.md` | Der Weltenplan: Kontinent, Orte, Wandler, Front, Meilensteine |
 | `MEHRSPIELER.md` | Der LAN-Mehrspieler vollständig: Aufbau, Protokoll, alle sechs Spielarten, jede Zahl, jeder aufgetretene Fehler, Bauanleitung zum Wiedereinbau |
 | `KONTO.md` | Konto, Statistik und Loadouts: warum Supabase, warum die Zahlen nicht auseinanderlaufen können, und wie man es in zehn Minuten aufsetzt |
-| `KOSMETIK.md` | Entwurf und Umfang der geplanten Kisten, Skins, Musikkits und Siegtafel; Spielerkosmetik für Blendgranaten ist separat eingebaut |
+| `KOSMETIK.md` | Der Demo-Shop (kein echtes Geld): was er ist, wo was steht, neue Waren; dazu der alte Entwurf mit Kisten und Siegtafel |
 
 ### Wo die Einstellungen liegen
 
@@ -889,6 +891,7 @@ Die Phase hängt nur davon ab, wie weit das Spiel ist, nicht von der Nummer.
 
 | Version | Was dazukam |
 | --- | --- |
+| 0.34.224 | **Der Demo-Shop.** Im Hauptmenue SHOP (DEMO) und in beiden Pausenmenues: ein Shop wie in Spielen mit echtem Geld - Guthaben in Dollar, Aufladen, Bestelluebersicht, Kasse -, aber **ohne Bezahlung**: kein Feld fuer eine Karte oder ein Konto, keine Verbindung nach draussen, der Hinweis steht auf jeder Seite, und an der Kasse ist Schluss. Verkauft wird **nur Aussehen**: 16 neue Figuren, 8 Leuchtspuren, 8 Lacke fuer die Hoellenkapsel, 8 Auftritte fuer das Podest, 12 Titel, 6 Pakete - alles mit bewegter Vorschau, nichts wird ausgelost, nichts laeuft ab. Gekauftes liegt unter BESITZ, wird dort (oder in der AUSRÜSTUNG) angelegt und wandert mit dem Konto. DEMO ZURÜCKSETZEN stellt alles auf Anfang. Der Gast sieht hinter Geschossen jetzt auch die Leuchtspur-Linie, vorher nur den Kopf der Kugel. **Betrifft das Netz:** neues Feld `zi` (was man angelegt hat). Beschrieben in `docs/KOSMETIK.md` |
 | 0.34.223 | **0.34.220 bis 0.34.222 nachgeprueft und berichtigt.** **Monster** treffen ein Fahrzeug jetzt von allen Seiten (vorher vor und hinter dem Panzer nie) und jagen niemanden, der im Heli fliegt. **Abpraller** an Mauer und Fels nur noch bei flachen Treffern bis 22 Grad, dort gut jeder zweite, und in die richtige Richtung (vorher auch bei 60 Grad, wie an einem runden Fass). **Feuer**: der Feuerschutz zaehlt einmal statt doppelt, wer gerade eingestiegen ist, faengt kein Feuer, nach dem Wiedereinstieg brennt niemand weiter. **Atomschlag** ist in UEBERFALL gesperrt (einer zerstoerte 12 von 16 Fahrzeugen); seine Ansage bleibt stehen, die Rueckzaehlung kommt fuer die letzten 9 s; der Blitz folgt der Einstellung BLENDUNG. **Nachschub-Tafel** passt wieder ins Bild. **Musik** spielt auch im Hauptmenue, ueberlebt volle Gefechte (Klaenge nahmen ihr die Kanaele weg) und setzt nach einer Runde wieder ein. **Fahrzeugkonsole**: die Tempoleiste zeigt bei jeder Bildrate dasselbe, in der Luft steht LANDEN statt RAUS. **Kapseln**: die Hoellenkapsel dreht sich weich (6 statt 18 Grad), mehrere Truppenkapseln zugleich kosten weniger (Glut vorgebaut, zusammen hoechstens zwei neue Bilder je Bild), und Pythons Speicherbereinigung haelt das Gefecht nicht mehr an (gemessen 44 ms). Vier Truppenkapseln zugleich: im Mittel 18 -> 12 ms je Bild. **Netz/Gefecht: ja** - Gastgeber und Gast brauchen beide 0.34.223. |
 | 0.34.222 | **Hoellenkapsel-Lag behoben** (Liste "Neue Sachen"). Jedes neue Bild der fallenden Kapsel kostet Zeit (nachgemessen in 0.34.223: im Mittel 2, hoechstens 7 ms; hier standen faelschlich 30 bis 60 ms), und weil sie sich im Fall dreht, baute jede Kapsel rund 15 davon - mit mehreren Kapseln ruckelte das Bild; beim Einschlag kamen fuenf Groessen fuers Nachfedern und die vier Viertel beim Aufsprengen dazu. Jetzt: 18-Grad-Stufen statt 6, hoechstens ein neues Bild je Bild (sonst das naechste fertige), Nachfedern als Versatz statt Groesse, und alle Bilder baut ein Faden beim Start des Spiels. Nachgemessen: langsamstes Bild im eigenen Fall 15,5 statt 19,5 ms. Netz/Gefecht: nein (nur Zeichnen). |
 | 0.34.221 | **Aus der Liste "Neue Sachen", Teil 2.** **Spielmusik** (`musik.py`): ein Stueck aus vier Ebenen (Flaeche, Melodie, Bass, Trommel), das sich beim ersten Start in gut einer Sekunde selbst erzeugt und im Datenordner liegt - kein Download. Im Menue ruhig, im Gefecht kommen Bass und Trommel dazu, je mehr los ist (Schiessen, Treffer, Feinde nah). Der Regler MUSIK (Einstellungen > Ton) ist wieder da. **Neues Spiel-Icon** (`spielsymbol.py`): Helm mit Visier vor rostroter Sonne und Plateau, gezeichnet statt Datei. **Fahrzeugkonsole**: unter dem Zustand eine Tempoleiste, bei wenig Leben rot blinkend RAUS [E]; am Steuer steht die Faehigkeit nicht mehr da (sie geht dort nicht). **Lobby-Regel LAUFTEMPO** (100-150 %): alle Figuren laufen schneller, auch die Bots; im Testmenue zum Ausprobieren. **Netz/Gefecht: ja** (neue Regel) - Gastgeber und Gast brauchen beide 0.34.221. |
