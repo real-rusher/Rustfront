@@ -7924,7 +7924,7 @@ BRENNEN = dict(
 #   Atomschlag: `vorlauf` s Warnung (roter Kreis, Sirene, Rueckzaehlung), dann
 #               stirbt alles im Kreis `radius` - jede Seite -, bis `rand` nimmt
 #               der Schaden nach aussen ab. Fahrzeuge `fahrzeug`. Zerstoerbares
-#               im Kreis `zerstoeren` ist weg, `feuer` Brandflaechen ringsum.
+#               im Kreis `zerstoeren` ist weg.
 #               `blitz`: so lange ist das Bild weiss; `nach`: so lange bleibt
 #               der Eintrag nach der Explosion (fuer Gast und Karte).
 #               `zaehlen_ab`: ab so vielen Sekunden zaehlt die Ansage mit -

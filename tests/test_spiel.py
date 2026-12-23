@@ -2417,13 +2417,16 @@ w.verlassen(); ga.verlassen()
 # ── Rueckmeldung: Sturz, Aufheben, verschobene Ansicht ───────────────
 w, ga = gefechtspaar("pvp")
 wirt_k = w.kaempfer[0]
-w.welt.ringe = []
+_vor_staub = len(w.welt.effekte)
 gehoert = []
 w.welt.klang = lambda name, laut=1.0, pos=None, ebene=None: gehoert.append(name)
 wirt_k.ebene = 2
 wirt_k.sturz_hoehe = 180.0
 wirt_k.aufschlag()
-pruef("Ein Aufschlag macht einen Staubring", len(w.welt.ringe) == 1)
+# Seit 0.34.228 kein Ring mehr (gewuenscht): Koerner, die verschieden weit fliegen.
+_staub = [math.hypot(f_.vx, f_.vy) for f_ in w.welt.effekte[_vor_staub:] if f_.art == "rauch" and f_.palette == "staub"]
+pruef("Ein Aufschlag treibt Staub ueber den Boden, als Flaeche und nicht als Ring",
+      len(_staub) >= 8 and max(_staub) > 1.8 * min(_staub), "%d Koerner" % len(_staub))
 pruef("Und einen Ton", "sturz" in gehoert, str(gehoert))
 w.welt.klang = w._klang
 
@@ -2832,8 +2835,8 @@ pruef("Der Gast sieht die geworfene Granate fliegen", gesehen > 40,
       "%d Bilder" % gesehen)
 pruef("Und hoert sie zuenden", "granate" in gehoert, str(sorted(set(gehoert))))
 pruef("Und bekommt ihre Funken und ihren Staub",
-      len(ga.welt.partikel) > 0 or len(ga.welt.ringe) > 0,
-      "%d Partikel" % len(ga.welt.partikel))
+      len(ga.welt.partikel) > 0 or len(ga.welt.effekte) > 0,
+      "%d Partikel, %d Effekte" % (len(ga.welt.partikel), len(ga.welt.effekte)))
 pruef("Und ihren Brandfleck", ga.welt.ebene(0).dekale is not None)
 if len(bahn) > 2:
     pruef("Sie liegt am Ende dort, wo sie hingeworfen wurde",
@@ -22332,11 +22335,12 @@ pruef("Beim Abprall bleibt das Tempo (nur die Richtung kehrt) - durchschlagen br
       "%.0f -> %.0f" % (_tempo156, _g156.tempo.length()))
 pruef("Der Effekt weiss, an welcher Wand: senkrechte Mauer = Achse 0 (Code 1000 + Richtung)",
       len(_ab156) == 1 and int(_ab156[0][1] // 1000) - 1 == 0, str(_ab156))
-pruef("Stark: viele Funken, grosse gluehende Splitter, Mauerbrocken, Blitz und Ring",
+pruef("Stark: viele Funken, grosse gluehende Splitter, Mauerbrocken, Blitz und Staub (kein Ring)",
       sum(1 for f_ in _fx156 if f_.art == "funke") >= 50
       and sum(1 for f_ in _fx156 if f_.art == "glut") >= 6
       and sum(1 for f_ in _fx156 if f_.art == "brocken") >= 6
-      and any(f_.art == "blitz" for f_ in _fx156) and any(f_.art == "ring" for f_ in _fx156),
+      and any(f_.art == "blitz" for f_ in _fx156) and sum(1 for f_ in _fx156 if f_.art == "rauch") >= 8
+      and not any(f_.art == "ring" for f_ in _fx156),
       str(sorted(set(f_.art for f_ in _fx156))))
 _faecher156 = [f_ for f_ in _fx156 if f_.art == "funke" and f_.farbe != (255, 250, 228)]
 _mittel156 = sum((pygame.Vector2(f_.vx, f_.vy) for f_ in _faecher156), pygame.Vector2())
@@ -26119,8 +26123,9 @@ _wt188.explosion(_p188, 0, _EF188.raketen_code(0.0, 1.0), "rakete_einschlag")
 _neu188 = _wt188.effekte[_vor188:]
 _arten188 = set(f_.art for f_ in _neu188)
 _erde188 = [f_ for f_ in _neu188 if f_.art == "rauch" and f_.palette in ("erde", "staub") and f_.g > 0.0]
-pruef("... viel reicher als die kleine Explosion: Blitz, Ring, Feuer, Rauch, Funken, Brocken",
-      len(_neu188) > 3 * max(1, _klein188) and {"blitz", "ring", "feuer", "rauch", "funke", "brocken"} <= _arten188,
+pruef("... viel reicher als die kleine Explosion: Blitz, Feuer, Rauch, Funken, Brocken - und kein Ring",
+      len(_neu188) > 3 * max(1, _klein188) and {"blitz", "feuer", "rauch", "funke", "brocken"} <= _arten188
+      and "ring" not in _arten188,
       "%d / %d %s" % (len(_neu188), _klein188, sorted(_arten188)))
 pruef("... die Erdfontaene fliegt in Flugrichtung (nach rechts) und faellt zurueck; dazu Krater und Brandfleck",
       len(_erde188) >= 5 and sum(f_.vx for f_ in _erde188) > 0.0 and all(f_.vz > 0.0 for f_ in _erde188)
@@ -31549,9 +31554,62 @@ pruef("... dann stirbt der Gegner in der Mitte (liegt oder ist tot)",
       not _opfer220.lebt or _opfer220.am_boden, "%s %s %.0f" % (_opfer220.lebt, _opfer220.am_boden, _opfer220.leben))
 pruef("... die Explosion trifft den Gegner in der Mitte, nicht den Rufer weit draussen (hinter `rand`)",
       _opfer220 in _getroffen220 and _ich220 not in _getroffen220)
-pruef("... beim Gast blitzt es (das Bild kommt als Wirkung)",
-      _g220s.welt.__dict__.get("atom_blitz") is not None)
-pruef("... und es brennt ringsum", len(_w220s.welt.feuer) >= 3, str(len(_w220s.welt.feuer)))
+pruef("... der Pilz steigt bei beiden, an derselben Stelle (das Bild kommt als Wirkung)",
+      len(_w220s.welt.atompilze) == len(_g220s.welt.atompilze) == 1
+      and abs(_w220s.welt.atompilze[0].x - _g220s.welt.atompilze[0].x) < 1.5
+      and abs(_w220s.welt.atompilze[0].y - _g220s.welt.atompilze[0].y) < 1.5)
+# Er legt keine Brandflaechen mehr (seit 0.34.228 gewuenscht: nichts Wiederverwendetes).
+pruef("... und legt keine gewoehnlichen Brandflaechen mehr in den Kreis",
+      not [f_ for f_ in _w220s.welt.feuer if f_.pos.distance_to(_ziel220) < K.ATOMSCHLAG["radius"]],
+      str(len(_w220s.welt.feuer)))
+
+
+def _hell228(g_):
+    b_ = pygame.Surface((64, 36))
+    _sl220.blitz_zeichnen(g_, b_)
+    return pygame.transform.average_color(b_)[0]
+
+
+# Gemeldet hat es keiner, gefunden beim Ansehen: seit 0.34.220 blieb das Bild
+# beim Gast nach dem Blitz bis zum Ende der Runde weiss - seine Weltuhr stand.
+_g220s.welt.atompilze[0].alter = 0.02
+_hell_an228 = _hell228(_g220s)
+_uhr228 = _g220s.welt.zeit
+for _ in range(int((K.ATOMSCHLAG["blitz"] + 0.4) / K.NETZ["takt"])):
+    _w220s.schritt(K.NETZ["takt"]); _g220s.schritt(K.NETZ["takt"])
+pruef("... beim Gast blitzt es und wird dann wieder dunkel", _hell_an228 > 150 and _hell228(_g220s) == 0,
+      "%d -> %d" % (_hell_an228, _hell228(_g220s)))
+pruef("... beim Gast laeuft die Uhr der Welt", _g220s.welt.zeit - _uhr228 > K.ATOMSCHLAG["blitz"],
+      "%.2f" % (_g220s.welt.zeit - _uhr228))
+_t228 = K.TILE
+_steht228 = [(x_, y_) for _wo228 in (_w220s, _g220s) for y_ in range(1, _e220s.hoehe - 1) for x_ in range(1, _e220s.breite - 1)
+             if math.hypot((x_ + 0.5) * _t228 - _ziel220.x, (y_ + 0.5) * _t228 - _ziel220.y) < K.ATOMSCHLAG["zerstoeren"] - _t228
+             and __import__("dustfront.zerstoerung", fromlist=["x"]).material(_wo228.welt.ebene(0).kachel(x_, y_)) is not None]
+pruef("... im ganzen Kreis steht keine Mauer mehr, beim Gastgeber und beim Gast", not _steht228, str(_steht228[:5]))
+
+# Der rote Kreis gilt (seit 0.34.228): drinnen tot, knapp draussen verletzt, weit draussen nichts.
+from dustfront.mehrspieler import KampfGegner as _KG228
+_leute228 = {}
+for _n228, _weit228 in (("drin", K.ATOMSCHLAG["radius"] - 12.0), ("knapp", K.ATOMSCHLAG["radius"] + 30.0),
+                        ("weit", K.ATOMSCHLAG["rand"] - 40.0), ("fern", K.ATOMSCHLAG["rand"] + 60.0)):
+    _z228 = _KG228(_ziel220 + pygame.Vector2(_weit228, 0), "laeufer", 0, _w220s)
+    _z228.max_leben = _z228.leben = 200.0
+    _leute228[_n228] = _z228
+_echt_wesen228 = _w220s.welt.wesen
+_w220s.welt.wesen = list(_leute228.values())
+for _z228 in _leute228.values():
+    _z228.welt = _w220s.welt
+_kr228 = _w220s.kaempfer
+_w220s.kaempfer = {}
+try:
+    _sl220.zuenden(_w220s, _sl220.Atomschlag(_ziel220, 0, _ich220))
+finally:
+    _w220s.welt.wesen, _w220s.kaempfer = _echt_wesen228, _kr228
+_verlust228 = {n_: 200.0 - max(0.0, z_.leben) for n_, z_ in _leute228.items()}
+pruef("Atomschlag: im Kreis stirbt man, davor verletzt er - nach aussen immer weniger, hinter dem Rand gar nicht",
+      not _leute228["drin"].lebt and all(_leute228[n_].lebt for n_ in ("knapp", "weit", "fern"))
+      and K.ATOMSCHLAG["rand_schaden"][0] >= _verlust228["knapp"] > _verlust228["weit"] > 0.0 == _verlust228["fern"],
+      str({n_: round(v_, 1) for n_, v_ in _verlust228.items()}))
 _w220s.verlassen(); _g220s.verlassen()
 # Im UEBERFALL beendete ein einziger die Runde (12 von 16 Fahrzeugen weg,
 # gemessen) - dort gibt es ihn seit 0.34.223 nicht.
@@ -31961,6 +32019,25 @@ for _z224 in "nurzumtesten":
     _shop224.taste(pygame.event.Event(pygame.KEYDOWN, key=ord(_z224), unicode=_z224))
 pruef("Im Shop getippt, gibt das Wort Guthaben", _la224.guthaben(app.opt) == K.LADEN["wort_gutschrift"],
       str(_la224.guthaben(app.opt)))
+# Ein Wort mit Leerzeichen und Ziffern (seit 0.34.228): die Leertaste waehlt
+# mitten im Tippen nichts aus - danach und nach WASD aber wie immer.
+K.LADEN["wort_hash"] = _la224._summe("nurzumtest99")
+for _z224 in "NurZumTest 99":
+    _shop224.taste(pygame.event.Event(pygame.KEYDOWN, key=ord(_z224.lower()), unicode=_z224))
+    _shop224.schritt(0.05)
+_ls228 = (_shop224.seite, _la224.guthaben(app.opt))
+pruef("... auch mit Leerzeichen und Ziffern, ohne dabei etwas auszuwaehlen",
+      _ls228 == ("regal", 2 * K.LADEN["wort_gutschrift"]), str(_ls228))
+_nach228 = {}
+for _z224 in "tswd":
+    _shop224.gehe("regal")
+    _shop224.taste(pygame.event.Event(pygame.KEYDOWN, key=ord(_z224), unicode=_z224))
+    _shop224.wahl = [i_ for i_, e_ in enumerate(_shop224.elemente) if isinstance(e_, _ls224.Karte)][0]
+    _shop224.taste(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_SPACE, unicode=" "))
+    _nach228[_z224] = _shop224.seite
+pruef("... gleich nach T gehoert die Leertaste zum Getippten, nach W, S und D waehlt sie aus wie immer",
+      _nach228 == {"t": "regal", "s": "ware", "w": "ware", "d": "ware"}, str(_nach228))
+_shop224.gehe("regal")
 K.LADEN["wort_hash"] = _hash224
 _ohne224, _feld224, _breit224 = [], [], []
 for _s224, _r224 in ([("regal", r_) for _t, r_ in _ls224.REITER] + [("ware", i_) for i_ in list(_w224) + list(K.LADEN["pakete"])]
@@ -32817,6 +32894,160 @@ app.stapel = _stapel227
 app.opt.werte.clear()
 app.opt.werte.update(_opt227)
 app.opt.speichern = _speichern227
+
+
+# ── 0.34.228: Atompilz, keine Ringe, und in den Szenen sieht man, was fliegt ──
+print("\n-- 0.34.228: Keine Druckringe, Atompilz, Siegerpodest")
+from dustfront import sequenz as _sq228, sequenz_flug as _fl228, effekte as _ef228, atompilz as _ap228
+_tm228 = _TM87.Testmodus(app, karte="staubtal_offen")
+_ringe228, _leer228 = [], []
+for _a228 in _ef228.ARTEN:
+    if _a228 == "atom":
+        continue
+    _tm228.welt.effekte.clear()
+    _tm228.welt.explosion(pygame.Vector2(_tm228.ich.pos), 0, 40.0, _a228)
+    if any(f_.art == "ring" for f_ in _tm228.welt.effekte):
+        _ringe228.append(_a228)
+pruef("Kein Effekt wirft noch eine Druckwelle aus einem Ring", not _ringe228, str(_ringe228))
+
+# Boss und Artillerie: eine Flaeche, die vollaeuft (bei Gastgeber und Gast dieselbe Funktion).
+def _rot228(voll, weit):
+    b_ = pygame.Surface((240, 240))
+    _ef228.warnflaeche(b_, (120, 120), 100.0, voll)
+    return b_.get_at((120 + weit, 120))[0]
+
+
+pruef("Eine Warnung ist eine Flaeche, die von innen vollaeuft, und zeigt von Anfang an, wie weit es reicht",
+      all(_rot228(1.0, w_) > 60 for w_ in (0, 25, 50, 75, 94)) and 0 < _rot228(0.3, 80) < _rot228(1.0, 80)
+      and _rot228(0.3, 20) > 60 and _rot228(1.0, 112) == 0,
+      str([_rot228(1.0, w_) for w_ in (0, 25, 50, 75, 94, 112)]))
+
+# Der Pilz: aus sehr vielen Teilchen, waechst, und der Stiel wird nach oben nicht duenner.
+_ap228.zuenden(_tm228.welt, pygame.Vector2(_tm228.ich.pos), 0, K.ATOMSCHLAG["radius"])
+_pilz228 = _tm228.welt.atompilze[-1]
+
+
+def _umriss228(alter):
+    """Deckende Punkte je Zeile (alle 20 px), vom Boden nach oben. Gezaehlt statt
+    von Rand zu Rand gemessen: ringsum fliegt Glut."""
+    _pilz228.alter = alter
+    b_ = pygame.Surface((1400, 1200), pygame.SRCALPHA)
+    _pilz228.zeichnen(b_, _pilz228.x - 700, _pilz228.y - 1000)
+    m_ = pygame.mask.from_surface(b_, 200)
+    return [4 * sum(1 for x_ in range(0, 1400, 4) if m_.get_at((x_, 1000 - h_))) for h_ in range(20, 600, 20)]
+
+
+_pilz228.alter = 3.0
+_teile228 = len(_pilz228.ballen_liste())
+_hoch228 = [max([20 + i_ * 20 for i_, b_ in enumerate(_umriss228(a_)) if b_ > 60] or [0]) for a_ in (0.7, 4.0)]
+pruef("Der Atompilz besteht aus ueber tausend Teilchen und waechst in die Hoehe",
+      _teile228 > 1000 and _hoch228[1] > _hoch228[0] + 60, "%d Teilchen, %s hoch" % (_teile228, _hoch228))
+# Gemeldet: "dass es oben hin schmaler wird, gefaellt mir nicht". Gemessen, wenn
+# sich der Staub am Boden gelegt hat und der Stiel frei steht.
+_zeilen228 = _umriss228(10.0)
+_unten228, _oben228 = sum(_zeilen228[0:3]) / 3.0, sum(_zeilen228[5:8]) / 3.0
+pruef("... der Stiel wird nach oben nicht schmaler, und die Kappe ist viel breiter",
+      _oben228 >= 0.95 * _unten228 > 60 and max(_zeilen228) > 2.5 * _oben228,
+      "unten %d, oben %d, Kappe %d" % (_unten228, _oben228, max(_zeilen228)))
+_tm228.alles_weg()
+pruef("LEEREN nimmt auch den Pilz weg", not _tm228.welt.atompilze)
+_tm228.verlassen()
+
+
+def _szene228(kennung, schauen, saat=3, bild_alle=0):
+    """Spielt eine Szene durch und ruft in jedem Schritt `schauen(regie, buehne)`.
+    Gemalt wird nur mit `bild_alle`: dann jeder wievielte Schritt."""
+    a_ = _sq228.Abspieler(app, [kennung], None, saat=saat, stumm=True)
+    a_.zeichnen(app.flaeche, 1.0)
+    for i_ in range(int(30.0 / K.FIXED_DT)):
+        a_.schritt(K.FIXED_DT)
+        if a_.fertig:
+            break
+        if a_.regie is not None:
+            schauen(a_.regie, a_.buehne)
+            if bild_alle and i_ % bild_alle == 0:
+                a_.zeichnen(app.flaeche, 1.0)
+        elif not a_.fertig:
+            a_.zeichnen(app.flaeche, 1.0)
+    a_.abbrechen()
+
+
+# FEUERWALZE (gemeldet: "die Raketen, die fliegen vom Werfer - da wurden nur die Explosionen gezeigt").
+from dustfront import art_werfer as _aw228
+_rakete_echt228 = _aw228.rakete
+_flug228 = {"jetzt": 0, "bilder": 0, "meist": 0}
+
+
+def _rakete228(*a_, **k_):
+    _flug228["jetzt"] += 1            # wird nur geholt, wenn sie im Bild ist
+    return _rakete_echt228(*a_, **k_)
+
+
+def _raketen228(r_, b_):
+    if _flug228["jetzt"]:
+        _flug228["bilder"] += 1
+        _flug228["meist"] = max(_flug228["meist"], _flug228["jetzt"])
+    _flug228["jetzt"] = 0
+
+
+_aw228.rakete = _rakete228
+try:
+    _szene228("e_artillerie", _raketen228, bild_alle=12)
+finally:
+    _aw228.rakete = _rakete_echt228
+_sek228 = _flug228["bilder"] * 12 * K.FIXED_DT
+pruef("FEUERWALZE: man sieht die Raketen fliegen, zusammen wenigstens zwei Sekunden und mehrere zugleich",
+      _sek228 >= 2.0 and _flug228["meist"] >= 3, "%.1f s, bis zu %d zugleich" % (_sek228, _flug228["meist"]))
+
+# PUNKTLANDUNG: von den Kapseln bleibt nichts auf dem Podest liegen.
+_liegt228, _kapseln228 = [[]], [0]
+
+
+def _reste228(r_, b_):
+    _kapseln228[0] = max(_kapseln228[0], sum(1 for f_ in b_.welt.effekte if f_.art.startswith("hk_")))
+    _liegt228[0] = [f_.art for f_ in b_.welt.effekte if f_.art.startswith("hk_")]
+
+
+_szene228("p_kapseln", _reste228)
+pruef("PUNKTLANDUNG: die Kapseln zerplatzen, am Ende liegt kein Teil mehr auf dem Podest",
+      _kapseln228[0] > 0 and not _liegt228[0], "%d, %s" % (_kapseln228[0], _liegt228[0]))
+
+# VORFAHRT: der Panzer faehrt wirklich hinauf und bleibt oben stehen; erst dort
+# steigt Platz 1 aus der Luke (gemeldet: "dann spawnt auf einmal jemand").
+_weg228 = []
+
+
+def _auffahrt228(r_, b_):
+    for f_ in b_.fahrzeuge:
+        if f_.art == "panzer":
+            oben_ = [m_.__self__ for m_ in r_.malen if type(getattr(m_, "__self__", None)).__name__ == "_AufDemTurm"]
+            _weg228.append((f_.pos.y, f_.fahrer is not None, oben_[0].pos.distance_to(f_.pos) if oben_ else -1.0))
+
+
+_szene228("p_panzer", _auffahrt228)
+_sprung228 = max([abs(a_[0] - b_[0]) for a_, b_ in zip(_weg228, _weg228[1:])] or [99.0])
+pruef("VORFAHRT: der Panzer faehrt die Rampe hinauf, ohne Sprung, mit jemandem am Steuer, und bleibt oben stehen",
+      bool(_weg228) and _weg228[0][0] - _weg228[-1][0] > 200 and _sprung228 < 4.0
+      and abs(_weg228[-1][0] - _weg228[-60][0]) < 1.0
+      and all(a_[1] for a_, b_ in zip(_weg228, _weg228[1:]) if abs(a_[0] - b_[0]) > 0.05),
+      "%.0f px, Sprung %.1f" % ((_weg228[0][0] - _weg228[-1][0], _sprung228) if _weg228 else (0, 0)))
+pruef("... Platz 1 steht erst auf dem Turm, wenn der Panzer oben ist, und sitzt dann nicht mehr drin",
+      all(z_[1] != (z_[2] >= 0.0) for z_ in _weg228) and 0.0 <= _weg228[-1][2] < 60.0
+      and all(abs(z_[0] - _weg228[-1][0]) < 2.0 for z_ in _weg228 if z_[2] >= 0.0), str(_weg228[-1:]))
+
+# DAS MASKOTTCHEN: ausser dem Huhn ist niemand im Panzer zu sehen.
+_koepfe228 = set()
+
+
+def _huhn228(r_, b_):
+    for f_ in b_.fahrzeuge:
+        if f_.art == "panzer":
+            _koepfe228.add((f_.aufbau_bild_name() == f_.aufbau_name, f_.fahrer is not None))
+
+
+_szene228("s_huhn", _huhn228)
+pruef("DAS MASKOTTCHEN: der Panzer faehrt, aber im Turm ist nie eine Person zu sehen",
+      (True, True) in _koepfe228 and all(o_ for o_, _f in _koepfe228), str(_koepfe228))
 
 print()
 print("FEHLER:", fails or "keine")

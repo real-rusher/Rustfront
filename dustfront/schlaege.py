@@ -356,7 +356,7 @@ def zeichnen(g, ziel) -> None:
 def blitz_zeichnen(g, ziel) -> None:
     """Der weisse Blitz ueber dem ganzen Bild: je naeher man war, desto
     laenger. Er haengt am Alter des Pilzes, nicht an der Uhr der Welt: die
-    laeuft nur beim Gastgeber, beim Gast blieb das Bild sonst weiss."""
+    stand beim Gast bis 0.34.227 still, und das Bild blieb weiss."""
     if not g.welt.atompilze:
         return
     pilz = g.welt.atompilze[-1]
