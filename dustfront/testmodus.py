@@ -889,15 +889,7 @@ class Testmodus(Gefecht):
         self._meldung_tm_rest = 0.0
         self._naechste_figur = K.TESTMODUS["figur_ab"]
         self.eintraege = eintraege()
-        wirt = None
-        for versuch in range(20):
-            try:
-                wirt = netz.Gastgeber(K.TESTMODUS["port"] + versuch, nur_lokal=True)
-                break
-            except OSError:
-                continue
-        if wirt is None:
-            raise OSError("Kein freier Port fuer den Testmodus")
+        wirt = self._wirt_oeffnen()
         # Ein Match (seit 0.34.212): die Spielart mit ihren Zielen, Bots fuellen
         # die Mannschaften - der Beobachter schaut zu. Ohne: TEAM wie bisher.
         self.match = str(z.get("match", "") or "")
@@ -932,6 +924,16 @@ class Testmodus(Gefecht):
             self.melde("MATCH-TEST: %s - BOTS GEGEN BOTS, %s" % (
                 K.MODI[self.match]["name"],
                 "ENDET AM ZIEL, DANN NEU" if match_eigenes_ende(self.match) else "ENDLOS, PUNKTE ZÄHLEN NICHT"))
+
+    def _wirt_oeffnen(self):
+        """Die Leitung, an der die Runde haengt. Eine eigene Methode, weil die
+        Buehne der Zwischensequenzen keine braucht (seit 0.34.225, sequenz.py)."""
+        for versuch in range(20):
+            try:
+                return netz.Gastgeber(K.TESTMODUS["port"] + versuch, nur_lokal=True)
+            except OSError:
+                continue
+        raise OSError("Kein freier Port fuer den Testmodus")
 
     # ── Was ein Test nicht tut ─────────────────────────────────────
     def _start_masken(self) -> None:

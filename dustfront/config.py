@@ -8827,6 +8827,35 @@ BOSSE = {
     ),
 }
 
+# ── Zwischensequenzen (seit 0.34.225, sequenz.py) ──────────────────
+SEQUENZ = dict(
+    balken=38,                # schwarze Balken oben und unten (Pixel)
+    blende=0.35,              # Schwarzblende beim Ueberspringen (s)
+    # So lange wartet der Gastgeber vor einer Runde hoechstens auf den
+    # Vorspann der anderen; haben alle uebersprungen, geht es sofort los.
+    auftakt_hoechstens=16.0,
+    # Und so viel laenger steht die Siegtafel, wenn vorher eine Szene laeuft.
+    ende_hoechstens=17.0,
+    # Im Hauptmenue: so lange ruehrt niemand etwas an, dann laufen Postkarten.
+    leerlauf=75.0,
+    # Einblendung im Gefecht (Boss, Welle ...): Groesse und Dauer.
+    fenster=dict(breite=196, hoehe=74, dauer=4.2, rein=0.28),
+    # Wo Szenen ohne eigene Karte im KINO spielen (reihum je Kennung).
+    karten=("staubtal_offen", "flusstal", "kanalstadt", "heerstrasse", "stellung"),
+    # Wer in den Szenen als Kamerad auftritt (reihum, je Seite versetzt).
+    trupp=("gefreiter", "sanitaeter", "pionier", "funker", "grenadier", "nomad", "viper", "wolf",
+           "rekrut", "mg_schuetze", "ronin", "jackal"),
+    wetter=dict(
+        schnee=dict(zahl=150, zug=(-26.0, 46.0), schlinger=18.0, farbe=(236, 242, 248)),
+        sturm=dict(zahl=170, zug=(-420.0, 60.0), lang=0.035, farbe=(214, 176, 122), dunst=(150, 104, 58, 52)),
+        regen=dict(zahl=170, zug=(-70.0, 460.0), lang=0.024, farbe=(140, 160, 178), dunst=(24, 32, 44, 34)),
+        asche=dict(zahl=90, zug=(-14.0, 24.0), schlinger=24.0, farbe=(176, 168, 160)),
+        glut=dict(zahl=70, zug=(26.0, -64.0), schlinger=30.0, farbe=(255, 156, 62)),
+        staub=dict(zahl=60, zug=(-60.0, 8.0), schlinger=10.0, farbe=(206, 176, 132)),
+    ),
+)
+
+
 # Die Reihenfolge, in der die Bosse kommen. Reihum, damit man den
 # naechsten kennt und sich darauf einrichten kann - eine Ueberraschung
 # ist beim ersten Mal gut und beim fuenften Mal nur noch Zufall.

@@ -157,6 +157,8 @@ BESCHREIBUNG = {
     "lost_match": ("Runde & Menü", "B", "Match verloren", "Jingle"),
     "menue": ("Runde & Menü", "B", "Auswahl im Menü wandert", "Sehr kurzes Klicken"),
     "menue_ok": ("Runde & Menü", "B", "Auswahl bestätigt", "Kurzer Bestätigungston"),
+    "laden_kauf": ("Runde & Menü", "B", "Im Shop gekauft", "Kasse: Klingeln und Klacken"),
+    "laden_gut": ("Runde & Menü", "B", "Guthaben im Shop gutgeschrieben", "Kurzes helles Klimpern"),
 }
 
 GRUPPEN = ("Schusswaffen", "Chor-Waffen", "Nahkampf", "Würfe & Explosionen", "Fahrzeuge",
