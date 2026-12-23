@@ -696,7 +696,9 @@ def aus_argumenten(argumente: list[str]) -> int:
         from . import laden
         from .einstellungen import Einstellungen
         i = argumente.index("--guthaben")
-        rest = [a for a in argumente[i + 1:i + 3] if not a.startswith("--")] + ["", ""]
+        rest = [a for a in argumente[i + 1:i + 4] if not a.startswith("--")] + ["", "", ""]
+        if not laden.wort_passt(rest[0]) and laden.wort_passt(rest[0] + rest[1]):
+            rest = [rest[0] + rest[1], rest[2]]      # mit Leerzeichen, ohne Anfuehrungszeichen
         ok, text = laden.befehl(Einstellungen(), rest[0], rest[1])
         print(text)
         return 0 if ok else 1

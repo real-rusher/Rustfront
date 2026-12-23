@@ -28,6 +28,8 @@ Einstellungen, Reiter SPIEL: **ZWISCHENSEQUENZEN** AN / NUR NEUE / AUS,
 | `dustfront/sequenz_ende.py` | Sieg, Niederlage, Unentschieden, Podest |
 | `dustfront/sequenz_karten.py` | je Karte eine, dazu vier, die ueberall passen |
 | `dustfront/sequenz_postkarten.py` | die Postkarten |
+| `dustfront/sequenz_flug.py` | was fliegt und versinkt: Raketen, Granaten, Flaschen, Flieger (seit 0.34.228) |
+| `dustfront/podest_bild.py` | das Siegerpodest aus Bloecken (seit 0.34.228) |
 | `dustfront/sequenz_teil.py` | der Teil im Gefecht: Vorspann, Schluss, Funkbilder |
 | `dustfront/kinoseite.py` | die Seite KINO |
 | `config.SEQUENZ` | alle Zahlen: Balken, Wartezeiten, Fenster, Wetter |

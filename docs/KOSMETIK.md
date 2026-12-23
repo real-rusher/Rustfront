@@ -14,7 +14,7 @@ Seiten zum Aufladen, Bestelluebersicht, Kasse. Und er ist keiner:
 * **Guthaben** kommt nur auf einem Weg herein, den die Entwickler kennen. Im
   Code steht davon nur eine Pruefsumme (`K.LADEN["wort_hash"]`). Zu sehen ist es
   nur im Shop. Ein neues Wort: `laden._summe("...")` (klein geschrieben, nur
-  Buchstaben) eintragen und `wort_laenge` pruefen. Schreibt es nirgends hin.
+  Buchstaben und Ziffern, ohne Leerzeichen) eintragen und `wort_laenge` pruefen. Schreibt es nirgends hin.
 
 | Wo | Was |
 | --- | --- |

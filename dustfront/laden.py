@@ -266,7 +266,7 @@ def _summe(wort: str) -> str:
 def wort_passt(getippt: str) -> bool:
     """Endet, was zuletzt getippt wurde, auf das Wort? Geprueft wird gegen die
     Pruefsumme, das Wort selbst steht nirgends."""
-    s = "".join(c for c in str(getippt).lower() if c.isalpha())
+    s = "".join(c for c in str(getippt).lower() if c.isalnum())
     kurz, lang = L["wort_laenge"]
     return any(_summe(s[-n:]) == L["wort_hash"] for n in range(kurz, min(lang, len(s)) + 1))
 

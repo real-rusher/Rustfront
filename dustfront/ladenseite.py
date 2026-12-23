@@ -92,6 +92,7 @@ class Shop(Menue):
         self.verstanden = False
         self.seit = 0.0                      # Sekunden auf dieser Seite
         self.getippt = ""
+        self.tipp_rest = 0.0                 # so lange gehoert eine Leertaste noch zum Getippten
         self.zaehler = float(laden.guthaben(app.opt))      # laeuft dem Guthaben nach
         self.gutschrift_rest = 0.0
         self.sicher = False                  # ZURUECKSETZEN schon einmal gedrueckt
@@ -338,8 +339,13 @@ class Shop(Menue):
 
     def taste(self, ev) -> None:
         zeichen = getattr(ev, "unicode", "") or ""
-        if len(zeichen) == 1 and zeichen.isalpha():
+        # Leertaste mitten im Tippen: sie waehlt sonst aus, was gerade markiert
+        # ist. Nach W, A, S, D, Q, E ist sie wie immer AUSWAEHLEN.
+        if zeichen == " " and self.tipp_rest > 0.0 and self.getippt[-1:].lower() not in "wasdqe":
+            return
+        if len(zeichen) == 1 and zeichen.isalnum():
             self.getippt = (self.getippt + zeichen)[-K.LADEN["wort_laenge"][1]:]
+            self.tipp_rest = 1.5
             if laden.wort_passt(self.getippt):
                 self.getippt = ""
                 self._gutschrift(K.LADEN["wort_gutschrift"])
@@ -401,6 +407,7 @@ class Shop(Menue):
     def schritt(self, dt: float) -> None:
         alt = self.seit
         self.seit += dt
+        self.tipp_rest = max(0.0, self.tipp_rest - dt)
         self.gutschrift_rest = max(0.0, self.gutschrift_rest - dt)
         ziel = laden.guthaben(self.opt)
         weg = ziel - self.zaehler

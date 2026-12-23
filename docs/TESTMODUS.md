@@ -129,6 +129,7 @@ Testmodus). Diese Seite bekommt dazu eine Zeile:
 
 | Seit | Was im Testmodus dazukam |
 | --- | --- |
+| 0.34.228 | Keine neuen Eintraege. Spawner NACHSCHUB > **ATOMSCHLAG** zeigt den neuen Pilz, den groesseren Kreis und die fallenden Mauern; **LEEREN** nimmt auch Pilz und Krater weg. Boss mit KI: vor dem Angriff laeuft der Boden rot voll. |
 | 0.34.227 | Testmenue (ZEIT / ANSICHT): **ZEICHEN: ORT, GEGNER, FAHRZEUG** (ENTER) setzt die drei Zeichen fuers Team vor den Beobachter - im Bild, am Rand und auf der Minikarte. Fadenkreuz, Rueckfrage und Bildschirmfoto (F12) gelten auch hier. Pruefungen: Abschnitt 0.34.227 in `tests/test_spiel.py`, mit Gastgeber und Gast. |
 | 0.34.226 | Keine neuen Eintraege (nur Texte). |
 | 0.34.225 | Testmenue (ZEIT / ANSICHT): **KINO: ALLE ZWISCHENSEQUENZEN** (ENTER oeffnet die Seite) und **FUNKBILD ZEIGEN** (ENTER: das naechste der zwoelf, PFEILE: vor und zurueck) - das Fenster steht mitten in der Welt wie im Gefecht. Vor und nach "Runden" laeuft im Testmodus keine Szene. Pruefungen: Abschnitt 0.34.225 in `tests/test_spiel.py`, jede einzelne Szene in `tests/test_verhalten.py` (szenen_1 bis 4). |

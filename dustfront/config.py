@@ -8457,7 +8457,7 @@ LADEN = dict(
     waehrung="$",
     guthaben_max=999999,              # 9.999,99 - mehr passt nicht in die Anzeige
     # Das Wort, das Guthaben gibt, steht hier nur als Pruefsumme (laden.wort_passt).
-    wort_hash="2b8e267243e9142c7fd826c07d24d950ce39cefe6bd3f2d27068021df4254ba7",
+    wort_hash="c589b4cd5f57b4a5d74dc3fc32b70eff11e7211dfc9e044fcd4b669aeb5d16e8",
     wort_laenge=(6, 24),
     wort_gutschrift=5000,
     # Was die Seite GUTHABEN AUFLADEN anbietet: (Betrag, Gutschrift obendrauf).
