@@ -19162,7 +19162,8 @@ for _art123 in sorted(_FX123.ARTEN):
     _r123 = {"flak_schuss": 1.0 * (90 + 360 * (300 + 2048 * 40)), "werfer_start": 40.0 * 1000 + 30.0,
              "fallschirm_riss": 40.0 * 10 + 1}.get(_art123, 30.0)
     _tm123.welt.explosion(_z123(25, 12), 0, _r123, _art123, None)
-    _n123 = len(_tm123.welt.effekte)
+    # Der Atompilz haelt seine Teilchen selbst (seit 0.34.228, atompilz.py).
+    _n123 = len(_tm123.welt.effekte) if _art123 != "atom" else sum(len(p_.ballen_liste()) for p_ in _tm123.welt.atompilze)
     for _ in range(int(0.3 / K.FIXED_DT)):
         _tm123.welt.effekte_schritt(K.FIXED_DT)
     _tm123.kamera.pos.update(_z123(25, 12))
@@ -27837,15 +27838,14 @@ _tm201 = _TM201.Testmodus(app, karte="staubtal")
 try:
     _w201 = _tm201.welt
     _ort201 = freier_punkt(_w201, 0, random.Random(201))
-    # Kein Ring beim Aufschlag der Truppkapsel, kein "Ping" beim Oeffnen.
-    _ringe201 = []
-    _alt_ring201 = _FX201.ring
-    _FX201.ring = lambda *a_, **k_: _ringe201.append(a_)
-    try:
-        _TK201.einschlag(_w201, _ort201, 0, _TK201.kodieren(0))
-    finally:
-        _FX201.ring = _alt_ring201
-    pruef("Truppkapsel: beim Aufschlag keine Druckwelle mehr", not _ringe201, str(len(_ringe201)))
+    # Kein Ring beim Aufschlag der Truppkapsel, kein "Ping" beim Oeffnen. (Die
+    # Funktion fuer Ringe gibt es seit 0.34.228 gar nicht mehr.)
+    _w201.effekte.clear()
+    _TK201.einschlag(_w201, _ort201, 0, _TK201.kodieren(0))
+    _arten201 = sorted(set(f_.art for f_ in _w201.effekte))
+    pruef("Truppkapsel: beim Aufschlag keine Druckwelle mehr, aber Staub und Brocken",
+          "ring" not in _arten201 and not hasattr(_FX201, "ring") and "rauch" in _arten201 and "brocken" in _arten201,
+          str(_arten201))
     _klaenge201 = []
     _alt_kl201 = _w201.klang
     _w201.klang = lambda name_, *a_, **k_: _klaenge201.append(name_)

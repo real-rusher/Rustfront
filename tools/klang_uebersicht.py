@@ -125,6 +125,8 @@ BESCHREIBUNG = {
     "jet": ("Luft & Nachschub", "B", "Napalm-Bomber zieht über die Karte", "Jet-Vorbeiflug, 3–4 s"),
     "bomber": ("Luft & Nachschub", "B", "Triebwerk des Napalm-Bombers", "Dröhnendes Triebwerk, schleifbar"),
     "napalm_fall": ("Luft & Nachschub", "B", "Napalmbombe pfeift im Fall", "Fallendes Pfeifen ~1 s"),
+    "atomschlag": ("Luft & Nachschub", "B", "Atomschlag zündet (seit 0.34.228)",
+                   "Kurzer Riss, Stille, dann sehr tiefer Druck und langes Grollen, 7–8 s"),
     "napalm": ("Luft & Nachschub", "B", "Napalmbombe schlägt auf und brennt", "Wummern + Feuer"),
     "fallschirm_riss": ("Luft & Nachschub", "C", "Schirm eines Abwurfs reißt", "Stoffriss"),
     "bombe_ab": ("Luft & Nachschub", "C", "Lunte der Schrottbombe gezündet", "Zünden, Zischen"),

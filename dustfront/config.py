@@ -8904,8 +8904,9 @@ SEQUENZ = dict(
     blitz_pause=0.45, blitz_gross=20.0,
     blende=0.35,              # Schwarzblende beim Ueberspringen (s)
     # So lange wartet der Gastgeber vor einer Runde hoechstens auf den
-    # Vorspann der anderen; haben alle uebersprungen, geht es sofort los.
-    auftakt_hoechstens=16.0,
+    # Vorspann der anderen; haben alle uebersprungen, geht es sofort los. Laenger
+    # als die laengste Szene (17 s), sonst fehlt ihr das Ende (bis 0.34.228).
+    auftakt_hoechstens=18.5,
     # Und so viel laenger steht die Siegtafel, wenn vorher eine Szene laeuft.
     ende_hoechstens=20.0,
     # Zwischen dem letzten Schuss und der Schlussszene steht so lange das

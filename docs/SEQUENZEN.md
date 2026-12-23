@@ -66,7 +66,7 @@ Szenen laufen auf jedem Rechner fuer sich und rechnen nichts, was zaehlt. Ueber
 das Netz geht nur, worauf gewartet wird:
 
 * Weltmeldung `au` = [Nummer, Szene, Sekunden, wie viele noch zuschauen], solange
-  der Gastgeber vor der Runde wartet. Er haelt die Runde an, hoechstens 16 s; haben
+  der Gastgeber vor der Runde wartet. Er haelt die Runde an, hoechstens 18,5 s; haben
   alle uebersprungen, geht es sofort los. Ob es einen Vorspann gibt, sagt die
   Einstellung des **Gastgebers**; wer selbst AUS hat, sieht solange GLEICH GEHT ES LOS.
 * Gast an Gastgeber: `{"t": "auftakt", "nr": n}` (fertig), `{"t": "szene", "an": 1/0}`
