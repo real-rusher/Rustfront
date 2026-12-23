@@ -81,6 +81,7 @@ from .luft import LuftTeil
 from .rauchspur import Rauchspuren
 from .gastseite import GastTeil, WirtTeil
 from .sequenz_teil import SequenzTeil
+from .komfort import KomfortTeil
 from .spielerkosmetik import KosmetikTeil
 from . import klassen as klassen_modul
 from . import ausruestung as ausruestung_modul
@@ -117,6 +118,7 @@ class Kaempfer(Spieler):
     schwer = ""               # die gerufene Waffe, die er traegt (seit 0.34.154)
     kapsel_rest = 0.0         # faellt noch so lange in der Hoellenkapsel (seit 0.34.182, absprung.py)
     kapsel_steckt = 0.0       # ... steckt noch so lange in ihr am Boden
+    tod_info = None           # wer ihn erwischt hat: [Name, Waffe, Meter, Leben] (seit 0.34.227, komfort.py)
 
     def __init__(self, pos, ebene: int, nummer: int, name: str,
                  fraktion: str, knapp: bool = False, team: int = -1,
@@ -217,7 +219,7 @@ class Kaempfer(Spieler):
         # Figur. Geht mit der Weltmeldung an alle ("sk").
         self.skin = ""
         # Was er aus dem Demo-Shop angelegt hat (seit 0.34.224, laden.py):
-        # Leuchtspur, Kapsellack, Auftritt, Titel - "zi" in der Weltmeldung.
+        # Leuchtspur, Kapsellack, Auftritt, Titel - "zr" in der Weltmeldung.
         laden.zier_setzen(self, ("", "", "", ""))
         # Munitionsvorrat
         self.knapp = knapp
@@ -947,7 +949,7 @@ def _version_kleiner(a: str, b: str) -> bool:
 class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTeil, UeberfallTeil, EvakuierungTeil, MechkoenigTeil, KonvoiTeil, BeutezugTeil,
               SturmlandungTeil, AbsprungTeil, TruppenkapselTeil,
               FrontTeil, FrontKarteTeil,
-              WerferKarteTeil, LuftTeil, GastTeil, WirtTeil, SequenzTeil):
+              WerferKarteTeil, LuftTeil, GastTeil, WirtTeil, SequenzTeil, KomfortTeil):
     # Die Faehigkeiten der Klassen (Taste C, seit 0.34.73) legen Dinge aus
     # ausruestung.py hin. Bis 0.34.79 gingen die nicht ueber das Netz, und
     # nur der Testmodus schaltete sie ein. Seitdem stehen sie in der
@@ -5100,6 +5102,13 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                     if lo is not None:
                         k.angemeldet = lo
                         self._lobby_umruesten(k)
+            elif art == "marke":
+                # Ein Zeichen fuer sein Team (seit 0.34.227, komfort.py).
+                k = self.kaempfer.get(nummer)
+                if k is not None and k.lebt and not self.in_lobby and not self.vorbei:
+                    self.marke_setzen(k, nachricht.get("x"), nachricht.get("y"), nachricht.get("e"))
+            elif art == "ping":
+                self.gastgeber.an_einen(nummer, {"t": "pong", "v": nachricht.get("v")})
             elif art == "einstieg":
                 # Wo er nach dem Tod einsteigen will (seit 0.34.131, Front).
                 k = self.kaempfer.get(nummer)
@@ -5249,6 +5258,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         self._ziehen(dt)
         self._revive(dt)
         self._tote_abrechnen(dt)
+        self.tod_info_fuehren()             # wer liegt, liest, wer das war (seit 0.34.227)
         self._ende_pruefen(dt)
         self._plan_fuehren(dt)
 
@@ -6189,6 +6199,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                 k.abgerechnet = True
                 self._schwer_fallen_lassen(k)
                 toeter = getattr(k.toeter, "von", k.toeter)
+                self.tod_merken(k, toeter)
                 if isinstance(toeter, Kaempfer) and toeter is not k:
                     toeter.abschuesse += K.GEFECHT["punkt_abschuss"]
                     if not k.__dict__.pop("_down_gebucht", False):
@@ -6792,7 +6803,11 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             })
             if any(k.zier):
                 # Aus dem Demo-Shop (seit 0.34.224) - nur, wenn etwas angelegt ist.
-                spieler[-1]["zi"] = list(k.zier)
+                # Seit 0.34.227 ein eigener Schluessel: "zi" heisst schon
+                # "zielt" - wer etwas trug, zielte beim Gast ununterbrochen.
+                spieler[-1]["zr"] = list(k.zier)
+            if k.tod_info is not None and not k.ist_bot:
+                spieler[-1]["ti"] = list(k.tod_info)
             lauf = k.__dict__.get("_uebernehmen")
             if lauf is not None:
                 # Wie weit das Halten zum Uebernehmen beim Gastgeber ist (seit
@@ -6983,6 +6998,8 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                 # ein Paket verpasst), holt die ganze Liste ("kacheln_bitte").
                 "kz": self._kacheln_delta(),
                 "spieler": spieler, "schuesse": flug, "beute": beute,
+                # Zeichen fuers Team (seit 0.34.227, komfort.py).
+                "mz": self.marken_meldung(),
                 # Ansage der Spielart, solange sie steht (seit 0.34.207).
                 "an": self._spielansage if self._zeit < self._spielansage_bis else None,
                 # Der Vorspann vor der Runde (seit 0.34.225, sequenz_teil.py).
@@ -7041,7 +7058,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
 
         # Seit 0.34.103 durch den Puffer: was angekommen ist, wird nach der
         # Uhr des Gastgebers abgespielt (gastseite.py).
-        post = self._puffer_eingang(list(self.gast.holen()))
+        post = self._puffer_eingang(self.komfort_post(list(self.gast.holen())))
         # Kommen mehrere Weltmeldungen auf einmal - der Gast rechnet gerade
         # langsam, oder der Gastgeber schickt im Schwall -, klingen ihre
         # Wirkungen ueber die Zeit verteilt, die seit der letzten Meldung
@@ -7342,6 +7359,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         except (TypeError, ValueError):
             pass
         self.vorbei = bool(meldung.get("aus", False))
+        self.marken_uebernehmen(meldung.get("mz"))
         self.welle = int(meldung.get("welle", 0))
         self.pause_rest = float(meldung.get("pause", 0.0))
         self._gegner_rest = int(meldung.get("gr", 0))
@@ -7492,7 +7510,8 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             # Auch vom Gastgeber nur, was es gibt - ein unbekannter Name
             # waere sonst ein rotes Fehlbild.
             k.skin = figuren.saeubern(eintrag.get("sk", ""))
-            zier = laden.zier_saeubern(eintrag.get("zi"))
+            k.tod_info = self.tod_info_lesen(eintrag.get("ti"))
+            zier = laden.zier_saeubern(eintrag.get("zr"))
             if zier != k.zier:
                 laden.zier_setzen(k, zier)
             kl = eintrag.get("kl", "")
@@ -7886,6 +7905,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         self.sequenz_schritt(dt)            # Vorspann und Schlussszene (seit 0.34.225)
         self.funkbild_schritt(dt)
         self._zeit += dt
+        self.komfort_schritt(dt)            # seit 0.34.227
         # LAUFTEMPO (seit 0.34.221): die Figuren lesen es aus der Welt - die
         # wird mit jeder Karte neu angelegt, deshalb hier je Schritt.
         self.welt.lauf_faktor = getattr(self, "lauf_faktor", 1.0)
@@ -8328,6 +8348,9 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             elif ev.y:
                 self.zoom_stufe(-1 if ev.y > 0 else 1)
             return
+        if ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 2 and self.menue is None:
+            self.markieren_druck()
+            return
         if ev.type != pygame.KEYDOWN:
             return
         if self.versionsfehler is not None:
@@ -8345,6 +8368,10 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             self._knopf_merken(ev.key)
             if ev.key in self.app.opt.codes("ebenen"):
                 self.obere_umschalten()
+            if ev.key in self.app.opt.codes("waffe_zuletzt"):
+                self.waffe_zuletzt()
+            if ev.key in self.app.opt.codes("markieren"):
+                self.markieren_druck()
             if ev.key in self.app.opt.codes("ansicht_hoch"):
                 self._rad += 1
             if ev.key in self.app.opt.codes("ansicht_runter"):
@@ -8411,6 +8438,8 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         if schluessel in self.TATEN and not waehlen:
             return
         self.app.klaenge.spielen("menue_ok" if waehlen else "menue", 0.5)
+        if not self.menue_sicher(schluessel):
+            return                  # erst beim zweiten Druck (seit 0.34.227)
         if schluessel == "weiter":
             self._menue_zu()
             return
@@ -8657,6 +8686,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         self._regeln_setzen(self.wunsch)
         self._karte_wechseln(self.wunsch["karte"])
 
+        self.marken = ()
         self.teampunkte = [0] * len(K.TEAMS["namen"])
         self.zone_stand = [0.0] * len(self.teampunkte)
         self.zone_halter = -1
@@ -8915,6 +8945,8 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         if self.menue is None:
             # Am Zeiger, also dort, wo man hinschaut (render.Trefferzeichen).
             self.trefferzeichen.zeichnen(ziel, self.app.eingabe.maus)
+        if self.marken and not self.vorbei:
+            self.marken_zeichnen(ziel)       # seit 0.34.227 (komfort.py)
         # Der rote Rand liegt ueber der Welt, aber unter der Anzeige: die
         # Zahlen sollen lesbar bleiben, auch wenn es einem schlecht geht.
         self.befinden.zeichnen(ziel)
@@ -8950,6 +8982,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                         10, 30, K.C_AMBER, 1)
             self.funkbild_zeichnen(ziel)
             self.auftakt_warten_zeichnen(ziel)
+            self.leistung_zeichnen(ziel)     # seit 0.34.227
         elif not self.schluss_wort_zeichnen(ziel):
             self._endtafel(ziel)
         if self.menue is not None:
@@ -10605,6 +10638,8 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             if p <= 0.0:
                 continue
             r = r.move(-int((1.0 - p) * 36), 0)
+            if self.menue_fragt(schluessel):
+                text, wert = "SICHER? NOCH EINMAL DRÜCKEN", ""
             ui.spalteneintrag(ziel, r, text, i == self.menue,
                               schluessel in ("beenden", "raus", "lobby"), wert)
             # Eine Trennlinie vor dem Weg hinaus: was ins Spiel fuehrt,

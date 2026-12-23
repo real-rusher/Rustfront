@@ -134,7 +134,29 @@ VORGABE = {
     # Welche Szenen man schon kennt (Kennungen mit Komma) - fuer NUR NEUE und
     # die Haken im KINO.
     "kino_gesehen": "",
+    # Komfort (seit 0.34.227, zeiger.py und komfort.py). Das Fadenkreuz im
+    # Gefecht statt des Mauspfeils: Form, Farbe, Groesse.
+    "fadenkreuz": "kreuz",
+    "fadenkreuz_farbe": "creme",
+    "fadenkreuz_groesse": "mittel",
+    # Die Maus beim Spielen im Fenster halten: "nie", "vollbild", "immer".
+    "maus_halten": "vollbild",
+    # Ton weiterspielen, wenn ein anderes Fenster vorn ist?
+    "ton_hintergrund": True,
+    # Bildrate und Ping oben rechts (F3 schaltet dasselbe fuer jetzt um).
+    "leistung_zeigen": False,
+    # Der letzte Online-Code, dem man beigetreten ist, und wann (Sekunden
+    # seit 1970) - steht beim naechsten Mal schon im Feld.
+    "letzter_code": "",
+    "letzter_code_zeit": 0,
 }
+
+# Was in der Datei steht, aber keine Einstellung ist: ZURUECKSETZEN laesst
+# es in Ruhe (seit 0.34.227). Vorher war danach auch weg, was man im Shop
+# gekauft hatte, das eigene Aussehen, der Name und die Standardrunde.
+KEINE_EINSTELLUNG = ("spielername", "aussehen", "eigene_standardrunde", "guthaben", "gekauft",
+                     "zier_spur", "zier_lack", "zier_auftritt", "zier_titel", "kino_gesehen",
+                     "letzter_code", "letzter_code_zeit", "runden_erweitert")
 
 # Welche Einstellungen zum **Spieler** gehoeren und nicht zum Geraet.
 #
@@ -149,7 +171,9 @@ KONTO_WERTE = ("bildschirm_ruckeln", "vignette", "partikel",
                "kamera_blick_weite", "blendung_ton", "aussehen",
                "eigene_standardrunde", "guthaben", "gekauft", "zier_spur",
                "zier_lack", "zier_auftritt", "zier_titel",
-               "zwischensequenzen", "funkbilder", "kino_gesehen")
+               "zwischensequenzen", "funkbilder", "kino_gesehen",
+               "fadenkreuz", "fadenkreuz_farbe", "fadenkreuz_groesse",
+               "ton_hintergrund")
 
 AUFLOESUNGEN = ["960x540", "1280x720", "1600x900", "1920x1080", "2560x1440"]
 FENSTERMODI = ["fenster", "randlos", "vollbild"]
@@ -159,6 +183,10 @@ BLENDUNGEN = ["normal", "weiss", "schwarz"]
 BLEND_TOENE = ["werfer", "standard"]
 BLICK_WEITEN = [40, 55, 70, 85, 100, 120, 150]
 RASTER = ["gefuellt", "ganzzahlig", "ruhig"]
+FADENKREUZE = ["kreuz", "punkt", "kreis", "winkel", "pfeil"]
+FADENKREUZ_FARBEN = ["creme", "gruen", "tuerkis", "gelb", "pink", "rot"]
+FADENKREUZ_GROESSEN = ["klein", "mittel", "gross"]
+MAUS_HALTEN = ["nie", "vollbild", "immer"]
 BILDRATEN = [0, 60, 75, 90, 120, 144, 165, 240]
 
 # Wie die Werte im Menue heissen sollen. Was hier fehlt, wird einfach
@@ -170,6 +198,12 @@ BESCHRIFTUNG = {
                     "ruhig": "FÜLLT, OHNE FLIMMERN"},
     "partikel": {"wenig": "WENIG", "normal": "NORMAL", "viel": "VIEL"},
     "bildrate": {0: "UNBEGRENZT"},
+    "fadenkreuz": {"kreuz": "KREUZ", "punkt": "PUNKT", "kreis": "KREIS",
+                   "winkel": "WINKEL", "pfeil": "MAUSPFEIL"},
+    "fadenkreuz_farbe": {"creme": "CREME", "gruen": "GRÜN", "tuerkis": "TÜRKIS",
+                         "gelb": "GELB", "pink": "PINK", "rot": "ROT"},
+    "fadenkreuz_groesse": {"klein": "KLEIN", "mittel": "MITTEL", "gross": "GROSS"},
+    "maus_halten": {"nie": "NIE", "vollbild": "IM VOLLBILD", "immer": "IMMER"},
     "zwischensequenzen": {"an": "AN", "neu": "NUR NEUE", "aus": "AUS"},
     "blendung": {"normal": "WIE VOM WERFER", "weiss": "NUR WEISS",
                  "schwarz": "NUR SCHWARZ"},
@@ -209,17 +243,23 @@ TASTEN_VORGABE = [
     ("waffe8",      "PLATZ 8",          ["8"]),
     ("waffe9",      "PLATZ 9",          ["9"]),
     ("waffe10",     "PLATZ 10",         ["0"]),
+    # Seit 0.34.227 (komfort.py): zurueck zur Waffe von vorher.
+    ("waffe_zuletzt", "LETZTE WAFFE",   ["space"]),
     ("feuermodus",  "FEUERART",         ["v"]),
     ("nahkampf",    "NAHKAMPF",         ["f"]),
     ("granate",     "GRANATE SOFORT",   ["g"]),
     ("faehigkeit",  "FÄHIGKEIT / WERKZEUG", ["c"]),
     # Seit 0.34.85: in JEDER HAT ALLES das naechste Werkzeug fuer C.
     ("werkzeug",    "WERKZEUG WECHSELN", ["x"]),
+    # Seit 0.34.227: ein Zeichen fuers eigene Team. Der Klick aufs Mausrad
+    # tut immer dasselbe.
+    ("markieren",   "MARKIEREN",        ["b"]),
     ("tracer",      "ZIELLINIE",        ["t"]),
     ("tracer_weit", "LINIE VERLÄNGERN", ["z"]),
     ("pause",       "PAUSE",            ["escape"]),
     ("vollbild",    "VOLLBILD",         ["f11"]),
-    ("debug",       "DEBUG-ANZEIGE",    ["f3"]),
+    ("foto",        "BILDSCHIRMFOTO",   ["f12"]),
+    ("debug",       "BILDRATE UND PING", ["f3"]),
 ]
 
 # Diese Aktionen lassen sich nicht umlegen, sonst sperrt man sich aus.
@@ -375,8 +415,12 @@ class Einstellungen:
         self.tasten = {name: list(v) for name, _, v in TASTEN_VORGABE}
         self.speichern()
 
-    def zuruecksetzen_werte(self) -> None:
-        self.werte = dict(VORGABE)
+    def zuruecksetzen_werte(self, namen=None) -> None:
+        """Auf die Vorgabe - nur `namen` (die Seite, die man gerade sieht),
+        sonst alle. Was keine Einstellung ist, bleibt immer."""
+        for name in (VORGABE if namen is None else namen):
+            if name in VORGABE and name not in KEINE_EINSTELLUNG:
+                self.werte[name] = VORGABE[name]
         self.speichern()
 
     # ---- Datei -------------------------------------------------------
@@ -407,6 +451,14 @@ class Einstellungen:
                         namen = [str(x) for x in v if taste_code(str(x)) is not None]
                         if namen:
                             self.tasten[k] = namen
+                # Eine Aktion, die es beim Speichern noch nicht gab, nimmt
+                # keine Taste weg, die der Spieler schon anders belegt hat
+                # (seit 0.34.227) - sonst taete ein Druck zwei Dinge.
+                vorgabe = {name: v for name, _, v in TASTEN_VORGABE}
+                eigene = {t for k in roh if k in bekannt for t in self.tasten[k]
+                          if t not in vorgabe[k]}
+                for k in bekannt - set(roh):
+                    self.tasten[k] = [t for t in self.tasten[k] if t not in eigene]
             except (OSError, ValueError):
                 pass
 

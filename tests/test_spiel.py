@@ -29940,10 +29940,16 @@ def _gl208(a_, b_):
 
 _BG208.MERK_PRUEFEN, _BG208._gleich = True, _gl208
 try:
-    _lauf208(15.0)
+    # Ueber 14 Seeds gemessen (0.34.227): im Mittel 270 in 15 s, aber ein
+    # Gefecht ohne Verwundete kam auf 38 - mit und ohne Aenderung am Spiel.
+    # Dann laeuft es weiter, bis genug nachgerechnet ist (hoechstens 45 s).
+    for _ in range(3):
+        _lauf208(15.0)
+        if _geprueft208[0] >= 50:
+            break
 finally:
     _BG208.MERK_PRUEFEN, _BG208._gleich = False, _alt_gl208
-pruef("Im Gefecht kommen viele Antworten vom Merkzettel (15 s: mindestens 50) - jede nachgerechnet und gleich",
+pruef("Im Gefecht kommen viele Antworten vom Merkzettel (mindestens 50) - jede nachgerechnet und gleich",
       _geprueft208[0] >= 50 and not _BG208.MERK_ABWEICHUNGEN,
       "%d nachgerechnet, abweichend %s" % (_geprueft208[0], _BG208.MERK_ABWEICHUNGEN[:3]))
 
@@ -32375,6 +32381,400 @@ pruef("... die TRUPPENKAPSEL sagt, wie viele wirklich aussteigen",
 _zu226 = [k for k, z in _ME226.HILFE.items()
           if len(z) > _ME226.HILFE_ZEILEN or max(_SF226.breite(t) for t in z) > 540]
 pruef("Einstellungen: jede Erklaerung passt in ihren Kasten", not _zu226, str(_zu226))
+
+# ══════════════════════════════════════════════════════════════════
+print("\n-- 0.34.227: Komfort - Fadenkreuz, Zeichen, wer war das, letzte Waffe, Ping, Bildschirmfoto")
+from dustfront import zeiger as _ZG227
+from dustfront import einstellungen as _E227
+from dustfront import menues as _M227
+from dustfront import komfort as _KF227
+import gastprobe as _GP227
+from dustfront.entities import Gegner as _Gg227
+
+_opt227 = dict(app.opt.werte)
+_speichern227 = app.opt.speichern
+app.opt.speichern = lambda: True
+_stapel227 = app.stapel
+
+# --- Der doppelte Schluessel "zi": wer aus dem Shop etwas trug, zielte beim Gast ununterbrochen
+_p227 = _GP227.Probe(app, "pve", karte="flusstal", ping=0.08, schwank=0.02, seed=2271, regeln={"bots": 0})
+_w227, _g227 = _p227.w, _p227.g
+_wg227 = _p227.wirt_von()
+laden_227 = sys.modules["dustfront.laden"]
+_spur227 = [n_ for n_, d_ in laden_227.WAREN.items() if d_["art"] == "spur"][0]
+_zier227 = laden_227.zier_saeubern([_spur227, "", "", ""])
+laden_227.zier_setzen(_w227.ich, _zier227)
+_p227.laufen(0.6)
+_wirt_da227 = _g227.kaempfer[_w227.ich.nummer]
+pruef("Wer etwas aus dem Shop traegt, zielt beim Gast nicht dauernd - und der Gast sieht, was er traegt",
+      not _wirt_da227.zielt and _wirt_da227.zier == _zier227 and any(_zier227),
+      "zielt %s, traegt %s" % (_wirt_da227.zielt, _wirt_da227.zier))
+_p227.wirt.taste("zweit", True)
+_p227.laufen(0.5)
+_zielt227 = _wirt_da227.zielt
+_p227.wirt.taste("zweit", False)
+_p227.laufen(0.5)
+pruef("... und wenn er wirklich zielt, sieht der Gast auch das", _zielt227 and not _wirt_da227.zielt)
+
+# --- Zeichen fuers Team: mit echtem Mausklick und echter Taste, vom Gast wie vom Gastgeber
+_wg227.pos.update(_w227.ich.pos + pygame.Vector2(50, 20))
+_br227 = _Gg227(_wg227.pos + pygame.Vector2(120, 0), "brecher", 0)
+_w227.welt.dazu(_br227)
+_p227.laufen(0.3)
+
+
+def _mausrad227(rechner):
+    rechner._post.append(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=2, pos=(0, 0)))
+
+
+_p227.gast.maus_auf(_br227.pos)
+_mausrad227(_p227.gast)
+_p227.laufen(0.5)
+_m227 = [(m_["von"], m_["art"], m_["name"]) for m_ in _w227.marken]
+pruef("Klick aufs Mausrad beim Gast: der Gastgeber setzt das Zeichen und erkennt den Gegner",
+      _m227 == [(_wg227.nummer, "feind", "BRECHER")], str(_m227))
+pruef("... beide sehen es",
+      [(m_["von"], m_["art"], m_["name"]) for m_ in _g227.marken_sichtbar()] == _m227
+      and len(_w227.marken_sichtbar()) == 1)
+_p227.gast.texte.clear()
+_p227.laufen(0.1)
+pruef("... und es steht mit Entfernung im Bild",
+      any(str(t_).startswith("BRECHER ") and str(t_).endswith(" M") for t_ in _p227.gast.texte),
+      str([t_ for t_ in _p227.gast.texte if "BRE" in str(t_)]))
+_p227.wirt.maus_auf(_w227.ich.pos + pygame.Vector2(-90, 60))
+_p227.wirt.taste("markieren", True)
+_p227.wirt.taste("markieren", False)
+_p227.laufen(0.4)
+pruef("Mit B setzt auch der Gastgeber eines: ein Ort, je Spieler ein Zeichen",
+      sorted(m_["art"] for m_ in _g227.marken_sichtbar()) == ["feind", "ort"],
+      str([(m_["von"], m_["art"]) for m_ in _g227.marken]))
+_ort227 = [m_ for m_ in _w227.marken if m_["von"] == _w227.ich.nummer][0]["pos"]
+_w227._zeit += 1.0
+_w227.marke_setzen(_w227.ich, _ort227.x + 4, _ort227.y, 0)
+pruef("... noch einmal darauf: weg", [m_["art"] for m_ in _w227.marken] == ["feind"])
+_w227.ich.fraktion, _alt_fr227 = "anderes-team", _w227.ich.fraktion
+_br_ort227 = pygame.Vector2(_br227.pos)
+pruef("Zeichen des anderen Teams sieht man nicht", not _w227.marken_sichtbar() and len(_w227.marken) == 1)
+_w227.ich.fraktion = _alt_fr227
+pruef("Unsinn vom Gast setzt kein Zeichen",
+      not any(_w227.marke_setzen(_wg227, *u_) for u_ in (
+          (None, 1, 0), ("a", 2, 0), (float("nan"), 5, 0), (float("inf"), 5, 0), (-50, 5, 0), (50, 5, 99), (50, 5, None))))
+_zahl227 = 0
+for _ in range(20):
+    _w227._zeit += 0.05
+    _zahl227 += bool(_w227.marke_setzen(_wg227, _wg227.pos.x + 200 + 40 * (_ % 2), _wg227.pos.y + 200, 0))
+pruef("Hoechstens alle %.2f s eines (20 Versuche in einer Sekunde)" % K.MARKE["takt"], 1 <= _zahl227 <= 3, str(_zahl227))
+# Hinter einer Wand: es bleibt ein Ort. Sonst waere das Zeichen ein Roentgenblick.
+_sf227 = _w227.welt.sicht_frei
+_w227.welt.sicht_frei = lambda *a_: False
+_w227._zeit += 1.0
+_w227.marke_setzen(_w227.ich, _br227.pos.x, _br227.pos.y, 0)
+_hinter227 = [m_["art"] for m_ in _w227.marken if m_["von"] == _w227.ich.nummer]
+_w227.welt.sicht_frei = _sf227
+pruef("Ein Gegner hinter der Wand wird nicht verraten", _hinter227 == ["ort"], str(_hinter227))
+_p227.laufen(0.1)
+for m_ in _w227.marken:
+    m_["rest"] = 0.05
+_p227.laufen(0.5)
+pruef("Nach %d s ist es weg, bei beiden" % K.MARKE["dauer"], not _w227.marken and not _g227.marken)
+
+# --- Letzte Waffe
+_p227.gast.taste("waffe1", True); _p227.gast.taste("waffe1", False)
+_p227.laufen(0.4)
+_a227 = _wg227.waffe_name
+_p227.gast.taste("waffe2", True); _p227.gast.taste("waffe2", False)
+_p227.laufen(0.4)
+_b227 = _wg227.waffe_name
+_wechsel227 = []
+for _ in range(2):
+    _p227.gast.taste("waffe_zuletzt", True); _p227.gast.taste("waffe_zuletzt", False)
+    _p227.laufen(0.4)
+    _wechsel227.append(_wg227.waffe_name)
+pruef("Leertaste beim Gast: zurueck zur Waffe von vorher, noch einmal: wieder hin",
+      _a227 != _b227 and _wechsel227 == [_a227, _b227], str([_a227, _b227] + _wechsel227))
+
+# --- Ping und stille Leitung
+pruef("Der Gast misst den Ping", isinstance(_g227.__dict__.get("ping_ms"), float) and _g227.ping_ms >= 0.0,
+      str(_g227.__dict__.get("ping_ms")))
+app.opt["leistung_zeigen"] = True
+_p227.gast.texte.clear()
+_p227.laufen(0.1)
+pruef("BILDRATE UND PING steht beim Gast im Bild", any("FPS  PING" in str(t_) for t_ in _p227.gast.texte))
+app.opt["leistung_zeigen"] = False
+_p227.gast.texte.clear()
+_p227.laufen(0.1)
+_ohne227 = any("FPS" in str(t_) for t_ in _p227.gast.texte)
+_g227._post_zuletzt -= 5.0
+_still227 = []
+_GP227._TEXTE.append(_still227)
+_g227.leistung_zeichnen(_p227.gast.app.flaeche)
+_GP227._TEXTE.pop()
+pruef("... aus: nichts. Kommt vom Gastgeber nichts mehr, steht das von selbst da",
+      not _ohne227 and any("KEINE VERBINDUNG ZUM GASTGEBER" in t_ for t_ in _still227), str(_still227))
+
+# --- Wer war das?
+_br227.leben = 77.0
+_wg227.unverwundbar = 0.0
+_p227.laufen(0.1)
+_wg227.schaden(5000.0, None, _br227)
+_p227.gast.texte.clear()
+_p227.laufen(0.4)
+pruef("Wer liegt, liest wer ihn umgeworfen hat und wie viel Leben der noch hat",
+      _wg227.am_boden and _g227.tod_zeile().startswith("ERWISCHT VON BRECHER") and "77" in _g227.tod_leben()
+      and any("ERWISCHT VON BRECHER" in str(t_) for t_ in _p227.gast.texte),
+      "%s / %s" % (_g227.tod_zeile(), _g227.tod_leben()))
+_wg227.am_boden, _wg227.leben = False, 50.0
+_p227.laufen(0.3)
+pruef("... wieder auf den Beinen: vergessen", _g227.tod_zeile() == "" and _wg227.tod_info is None)
+_p227.verlassen()
+
+_p227b = _GP227.Probe(app, "team", karte="staubtal_offen", ping=0.08, schwank=0.02, seed=2272,
+                      regeln={"bots": 0, "schutz": False})
+_w227, _g227 = _p227b.w, _p227b.g
+_wg227 = _p227b.wirt_von()
+_wg227.pos.update(_w227.ich.pos + pygame.Vector2(160, 0))
+_wg227.unverwundbar, _w227.ich.leben = 0.0, 41.0
+_wg227.leben = 1.0
+# Ein echter Schuss: die Waffe merkt sich nur das Geschoss, nicht der Schaden.
+_p227b.wirt.taste("waffe1", True); _p227b.wirt.taste("waffe1", False)
+_p227b.wirt.maus_auf(_wg227.pos)
+_p227b.laufen(0.4)
+_waffe227 = K.WAFFEN[_w227.ich.waffe_name]["name"].upper()
+_p227b.wirt.maus_auf(_wg227.pos)
+_p227b.wirt.taste("feuer", True)
+for _ in range(30):
+    _p227b.laufen(0.05)
+    if not _wg227.lebt:
+        break
+_p227b.wirt.taste("feuer", False)
+_p227b.laufen(0.4)
+_z227 = _g227.tod_zeile()
+pruef("Tot im TEAM-Gefecht: Name, Waffe und Entfernung stehen beim Gast",
+      not _wg227.lebt and _z227 == "ERWISCHT VON WIRT - %s - 5 M" % _waffe227
+      and any(_z227 == str(t_) for t_ in _p227b.gast.texte) and "41" in _g227.tod_leben(),
+      "%s / %s" % (_z227, _g227.tod_leben()))
+pruef("... dazu ein Tipp", any(str(t_).startswith("TIPP: ") for t_ in _p227b.gast.texte))
+# Alle Tipps: passen ins Bild, keine Taste bleibt als Platzhalter stehen.
+_zu_breit227 = []
+for _arten227, _text227 in _KF227.TIPPS:
+    for _modus227 in (_arten227 or ("team",)):
+        if _modus227 not in K.MODI:
+            _zu_breit227.append("%s?" % _modus227)
+_g227.ich.tode = 1
+_alle227 = set()
+_mod227 = _g227.modus
+for _modus227 in K.MODI:
+    _g227.modus = _modus227
+    for _n227 in range(1, len(_KF227.TIPPS) + 2):
+        _g227.ich.tode = _n227
+        _alle227.add(_g227.tipp())
+_g227.modus = _mod227
+from dustfront.font import SCHRIFT as _SF227
+_zu_breit227 += [t_ for t_ in _alle227 if _SF227.breite(t_, 1) + 24 > K.GAME_W - 8 or "{" in t_]
+pruef("Jeder der %d Tipps passt in den Kasten und nennt die belegte Taste" % len(_KF227.TIPPS),
+      not _zu_breit227 and len(_alle227) >= len(_KF227.TIPPS) - 1, str(_zu_breit227[:3]))
+
+# --- Rueckfrage im Pausenmenue
+_g227._menue_auf()
+_e227 = [z_[0] for z_ in _g227._menue_baut()]
+_g227.menue = _e227.index("raus")
+_heim227 = []
+_g227.heim = lambda grund="": _heim227.append(grund)
+_g227._menue_taste(pygame.K_RETURN)
+_einmal227 = (list(_heim227), _g227.menue is not None)
+_p227b.laufen(0.8)                 # das Menue klappt erst auf
+_frage227 = any("SICHER? NOCH EINMAL" in str(t_) for t_ in _p227b.gast.texte)
+_g227._menue_taste(pygame.K_RETURN)
+pruef("Mitten in der Runde fragt das Menue nach - erst der zweite Druck fuehrt hinaus",
+      _einmal227 == ([], True) and _frage227 and _heim227 == [""], "%s %s %s" % (_einmal227, _frage227, _heim227))
+_g227._frage = ("raus", _g227._zeit - K.KOMFORT["frage"] - 0.1)
+pruef("... nach %d s gilt der erste Druck nicht mehr" % K.KOMFORT["frage"], not _g227.menue_fragt("raus"))
+_p227b.verlassen()
+
+# --- Fadenkreuz: Bild, wann es gilt, was es ans System gibt
+_bilder227 = {(f_, c_, g_): _ZG227.bild(f_, c_, g_) for f_ in _E227.FADENKREUZE for c_ in _E227.FADENKREUZ_FARBEN
+              for g_ in _E227.FADENKREUZ_GROESSEN}
+pruef("Jede Form, Farbe und Groesse gibt ein Bild, nur MAUSPFEIL keines; die Mitte ist wirklich die Mitte",
+      all((b_ is None) == (k_[0] == "pfeil") for k_, b_ in _bilder227.items())
+      and all(b_.get_bounding_rect().center == (b_.get_width() // 2, b_.get_height() // 2)
+              for b_ in _bilder227.values() if b_ is not None),
+      str([(k_, b_.get_bounding_rect(), b_.get_size()) for k_, b_ in _bilder227.items()
+           if b_ is not None and b_.get_bounding_rect().center != (b_.get_width() // 2, b_.get_height() // 2)][:3]))
+
+
+class _Szene227:
+    zielt = True
+
+    def zielt_mit_maus(self):
+        return self.zielt
+
+
+class _App227:
+    headless, vollbild, touch = False, False, None
+    opt = app.opt
+
+    def __init__(self):
+        self.oben = _Szene227()
+
+
+_gesetzt227, _halt227 = [], []
+_za227 = _App227()
+_zeiger227 = _ZG227.Zeiger(_za227)
+_zeiger227._setzen = _gesetzt227.append
+_zeiger227._halten = _halt227.append
+app.opt["fadenkreuz"], app.opt["maus_halten"] = "kreis", "vollbild"
+for _ in range(5):
+    _zeiger227.fuehren()
+_za227.vollbild = True
+_zeiger227.fuehren()
+_za227.oben.zielt = False
+_zeiger227.fuehren(); _zeiger227.fuehren()
+pruef("Fadenkreuz beim Zielen, Pfeil im Menue - und nur bei einer Aenderung geht etwas ans System",
+      [g_ and g_[0] for g_ in _gesetzt227] == ["kreis", None], str(_gesetzt227))
+pruef("Im Vollbild haelt das Spiel die Maus, im Menue gibt es sie frei", _halt227 == [True, False], str(_halt227))
+_za227.oben.zielt, _zeiger227.im_fokus = True, False
+_zeiger227.fuehren()
+pruef("... ist ein anderes Fenster vorn, haelt es sie nie", _halt227 == [True, False])
+
+# --- Bildschirmfoto, in einen eigenen Ordner
+import tempfile as _tf227
+from pathlib import Path as _P227
+_ordner227 = _P227(_tf227.mkdtemp())
+_bild227 = pygame.Surface((64, 36))
+_bild227.fill((200, 60, 20))
+_s227 = [_ZG227.foto_sichern(_bild227, _ordner227, warten=True) for _ in range(2)]
+_da227 = sorted(_ordner227.glob("*.png"))
+pruef("Zwei schnelle Fotos sind zwei Dateien, und sie lassen sich lesen",
+      len(_da227) == 2 and all(pygame.image.load(str(d_)).get_at((5, 5))[:3] == (200, 60, 20) for d_ in _da227)
+      and all(s_.startswith("BILD GESPEICHERT") for s_ in _s227), str(_s227))
+pruef("... in einen Ordner, den es nicht gibt: eine Meldung statt eines Absturzes",
+      "NICHT SPEICHERN" in _ZG227.foto_sichern(_bild227, _ordner227 / "weg" / "tief", warten=True))
+
+# --- Fenster im Hintergrund: Ton, und der Einzelspieler haelt an
+app.opt["ton_hintergrund"] = False
+app.fokus(False)
+_laut227 = (app.klaenge.gesamt, app.stumm)
+app.fokus(True)
+pruef("TON IM HINTERGRUND aus: stumm, solange ein anderes Fenster vorn ist, danach wie vorher",
+      _laut227 == (0.0, True) and not app.stumm and abs(app.klaenge.gesamt - app.opt["ton_gesamt"] / 100.0) < 1e-6)
+app.opt["ton_hintergrund"] = True
+app.fokus(False)
+pruef("... an: der Ton laeuft weiter", not app.stumm and app.klaenge.gesamt > 0.0)
+app.fokus(True)
+from dustfront.play import Spiel as _Sp227
+app.stapel = []
+_sp227 = _Sp227(app)
+app.schieben(_sp227)
+pruef("Einzelspieler: Fadenkreuz beim Spielen", _sp227.zielt_mit_maus())
+app.fokus(False)
+_pause227 = isinstance(app.oben, _M227.Pause)
+app.fokus(False)
+pruef("Einzelspieler: geht das Fenster in den Hintergrund, haelt das Spiel an - einmal",
+      _pause227 and len(app.stapel) == 2)
+app.fokus(True)
+
+# --- ZURUECKSETZEN: nur die Seite, nie das Gekaufte, erst beim zweiten Druck
+app.stapel = [_sp227]
+app.opt["guthaben"], app.opt["gekauft"], app.opt["spielername"], app.opt["aussehen"] = 500, _spur227, "PROBE", ""
+app.opt["fadenkreuz"], app.opt["ton_musik"] = "punkt", 5
+_es227 = _M227.Einstellungen(app, 2)
+app.stapel.append(_es227)
+_knopf227 = [e_ for e_ in _es227.elemente if e_.name == "reset"][0]
+_es227.ausloesen(_knopf227)
+_nach1_227 = app.opt["fadenkreuz"]
+_es227.ausloesen([e_ for e_ in _es227.elemente if e_.name == "reset"][0])
+pruef("ZURUECKSETZEN: erst der zweite Druck, und nur die Seite, die man sieht",
+      _nach1_227 == "punkt" and app.opt["fadenkreuz"] == "kreuz" and app.opt["ton_musik"] == 5)
+app.opt.zuruecksetzen_werte()
+pruef("... Gekauftes, Guthaben und Name bleiben immer",
+      (app.opt["guthaben"], app.opt["gekauft"], app.opt["spielername"]) == (500, _spur227, "PROBE")
+      and app.opt["ton_musik"] == _E227.VORGABE["ton_musik"])
+
+# --- Der Online-Code steht schon im Feld
+from dustfront import sitzung as _SI227, online as _ON227
+import time as _tz227
+_einf227, _such227 = _ON227.einfuegen, _SI227.serverliste.Suche
+
+
+class _Suche227:
+    zustand = ""
+
+    def __init__(self, *a_, **k_):
+        pass
+
+    def liste(self):
+        return []
+
+    def schritt(self, dt):
+        pass
+
+    def schliessen(self):
+        pass
+
+
+_SI227.serverliste.Suche = _Suche227
+try:
+    def _feld227():
+        s_ = _SI227.LobbySuche(app, None)
+        return s_._wert("adresse")
+    _code227, _alter227 = "silver-river-quiet-stone", "brown-table-seven-birds"
+    _ON227.einfuegen = lambda: "https://%s%s/" % (_code227, _ON227.O["endung"])
+    _aus_ablage227 = _feld227()
+    app.opt["letzter_code"], app.opt["letzter_code_zeit"] = _alter227, int(_tz227.time()) - 60
+    _ON227.einfuegen = lambda: "Einkaufsliste: Milch, Brot"
+    _von_vorhin227 = _feld227()
+    app.opt["letzter_code_zeit"] = int(_tz227.time()) - K.KOMFORT["code_gilt"] - 60
+    _zu_alt227 = _feld227()
+finally:
+    _ON227.einfuegen, _SI227.serverliste.Suche = _einf227, _such227
+pruef("LOBBY BEITRETEN: der Code aus der Zwischenablage steht schon im Feld, sonst der von vorhin",
+      _aus_ablage227 == _code227 and _von_vorhin227 == _alter227 and _zu_alt227 == "",
+      str((_aus_ablage227, _von_vorhin227, _zu_alt227)))
+
+# --- Eine neue Aktion nimmt keine Taste weg, die der Spieler schon belegt hat
+import json as _js227
+_datei227 = _E227.pfade.datei
+_tasten227 = _ordner227 / "tasten.json"
+_tasten227.write_text(_js227.dumps({"nachladen": ["b"], "nahkampf": ["f"]}), encoding="utf-8")
+_E227.pfade.datei = lambda name: _tasten227 if name == "tasten.json" else _ordner227 / "gibtsnicht.json"
+try:
+    _neu227 = _E227.Einstellungen()
+finally:
+    _E227.pfade.datei = _datei227
+pruef("Wer B schon belegt hat, behaelt es: MARKIEREN bekommt dann keine Taste (das Mausrad geht immer)",
+      _neu227.tasten["nachladen"] == ["b"] and _neu227.tasten["markieren"] == []
+      and _neu227.tasten["waffe_zuletzt"] == ["space"] and _neu227.tasten["granate"] == ["g"],
+      str((_neu227.tasten["nachladen"], _neu227.tasten["markieren"], _neu227.tasten["granate"])))
+from dustfront import core as _CO227
+_doppelt227 = {}
+for _n227, _l227, _v227 in _E227.TASTEN_VORGABE:
+    for _t227 in _v227:
+        _doppelt227.setdefault(_t227, []).append(_n227)
+pruef("Jede Taste tut nur eines (G: ziehen, sonst Granate)",
+      {t_: n_ for t_, n_ in _doppelt227.items() if len(n_) > 1} == {"g": ["ziehen", "granate"]},
+      str({t_: n_ for t_, n_ in _doppelt227.items() if len(n_) > 1}))
+
+# --- Karten erklaeren sich selbst; der Huegel sagt, was wirklich zaehlt
+from dustfront import regeln as _R227
+_karten227 = [_P227(p_).stem for p_ in sorted(_P227(ROOT if "ROOT" in globals() else "..").joinpath("karten").glob("*.txt"))]
+_ohne227 = [k_ for k_ in _karten227 if k_ != K.LOBBY["karte"] and k_ not in K.KARTEN_HILFE]
+_kf227 = [f_ for f_ in _R227.FELDER if f_.schluessel == "karte"][0]
+pruef("Zu jeder Karte steht, was einen erwartet", _karten227 and not _ohne227
+      and _kf227.hilfe_text(dict(_R227.vorgabe(), karte="kanalstadt")) == K.KARTEN_HILFE["kanalstadt"], str(_ohne227))
+
+# --- Testmodus: alle drei Zeichen auf Knopfdruck
+_tm227 = _TM87.Testmodus(app, karte="staubtal_offen")
+_tm227.menue_wirken("marken", 1, True)
+_tm227.zeichnen(app.flaeche, 1.0)
+pruef("Testmodus: ZEICHEN setzt sie, ohne dass der Beobachter dafuer mitspielt",
+      _tm227.marken and _tm227.marken[0]["art"] == "ort" and _tm227.ich not in _tm227.kaempfer.values()
+      and "marken" in [z_[0] for z_ in _tm227._menue_zeilen()] and not _tm227.zielt_mit_maus())
+_tm227.verlassen()
+
+app.stapel = _stapel227
+app.opt.werte.clear()
+app.opt.werte.update(_opt227)
+app.opt.speichern = _speichern227
 
 print()
 print("FEHLER:", fails or "keine")

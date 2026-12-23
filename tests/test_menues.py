@@ -248,6 +248,8 @@ pruef("belegen() weigert sich bei Pause", app.opt.tasten["pause"] == ["escape"],
       str(app.opt.tasten["pause"]))
 
 st.ausloesen(next(el for el in st.elemente if el.name == "reset"))
+pruef("Zuruecksetzen fragt erst nach (seit 0.34.227)", app.opt.tasten["dash"] == ["h"], str(app.opt.tasten["dash"]))
+st.ausloesen(next(el for el in st.elemente if el.name == "reset"))
 pruef("Zuruecksetzen stellt die Vorgabe wieder her",
       app.opt.tasten["nachladen"] == ["r"] and app.opt.tasten["heilen"] == ["h"])
 taste(st, pygame.K_ESCAPE)

@@ -980,6 +980,13 @@ class Anzeige:
         # kommt, zum Helfen oder zum Erledigen.
         r = pygame.Rect(W // 2 - 90, H - 64, 180, 52)
         ui.kasten(ziel, r, K.C_RED, KASTEN, 4)
+        # Wer das war (seit 0.34.227, komfort.py), in einem Streifen darueber.
+        wer = "  ".join(t for t in (g.tod_zeile(), g.tod_leben()) if t)
+        if wer:
+            s = pygame.Rect(0, 0, SCHRIFT.breite(wer, 1) + 16, 15)
+            s.midbottom = (r.centerx, r.y - 4)
+            ui.kasten(ziel, s, K.C_MUTED_DK, KASTEN, 3)
+            _text(ziel, wer, s.centerx, s.y + 4, K.C_CREAM, 1, "mitte")
         _text(ziel, "AM BODEN  %d" % max(0, int(ich.boden_rest + 0.99)),
               r.centerx, r.y + 5, K.C_RED, 1, "mitte")
         _balken(ziel, (r.x + 10, r.y + 15, r.width - 20, 3),
@@ -1008,13 +1015,23 @@ class Anzeige:
         g = self.g
         if getattr(g, "einstieg_offen", False):
             return            # die Einstiegskarte sagt es (seit 0.34.131)
-        _text(ziel, "GEFALLEN", W // 2, H // 2 - 10, K.C_RED, 2, "mitte")
+        # Seit 0.34.227 in einem Kasten unten, wo sonst AM BODEN steht: auf
+        # Schnee und Beton war die Schrift mitten im Bild kaum zu lesen. Dazu
+        # wer es war, womit und wie weit weg - und ein Tipp (komfort.py).
+        zeilen = []
         if g.regeln["runden"]:
-            _text(ziel, "DU BIST BIS ZUR NÄCHSTEN RUNDE RAUS", W // 2, H // 2 + 8,
-                  K.C_MUTED, 1, "mitte")
+            zeilen.append(("DU BIST BIS ZUR NÄCHSTEN RUNDE RAUS", K.C_MUTED))
         elif not g.regeln["revive"]:
-            _text(ziel, "EINSTIEG IN %.0f" % max(0.0, ich.wieder_in), W // 2,
-                  H // 2 + 8, K.C_MUTED, 1, "mitte")
+            zeilen.append(("EINSTIEG IN %.0f" % max(0.0, ich.wieder_in), K.C_AMBER))
+        wer = [t for t in (g.tod_zeile(), g.tod_leben()) if t]
+        zeilen += [(t, K.C_CREAM if i == 0 else K.C_MUTED) for i, t in enumerate(wer)]
+        zeilen.append((g.tipp(), K.C_TEAL))
+        r = pygame.Rect(0, 0, max(180, max(SCHRIFT.breite(t, 1) for t, _f in zeilen) + 24), 28 + 12 * len(zeilen))
+        r.midbottom = (W // 2, H - 12)
+        ui.kasten(ziel, r, K.C_RED, KASTEN, 4)
+        _text(ziel, "GEFALLEN", r.centerx, r.y + 7, K.C_RED, 2, "mitte")
+        for i, (t, farbe) in enumerate(zeilen):
+            _text(ziel, t, r.centerx, r.y + 26 + i * 12, farbe, 1, "mitte")
 
     def hinweis(self, ziel, text) -> None:
         breite = SCHRIFT.breite(text, 1) + 14

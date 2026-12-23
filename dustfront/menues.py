@@ -105,6 +105,18 @@ class Menue(Szene):
         self.meldung = text
         self.meldung_rest = dauer
 
+    def nachfragen(self, was: str, text: str) -> bool:
+        """Erst beim zweiten Druck auf dasselbe True (seit 0.34.227): was
+        sich nicht zurueckholen laesst, soll kein Klick daneben ausloesen."""
+        jetzt = self.zeit
+        alt, ab = self.__dict__.get("_frage", ("", -99.0))
+        if alt == was and jetzt - ab <= K.KOMFORT["frage"]:
+            self._frage = ("", -99.0)
+            return True
+        self._frage = (was, jetzt)
+        self.sagen(text, K.KOMFORT["frage"])
+        return False
+
     @property
     def waehlbar(self) -> list[ui.Element]:
         return [e for e in self.elemente if not e.gesperrt]
@@ -372,7 +384,8 @@ class Pause(Menue):
         elif el.name == "credits":
             self.app.schieben(Mitwirkende(self.app))
         elif el.name == "raus":
-            self.app.laeuft = False
+            if self.nachfragen("raus", "NOCH EINMAL DRÜCKEN: AUFHÖREN"):
+                self.app.laeuft = False
 
     def ereignis(self, ev) -> None:
         # Rechtsklick geht zurueck wie Esc - wie im Gefecht.
@@ -479,6 +492,27 @@ HILFE = {
         "FENSTERN UND MIT BESTE QUALITÄT.",
         "FLACKERT ES ODER WIRD ES LANGSAMER: AUSSCHALTEN.",
     ],
+    "maus_halten": [
+        "BEIM SPIELEN BLEIBT DIE MAUS IM FENSTER. GUT MIT ZWEI BILDSCHIRMEN.",
+        "IN JEDEM MENÜ UND BEIM WECHSEL DES FENSTERS IST SIE SOFORT FREI.",
+        "IM VOLLBILD: NUR IM VOLLBILD UND RANDLOS.",
+    ],
+    "fadenkreuz": [
+        "WOMIT DU IM GEFECHT ZIELST. IN MENÜS BLEIBT ES DER MAUSPFEIL.",
+        "DARUNTER SIEHST DU ES AUF SAND, AUF SCHNEE UND BEI NACHT.",
+        "WIRD IM KONTO GESPEICHERT.",
+    ],
+    "fadenkreuz_farbe": ["NIMM EINE, DIE DU AUF JEDEM BODEN SOFORT FINDEST."],
+    "fadenkreuz_groesse": ["AUF GROSSEN BILDSCHIRMEN IST GROSS LEICHTER ZU FINDEN."],
+    "ton_hintergrund": [
+        "AUS: TON UND MUSIK VERSTUMMEN, SOLANGE EIN ANDERES FENSTER VORN IST.",
+        "AN: DU HÖRST WEITER, WAS IM GEFECHT PASSIERT.",
+    ],
+    "leistung_zeigen": [
+        "ZEIGT OBEN RECHTS DIE BILDER JE SEKUNDE UND, ALS GAST, DEN PING:",
+        "WIE VIELE TAUSENDSTEL EINE NACHRICHT ZUM GASTGEBER UND ZURÜCK",
+        "BRAUCHT. UNTER 80 MERKST DU NICHTS. IM SPIEL SCHALTET F3 UM.",
+    ],
     "ton_gesamt": ["DIE LAUTSTÄRKE VON ALLEM ZUSAMMEN."],
     "ton_effekte": [
         "SCHÜSSE, SCHRITTE, EINSCHLÄGE.",
@@ -534,7 +568,10 @@ HILFE = {
         "DIE KURZE STARTSEQUENZ VOR DEM HAUPTMENÜ.",
         "MIT ESC KANNST DU SIE IMMER ÜBERSPRINGEN.",
     ],
-    "reset": ["SETZT ALLE EINSTELLUNGEN AUF DIE VORGABE ZURÜCK."],
+    "reset": [
+        "SETZT NUR DIESE SEITE AUF DIE VORGABE ZURÜCK.",
+        "GEKAUFTES, DEIN AUSSEHEN UND DEIN NAME BLEIBEN IMMER.",
+    ],
     "zurueck": ["ZURÜCK. ALLES IST SCHON GESPEICHERT."],
     "zwischensequenzen": [
         "KURZE SZENEN VOR UND NACH DER RUNDE. JEDE LÄSST SICH ÜBERSPRINGEN.",
@@ -546,10 +583,10 @@ HILFE = {
         "EIN KLEINES FENSTER AM RAND, WENN IM GEFECHT ETWAS GROSSES",
         "PASSIERT: BOSS, ATOMSCHLAG, LETZTE WELLE. MIT EINEM KURZEN TIPP.",
     ],
-    "reiter_video": ["FENSTER, AUFLÖSUNG, BILDRATE, PIXELRASTER."],
-    "reiter_audio": ["LAUTSTÄRKEN."],
-    "reiter_grafik": ["VIGNETTE, RÖHRENBILD, QUALITÄT."],
-    "reiter_spiel": ["ZWISCHENSEQUENZEN, FUNKBILDER, OBERE EBENEN, INTRO."],
+    "reiter_video": ["FENSTER, AUFLÖSUNG, BILDRATE, PIXELRASTER, MAUS."],
+    "reiter_audio": ["LAUTSTÄRKEN UND TON IM HINTERGRUND."],
+    "reiter_grafik": ["FADENKREUZ, VIGNETTE, RÖHRENBILD, QUALITÄT."],
+    "reiter_spiel": ["ZWISCHENSEQUENZEN, FUNKBILDER, BILDRATE UND PING, INTRO."],
     "reiter_steuerung": ["DIE TASTENBELEGUNG."],
     "reiter_zugang": ["BLENDGRANATE, BILDWACKELN, KAMERA."],
     "reiter_netz": ["ONLINE-CODE UND LAN."],
@@ -667,6 +704,9 @@ class Einstellungen(Menue):
             # Eingerueckt wie WIE WEIT VORAUS: wirkt nur mit GPU SKALIERT.
             ui.Schalter(self._reihe(zx, zy, zw, 5), "  BILD AUF DER GPU",
                         "gpu_bild", o["gpu_bild"]),
+            ui.Wahl(self._reihe(zx, zy, zw, 6), "MAUS FESTHALTEN", "maus_halten",
+                    E.MAUS_HALTEN, self._index(E.MAUS_HALTEN, o["maus_halten"]),
+                    E.BESCHRIFTUNG["maus_halten"]),
         ]
 
     def _seite_audio(self, zx, zy, zw) -> None:
@@ -679,10 +719,12 @@ class Einstellungen(Menue):
             # Seit 0.34.221 gibt es Musik (musik.py) - und damit den Regler.
             ui.Regler(self._reihe(zx, zy, zw, 2), "MUSIK", "ton_musik",
                       o["ton_musik"]),
+            ui.Schalter(self._reihe(zx, zy, zw, 3), "TON IM HINTERGRUND",
+                        "ton_hintergrund", o["ton_hintergrund"]),
         ]
         # Das Brummen im Hauptmenue und sein Regler sind seit 0.34.136 weg
         # (gewuenscht); der Wert ton_menue bleibt in der Datei.
-        self.elemente.append(ui.Knopf(self._reihe(zx, zy, 128, 4), "PROBE HÖREN",
+        self.elemente.append(ui.Knopf(self._reihe(zx, zy, 128, 5), "PROBE HÖREN",
                                       "probe"))
 
     def _seite_grafik(self, zx, zy, zw) -> None:
@@ -694,6 +736,16 @@ class Einstellungen(Menue):
                         "menue_crt", o["menue_crt"]),
             ui.Schalter(self._reihe(zx, zy, zw, 2), "BESTE QUALITÄT",
                         "zoom_hochaufloesend", o["zoom_hochaufloesend"]),
+            # Seit 0.34.227 (zeiger.py); rechts daneben eine Probe.
+            ui.Wahl(self._reihe(zx, zy, zw, 3), "FADENKREUZ", "fadenkreuz",
+                    E.FADENKREUZE, self._index(E.FADENKREUZE, o["fadenkreuz"]),
+                    E.BESCHRIFTUNG["fadenkreuz"]),
+            ui.Wahl(self._reihe(zx, zy, zw, 4), "  FARBE", "fadenkreuz_farbe",
+                    E.FADENKREUZ_FARBEN, self._index(E.FADENKREUZ_FARBEN, o["fadenkreuz_farbe"]),
+                    E.BESCHRIFTUNG["fadenkreuz_farbe"]),
+            ui.Wahl(self._reihe(zx, zy, zw, 5), "  GRÖSSE", "fadenkreuz_groesse",
+                    E.FADENKREUZ_GROESSEN, self._index(E.FADENKREUZ_GROESSEN, o["fadenkreuz_groesse"]),
+                    E.BESCHRIFTUNG["fadenkreuz_groesse"]),
         ]
 
     def _seite_spiel(self, zx, zy, zw) -> None:
@@ -708,6 +760,8 @@ class Einstellungen(Menue):
                         "obere_ebenen", o["obere_ebenen"]),
             ui.Schalter(self._reihe(zx, zy, zw, 3), "INTRO BEIM START",
                         "intro", o["intro"]),
+            ui.Schalter(self._reihe(zx, zy, zw, 4), "BILDRATE UND PING",
+                        "leistung_zeigen", o["leistung_zeigen"]),
         ]
 
     def _seite_zugang(self, zx, zy, zw) -> None:
@@ -772,10 +826,19 @@ class Einstellungen(Menue):
         elif el.name == "probe":
             self.klang("schuss_sturm", 0.9)
         elif el.name == "reset":
-            self.app.opt.zuruecksetzen_werte()
+            # Seit 0.34.227 nur, was man gerade sieht, und erst beim zweiten
+            # Druck: ein Klick daneben stellte sonst alles um.
+            if not self.nachfragen("reset", "NOCH EINMAL DRÜCKEN: DIESE SEITE ZURÜCKSETZEN"):
+                return
+            namen = [e.name for e in self.elemente if e.name in E.VORGABE]
+            self.app.opt.zuruecksetzen_werte(namen)
+            if any(n in E.KONTO_WERTE for n in namen):
+                self.app.konto_sichern()
+            if any(n in ("online_lobby", "lan_offen") for n in namen):
+                self._netz_umstellen()
             self.app.anzeige_uebernehmen()
             self.aufbauen()
-            self.sagen("EINSTELLUNGEN AUF VORGABE ZURÜCKGESETZT")
+            self.sagen("DIESE SEITE STEHT WIEDER AUF DER VORGABE")
         elif el.name == "zurueck":
             self.zurueck()
 
@@ -792,11 +855,7 @@ class Einstellungen(Menue):
             # Was zum Spieler gehoert, wandert mit dem Konto.
             self.app.konto_sichern()
         if el.name in ("online_lobby", "lan_offen"):
-            # Gilt sofort, nicht erst in der naechsten Lobby: die eigene
-            # Lobby liegt im Stapel unter den Einstellungen.
-            for szene in getattr(self.app, "stapel", []):
-                if hasattr(szene, "netz_umstellen"):
-                    szene.netz_umstellen()
+            self._netz_umstellen()
         if el.name in ("fenstermodus", "aufloesung", "bildrate", "pixelraster", "grafikkarte",
                        "gpu_bild", "zoom_hochaufloesend"):
             self.app.anzeige_uebernehmen()
@@ -807,7 +866,32 @@ class Einstellungen(Menue):
             if not getattr(el, "zieht", False):
                 self.klang("menue_ok", 0.8)
 
+    def _netz_umstellen(self) -> None:
+        # Gilt sofort, nicht erst in der naechsten Lobby: die eigene
+        # Lobby liegt im Stapel unter den Einstellungen.
+        for szene in getattr(self.app, "stapel", []):
+            if hasattr(szene, "netz_umstellen"):
+                szene.netz_umstellen()
+
     # ---- Bild --------------------------------------------------------
+    def _fadenkreuz_probe(self, ziel) -> None:
+        """Das Fadenkreuz in echter Groesse auf Sand, Schnee und bei Nacht."""
+        from . import zeiger
+        o = self.app.opt
+        bild = zeiger.bild(o["fadenkreuz"], o["fadenkreuz_farbe"], o["fadenkreuz_groesse"])
+        for i, boden in enumerate(((122, 94, 62), (206, 212, 216), (26, 24, 30))):
+            r = pygame.Rect(self.tafel.centerx - 98 + i * 68, self.tafel.y + 178, 60, 38)
+
+            def malen(f, _mass, boden=boden):
+                f.fill(boden)
+                pygame.draw.rect(f, K.C_MUTED_DK, f.get_rect(), 1)
+                if bild is not None:
+                    f.blit(bild, bild.get_rect(center=f.get_rect().center))
+            malen(ziel.subsurface(r), 1.0)
+            # Der Zeiger hat Fensterpixel, dieses Bild wird vergroessert: die
+            # echte Groesse zeigt nur die Schicht in Fensteraufloesung.
+            self.app.hoch_auflegen(r, malen)
+
     def inhalt_zeichnen(self, ziel) -> None:
         r = self.tafel
         # Erklaerkasten: sagt zur gerade gewaehlten Zeile, was sie bewirkt.
@@ -823,6 +907,8 @@ class Einstellungen(Menue):
         for i, z in enumerate(zeilen[:HILFE_ZEILEN]):
             SCHRIFT.zeichnen(ziel, z, kasten_r.x + 8, kasten_r.y + 20 + i * 10,
                              K.C_MUTED, 1)
+        if self.seite == 2:
+            self._fadenkreuz_probe(ziel)
         if self.seite == 5:
             # Wo Einstellungen, Konto und Bestenliste liegen - gehoert zu
             # NETZ und nicht ueber jede Seite (stand bis 0.34.78 ueberall).
@@ -872,7 +958,9 @@ class Steuerung(Menue):
         for i, (name, label, _) in enumerate(E.TASTEN_VORGABE):
             sp, zi = divmod(i, je_spalte)
             x = r.x + 26 + sp * (sw + 24)
-            y = r.y + 52 + zi * 12
+            # Seit 0.34.227 enger: drei Tasten mehr, und beide Spalten
+            # sollen ohne Blaettern auf die Tafel passen.
+            y = r.y + 50 + zi * 11
             self.elemente.append(
                 ui.Zeile((x, y, sw, 11), label, name,
                          E.belegung_text(o.tasten.get(name, [])),
@@ -895,6 +983,8 @@ class Steuerung(Menue):
                 seite_oeffnen(self.app, nr)
             return
         if el.name == "reset":
+            if not self.nachfragen("reset", "NOCH EINMAL DRÜCKEN: ALLE TASTEN ZURÜCKSETZEN"):
+                return
             self.app.opt.zuruecksetzen_tasten()
             self.app.eingabe.tabelle_setzen(self.app.opt.tastentabelle())
             self.aufbauen()
@@ -955,12 +1045,11 @@ class Steuerung(Menue):
 
     def inhalt_zeichnen(self, ziel) -> None:
         r = self.tafel
-        kasten_r = pygame.Rect(r.x + 26, r.bottom - 84, r.width - 52, 38)
+        kasten_r = pygame.Rect(r.x + 26, r.bottom - 76, r.width - 52, 30)
         ui.kasten(ziel, kasten_r, (40, 31, 23), (10, 7, 6), 4)
         for i, z in enumerate((
-                "ZEILE WÄHLEN, DANN DIE NEUE TASTE DRÜCKEN. JEDE TASTE HAT NUR EINE AKTION.",
-                "IMMER GLEICH: MAUS LINKS SCHIESST, MAUS RECHTS ZIELT, DAS MAUSRAD ZOOMT.",
-                "PAUSE BLEIBT, WO SIE IST. SONST KÄMST DU NICHT MEHR INS MENÜ.")):
+                "ZEILE WÄHLEN, DANN NEUE TASTE DRÜCKEN. JEDE TASTE KANN NUR EINES. PAUSE BLEIBT FEST.",
+                "IMMER GLEICH: MAUS L SCHIESST, MAUS R ZIELT, MAUSRAD ZOOMT, KLICK AUFS RAD MARKIERT.")):
             SCHRIFT.zeichnen(ziel, z, kasten_r.x + 8, kasten_r.y + 6 + i * 10,
                              K.C_MUTED, 1)
 

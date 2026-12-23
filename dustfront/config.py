@@ -1311,7 +1311,7 @@ MODI = {
                    hinweis="Zwei Teams, ein Leben je Runde. Mitspieler können dir aufhelfen."),
     "huegel": dict(name="HÜGEL", gegner=False, beute=True,  revive=False,
                    teams=True,  runden=False, zone=True, alle_karten=True,
-                   hinweis="Zwei Teams. Wer den Kreis allein hält, gewinnt."),
+                   hinweis="Zwei Teams. Der Kreis gehört, wer mehr Leute darin hat."),
     # Seit 0.34.95: zwei Armeen auf einer grossen Karte, links gegen
     # rechts, mit Fahrzeugen in jeder Basis (K.SCHLACHT). Gewuenscht, ein
     # wenig nach Battlefront: keine Phasen, nur Abschuesse fuer die Seite.
@@ -1388,6 +1388,33 @@ MODUS_VORGABE = "pvp"
 # nur Karten dieser Art; ohne `karten` die Arenen - Karten ohne Lager,
 # Strasse oder Festung. So stehen die grossen Frontkarten nur bei SCHLACHT,
 # die Festung nur bei STELLUNG und die Heerstrasse nur bei UEBERFALL.
+# Was einen auf der Karte erwartet - die Hilfe zur Zeile KARTE (seit 0.34.227).
+KARTEN_HILFE = {
+    "": "DIE KLEINE TESTKARTE MIT DREI EBENEN.",
+    "flusstal": "GROSS UND GRÜN. EIN FLUSS TRENNT DIE SEITEN, ÜBER BRÜCKEN UND FURTEN KOMMT MAN HINÜBER.",
+    "heerstrasse": "SEHR LANG. EINE STRASSE DURCH DORF, SCHLUCHT UND WALD, MIT EINER BRÜCKE. GUT FÜR HINTERHALTE.",
+    "kanalstadt": "GROSSE ZERSCHOSSENE STADT. HÄUSERKAMPF ZU BEIDEN SEITEN EINES KANALS.",
+    "schneefeld": "KLEIN UND KALT. OFFENE FLÄCHE UM EIN PAAR GEBÄUDE HERUM.",
+    "staubtal": "GROSSE WÜSTE AUF DREI EBENEN. WER OBEN AUF DEN TAFELBERGEN STEHT, SIEHT WEIT.",
+    "staubtal_offen": "GROSSE, FLACHE WÜSTE MIT WENIG DECKUNG. DAS RICHTIGE FÜR FAHRZEUGE.",
+    "stellung": "MITTELGROSS. EIN BEFESTIGTES LAGER, RINGSUM LANDEZONEN.",
+}
+
+# Komfort im Gefecht (seit 0.34.227, komfort.py).
+KOMFORT = dict(
+    ping_takt=1.0,           # so oft misst der Gast den Ping
+    leitung_still=2.0,       # so lange nichts vom Gastgeber: Hinweis im Bild
+    frage=4.0,               # so lange gilt "NOCH EINMAL DRÜCKEN"
+    code_gilt=12 * 3600,     # so lange steht der letzte Online-Code im Feld
+)
+# Zeichen fuers eigene Team (mittlere Maustaste oder B).
+MARKE = dict(
+    dauer=12.0,              # so lange steht es
+    takt=0.35,               # so schnell hintereinander darf einer markieren
+    greifen=30.0,            # so nah am Mauspunkt gilt es einem Gegner, einem Wagen, dem eigenen Zeichen
+    sicht=1100.0,            # nur bis hier wird ein Gegner oder Wagen erkannt
+)
+
 KARTEN_ARTEN = (
     ("ueberfall", ("strasse", "depot")),       # Route der Kolonne und ihr Depot
     ("stellung", ("zone", "landezone")),       # Lager zum Halten, Landezonen der Wellen

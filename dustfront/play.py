@@ -198,6 +198,21 @@ class Spiel(Szene):
         elif ev.key in self.app.opt.codes("inventar"):
             if self.held.lebt:
                 self.app.schieben(Inventar(self.app, self))
+        elif ev.key in self.app.opt.codes("waffe_zuletzt") and self.held.lebt:
+            # Zurueck zur Waffe von vorher (seit 0.34.227).
+            davor = self.__dict__.get("_waffe_davor")
+            if davor is not None and davor < len(self.held.waffen):
+                self.held.waffe_waehlen(davor)
+
+    def zielt_mit_maus(self) -> bool:
+        """Fuer das Fadenkreuz (zeiger.py, seit 0.34.227)."""
+        return self.held.lebt and self.admin_zeile is None
+
+    def fokus_verloren(self) -> None:
+        """Ein anderes Fenster ist vorn: das Spiel haelt an (seit 0.34.227).
+        Im Mehrspieler geht das nicht - dort laeuft die Runde fuer alle."""
+        if self.held.lebt and self.app.oben is self:
+            self.app.schieben(Pause(self.app, self))
 
     def _admin_befehl(self) -> None:
         """Lokale Moderationsbefehle mit einfachen @-Zielgruppen."""
@@ -264,6 +279,9 @@ class Spiel(Szene):
             return
 
         if held.lebt:
+            if held.waffe != self.__dict__.get("_waffe_jetzt"):
+                self._waffe_davor = self.__dict__.get("_waffe_jetzt")
+                self._waffe_jetzt = held.waffe
             held.will = e.richtung()
             if e.gedrueckt("dash"):
                 held.dashen()

@@ -83,6 +83,9 @@ TASTEN = {
     "faehigkeit": [pygame.K_c],     # Faehigkeit der Klasse (seit 0.34.73)
     "inventar": [pygame.K_TAB],
     "pause":    [pygame.K_ESCAPE],
+    "waffe_zuletzt": [pygame.K_SPACE],   # seit 0.34.227, komfort.py
+    "markieren": [pygame.K_b],
+    "foto":     [pygame.K_F12],
     "debug":    [pygame.K_F3],
     "vollbild": [pygame.K_F11],
 }
@@ -603,6 +606,11 @@ class App:
         self.uhr = pygame.time.Clock()
         self.stapel: list[Szene] = []
         self.laeuft = True
+        # Fadenkreuz, festgehaltene Maus, Bildschirmfoto (seit 0.34.227).
+        from .zeiger import Zeiger
+        self.zeiger = Zeiger(self)
+        self.foto_bald = False
+        self.ansage = ("", 0.0)        # eine Zeile unten im Bild, ueber jeder Szene
         self.fps_grenze = int(self.opt["bildrate"] or 0)
         self.debug = False
         self.zeitlupe = 0.0            # Restsekunden kurzer Verlangsamung
@@ -871,6 +879,7 @@ class App:
         self.vollbild = self.opt["fenstermodus"] != "fenster"
         self.fps_grenze = int(self.opt["bildrate"] or 0)
         self.anzeige_setzen()
+        self.zeiger.neu_setzen()
         self.klaenge.lautstaerke_setzen(self.opt["ton_gesamt"] / 100.0,
                                         self.opt["ton_effekte"] / 100.0)
 
@@ -1005,6 +1014,10 @@ class App:
                     # dabei lagen, melden sich nie mehr ab.
                     for neu in touch.alles_los():
                         self._weiterreichen(neu)
+                self.fokus(False)
+                continue
+            if ev.type == pygame.WINDOWFOCUSGAINED:
+                self.fokus(True)
                 continue
             if ev.type in (pygame.WINDOWSIZECHANGED, pygame.VIDEORESIZE):
                 surf = pygame.display.get_surface()
@@ -1021,6 +1034,9 @@ class App:
                 if ev.key in self.eingabe.tabelle.get("debug", ()):
                     self.debug = not self.debug
                     continue
+                if ev.key in self.eingabe.tabelle.get("foto", ()):
+                    self.foto_bald = True
+                    continue
             self._weiterreichen(ev)
         self.eingabe.maus = self.zu_spiel(pygame.mouse.get_pos())
         if touch is not None:
@@ -1029,6 +1045,48 @@ class App:
             # Spiel und Menue kommt hier zurueck, was loszulassen ist.
             for neu in touch.bild():
                 self._weiterreichen(neu)
+
+    def fokus(self, da: bool) -> None:
+        """Das Fenster ist nach vorn gekommen oder in den Hintergrund
+        gegangen (seit 0.34.227): Maus freigeben, auf Wunsch den Ton aus, und
+        ein Spiel, das man anhalten kann, haelt an."""
+        self.zeiger.im_fokus = da
+        stumm = not da and not self.opt["ton_hintergrund"]
+        self.stumm = stumm
+        self.klaenge.lautstaerke_setzen(0.0 if stumm else self.opt["ton_gesamt"] / 100.0,
+                                        self.opt["ton_effekte"] / 100.0)
+        if stumm:
+            self.klaenge.stille()
+        weg = getattr(self.oben, "fokus_verloren", None)
+        if not da and callable(weg):
+            weg()
+
+    def ansagen(self, text: str, dauer: float = 4.0) -> None:
+        self.ansage = (text, dauer)
+
+    def _ansage_zeichnen(self, echt: float) -> None:
+        text, rest = self.ansage
+        if rest <= 0.0:
+            return
+        self.ansage = (text, rest - echt)
+        from . import ui
+        from .font import SCHRIFT
+        text = ui.kuerzen(text, K.GAME_W - 40)
+        r = pygame.Rect(0, 0, SCHRIFT.breite(text, 1) + 16, 15)
+        r.midbottom = (K.GAME_W // 2, K.GAME_H - 6)
+        ui.kasten(self.flaeche, r, K.C_TEAL, (11, 8, 6), 3)
+        SCHRIFT.zeichnen(self.flaeche, text, r.centerx, r.y + 4, K.C_CREAM, 1, ausrichtung="mitte")
+
+    def _foto(self, quelle) -> None:
+        """Das fertige Bild sichern (F12). `quelle`: was gerade im Fenster steht."""
+        self.foto_bald = False
+        from .zeiger import foto_sichern
+        bild = quelle.copy()
+        if bild.get_width() < 2 * K.GAME_W:
+            # Die Grafikkarte vergroessert, hier liegt nur das kleine Bild.
+            bild = pygame.transform.scale_by(bild, 3)
+        self.ansagen(foto_sichern(bild))
+        self.klaenge.spielen("menue_ok", 0.5)
 
     def _weiterreichen(self, ev) -> None:
         self.eingabe.ereignis(ev)
@@ -1055,6 +1113,7 @@ class App:
             self.ereignisse()
             if not self.laeuft or not self.stapel:
                 break
+            self.zeiger.fuehren()
             if self.speicher_bald:
                 self._speicher_ordnen()
 
@@ -1076,9 +1135,11 @@ class App:
                 szene.zeichnen(self.flaeche, alpha)
             if self.touch is not None:
                 self.touch.zeichnen(self.flaeche)
+            self._ansage_zeichnen(bild_dauer)
             self.ausgeben()
             plattform.tastatur_abgleichen()
         gc.unfreeze()                  # siehe _speicher_ordnen
+        self.zeiger.loslassen()
         if not self.laeuft:
             self._fenster_zu()
         self.klaenge.stille()
@@ -1218,7 +1279,7 @@ class App:
             self.__dict__.pop("welt_hoch", None)
             self.hochaufgeloest = []
             f.blit(self.flaeche, (0, 0))
-            pygame.display.flip()
+            self._zeigen(f)
             return
         vp = self.viewport
         fb, fh = f.get_size()
@@ -1230,7 +1291,7 @@ class App:
             self._rand_fuellen(f, vp, fb, fh)
             if self._welt_hoch_auflegen(f, vp):
                 self._hoch_zeichnen(f)
-                pygame.display.flip()
+                self._zeigen(f)
                 return
         if (self.opt["pixelraster"] == "ruhig" and abs(self.skala - round(self.skala)) > 1e-6
                 and self.skala > 1.0):
@@ -1249,6 +1310,11 @@ class App:
             f.blit(puffer, vp.topleft)
         self._welt_hoch_auflegen(f, vp)
         self._hoch_zeichnen(f)
+        self._zeigen(f)
+
+    def _zeigen(self, f) -> None:
+        if self.__dict__.get("foto_bald"):
+            self._foto(f)
         pygame.display.flip()
 
     # ---- Ausgabe ueber den Renderer der Grafikkarte (seit 0.34.148) ----------
@@ -1323,6 +1389,8 @@ class App:
                 teil = pygame.Surface((b, h), pygame.SRCALPHA)
                 maler(teil, sk)
                 video.Texture.from_surface(renderer, teil).draw(dstrect=rect)
+            if self.__dict__.get("foto_bald"):
+                self._foto(renderer.to_surface())
             renderer.present()
             return True
         except (pygame.error, ValueError, KeyError, TypeError, AttributeError):

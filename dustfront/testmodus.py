@@ -1113,6 +1113,27 @@ class Testmodus(Gefecht):
     def pausiert(self) -> bool:
         return self._tm_offen or Gefecht.pausiert.fget(self)
 
+    def zielt_mit_maus(self) -> bool:
+        """Das Fadenkreuz (seit 0.34.227) nur mit Figur - der Beobachter
+        klickt auf Tasten und Karte, dem hilft der Pfeil mehr."""
+        return not self.beobachter and super().zielt_mit_maus()
+
+    def _marken_probe(self) -> None:
+        """Alle drei Zeichen auf einmal: ein Ort, der naechste Gegner, der
+        naechste Wagen (seit 0.34.227, komfort.py) - ohne Figur, die sie setzt."""
+        mitte = pygame.Vector2(self.ich.pos)
+        neu = [("ort", "", mitte + pygame.Vector2(60, -40), self.blick)]
+        for art, liste in (("feind", [w for w in list(self.kaempfer.values()) + list(self.welt.wesen)
+                                      if getattr(w, "lebt", False) and hasattr(w, "max_leben")
+                                      and not getattr(w, "ist_fahrzeug", False) and w is not self.ich]),
+                           ("wagen", [b for b in self.fahrzeuge if not getattr(b, "kaputt", False)])):
+            if liste:
+                w = min(liste, key=lambda w: w.pos.distance_to(mitte))
+                neu.append((art, self.marke_name(w), pygame.Vector2(w.pos), int(w.ebene)))
+        self.marken = tuple(dict(von=self.ich.nummer, team=-1, fraktion=self.ich.fraktion, pos=ort, ebene=eb,
+                                 art=art, name=name, rest=K.MARKE["dauer"]) for art, name, ort, eb in neu)
+        self.melde("%d ZEICHEN GESETZT" % len(neu))
+
     def _bots_steuern(self, dt: float) -> None:
         if not self.ki_stopp:
             super()._bots_steuern(dt)
@@ -2486,7 +2507,7 @@ class Testmodus(Gefecht):
     MENUE_BEREICHE = (
         ("SPIEL", ("karte", "match", "match_bots", "neu", "respawn", "wieder", "heilen", "einstellungen", "hauptmenue")),
         ("ZEIT / ANSICHT", ("zeit", "faktor", "lauftempo", "flug", "info", "sauber", "runde", "karte_alles",
-                            "nebel", "fernglas", "wasser", "ruecken", "laden", "kino", "funk", "bildrate", "blend", "ruckeln")),
+                            "nebel", "fernglas", "wasser", "ruecken", "laden", "kino", "funk", "marken", "bildrate", "blend", "ruckeln")),
         ("GOTT", ("gott:",)),
         ("KI DER BOTS", ("ki", "ki_daten", "erzwingen", "innen", "verwundete", "sprint", "denktakt", "fliehen",
                          "uebermut", "vielfalt", "panzerjaeger", "vorstoss", "armee_modus")),
@@ -2810,6 +2831,8 @@ class Testmodus(Gefecht):
             # Seit 0.34.225: alle Zwischensequenzen, und die Funkbilder mitten in der Welt.
             ("kino", "KINO: ALLE ZWISCHENSEQUENZEN", "ENTER"),
             ("funk", "FUNKBILD ZEIGEN (ENTER: NÄCHSTES)", self._funk_probe_text()),
+            # Seit 0.34.227 (komfort.py): wie die Zeichen fuers Team aussehen.
+            ("marken", "ZEICHEN: ORT, GEGNER, FAHRZEUG", "ENTER"),
             ("fliehen", "BOTS FLIEHEN IN PANIK", "AN - WIE KAMPAGNE" if self.bot_fliehen else "AUS - WIE IN RUNDEN"),
             ("uebermut", "BOTS ÜBERMÜTIG", "AN - WIE KAMPAGNE" if self.bot_uebermut else "AUS - WIE IN RUNDEN"),
             ("vielfalt", "BOTS: VIELE WAFFEN", "AN - WIE IN RUNDEN" if self.bots_vielfalt else "AUS - DIE FÜNF"),
@@ -3182,6 +3205,8 @@ class Testmodus(Gefecht):
             self.laden_probe = (self.laden_probe + 1) % len(LADEN_PROBEN)
             for k in self.kaempfer.values():
                 self._laden_probe_an(k)
+        elif schluessel == "marken" and ausloesen:
+            self._marken_probe()
         elif schluessel == "kino" and ausloesen:
             from .kinoseite import KinoSeite
             self.menue_offen = False

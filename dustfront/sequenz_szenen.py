@@ -332,7 +332,7 @@ def _huegel(r):
         k.schau(andere[(i + 1) % 5]).haelt = True
     a.druecke("dash").gehe(m - V(0, 200))
     r.beben(3)
-    r.titel("HÜGEL", "WER IHN ALLEIN HÄLT, GEWINNT", 2.8)
+    r.titel("HÜGEL", "MEHR LEUTE IM KREIS ALS DIE ANDEREN", 2.8)
     yield 2.6
 
 

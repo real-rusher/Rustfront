@@ -373,6 +373,8 @@ def aus_app(app) -> None:
     """Je Bild aus der Spielschleife: Lautstaerke aus den Optionen, Stimmung
     aus der obersten Szene (hat sie `musik_staerke`, ist es ein Gefecht)."""
     _lautstaerke(getattr(app, "opt", None))
+    if getattr(app, "stumm", False):
+        MUSIK.laut = 0.0               # Fenster im Hintergrund (seit 0.34.227)
     stapel = getattr(app, "stapel", None)
     oben = stapel[-1] if stapel else None
     fn = getattr(oben, "musik_staerke", None)

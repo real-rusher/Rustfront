@@ -204,6 +204,11 @@ class Minikarte:
                 farbe = self._blass(farbe)
             self._punkt(ziel, punkt(k.pos), farbe, M["leute_punkt"] * m)
 
+        # Zeichen des eigenen Teams (seit 0.34.227, komfort.py).
+        for z in (g.marken_sichtbar() if getattr(g, "marken", ()) else ()):
+            if z["ebene"] == nr:
+                self._zeichen(ziel, punkt(z["pos"]), z["art"], m)
+
         # Man selbst: ein Pfeil in Blickrichtung (seit 0.34.100, vorher ein
         # Punkt mit Strich - auf der kleinen Karte kaum zu finden).
         self._pfeil(ziel, punkt(ich.pos), getattr(ich, "winkel", 0.0), M["ich_pfeil"] * m)
@@ -311,6 +316,15 @@ class Minikarte:
         rr = max(1, int(round(radius)))
         pygame.draw.circle(ziel, FARBE_DUNKEL, mitte, rr + max(1, rr // 2))
         pygame.draw.circle(ziel, farbe, mitte, rr)
+
+    @staticmethod
+    def _zeichen(ziel, mitte, art: str, m: float) -> None:
+        """Das Zeichen eines Mitspielers: ein Winkel, der auf die Stelle zeigt."""
+        from .komfort import FARBE_FEIND, FARBE_ORT, FARBE_WAGEN
+        farbe = {"feind": FARBE_FEIND, "wagen": FARBE_WAGEN}.get(art, FARBE_ORT)
+        x, y = mitte
+        for f, g in ((FARBE_DUNKEL, 4.5 * m), (farbe, 3.0 * m)):
+            pygame.draw.polygon(ziel, f, [(x - g, y - 2 * g), (x + g, y - 2 * g), (x, y + (g - 3.0 * m))])
 
     @staticmethod
     def _raute(ziel, mitte, farbe, gross: float) -> None:

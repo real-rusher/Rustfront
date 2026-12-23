@@ -23,12 +23,15 @@ Szene verlassen wird, und nur wenn sie steht, wird umgestiegen.
 
 from __future__ import annotations
 
+import time
+
 import pygame
 
 from . import config as K
 from . import lan
 from . import netz
 from . import online
+from . import plattform
 from . import serverliste
 from . import ui
 from .font import SCHRIFT
@@ -246,6 +249,27 @@ class LobbySuche(Menue):
         self._zugang_wort = ""
         self.blatt = 0
         super().__init__(app)
+        self._code_vorschlagen(eigener_code)
+
+    def _code_vorschlagen(self, eigener: str) -> None:
+        """Den Code schon eintragen (seit 0.34.227): den aus der
+        Zwischenablage - meist hat ihn einem gerade jemand geschickt -, sonst
+        den von vorhin, falls man wieder zu denselben Leuten will. Auf iOS nur
+        den zweiten: dort fragt das System bei jedem Blick in die Ablage nach."""
+        o = self.app.opt
+        code, woher = "", ""
+        if not plattform.IOS:
+            code, woher = online.code_lesen(online.einfuegen()), "CODE AUS DER ZWISCHENABLAGE EINGETRAGEN"
+        if not code or code == eigener:
+            jung = 0 <= time.time() - int(o["letzter_code_zeit"] or 0) <= K.KOMFORT["code_gilt"]
+            code = online.code_lesen(str(o["letzter_code"] or "")) if jung else ""
+            woher = "DER CODE VOM LETZTEN MAL IST EINGETRAGEN"
+        if not code or code == eigener:
+            return
+        for f in self.felder:
+            if f.name == "adresse" and not f.wert:
+                f.wert = code
+                self.sagen(woher, 6.0)
 
     # ---- Aufbau -------------------------------------------------------
     def _liste(self) -> list[dict]:
@@ -362,6 +386,10 @@ class LobbySuche(Menue):
                           anzeige=z.code.upper())
         if grund:
             self.sagen("KEINE VERBINDUNG: %s" % fehler_kurz(grund), 5.0)
+        else:
+            self.app.opt["letzter_code"] = z.code
+            self.app.opt["letzter_code_zeit"] = int(time.time())
+            self.app.opt.speichern()
 
     def _name_merken(self) -> None:
         if not any(f.name == "name" for f in self.felder):

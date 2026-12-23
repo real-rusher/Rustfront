@@ -303,7 +303,8 @@ FELDER = (
     Feld("karte", "KARTE", "RUNDE", _karte_vorgabe, _karten_passend,
          text=lambda v, d, u: (v or "TESTKARTE").upper(), rund=True,
          erlaubt=lambda v: v == K.LOBBY["karte"], gueltig=_karten,
-         hilfe="ZUR WAHL STEHEN DIE KARTEN, DIE ZU DIESER SPIELART PASSEN."),
+         # Seit 0.34.227: was einen auf der Karte erwartet.
+         hilfe=lambda d: K.KARTEN_HILFE.get(d.get("karte"), "ZUR WAHL STEHEN DIE KARTEN, DIE ZU DIESER SPIELART PASSEN.")),
     Feld("runden", "RUNDEN", "RUNDE", K.VERSUS["runden"],
          lambda d, u: range(K.VERSUS["runden_grenzen"][0],
                             K.VERSUS["runden_grenzen"][1] + 1),
@@ -329,7 +330,7 @@ FELDER = (
          lambda d, u: K.ZONE["haltezeiten"],
          text=lambda v, d, u: "%d S" % v,
          gilt=lambda d: _regeln(d)["zone"], zahl=True,
-         hilfe="SO LANGE MUSS EIN TEAM DEN KREIS ALLEIN HALTEN."),
+         hilfe="SO LANGE MUSS EIN TEAM IM KREIS MEHR LEUTE HABEN ALS DAS ANDERE."),
     Feld("huegel_verfall", "FORTSCHRITT VERFÄLLT", "RUNDE",
          K.ZONE["verfall_an"], None, schalter=True, einzug=True,
          gilt=lambda d: _regeln(d)["zone"],

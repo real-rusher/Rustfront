@@ -22,7 +22,7 @@ Abgelegt wird alles in den Einstellungen und wandert mit dem Konto
 Komma getrennt) und was angelegt ist - `aussehen` fuer die Figur wie bisher,
 dazu `zier_spur`, `zier_lack`, `zier_auftritt`, `zier_titel`.
 
-Ueber das Netz geht nur, was angelegt ist ("zi", vier Kennungen), und jede
+Ueber das Netz geht nur, was angelegt ist ("zr", vier Kennungen), und jede
 Seite nimmt nur an, was in K.LADEN steht (`zier_saeubern`).
 """
 
@@ -44,7 +44,7 @@ ARTEN = {
     "auftritt": ("zier_auftritt", "AUFTRITT"),
     "titel": ("zier_titel", "TITEL"),
 }
-# Reihenfolge der vier Kennungen in "zi".
+# Reihenfolge der vier Kennungen in "zr".
 ZIER = ("spur", "kapsel", "auftritt", "titel")
 
 

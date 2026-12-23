@@ -280,6 +280,10 @@ class FrontKarteTeil:
         SCHRIFT.zeichnen(ziel, "GEFALLEN - EINSTIEG IN %d" % int(rest + 0.99), 16, 34,
                          K.C_RED if rest > 0.5 else K.C_TEAL, 1)
         SCHRIFT.zeichnen(ziel, "BASIS: IMMER   PUNKT: WENN GANZ EUER", 16, 46, K.C_MUTED, 1)
+        # Wer das war (seit 0.34.227, komfort.py).
+        wer = "  ".join(t for t in (self.tod_zeile(), self.tod_leben()) if t)
+        SCHRIFT.zeichnen(ziel, wer, K.GAME_W - 16, 34, K.C_CREAM, 1, ausrichtung="rechts")
+        SCHRIFT.zeichnen(ziel, self.tipp(), K.GAME_W // 2, K.GAME_H - 30, K.C_TEAL, 1, ausrichtung="mitte")
         gewaehlt = self._einstieg_gewaehlt()
         liste = self._einstieg_liste()
         punkte = {"p%d" % p.nr: p for p in self.front_punkte()}
