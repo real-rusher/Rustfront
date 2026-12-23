@@ -248,6 +248,37 @@ def uebernehmen(g, eintraege) -> None:
 _SCHEIBE = {}
 
 
+def _warnfeld(r: int) -> pygame.Surface:
+    """Der Boden, auf dem gleich nichts mehr steht: rot geflutet, nach aussen
+    dichter, und am Rand ein Band aus Warnstreifen. Bis 0.34.227 lag hier ein
+    duenner Ring - man sah eine Linie, keine Flaeche (Wunsch: keine Ringe)."""
+    bild = _WARNFELD.get(r)
+    if bild is None:
+        # In groben Punkten gemalt und vergroessert, wie alles am Boden.
+        n = r // 2 + 2
+        klein = pygame.Surface((2 * n, 2 * n), pygame.SRCALPHA)
+        for i in range(6):
+            pygame.draw.circle(klein, (206, 38, 26, 34 + 13 * i), (n, n), n - 2)
+            if i < 5:
+                pygame.draw.circle(klein, (0, 0, 0, 0), (n, n), int((n - 2) * (0.95 - 0.13 * i)))
+                pygame.draw.circle(klein, (206, 38, 26, 86 - 13 * i), (n, n), int((n - 2) * (0.95 - 0.13 * i)))
+        band, teile = 6, max(24, int(r / 6))
+        for i in range(teile):
+            w0, w1 = 2 * math.pi * i / teile, 2 * math.pi * (i + 0.5) / teile
+            schraeg = 2 * math.pi * 0.35 / teile
+            aussen, innen = n - 2, n - 2 - band
+            pygame.draw.polygon(klein, (246, 178, 44, 210), [
+                (n + math.cos(w0) * aussen, n + math.sin(w0) * aussen),
+                (n + math.cos(w1) * aussen, n + math.sin(w1) * aussen),
+                (n + math.cos(w1 + schraeg) * innen, n + math.sin(w1 + schraeg) * innen),
+                (n + math.cos(w0 + schraeg) * innen, n + math.sin(w0 + schraeg) * innen)])
+        bild = _WARNFELD[r] = pygame.transform.scale(klein, (4 * n, 4 * n))
+    return bild
+
+
+_WARNFELD = {}
+
+
 def _scheibe(r: int, farbe) -> pygame.Surface:
     """Eine gefuellte Scheibe, einmal gebaut (seit 0.34.223): vorher entstand
     fuer den Atomkreis in jedem Bild eine neue Flaeche von 864 x 864."""
@@ -303,13 +334,11 @@ def zeichnen(g, ziel) -> None:
         # stockte das Spiel genau im Augenblick der Explosion.
         atompilz.vorbauen()
         r = int(A["radius"])
-        flaeche = _scheibe(r, (220, 40, 30))
-        c = r + 2
         schnell = 2.0 + 10.0 * (1.0 - a.rest / A["vorlauf"])
         puls = 0.5 + 0.5 * math.sin(zeit * schnell)
-        flaeche.set_alpha(int(20 + 30 * puls))
-        ziel.blit(flaeche, (m[0] - c, m[1] - c))
-        pygame.draw.circle(ziel, (232, 72, 54), m, r, 3)
+        flaeche = _warnfeld(r)
+        flaeche.set_alpha(int(150 + 90 * puls))
+        ziel.blit(flaeche, flaeche.get_rect(center=m))
         # Das Warnzeichen in der Mitte und die Rueckzaehlung.
         pygame.draw.circle(ziel, (250, 210, 40), m, 14)
         for i in range(3):

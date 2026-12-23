@@ -176,7 +176,7 @@ def _kanalstadt(r):
     def kraftwerk(r, m):
         for x, y, farbe in ((92, -104, "schwarz"), (128, -92, "schwarz"), (160, -60, "grau"), (112, -40, "schwarz"),
                             (190, -110, "grau"), (178, -14, "grau")):
-            r.qualm(m + V(x, y), 5.0, farbe, dichte=13.0, gross=34.0, hoch=26.0)
+            r.qualm(m + V(x, y), 5.0, farbe, dichte=11.0, gross=30.0, hoch=26.0, vorlauf=2.2)
         w = r.wagen("schreiter", m + V(-250, -150), 90, 0)
         w.fahre(m + V(-250, 260), hoechst=70)
         _gang(r, [m + V(-180, -170), m + V(-320, -180)], (0, 420), 0, 0.45)
@@ -255,7 +255,7 @@ def _heerstrasse(r):
 
 
 @szene("k_staubtal", "karte", "STAUBTAL", "Drei Etagen Wüste, keine Aufzugmusik.", karte="staubtal",
-       dauer=12, fuer="staubtal")
+       dauer=12.5, fuer="staubtal")
 def _staubtal(r):
     r.ton, r.wetter = ABEND, "staub"
 
@@ -299,7 +299,7 @@ def _staubtal(r):
 
 
 @szene("k_offen", "karte", "STAUBTAL - OFFEN", "Dasselbe Tal, noch weniger Deckung.", karte="staubtal_offen",
-       dauer=12.5, fuer="staubtal_offen")
+       dauer=13.5, fuer="staubtal_offen")
 def _offen(r):
     r.ton, r.wetter = ABEND, "staub"
     b = r.wagen("buggy", _k(112, 98), 0, 0)
@@ -334,7 +334,7 @@ def _offen(r):
     yield 3.4
 
 
-@szene("k_schneefeld", "karte", "SCHNEEFELD", "Klein, kalt, weiß.", karte="schneefeld", dauer=12.5,
+@szene("k_schneefeld", "karte", "SCHNEEFELD", "Klein, kalt, weiß.", karte="schneefeld", dauer=13,
        fuer="schneefeld")
 def _schneefeld(r):
     r.ton, r.wetter = KALT, "schnee"
@@ -417,7 +417,7 @@ def _stellung(r):
 # ══════════════════════════════════════════════════════════════════
 
 @szene("o_furt", "karte", "DIE ABKÜRZUNG", "Die Karte sagte Furt. Der Buggy sagte blubb.", karte="flusstal",
-       dauer=15)
+       dauer=13.5)
 def _furt(r):
     r.ton = MORGEN
     ufer = _k(152, 87)                      # links Wiese, zwei Kacheln seicht, dann tief
@@ -526,7 +526,7 @@ def _sandsturm(r):
         k.gehe(k.pos + V(-420, -20), gang=0.4)
     # Sandfahnen jagen durchs Bild: mal sieht man drei Meter weit, mal keinen.
     fahnen = [_sandfahne(1), _sandfahne(2)]
-    lage = {"dicht": 0.55}
+    lage = {"dicht": 0.45}
 
     def sand(ziel, regie):
         breit = fahnen[0].get_width()
@@ -536,7 +536,7 @@ def _sandsturm(r):
             ziel.blit(fahnen[nr], (x - breit, 0))
             ziel.blit(fahnen[nr], (x, 0))
     r.malen.append(sand)
-    r.ueber(5.5, lambda w: lage.__setitem__("dicht", w), 0.55, 0.9)
+    r.ueber(5.5, lambda w: lage.__setitem__("dicht", w), 0.45, 0.8)
     r.kamera(m, 0.8)
     r.fahrt(m, 6.0, 0.62)
     r.sprich("ROT", "Siehst du was?")
@@ -549,7 +549,7 @@ def _sandsturm(r):
     r.blase(b[0], "...", 1.0)
     yield 0.6
     # Fuer einen Augenblick reisst es auf.
-    r.ueber(0.7, lambda w: lage.__setitem__("dicht", w), 0.9, 0.25)
+    r.ueber(0.7, lambda w: lage.__setitem__("dicht", w), 0.8, 0.15)
     yield 0.8
     r.blase(a[0], "!", 0.8)
     r.blase(b[0], "!", 0.8)
@@ -557,23 +557,39 @@ def _sandsturm(r):
         k.gehe(k.pos + V(-500, -60), gang=1.0)
     for k in b:
         k.gehe(k.pos + V(500, 60), gang=1.0)
-    r.ueber(2.0, lambda w: lage.__setitem__("dicht", w), 0.25, 1.0)
+    r.ueber(2.0, lambda w: lage.__setitem__("dicht", w), 0.15, 1.0)
     yield 2.4
 
 
 def _sandfahne(saat: int) -> pygame.Surface:
-    """Ein Streifen Sandwolken, 960 Pixel breit und nahtlos: grobe Kloetze wie
-    im Rest des Spiels, laenglich in Windrichtung."""
+    """Eine Lage Sandwolken, 960 Pixel breit und nahtlos: ein Rauschen in drei
+    Groessen, in Windrichtung gestreckt und in fuenf Stufen gebrochen - weiche
+    Schwaden in groben Bildpunkten statt harter Striche."""
     rnd = random.Random("sand%d" % saat)
     b, h, p = 240, 90, 4
+    lagen = []
+    for spalten, zeilen, stark in ((5, 5, 0.55), (12, 11, 0.3), (30, 26, 0.15)):
+        netz = [[rnd.random() for _ in range(spalten)] for _ in range(zeilen + 2)]
+        lagen.append((spalten, zeilen, stark, netz))
     klein = pygame.Surface((b, h), pygame.SRCALPHA)
-    for _ in range(150):
-        x, y, lang = rnd.randrange(b), rnd.randrange(h), rnd.randrange(12, 46)
-        farbe = rnd.choice(((206, 158, 100), (190, 142, 86), (222, 176, 118), (176, 128, 76)))
-        for q in range(-lang, lang):
-            dick = int((1.0 - abs(q) / lang) * rnd.uniform(2, 7))
-            if dick:
-                klein.fill(farbe + (rnd.choice((90, 120, 150)),), ((x + q) % b, y - dick // 2, 1, dick))
+    stufen = (None, (176, 128, 78, 70), (190, 142, 88, 118), (204, 156, 100, 165), (218, 172, 116, 205))
+    for y in range(h):
+        for x in range(b):
+            wert = 0.0
+            for spalten, zeilen, stark, netz in lagen:
+                # Die Schwaden haengen schraeg: der Wind drueckt sie nach unten.
+                fx, fy = ((x + y * 0.5) / b * spalten) % spalten, y / h * zeilen
+                ix, iy = int(fx), int(fy)
+                qx, qy = fx - ix, fy - iy
+                qx, qy = qx * qx * (3 - 2 * qx), qy * qy * (3 - 2 * qy)
+                n = (ix + 1) % spalten
+                oben = netz[iy][ix] * (1 - qx) + netz[iy][n] * qx
+                unten = netz[iy + 1][ix] * (1 - qx) + netz[iy + 1][n] * qx
+                wert += stark * (oben * (1 - qy) + unten * qy)
+            # Ein Schachbrettraster an den Stufen, wie bei allem Rauch im Spiel.
+            stufe = int((wert - 0.3) * 9.0 + (0.5 if (x + y) & 1 else 0.0))
+            if stufe > 0:
+                klein.set_at((x, y), stufen[min(4, stufe)])
     return pygame.transform.scale(klein, (b * p, h * p))
 
 

@@ -1783,12 +1783,12 @@ class Renderer:
                          (x, y, int(breite * anteil), dick))
 
     def ankuendigung(self, ziel, p, w) -> None:
-        """Ein Ring, der sich zuzieht: gleich passiert etwas.
+        """Der Boden laeuft rot voll: gleich passiert etwas.
 
-        Dieselbe Sprache wie die Zielerfassung des Raketenwerfers, damit
-        man sie nicht zweimal lernen muss. Beim Stampfer hat der Ring die
-        Reichweite des Schadens - man sieht also nicht nur, **dass**
-        etwas kommt, sondern auch **wohin** es reicht.
+        Beim Stampfer hat die Flaeche die Reichweite des Schadens - man
+        sieht also nicht nur, **dass** etwas kommt, sondern auch **wohin**
+        es reicht. Ist sie bis zum Rand voll, kommt der Schlag. Bis 0.34.227
+        zog sich hier ein duenner Ring zu (Wunsch: keine Ringe mehr).
         """
         f = getattr(w, "faehigkeit", None) or {}
         gesamt = max(0.01, f.get("vorlauf", 0.5))
@@ -1796,10 +1796,13 @@ class Renderer:
         radius = float(f.get("radius", w.radius) or w.radius)
         if f.get("art") == "brut":
             radius = w.radius * 2.2
-        pygame.draw.circle(ziel, (78, 30, 22), (int(p.x), int(p.y)),
-                           int(radius), 1)
-        pygame.draw.circle(ziel, K.C_RED, (int(p.x), int(p.y)),
-                           max(2, int(radius * (0.25 + 0.75 * anteil))), 2)
+        n = int(radius) // 2 + 2
+        flaeche = pygame.Surface((2 * n, 2 * n), pygame.SRCALPHA)
+        pygame.draw.circle(flaeche, (120, 30, 20, 60), (n, n), n - 2)
+        voll = max(1, int((n - 2) * (1.0 - anteil)))
+        pygame.draw.circle(flaeche, (*K.C_RED, 105), (n, n), voll)
+        pygame.draw.circle(flaeche, (*K.C_RED, 65), (n, n), int(voll * 0.7))
+        ziel.blit(pygame.transform.scale(flaeche, (4 * n, 4 * n)), (int(p.x) - 2 * n, int(p.y) - 2 * n))
 
     def _bildpunkt(self, weltpos, kamera, k: float) -> pygame.Vector2:
         """Wo ein Weltpunkt im Bild liegt, wenn er mit k verkleinert wird.

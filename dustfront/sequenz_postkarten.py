@@ -343,7 +343,7 @@ def _kiste(r):
     yield 2.4
 
 
-@szene("pk_parken", "postkarte", "EINPARKEN", "Passt. Hat Luft. Hatte.", karte="kanalstadt", dauer=14.0)
+@szene("pk_parken", "postkarte", "EINPARKEN", "Passt. Hat Luft. Hatte.", karte="kanalstadt", dauer=16)
 def _parken(r):
     f = r.feld(20, 9)
     m = f.mitte
@@ -654,7 +654,7 @@ def _heimweg(r):
     yield 2.6
 
 
-@szene("pk_warten", "postkarte", "WARTESCHLEIFE", "Ihr Anruf ist uns wichtig.", karte="stellung", dauer=12.0)
+@szene("pk_warten", "postkarte", "WARTESCHLEIFE", "Ihr Anruf ist uns wichtig.", karte="stellung", dauer=11)
 def _warten(r):
     f = r.feld(14, 9)
     m = f.mitte

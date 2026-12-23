@@ -998,9 +998,28 @@ class Regie:
             e[1], e[2] = p[0], p[1]
 
     def qualm(self, ort, sek: float = 6.0, palette: str = "grau", dichte: float = 9.0, gross: float = 12.0,
-              hoch: float = 4.0, glut: bool = False) -> None:
+              hoch: float = 4.0, glut: bool = False, vorlauf: float = 0.0) -> None:
         """Eine Rauchfahne aus Pixelballen: aus einem Motor, einer Fackel,
-        einem Wrack. `ort` darf mitfahren (etwas mit `.pos`)."""
+        einem Wrack. `ort` darf mitfahren (etwas mit `.pos`). Mit `vorlauf`
+        raucht es schon so viele Sekunden, wenn das Bild aufgeht."""
+        # Ein Ballen hat hoechstens zwanzig Teilchen: ein grosser waere nur
+        # noch ein Schleier. Grosser Qualm besteht darum aus mehreren kleinen.
+        ballen = max(1, int(round((gross / 17.0) ** 1.6)))
+        einzeln = gross if ballen == 1 else gross * 0.62
+        streut = gross - einzeln
+
+        def puffen(alt: float) -> None:
+            r, p = self.rnd, (ort.pos if hasattr(ort, "pos") else ort)
+            for _ in range(ballen):
+                w, weit = r.uniform(0, 2 * math.pi), streut * math.sqrt(r.random()) * min(1.0, 0.4 + 0.5 * alt)
+                effekte.rauch(self.b.welt, r, p[0] + r.uniform(-4, 4) + math.cos(w) * weit + 11 * alt,
+                              p[1] + r.uniform(-3, 3) + math.sin(w) * weit * 0.8, hoch + 28 * alt, 0, palette,
+                              max(3, einzeln * min(1.0, 0.2 + 0.4 * alt)), einzeln * r.uniform(0.7, 1.15),
+                              r.uniform(1.4, 2.4) * (1.3 if ballen > 1 else 1.0), vx=r.uniform(4, 18),
+                              vy=r.uniform(-6, 4), vz=r.uniform(20, 38), zaeh=0.6,
+                              dicht=1.5 if ballen > 1 else 1.0)
+        for _ in range(int(vorlauf * dichte)):
+            puffen(self.rnd.uniform(0.0, vorlauf))
         lauf = {"rest": sek, "takt": 0.0}
 
         def tun(dt):
@@ -1009,12 +1028,10 @@ class Regie:
             lauf["takt"] += dt * dichte
             while lauf["takt"] >= 1.0:
                 lauf["takt"] -= 1.0
-                p, r = (ort.pos if hasattr(ort, "pos") else ort), self.rnd
-                effekte.rauch(self.b.welt, r, p[0] + r.uniform(-4, 4), p[1] + r.uniform(-3, 3), hoch, 0, palette,
-                              3, gross * r.uniform(0.7, 1.15), r.uniform(1.4, 2.4), vx=r.uniform(4, 18),
-                              vy=r.uniform(-6, 4), vz=r.uniform(20, 38), zaeh=0.6)
+                puffen(0.0)
                 if glut:
-                    effekte.funken(self.b.welt, r, p[0], p[1], hoch, 0, 2, 70.0, 0.4)
+                    p = ort.pos if hasattr(ort, "pos") else ort
+                    effekte.funken(self.b.welt, self.rnd, p[0], p[1], hoch, 0, 2, 70.0, 0.4)
             return lauf["rest"] > 0.0
         self.spur(tun)
 

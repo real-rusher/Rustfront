@@ -38,7 +38,7 @@ def ring(mitte, zahl: int, weite: float, ab: float = 0.0) -> list:
 # Vorspann
 # ══════════════════════════════════════════════════════════════════
 
-@szene("vorspann", "vorspann", "STAUB", "Der Vorspann des Spiels.", karte="staubtal_offen", dauer=27)
+@szene("vorspann", "vorspann", "STAUB", "Der Vorspann des Spiels.", karte="staubtal_offen", dauer=28.5)
 def _vorspann(r):
     f = r.feld(26, 12).kulisse()
     r.ton, r.wetter = ABEND, "staub"
@@ -273,7 +273,7 @@ def _team(r):
 
 
 @szene("m_versus", "spielart", "HIGH NOON", "VERSUS: Ein Leben, eine Runde, ein Strohballen.",
-       karte="", dauer=9.5, fuer="versus")
+       karte="", dauer=11.5, fuer="versus")
 def _versus(r):
     f = r.feld(20, 9).kulisse()
     m = f.mitte
@@ -344,7 +344,7 @@ def _huegel(r):
 
 
 @szene("m_schlacht", "spielart", "ALLES, WAS ROLLT", "SCHLACHT: Zwei Armeen und sehr wenig Rücksicht.",
-       karte="", dauer=12, fuer="schlacht")
+       karte="", dauer=12.5, fuer="schlacht")
 def _schlacht(r):
     f = r.feld(30, 15).kulisse()
     kolonne = [r.wagen("panzer", f(1, 2), 0, 0), r.wagen("panzer", f(2, 11), 0, 0),
@@ -452,7 +452,7 @@ def _fackeln(r, orte, sek: float) -> None:
 
 
 @szene("m_evakuierung", "spielart", "DER LETZTE FLUG", "EVAKUIERUNG: Der Pilot wartet nicht gern.",
-       karte="", dauer=10.5, fuer="evakuierung")
+       karte="", dauer=13, fuer="evakuierung")
 def _evakuierung(r):
     f = r.feld(20, 12).kulisse()
     m = f.mitte
@@ -549,7 +549,7 @@ def _mechkoenig(r):
 
 
 @szene("m_konvoi", "spielart", "BITTE NICHT ÜBERHOLEN", "KONVOI: Die Fracht kommt an. So der Plan.",
-       karte="", dauer=11.5, fuer="konvoi")
+       karte="", dauer=12.5, fuer="konvoi")
 def _konvoi(r):
     f = r.feld(34, 9).kulisse()
     wagen = [r.wagen(a, f(x, 4), 0, 0) for a, x in (("panzerwagen", 12), ("trosswagen", 6.3), ("trosswagen", 0.6))]
@@ -942,7 +942,7 @@ class _Rakete3:
 
 
 @szene("e_artillerie", "ereignis", "FEUERWALZE", "Raketenwerfer. Der Boden macht mit.",
-       karte="staubtal_offen", dauer=17)
+       karte="staubtal_offen", dauer=15.5)
 def _artillerie(r):
     f = r.feld(36, 13).kulisse(0.4)
     ziel = f(29, 6.5)
@@ -1008,7 +1008,7 @@ def _artillerie(r):
 
 
 @szene("e_heli", "ereignis", "LUFTHOHEIT", "Der Kampfheli. Man hört ihn, bevor man ihn bereut.",
-       karte="heerstrasse", dauer=12)
+       karte="heerstrasse", dauer=10.5)
 def _heli(r):
     f = r.feld(28, 11).kulisse()
     ziele = [r.wagen("panzerwagen", f(17, 5), 0, 1), r.wagen("trosswagen", f(12.5, 5), 0, 1)]
@@ -1117,7 +1117,7 @@ def _welle(r):
 
 
 @szene("e_mech", "ereignis", "GUTEN MORGEN", "Vier Mechs wachen auf. Keiner hatte Kaffee.",
-       karte="kanalstadt", dauer=12.5)
+       karte="kanalstadt", dauer=13.5)
 def _mech(r):
     f = r.feld(26, 13).kulisse()
     r.ton = KALT
@@ -1161,7 +1161,7 @@ def _mech(r):
 
 
 @szene("e_kolonne", "ereignis", "INVENTUR", "Alles, was das Spiel an Rädern und Ketten hat.",
-       karte="heerstrasse", dauer=18.5)
+       karte="heerstrasse", dauer=18)
 def _kolonne(r):
     f = r.feld(44, 8).kulisse()
     # Jeder mit so viel Luft vor sich, wie er lang ist (Kacheln zum Vordermann).
@@ -1195,7 +1195,7 @@ def _kolonne(r):
 
 
 @szene("e_flak", "ereignis", "HIMMEL ZU", "Flak. Der Himmel ist heute geschlossen.",
-       karte="stellung", dauer=14.5)
+       karte="stellung", dauer=15)
 def _flak(r):
     f = r.feld(24, 12).kulisse()
     m = f.mitte

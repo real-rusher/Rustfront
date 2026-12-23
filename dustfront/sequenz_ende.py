@@ -529,7 +529,7 @@ def _nieder_titel(r, klein: str, sek: float = 2.8) -> None:
 
 
 @szene("n_rueckzug", "niederlage", "GEORDNETER RÜCKZUG", "Er war weder das eine noch das andere.",
-       karte="", dauer=10)
+       karte="", dauer=9.5)
 def _rueckzug(r):
     f = r.feld(26, 10).kulisse()
     t = _team(r)
@@ -719,7 +719,7 @@ def _regen(r):
     yield 2.5
 
 
-@szene("n_abschlepp", "niederlage", "ABSCHLEPPDIENST", "Wer verliert, räumt auf.", karte="", dauer=12)
+@szene("n_abschlepp", "niederlage", "ABSCHLEPPDIENST", "Wer verliert, räumt auf.", karte="", dauer=10.5)
 def _abschlepp(r):
     f = r.feld(26, 9).kulisse()
     t = _team(r)
@@ -987,7 +987,7 @@ def _podest_blicke(rollen, m) -> None:
             k.schau(m + V(0, 400))
 
 
-@szene("p_marsch", "podest", "EINMARSCH", "Die besten drei gehen selbst hin.", karte="", dauer=11.5)
+@szene("p_marsch", "podest", "EINMARSCH", "Die besten drei gehen selbst hin.", karte="", dauer=10)
 def _p_marsch(r):
     f = r.feld(16, 10).kulisse(0.7)
     m = f.mitte
@@ -1018,7 +1018,7 @@ def _p_marsch(r):
     yield 3.0
 
 
-@szene("p_kapseln", "podest", "PUNKTLANDUNG", "Drei Kapseln, drei Blöcke, keine Übung.", karte="", dauer=10)
+@szene("p_kapseln", "podest", "PUNKTLANDUNG", "Drei Kapseln, drei Blöcke, keine Übung.", karte="", dauer=14)
 def _p_kapseln(r):
     f = r.feld(16, 10).kulisse(0.7)
     m = f.mitte
@@ -1089,7 +1089,7 @@ def _kapsel_verglueht(r, m) -> bool:
 
 
 @szene("p_panzer", "podest", "VORFAHRT", "Der erste Platz kommt nicht zu Fuß. Er bleibt gleich oben stehen.",
-       karte="", dauer=13)
+       karte="", dauer=17)
 def _p_panzer(r):
     """Statt Block 1 steht dort eine Rampe. Der Panzer von Platz 1 faehrt sie
     hinauf, dreht den Turm zum Publikum, und wer drin sitzt, steigt oben aus:
