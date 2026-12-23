@@ -4960,9 +4960,30 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         b = lauf[0]
         if b not in self.fahrzeuge or b.kaputt or b.ebene != ich.ebene:
             return None
-        if b.pos.distance_to(ich.pos) > self._uebernahme_weite(b) + K.FAHRZEUG_UEBERNEHMEN["halten_rand"]:
+        # Hat der Gastgeber das Halten bestaetigt, entscheidet er allein: seine
+        # Reichweite gilt vom Beginn an, die hier schrumpft mit dem Bremsen -
+        # und der Balken brach ab, obwohl die Uebernahme klappte (0.34.227).
+        if (b.pos.distance_to(ich.pos) > self._uebernahme_weite(b) + K.FAHRZEUG_UEBERNEHMEN["halten_rand"]
+                and (self.ist_gastgeber or ich.__dict__.get("_ue_wirt", 0.0) <= 0.0)):
             return None
         return b
+
+    def _gast_halten_vom_wirt(self, ich) -> None:
+        """Beim Gast: der Gastgeber meldet ein laufendes Halten ("ue"), das hier
+        niemand zaehlt - dann zaehlt es ab jetzt mit (seit 0.34.227). Der Gast
+        drueckt, was er eben noch sah: der Gastgeber rechnet dafuer zurueck und
+        nimmt an, waehrend der Gast im eigenen Bild schon an der Mitte des
+        Wagens steht. Dann fehlte der Balken ganz."""
+        wirt = float(ich.__dict__.get("_ue_wirt", 0.0))
+        if (self.ist_gastgeber or wirt <= 0.0 or self.__dict__.get("_gast_halten") is not None
+                or not self.app.eingabe.gehalten("nutzen")):
+            return
+        wagen = [b for b in self.fahrzeuge if not b.kaputt and b.ebene == ich.ebene
+                 and self._bot_raus_erlaubt(ich, b, seite=False)]
+        if wagen:
+            b = min(wagen, key=lambda w: w.pos.distance_squared_to(ich.pos))
+            # Die Meldung ist mindestens einen Sendetakt alt.
+            self._gast_halten = (b, self._zeit - wirt * K.FAHRZEUG_UEBERNEHMEN["halten"] - K.NETZ["takt"], True)
 
     def _fahrzeug_hinweis_zeichnen(self, ziel) -> None:
         ich = self.ich
@@ -4986,6 +5007,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                 SCHRIFT.zeichnen(ziel, "[%s] NACHSCHUB (%d)" % (taste_e, b.nachschub),
                                  int(p.x), int(p.y) + 18, K.C_CREAM, 1, ausrichtung="mitte")
                 return
+        self._gast_halten_vom_wirt(ich)
         laeuft = self._laufendes_uebernehmen(ich)
         if laeuft is not None:
             # Wer schon haelt, sieht Text und Balken weiter, auch wenn der

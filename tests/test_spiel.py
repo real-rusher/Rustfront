@@ -24793,7 +24793,7 @@ pruef("... beim Gastgeber faellt das Gas waehrend W gehalten ist nie auf null (v
 pruef("... und rueckwaerts geht es weiter wie bisher", all(v_[2] < -10 for v_ in _fahrt181.values()), str(_fahrt181))
 
 
-def _uebernahme181(p_, art_, gas_, seite_, frueh_=False, winkel_=0.0):
+def _uebernahme181(p_, art_, gas_, seite_, frueh_=False, winkel_=0.0, reakt_=0.15):
     """Ein Bot faehrt den Wagen am Gast vorbei; der Gast drueckt E, wenn er den
     Hinweis sieht (frueh_: schon vorher, und haelt). Gibt (uebernommen,
     hoechster Balken, Hinweis gesehen)."""
@@ -24820,7 +24820,7 @@ def _uebernahme181(p_, art_, gas_, seite_, frueh_=False, winkel_=0.0):
         if frueh_ and z_["los"] is None and b_.pos.distance_to(gk_.pos) < 330:
             pr_.gast.taste("nutzen", True); z_["los"] = pr_.uhr
         if not frueh_ and hat_ and z_["seit"] is None:
-            z_["seit"] = pr_.uhr + 0.15                  # Reaktionszeit
+            z_["seit"] = pr_.uhr + reakt_                # Reaktionszeit
         if z_["seit"] is not None and z_["los"] is None and pr_.uhr >= z_["seit"]:
             pr_.gast.taste("nutzen", True); z_["los"] = pr_.uhr
         z_["balken"] = max(z_["balken"], pr_.g.uebernehmen_anteil(pr_.g.ich))
@@ -24843,6 +24843,12 @@ pruef("Ein Bot faehrt vorbei, der Gast haelt E: Hinweis, Balken bis voll, er sit
 _frueh181 = _uebernahme181(_p181, "panzerwagen", 0.8, 50, frueh_=True, winkel_=90.0)
 pruef("E schon gedrueckt und gehalten, bevor der Wagen in Reichweite ist: das Halten beginnt, wenn er ankommt",
       _frueh181[0], str(_frueh181))
+# Spaet gedrueckt (0.34.227): im Bild des Gasts steht er dann schon an der Mitte
+# des Wagens, der Gastgeber rechnet zurueck und nimmt an - der Balken fehlte.
+_rnd181.seed(2013)
+_spaet181 = [_uebernahme181(_p181, "panzerwagen", 1.0, 55, reakt_=r_) for r_ in (0.3, 0.35, 0.4, 0.45)]
+pruef("Spaet gedrueckt: wer den Wagen bekommt, sieht auch den Balken bis voll",
+      sum(1 for v_ in _spaet181 if v_[0]) >= 2 and all(v_[1] == 1.0 for v_ in _spaet181 if v_[0]), str(_spaet181))
 _p181.verlassen()
 # 250 ms Ping: der Druck kommt an, wenn der Gast beim Gastgeber schon an der Mitte steht.
 _p181b = _GP181.Probe(app, "team", karte="staubtal", ping=0.25, schwank=0.04, seed=1812,
@@ -32790,7 +32796,9 @@ pruef("Jede Taste tut nur eines (G: ziehen, sonst Granate)",
 
 # --- Karten erklaeren sich selbst; der Huegel sagt, was wirklich zaehlt
 from dustfront import regeln as _R227
-_karten227 = [_P227(p_).stem for p_ in sorted(_P227(ROOT if "ROOT" in globals() else "..").joinpath("karten").glob("*.txt"))]
+# Vom Paket aus gesucht, nicht vom Arbeitsordner: der ist beim vollen Lauf ein
+# anderer als beim einzelnen Abschnitt, und dann war die Liste leer.
+_karten227 = [p_.stem for p_ in sorted((_P227(K.__file__).resolve().parent.parent / "karten").glob("*.txt"))]
 _ohne227 = [k_ for k_ in _karten227 if k_ != K.LOBBY["karte"] and k_ not in K.KARTEN_HILFE]
 _kf227 = [f_ for f_ in _R227.FELDER if f_.schluessel == "karte"][0]
 pruef("Zu jeder Karte steht, was einen erwartet", _karten227 and not _ohne227
