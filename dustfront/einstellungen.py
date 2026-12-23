@@ -126,6 +126,14 @@ VORGABE = {
     "menue_crt": True,
     "intro": True,
     "ton_menue": 45,
+    # Zwischensequenzen (seit 0.34.225, sequenz_teil.py): "an" jede Runde,
+    # "neu" jede Szene nur einmal, "aus". Beim Gastgeber entscheidet es auch,
+    # ob es vor einer Runde ueberhaupt einen Vorspann gibt - der haelt alle auf.
+    "zwischensequenzen": "an",
+    "funkbilder": True,
+    # Welche Szenen man schon kennt (Kennungen mit Komma) - fuer NUR NEUE und
+    # die Haken im KINO.
+    "kino_gesehen": "",
 }
 
 # Welche Einstellungen zum **Spieler** gehoeren und nicht zum Geraet.
@@ -140,11 +148,13 @@ KONTO_WERTE = ("bildschirm_ruckeln", "vignette", "partikel",
                "ton_musik", "obere_ebenen", "blendung", "kamera_blick",
                "kamera_blick_weite", "blendung_ton", "aussehen",
                "eigene_standardrunde", "guthaben", "gekauft", "zier_spur",
-               "zier_lack", "zier_auftritt", "zier_titel")
+               "zier_lack", "zier_auftritt", "zier_titel",
+               "zwischensequenzen", "funkbilder", "kino_gesehen")
 
 AUFLOESUNGEN = ["960x540", "1280x720", "1600x900", "1920x1080", "2560x1440"]
 FENSTERMODI = ["fenster", "randlos", "vollbild"]
 PARTIKEL = ["wenig", "normal", "viel"]
+SEQUENZ_WAHL = ["an", "neu", "aus"]
 BLENDUNGEN = ["normal", "weiss", "schwarz"]
 BLEND_TOENE = ["werfer", "standard"]
 BLICK_WEITEN = [40, 55, 70, 85, 100, 120, 150]
@@ -160,6 +170,7 @@ BESCHRIFTUNG = {
                     "ruhig": "FÜLLT, OHNE FLIMMERN"},
     "partikel": {"wenig": "WENIG", "normal": "NORMAL", "viel": "VIEL"},
     "bildrate": {0: "UNBEGRENZT"},
+    "zwischensequenzen": {"an": "AN", "neu": "NUR NEUE", "aus": "AUS"},
     "blendung": {"normal": "WIE VOM WERFER", "weiss": "NUR WEISS",
                  "schwarz": "NUR SCHWARZ"},
     "kamera_blick_weite": {w: "%d PIXEL" % w for w in BLICK_WEITEN},

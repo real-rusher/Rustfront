@@ -501,7 +501,7 @@ _hm.build()
 _labels = [it.label for it in _hm.items if isinstance(it, RM.Action)]
 pruef("Hauptmenue: Spielen, Ausruestung, Konto, Einstellungen, Hilfe",
       {"EINZELSPIELER", "MEHRSPIELER", "TESTMODUS", "AUSRÜSTUNG", "KONTO",
-       "EINSTELLUNGEN", "SO SPIELST DU", "BEENDEN"} <= set(_labels), str(_labels))
+       "EINSTELLUNGEN", "HILFE & KINO", "BEENDEN"} <= set(_labels), str(_labels))
 pruef("Jeder Punkt hat eine Erklaerung",
       all(it.info for it in _hm.items if isinstance(it, RM.Action)))
 app.opt["menue_crt"] = False

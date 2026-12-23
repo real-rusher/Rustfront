@@ -490,8 +490,10 @@ class LobbyTeil:
         if bald is None or not bald[2]:
             return False
         self._start_bald = None
-        self.plan_starten(bald[0], kosmetik=bald[1])
+        gestartet = self.plan_starten(bald[0], kosmetik=bald[1])
         self._schwer_vorbauen()
+        if gestartet:
+            self.auftakt_beginnen()         # der Vorspann (seit 0.34.225)
         klaenge = getattr(self.app, "klaenge", None)
         if klaenge is not None:
             klaenge.werkstatt_warten(K.LOBBY["start_klang_warten"])
@@ -539,6 +541,13 @@ class LobbyTeil:
         """
         if not self.plan_laeuft or not self.vorbei:
             return
+        if self._schluss_haelt(dt):
+            # Noch sieht jemand seine Schlussszene (seit 0.34.225): die Tafel
+            # steht danach fuer alle gleich lange, solange zaehlt nichts.
+            if self.plan_weiter >= 0:
+                self.plan_weiter = -1.0
+                self._plan_geaendert()
+            return
         if self.plan_weiter < 0:
             self.plan_weiter = K.LOBBY["weiter_nach"]
             self._plan_geaendert()
@@ -548,9 +557,11 @@ class LobbyTeil:
             return
         naechste = self.plan_pos + 1
         if naechste < len(self.plan):
-            self.plan_starten(naechste)
+            if self.plan_starten(naechste):
+                self.auftakt_beginnen()
         elif self.plan_schleife:
-            self.plan_starten(0)
+            if self.plan_starten(0):
+                self.auftakt_beginnen()
         else:
             self.lobby_betreten()
 

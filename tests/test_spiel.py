@@ -16,6 +16,9 @@ app = App("test", None, headless=True)
 # Was ein Spieler sich gemerkt hat (eigene Standardrunde, seit 0.34.138), gilt
 # hier nicht: die Pruefungen erwarten K.STANDARDRUNDE.
 app.opt["eigene_standardrunde"] = {}
+# Die Runden hier fangen sofort an und hoeren sofort auf (seit 0.34.225); was
+# die Zwischensequenzen tun, prueft ihr eigener Abschnitt am Ende.
+app.opt["zwischensequenzen"] = "aus"
 # Fester Seed: sonst wuerfelt jede Runde eine andere Karte aus, und
 # Pruefungen wie "Rueckweg vorhanden" faellt mal so und mal so aus.
 szene = Spiel(app, seed=20250920)

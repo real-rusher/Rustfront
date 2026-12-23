@@ -220,7 +220,8 @@ class StellungTeil:
         self.st_plan = list(reversed(plan))            # pop() nimmt von hinten
         self.st_schub_rest = 0.0
         self.welt.klang("rundenstart", 0.8)
-        self.ansagen("WELLE %d VON %d" % (w, T["wellen"]), 3.0)
+        self.ansagen("WELLE %d VON %d" % (w, T["wellen"]), 3.0,
+                     "letzte_welle" if w == T["wellen"] else "")
 
     def _welle_gehalten(self) -> None:
         self.st_phase = "bau"
@@ -417,7 +418,7 @@ class StellungTeil:
                 if self.welt.zeit >= self.__dict__.get("_st_alarm_bis", -1.0):
                     self._st_alarm_bis = self.welt.zeit + T["alarm_takt"]
                     self.welt.klang("piepen", 1.0)
-                    self.ansagen("DURCHBRUCH - FEIND IM LAGER", 3.0)
+                    self.ansagen("DURCHBRUCH - FEIND IM LAGER", 3.0, "durchbruch")
         for nr, t in trupps.items():
             if t["fertig"] or len(t["leute"]) < t["n"]:
                 continue

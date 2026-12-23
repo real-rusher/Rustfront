@@ -36,6 +36,8 @@ from dustfront.entities import Geschoss  # noqa: E402
 import werkzeug_aufnahme as W  # noqa: E402
 
 app = App("verhalten", None, headless=True)
+# Runden ohne Vorspann und Schlussszene: hier zaehlt, was die Bots tun.
+app.opt["zwischensequenzen"] = "aus"
 fails = []
 DT = K.FIXED_DT
 
@@ -2968,6 +2970,79 @@ def zange():
           sum(1 for x in spreiz if x >= 60.0) * 2 > len(spreiz), str([round(x) for x in spreiz]))
 
 
+def _szenen_teil(nr, von=4):
+    """Ein Viertel aller Zwischensequenzen (seit 0.34.225) von vorn bis hinten:
+    jede laeuft ohne Fehler durch, dauert so lange, wie sie sagt, zeigt etwas,
+    das sich bewegt, und kein Text ragt aus dem Bild."""
+    from dustfront import sequenz as S
+    from dustfront.font import SCHRIFT
+    S.laden()
+    kaputt, laenge, still, raus = [], [], [], []
+    texte = []
+    echt = SCHRIFT.zeichnen
+
+    def mitlesen(ziel, text, x, y, farbe=None, skala=1, abstand=None, *rest, **kw):
+        art = kw.get("ausrichtung", rest[0] if rest else "links")
+        b = SCHRIFT.breite(str(text), skala, abstand) if abstand is not None else SCHRIFT.breite(str(text), skala)
+        links = x - b if art == "rechts" else x - b // 2 if art == "mitte" else x
+        texte.append((str(text), links, links + b, ziel.get_width()))
+        if abstand is not None:
+            return echt(ziel, text, x, y, farbe, skala, abstand, *rest, **kw)
+        return echt(ziel, text, x, y, farbe, skala, *rest, **kw)
+
+    flaeche = pygame.Surface((K.GAME_W, K.GAME_H))
+    for kennung in sorted(S.SZENEN)[nr::von]:
+        d = S.SZENEN[kennung]
+        a = S.Abspieler(app, [kennung], None, saat=11)
+        bilder, t = [], 0.0
+        try:
+            a.zeichnen(flaeche, 1.0)
+            a.schritt(DT)
+            SCHRIFT.zeichnen = mitlesen
+            naechstes = 0.8
+            while not a.fertig and t < d.dauer + 8.0:
+                a.schritt(DT)
+                t += DT
+                if t >= naechstes and not a.fertig:
+                    naechstes += 1.3
+                    texte.clear()
+                    a.zeichnen(flaeche, 1.0)
+                    raus += [(kennung, x[0]) for x in texte if x[3] == K.GAME_W and (x[1] < 0 or x[2] > K.GAME_W)]
+                    klein = pygame.transform.scale(flaeche.subsurface((0, 45, K.GAME_W, 265)), (64, 27))
+                    bilder.append(bytes(pygame.image.tobytes(klein, "RGB")))
+        except Exception as grund:                       # noqa: BLE001
+            kaputt.append("%s bei %.1f s: %r" % (kennung, t, grund))
+        finally:
+            SCHRIFT.__dict__.pop("zeichnen", None)
+            a.abbrechen()
+        if abs(t - d.dauer) > 1.0:
+            laenge.append("%s %.1f statt %.1f" % (kennung, t, d.dauer))
+        # "Zeigt etwas": wenigstens drei verschiedene Bilder und keines fast leer.
+        bunt = max([len({b[i:i + 3] for i in range(0, len(b), 3)}) for b in bilder] or [0])
+        if len(set(bilder)) < 3 or bunt < 24:
+            still.append("%s (%d Bilder, %d Farben)" % (kennung, len(set(bilder)), bunt))
+    pruef("Szenen, Teil %d: jede laeuft ohne Fehler bis zum Ende" % (nr + 1), not kaputt, str(kaputt))
+    pruef("... und dauert so lange, wie sie angibt (auf eine Sekunde)", not laenge, str(laenge))
+    pruef("... es ist etwas zu sehen, und es bewegt sich", not still, str(still))
+    pruef("... kein Text ragt aus dem Bild", not raus, str(sorted(set(raus))[:6]))
+
+
+def szenen_1():
+    _szenen_teil(0)
+
+
+def szenen_2():
+    _szenen_teil(1)
+
+
+def szenen_3():
+    _szenen_teil(2)
+
+
+def szenen_4():
+    _szenen_teil(3)
+
+
 TEILE = [nach_der_schlacht, kein_fehlfeuer, deckung_dicht, abschnitte, bergen, feuerschutz, mauern,
          planer, bergen_fluessig, drehen, keine_flucht, marsch, grosse_trupps, gefahren,
          panzer_bot, schreiter_bot, mechs_bot, durchs_loch, sniper_finden, sniper_anlegen, mg_niederhalten_weit, spuren, feuer_umweg, fahrzeug_bots, vorstoss, fallschirmjaeger, truppenkapsel, napalm, front, verteilung, ausweichen, kolonne,
@@ -2975,7 +3050,7 @@ TEILE = [nach_der_schlacht, kein_fehlfeuer, deckung_dicht, abschnitte, bergen, f
          armee_raeumen, armee_kolonne, armee_vip, armee_verteidigen, armee_menschen, armee_perfekt, armee_schlacht,
          denktakt,
          ueberfall_marsch, ueberfall_hinterhalt, ueberfall_sperre_falle, ueberfall_kapern, ueberfall_luft_igel,
-         zielen_quer, zange,
+         zielen_quer, zange, szenen_1, szenen_2, szenen_3, szenen_4,
          luft_beschuss, tragschrauber_jagd, luft_ohne_stillstand]
 #
 # Ohne Angabe laufen die Szenen seit 0.34.94 gleichzeitig, je eine in einem

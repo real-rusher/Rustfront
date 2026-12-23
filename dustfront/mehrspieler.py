@@ -80,6 +80,7 @@ from .front_karte import FrontKarteTeil, WerferKarteTeil
 from .luft import LuftTeil
 from .rauchspur import Rauchspuren
 from .gastseite import GastTeil, WirtTeil
+from .sequenz_teil import SequenzTeil
 from .spielerkosmetik import KosmetikTeil
 from . import klassen as klassen_modul
 from . import ausruestung as ausruestung_modul
@@ -946,7 +947,7 @@ def _version_kleiner(a: str, b: str) -> bool:
 class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTeil, UeberfallTeil, EvakuierungTeil, MechkoenigTeil, KonvoiTeil, BeutezugTeil,
               SturmlandungTeil, AbsprungTeil, TruppenkapselTeil,
               FrontTeil, FrontKarteTeil,
-              WerferKarteTeil, LuftTeil, GastTeil, WirtTeil):
+              WerferKarteTeil, LuftTeil, GastTeil, WirtTeil, SequenzTeil):
     # Die Faehigkeiten der Klassen (Taste C, seit 0.34.73) legen Dinge aus
     # ausruestung.py hin. Bis 0.34.79 gingen die nicht ueber das Netz, und
     # nur der Testmodus schaltete sie ein. Seitdem stehen sie in der
@@ -1445,7 +1446,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
     def _klang(self, name: str, lautstaerke: float = 1.0, pos=None,
                ebene: int | None = None) -> None:
         laut = welt_modul.klang_wert(lautstaerke, pos, ebene or 0, self.ich)
-        if laut > 0.0:
+        if laut > 0.0 and self._sz is None:      # waehrend einer Szene toent nur sie (seit 0.34.225)
             self.app.klaenge.spielen(name, laut)
         if (self.ist_gastgeber and name in self.NETZKLAENGE
                 and not self._in_wirkung):
@@ -2412,7 +2413,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         wird nebenbei erschossen, waehrend der Finger noch auf der Taste
         liegt.
         """
-        if self.menue is not None:
+        if self.menue is not None or self.sequenz_haelt:
             return True
         # Gefragt wird nach dem Stapel und nicht nach `app.oben`: in den
         # Pruefungen laeuft ein Gefecht auch mal ganz ohne Stapel, und
@@ -5127,6 +5128,14 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                 if k is not None:
                     k.skin = figuren.saeubern(nachricht.get("sk"))
                     laden.zier_setzen(k, laden.zier_saeubern(nachricht.get("zi")))
+            elif art == "auftakt":
+                # Mit dem Vorspann durch (seit 0.34.225, sequenz_teil.py).
+                if self.auftakt is not None and nachricht.get("nr") == self.auftakt[0]:
+                    self._auftakt_durch.add(nummer)
+            elif art == "szene":
+                # Schaut er noch seine Schlussszene? Dann haelt die Uhr der Siegtafel.
+                self._ende_schauen = (set(self._ende_schauen) | {nummer} if nachricht.get("an")
+                                      else set(self._ende_schauen) - {nummer})
             elif art == "name":
                 # Der Gast hat sich angemeldet oder umbenannt (seit
                 # 0.34.215, _name_beobachten): Name und Konto gelten ab
@@ -5146,6 +5155,13 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             if k is not None:
                 k.lebt = False
                 self._schwer_fallen_lassen(k)     # wer geht, laesst sie da
+
+        if self._auftakt_schritt(dt):
+            # Noch laeuft bei jemandem der Vorspann (seit 0.34.225): die Welt
+            # steht, nur das Netz geht weiter.
+            self._kosmetik_schritt()
+            self._welt_senden(dt)
+            return
 
         if self.ich is not None:
             self._anwenden(self.ich, self._meine_eingabe())
@@ -5237,6 +5253,9 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         self._plan_fuehren(dt)
 
         self._zwischenstand_schicken(dt)
+        self._welt_senden(dt)
+
+    def _welt_senden(self, dt: float) -> None:
         self._seit_senden += dt
         if self._seit_senden >= K.NETZ["takt"]:
             # Abgezogen, nicht auf null gesetzt: sonst geht bei jedem
@@ -5296,14 +5315,17 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         self._meldung_rest = float(dauer)
         self.hinweis = self._meldung
 
-    def ansagen(self, text: str, dauer: float = 4.0) -> None:
+    def ansagen(self, text: str, dauer: float = 4.0, funkbild: str = "") -> None:
         """Eine Ansage der Spielart, die alle lesen (seit 0.34.207). Anders
         als `melden` (das nur den eigenen Bildschirm meint, etwa "+20 PUNKTE")
-        geht sie mit der Weltmeldung an jeden Gast."""
+        geht sie mit der Weltmeldung an jeden Gast. `funkbild` (seit 0.34.225):
+        dazu das kleine Fenster am Rand (sequenz_teil.FUNKBILDER)."""
         self._meldung = str(text)
         self._meldung_rest = float(dauer)
         nr = (self._spielansage[0] if self._spielansage else 0) + 1
-        self._spielansage = [nr, self._meldung, round(float(dauer), 1)]
+        self._spielansage = [nr, self._meldung, round(float(dauer), 1), str(funkbild)]
+        if funkbild:
+            self.funkbild(funkbild)
         self._spielansage_bis = self._zeit + float(dauer)
 
     def sichtbar_fuer_jemanden(self, pos) -> bool:
@@ -6408,23 +6430,14 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                                     "partie": self.partie,
                                     "werte": self.endwerte})
         self._runde_buchen()
+        self.schluss_beginnen()
 
     def _match_ende_ton(self) -> None:
         """Spielt die Sieges- oder Niederlagenmeldung fuer diesen Rechner."""
         if self._ende_ton_gespielt:
             return
         self._ende_ton_gespielt = True
-        if self.mit_teams and self.ich is not None:
-            gewonnen = (self.sieger_team >= 0
-                        and self.ich.team == self.sieger_team)
-        elif (self.ich is not None and self.gewonnen and self.kaempfer
-              and not self.regeln["revive"]):
-            bester = max(k.abschuesse for k in self.kaempfer.values())
-            fuehrende = [k for k in self.kaempfer.values()
-                         if k.abschuesse == bester]
-            gewonnen = len(fuehrende) == 1 and fuehrende[0] is self.ich
-        else:
-            gewonnen = self.gewonnen
+        gewonnen = self._ich_gewonnen()
         konto = getattr(self.app, "konto", None)
         kosmetik = getattr(konto, "kosmetik", None)
         music = kosmetik.music_klang() if kosmetik is not None else None
@@ -6972,6 +6985,8 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                 "spieler": spieler, "schuesse": flug, "beute": beute,
                 # Ansage der Spielart, solange sie steht (seit 0.34.207).
                 "an": self._spielansage if self._zeit < self._spielansage_bis else None,
+                # Der Vorspann vor der Runde (seit 0.34.225, sequenz_teil.py).
+                "au": self._auftakt_meldung(),
                 "gs": gerade,
                 "gegner": gegner, "welle": self.welle,
                 "pause": round(self.pause_rest, 1),
@@ -7149,6 +7164,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                     self.endwerte = alle
                     meine = alle.get(str(self.meine_nummer))
                 self._runde_buchen(meine if isinstance(meine, dict) else None)
+                self.schluss_beginnen()
 
         # Die eigene Figur vorausrechnen (seit 0.34.103, gastseite.py) - nach
         # dem Uebernehmen, das sie sonst auf den alten Stand zuruecksetzte.
@@ -7296,7 +7312,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
     def _spielansage_lesen(self, an) -> None:
         """Beim Gast: eine neue Ansage des Gastgebers einmal zeigen."""
         try:
-            nr, text, dauer = an
+            nr, text, dauer, funkbild = an
             nr = int(nr)
         except (TypeError, ValueError):
             return
@@ -7305,6 +7321,8 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         self._spielansage_gesehen = nr
         self._meldung = str(text)
         self._meldung_rest = float(dauer)
+        if funkbild:
+            self.funkbild(str(funkbild))
 
     def _welt_uebernehmen(self, meldung: dict) -> None:
         # Wo die Wagen gerade gezeichnet stehen (seit 0.34.153): von dort aus
@@ -7573,6 +7591,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             self.evak_uebernehmen(meldung["ev"])
             self.nachschub_an = True       # Kapseln und Dropzonen zeichnen
         self._spielansage_lesen(meldung.get("an"))
+        self._auftakt_lesen(meldung.get("au"))
         self._wirkung_nachspielen(meldung.get("wirkung", []))
         self._kacheln_lesen(meldung.get("kz"))
         self._fremde_beute = [tuple(b) for b in meldung.get("beute", [])
@@ -7864,13 +7883,16 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             # Erst das Ladebild, dann der Aufbau (LobbyTeil.plan_starten_bald).
             self._start_ausfuehren()
             return
+        self.sequenz_schritt(dt)            # Vorspann und Schlussszene (seit 0.34.225)
+        self.funkbild_schritt(dt)
         self._zeit += dt
         # LAUFTEMPO (seit 0.34.221): die Figuren lesen es aus der Welt - die
         # wird mit jeder Karte neu angelegt, deshalb hier je Schritt.
         self.welt.lauf_faktor = getattr(self, "lauf_faktor", 1.0)
         self._munitions_regeln()
         if not self.vorbei:
-            self._rundenzeit += dt
+            if self.auftakt is None:
+                self._rundenzeit += dt
             # Die Siegtafel faengt wieder auf der Uebersicht an (0.34.154).
             self._tafel_ab = None
             self._tafel_seite_fest = None
@@ -8257,6 +8279,8 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         self.hinweis = "ADMIN: %s (%d)" % (befehl.upper(), len(ziele))
 
     def ereignis(self, ev) -> None:
+        if self.sequenz_ereignis(ev):
+            return
         if self._admin_zeile is not None:
             if ev.type == pygame.KEYDOWN:
                 if ev.key == pygame.K_ESCAPE:
@@ -8812,6 +8836,8 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         if getattr(self, "_start_bald", None) is not None:
             self._ladebild(ziel)
             return
+        if self.sequenz_zeichnen(ziel, alpha):
+            return
         # Beim Gast wird nicht zwischen zwei Rechenschritten ueberblendet,
         # sondern zwischen zwei Meldungen. `vorher` und `pos` eines
         # Mitspielers stehen bei ihm eine Sechzigstelsekunde auseinander,
@@ -8912,7 +8938,9 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                     SCHRIFT.zeichnen(ziel, "NACHSCHUB %d P  [%s]" % (
                         getattr(self.ich, "schlacht_punkte", 0), self._tastenname("inventar")),
                         10, 30, K.C_AMBER, 1)
-        else:
+            self.funkbild_zeichnen(ziel)
+            self.auftakt_warten_zeichnen(ziel)
+        elif not self.schluss_wort_zeichnen(ziel):
             self._endtafel(ziel)
         if self.menue is not None:
             self._menue_zeichnen(ziel)

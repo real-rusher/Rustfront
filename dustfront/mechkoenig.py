@@ -62,7 +62,7 @@ class MechkoenigTeil:
             b.leben = b.max_leben
             b.mk_koenig = True
             self.mk_zone = None
-            self.ansagen("DER MECH IST GELANDET", 2.5)
+            self.ansagen("DER MECH IST GELANDET", 2.5, "mech_da")
         if b is not None and (getattr(b, "kaputt", False) or not getattr(b, "lebt", True)):
             self.mk_mech = None
             self.mk_rest = float(MK["pause"])

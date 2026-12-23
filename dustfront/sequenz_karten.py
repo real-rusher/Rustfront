@@ -102,7 +102,7 @@ def _staubtal(r):
 
 
 @szene("k_offen", "karte", "STAUBTAL - OFFEN", "Dasselbe Tal, noch weniger Deckung.", karte="staubtal_offen",
-       dauer=9.5, fuer="staubtal_offen")
+       dauer=9.0, fuer="staubtal_offen")
 def _offen(r):
     r.ton, r.wetter = ABEND, "sturm"
     r.kamera(_k(110, 100), 1.0)
@@ -132,7 +132,7 @@ def _schneefeld(r):
     yield 2.8
 
 
-@szene("k_stellung", "karte", "DAS LAGER", "Vier Wände, fünf Landezonen.", karte="stellung", dauer=14,
+@szene("k_stellung", "karte", "DAS LAGER", "Vier Wände, fünf Landezonen.", karte="stellung", dauer=13.0,
        fuer="stellung")
 def _stellung(r):
     r.ton = MORGEN
@@ -195,7 +195,7 @@ def _wasserrand(r) -> V:
     return _k(bestes[1], bestes[2]) if bestes else V(e.pixel_breite / 2, e.pixel_hoehe / 2)
 
 
-@szene("o_ampel", "karte", "ROTPHASE", "In der Kanalstadt gelten noch Regeln. Eine.", karte="kanalstadt", dauer=10)
+@szene("o_ampel", "karte", "ROTPHASE", "In der Kanalstadt gelten noch Regeln. Eine.", karte="kanalstadt", dauer=10.5)
 def _ampel(r):
     r.ton = KALT
     f = r.feld(20, 9)
@@ -266,7 +266,7 @@ def _sandsturm(r):
 
 
 @szene("o_lager", "karte", "SCHICHTWECHSEL", "Im Lager geht alles seinen Gang. Meistens im Kreis.",
-       karte="stellung", dauer=9.5)
+       karte="stellung", dauer=11.0)
 def _lager(r):
     r.ton = MORGEN
     f = r.feld(16, 10)

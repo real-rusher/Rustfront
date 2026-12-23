@@ -15,6 +15,8 @@ DUSTFRONT - Einstieg
     python -m dustfront --assets       zeigen, was aus Dateien kommt
     python -m dustfront --konto ...    Konten anlegen und ansehen
     python -m dustfront --karten       zeigen, welche Karten es gibt
+    python -m dustfront --kino [NAME]  alle Zwischensequenzen ansehen, oder
+                                       gleich eine (seit 0.34.225)
     python -m dustfront --kosmetik     Vorschaubilder fuer Kisten und Skins
     python -m dustfront --kontoseite   KONTO.html neu erzeugen
 
@@ -84,7 +86,16 @@ def starten(headless: bool = False, beenden: bool = True,
         match = app.auftrag.get("match") or ""
         karte = app.auftrag.get("karte") or (testmodus.match_karte(match) if match else "staubtal")
         app.schieben(testmodus.Testmodus(app, karte=karte, zustand={"match": match} if match else None))
-    elif app.auftrag.get("action") in ("einstellungen", "ausruestung", "konto", "shop"):
+    elif app.auftrag.get("action") in ("vorspann", "postkarten"):
+        # Zwischensequenzen aus dem Hauptmenue (seit 0.34.225): der Vorspann
+        # beim ersten Start, Postkarten, wenn dort lange nichts passiert.
+        from . import sequenz
+        from .kinoseite import eigene_lage
+        if app.auftrag["action"] == "vorspann":
+            app.schieben(sequenz.Kino(app, ["vorspann"], eigene_lage(app)))
+        else:
+            app.schieben(sequenz.Kino(app, sequenz.postkarten(app.opt), eigene_lage(app), taste_beendet=True))
+    elif app.auftrag.get("action") in ("einstellungen", "ausruestung", "konto", "shop", "kino"):
         # Seit 0.34.79 oeffnet das Hauptmenue die Menues des Spiels selbst,
         # statt eigene, kleinere zu haben: so gibt es jede Einstellung
         # genau einmal. Ist das Menue zu, ist der Stapel leer, und es geht
@@ -98,6 +109,9 @@ def starten(headless: bool = False, beenden: bool = True,
         elif art == "shop":
             from .ladenseite import Shop
             app.schieben(Shop(app))
+        elif art == "kino":
+            from .kinoseite import KinoSeite
+            app.schieben(KinoSeite(app))
         else:
             app.schieben(menues.Anmeldung(app))
     else:
@@ -664,6 +678,18 @@ def aus_argumenten(argumente: list[str]) -> int:
         return 0
     if "--konto" in argumente:
         return konten(argumente, wert)
+    if "--kino" in argumente:
+        # Alle Zwischensequenzen, oder gleich eine: --kino s_salut
+        from . import sequenz
+        from .kinoseite import KinoSeite, eigene_lage
+        name = wert("--kino", "")
+        app = App("DUSTFRONT - KINO", asset_ordner())
+        if name in sequenz.laden():
+            app.schieben(sequenz.Kino(app, [name], eigene_lage(app)))
+        else:
+            app.schieben(KinoSeite(app))
+        app.laufen()
+        return 0
     if "--guthaben" in argumente:
         # Fuer Entwickler (seit 0.34.224): Guthaben fuer den Demo-Shop, kein
         # echtes Geld. Ohne das richtige Wort geschieht nichts (laden.befehl).

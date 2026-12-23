@@ -126,7 +126,7 @@ class UeberfallTeil:
         self._uf_bepunktet = set()
         self.welt.explosion_log = []
         self.welt.klang("rundenstart", 0.8)
-        self.ansagen("ÜBERFALL: DIE KOLONNE RÜCKT AN - ZERSTÖRT %d ZIELE" % len(self.uf_status), 4.0)
+        self.ansagen("ÜBERFALL: DIE KOLONNE RÜCKT AN - ZERSTÖRT %d ZIELE" % len(self.uf_status), 4.0, "kolonne")
 
     # ---- Schritt (Gastgeber) -------------------------------------------------------
     def ueberfall_schritt(self, dt: float) -> None:
@@ -207,7 +207,8 @@ class UeberfallTeil:
                         if hasattr(von, "zaehlen"):
                             von.zaehlen("erobert")
                     offen = sum(1 for s in self.uf_status.values() if s == UNTERWEGS)
-                    self.ansagen("%s ZERSTÖRT - NOCH %d" % (gl.ziel_name, offen), 3.5)
+                    self.ansagen("%s ZERSTÖRT - NOCH %d" % (gl.ziel_name, offen), 3.5,
+                                 "ziel_weg" if offen else "")
                     self.welt.klang("aufheben", 1.0)
                 elif alt == UNTERWEGS and gl.durch:
                     self.uf_status[gl.ziel_name] = DURCH

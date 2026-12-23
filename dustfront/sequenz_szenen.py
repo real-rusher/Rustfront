@@ -193,7 +193,7 @@ def _pve(r):
 
 
 @szene("m_pvpve", "spielart", "SCHLECHTER ZEITPUNKT", "PVPVE: Zwei streiten. Der Dritte ist viele.",
-       karte="", dauer=10.5, fuer="pvpve")
+       karte="", dauer=11.0, fuer="pvpve")
 def _pvpve(r):
     f = r.feld(18, 10).kulisse()
     m = f.mitte
@@ -268,7 +268,7 @@ def _team(r):
 
 
 @szene("m_versus", "spielart", "HIGH NOON", "VERSUS: Ein Leben, eine Runde, ein Strohballen.",
-       karte="", dauer=10, fuer="versus")
+       karte="", dauer=9.5, fuer="versus")
 def _versus(r):
     f = r.feld(20, 9).kulisse()
     m = f.mitte
@@ -370,7 +370,7 @@ def _schlacht(r):
 
 
 @szene("m_stellung", "spielart", "BAUZEIT", "STELLUNG: Noch dreißig Sekunden. Wer hat den Hammer?",
-       karte="", dauer=11, fuer="stellung")
+       karte="", dauer=10.0, fuer="stellung")
 def _stellung(r):
     f = r.feld(22, 11).kulisse()
     r.ton = MORGEN
@@ -408,7 +408,7 @@ def _stellung(r):
 
 
 @szene("m_evakuierung", "spielart", "DER LETZTE FLUG", "EVAKUIERUNG: Der Pilot wartet nicht gern.",
-       karte="", dauer=11, fuer="evakuierung")
+       karte="", dauer=10.5, fuer="evakuierung")
 def _evakuierung(r):
     f = r.feld(20, 12).kulisse()
     m = f.mitte
@@ -447,7 +447,7 @@ def _evakuierung(r):
 
 
 @szene("m_mechkoenig", "spielart", "ES GIBT NUR EINEN", "MECHKÖNIG: Ein Mech, viele Interessenten.",
-       karte="", dauer=10.5, fuer="mechkoenig")
+       karte="", dauer=10.0, fuer="mechkoenig")
 def _mechkoenig(r):
     f = r.feld(18, 12).kulisse()
     m = f.mitte
@@ -487,7 +487,7 @@ def _mechkoenig(r):
 
 
 @szene("m_konvoi", "spielart", "BITTE NICHT ÜBERHOLEN", "KONVOI: Die Fracht kommt an. So der Plan.",
-       karte="", dauer=11, fuer="konvoi")
+       karte="", dauer=11.5, fuer="konvoi")
 def _konvoi(r):
     f = r.feld(30, 9).kulisse()
     wagen = [r.wagen(a, f(x, 4), 0, 0) for a, x in (("panzerwagen", 9), ("trosswagen", 5), ("trosswagen", 1))]
@@ -524,7 +524,7 @@ def _konvoi(r):
 
 
 @szene("m_beutezug", "spielart", "FUNDSACHEN", "BEUTEZUG: Gehört niemandem. Also allen.",
-       karte="", dauer=10, fuer="beutezug")
+       karte="", dauer=10.5, fuer="beutezug")
 def _beutezug(r):
     f = r.feld(20, 11).kulisse()
     m = f.mitte
@@ -661,7 +661,7 @@ def _atom(r):
 
 
 @szene("e_koloss", "ereignis", "DER KOLOSS", "Er hat keine Eile. Er hat auch keinen Hals.",
-       karte="staubtal_offen", dauer=10, fuer="koloss")
+       karte="staubtal_offen", dauer=10.5, fuer="koloss")
 def _koloss(r):
     f = r.feld(22, 11).kulisse()
     r.ton = NACHT
@@ -752,7 +752,7 @@ def _brandstifter(r):
 
 
 @szene("e_kapsel", "ereignis", "FREIER FALL", "Ein Blick aus der Kapsel. Es gibt kein Fenster.",
-       karte="flusstal", dauer=9.5)
+       karte="flusstal", dauer=10.0)
 def _kapsel(r):
     from . import sequenz_ende
     yield from sequenz_ende.kapsel_innen(r, 5.0)
@@ -768,7 +768,7 @@ def _kapsel(r):
 
 
 @szene("e_truppen", "ereignis", "SECHS AUF EINEN STREICH", "Die Truppenkapsel. Bitte einzeln aussteigen.",
-       karte="kanalstadt", dauer=9)
+       karte="kanalstadt", dauer=9.5)
 def _truppen(r):
     f = r.feld(18, 12).kulisse()
     m = f.mitte
@@ -842,7 +842,7 @@ def _heli(r):
 
 
 @szene("e_letzter", "ereignis", "DER LETZTE STEHT", "Alle liegen. Einer nicht. Noch nicht.",
-       karte="staubtal_offen", dauer=9)
+       karte="staubtal_offen", dauer=8.0)
 def _letzter(r):
     f = r.feld(18, 10).kulisse()
     m = f.mitte

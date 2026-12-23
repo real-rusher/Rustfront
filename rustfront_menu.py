@@ -71,7 +71,7 @@ from dustfront.audio import MenueTon  # noqa: E402
 from dustfront.config import (  # noqa: E402
     C_AMBER, C_CREAM, C_GROUND, C_GROUND_DK, C_GROUND_LT, C_HULL, C_HULL_DK, C_HULL_SH,
     C_LINE, C_LINE_DK, C_MUTED, C_MUTED_DK, C_ORANGE, C_PANEL, C_RED, C_RUST, C_TEAL,
-    C_TEAL_DK, C_VOID)
+    C_TEAL_DK, C_VOID, SEQUENZ)
 from dustfront.einstellungen import Einstellungen  # noqa: E402
 from dustfront.font import MENUE_SCHRIFT as FONT, HOCH, RECHTS, RUNTER  # noqa: E402
 
@@ -505,6 +505,7 @@ def steuerung_zeilen() -> list[tuple[str, str]]:
 class Page:
     key = "page"
     tab = ""
+    eltern = "main"             # wohin Esc fuehrt
     px, py, pw = 26, 126, 214
     row_h = 17
     body_h = 0
@@ -729,10 +730,11 @@ class MainPage(Page):
                          "> F11 SCHALTET JEDERZEIT ZWISCHEN FENSTER UND "
                          "VOLLBILD.")),
             Spacer(4),
-            Action("SO SPIELST DU", lambda a: a.goto("controls"),
-                   info=("DIE WICHTIGSTEN TASTEN UND DIE ERSTEN SCHRITTE.",
-                         "LIES DAS EINMAL, BEVOR DU DIE ERSTE RUNDE STARTEST. "
-                         "DORT STEHEN AUCH DIE MITWIRKENDEN.")),
+            Action("HILFE & KINO", lambda a: a.goto("extras"),
+                   info=("SO SPIELST DU: DIE TASTEN UND DIE ERSTEN SCHRITTE.",
+                         "KINO: ALLE ZWISCHENSEQUENZEN ZUM NACHSEHEN. DAZU, "
+                         "WER DAS SPIEL GEMACHT HAT.",
+                         "> NEU HIER? LIES ZUERST SO SPIELST DU.")),
             Action("BEENDEN", lambda a: a.goto("quit"),
                    info=("DAS SPIEL SCHLIESSEN.",
                          "EINSTELLUNGEN UND AUSRÜSTUNG SIND SCHON GESPEICHERT.")),
@@ -767,6 +769,34 @@ class MultiplayerPage(Page):
         ]
 
 
+class ExtrasPage(Page):
+    """HILFE & KINO (seit 0.34.225): was nicht jeden Tag gebraucht wird. Eine
+    eigene Seite, weil die Hauptliste mit zehn Zeilen voll ist."""
+    key, tab = "extras", "HILFE & KINO"
+    px, py, pw = 26, 72, 196
+    karte = True
+
+    def build(self):
+        self.items = [
+            Action("SO SPIELST DU", lambda a: a.goto("controls"),
+                   info=("DIE WICHTIGSTEN TASTEN UND DIE ERSTEN SCHRITTE.",
+                         "LIES DAS EINMAL, BEVOR DU DIE ERSTE RUNDE STARTEST."),
+                   accent=C_TEAL),
+            Action("KINO", lambda a: a.start_game("kino"),
+                   info=("ALLE ZWISCHENSEQUENZEN ZUM NACHSEHEN.",
+                         "DER VORSPANN, EINE SZENE JE SPIELART UND KARTE, SIEGE, "
+                         "NIEDERLAGEN, PODESTE UND POSTKARTEN AUS DEM LAGER.",
+                         "> LÄSST DU DAS HAUPTMENÜ EINE WEILE IN RUHE, LAUFEN "
+                         "DIE POSTKARTEN VON SELBST."),
+                   accent=C_ORANGE),
+            Action("MITWIRKENDE", lambda a: a.goto("credits"),
+                   info=("WER DAS SPIEL GEMACHT HAT.",)),
+            Spacer(5),
+            Action("ZURÜCK", lambda a: a.goto("main"),
+                   info=("ZURÜCK INS HAUPTMENÜ.",)),
+        ]
+
+
 # Was "SO SPIELST DU" neben den Tasten erklaert. Kurz, und in der
 # Reihenfolge, in der man es beim ersten Spielen braucht.
 ERSTE_SCHRITTE = [
@@ -781,13 +811,12 @@ ERSTE_SCHRITTE = [
 class ControlsPage(Page):
     """SO SPIELST DU (seit 0.34.79, vorher nur STEUERUNG): links die
     Tasten, so wie sie gerade belegt sind, rechts die ersten Schritte."""
-    key, tab = "controls", "SO SPIELST DU"
+    key, tab, eltern = "controls", "SO SPIELST DU", "extras"
     px, py, pw = 26, 50, 428
-    body_h = 146
+    body_h = 162
 
     def build(self):
-        self.items = [Action("MITWIRKENDE", lambda a: a.goto("credits"), ""),
-                      Action("ZURÜCK", lambda a: a.goto("main"), "")]
+        self.items = [Action("ZURÜCK", lambda a: a.goto("extras"), "")]
 
     def draw_body(self, c, r):
         links = 206
@@ -797,7 +826,7 @@ class ControlsPage(Page):
         pygame.draw.line(c, C_LINE_DK, (r.x + links + 12, r.y + 9),
                          (r.right - 2, r.y + 9))
         for i, (label, keys) in enumerate(steuerung_zeilen()):
-            y = r.y + 14 + i * 8
+            y = r.y + 13 + i * 9            # 9: sonst stossen die Punkte der Umlaute oben an
             if y + 7 > r.bottom:
                 break
             FONT.zeichnen(c, label, r.x, y, C_MUTED, 1)
@@ -818,12 +847,12 @@ class ControlsPage(Page):
 
 
 class CreditsPage(Page):
-    key, tab = "credits", "MITWIRKENDE"
+    key, tab, eltern = "credits", "MITWIRKENDE", "extras"
     px, py, pw = 26, 72, 300
     body_h = 76
 
     def build(self):
-        self.items = [Action("ZURÜCK", lambda a: a.goto("controls"), "")]
+        self.items = [Action("ZURÜCK", lambda a: a.goto("extras"), "")]
 
     def draw_body(self, c, r):
         FONT.zeichnen(c, "DUSTFRONT", r.x, r.y, C_AMBER, 2)
@@ -851,7 +880,7 @@ class QuitPage(Page):
         super().draw(c)
 
 
-PAGES = {p.key: p for p in (MainPage, MultiplayerPage, CreditsPage,
+PAGES = {p.key: p for p in (MainPage, MultiplayerPage, ExtrasPage, CreditsPage,
                             ControlsPage, QuitPage)}
 
 
@@ -881,6 +910,10 @@ class App:
         self.hover_index = None
         self.headless = headless
         self.windowed_size = tuple(START_FENSTER)
+        # Ruehrt niemand etwas an, laufen Postkarten (seit 0.34.225) - ein
+        # paarmal, dann bleibt das Menue stehen, bis wieder jemand da ist.
+        self.leerlauf = 0.0
+        self.leerlauf_mal = 0
 
     # -- Seiten -----------------------------------------------------------
     def get_page(self, key) -> Page:
@@ -897,10 +930,8 @@ class App:
         self.select_anim = 0.0
 
     def back(self):
-        if self.page.key == "main":
-            self.goto("quit")
-        else:
-            self.goto("main")
+        # Esc geht eine Seite zurueck, nicht gleich ganz nach vorn.
+        self.goto("quit" if self.page.key == "main" else self.page.eltern)
 
     def quit_now(self):
         self.result = {"action": "quit"}
@@ -1008,6 +1039,8 @@ class App:
 
         if self.pending:
             return
+        if event.type in (pygame.KEYDOWN, pygame.MOUSEMOTION, pygame.MOUSEBUTTONDOWN, pygame.MOUSEWHEEL):
+            self.leerlauf, self.leerlauf_mal = 0.0, 0
 
         if event.type == pygame.KEYDOWN:
             self.on_key(event)
@@ -1107,6 +1140,25 @@ class App:
             self.fade = min(1.0, self.fade + dt * 2.6)
             if self.fade >= 1.0 and self.pending:
                 self.running = False
+        self.leerlauf_pruefen(dt)
+
+    def leerlauf_pruefen(self, dt):
+        """Postkarten, wenn lange nichts passiert. Nur mit dem Fenster vorn: das
+        Spiel baut sein Fenster dafuer neu auf und draengte sich sonst vor das,
+        was man gerade tut."""
+        if (not self.boot_done or self.pending or self.page.key != "main"
+                or self.opt["zwischensequenzen"] == "aus" or self.leerlauf_mal >= 3):
+            return
+        if not self.headless and not pygame.key.get_focused():
+            self.leerlauf = 0.0
+            return
+        self.leerlauf += dt
+        if self.leerlauf >= SEQUENZ["leerlauf"]:
+            self.leerlauf = 0.0
+            self.leerlauf_mal += 1
+            self.result = {"action": "postkarten"}
+            self.fade_dir = 1
+            self.pending = "play"
 
     # -- Zeichnen ---------------------------------------------------------
     def draw(self):
@@ -1240,7 +1292,7 @@ class App:
 
 # Was das Hauptmenue im Spiel oeffnet, ohne zu spielen (seit 0.34.79):
 # die Menues des Spiels selbst, damit es jede Einstellung nur einmal gibt.
-NUR_MENUE = ("einstellungen", "ausruestung", "konto")
+NUR_MENUE = ("einstellungen", "ausruestung", "konto", "shop", "kino", "postkarten")
 
 
 def spiel_scene(window, app: App, result: dict) -> None:
@@ -1411,6 +1463,13 @@ def _klaenge_vorbauen() -> None:
         print("Klaenge nicht vorgebaut:", err)
 
 
+def vorspann_noetig(app) -> bool:
+    """Hat dieser Rechner den Vorspann noch nie gesehen? Wer das Intro oder die
+    Zwischensequenzen ausgeschaltet hat, wird auch hiermit in Ruhe gelassen."""
+    return (bool(app.opt["intro"]) and app.opt["zwischensequenzen"] != "aus" and "--nosplash" not in sys.argv
+            and "vorspann" not in str(app.opt["kino_gesehen"] or "").split(","))
+
+
 def _startauftrag() -> dict | None:
     """Gleich in den Testmodus statt ins Hauptmenue (seit 0.34.63), wenn
     DUSTFRONT_START=testmodus gesetzt ist - so startet ios/aufspielen.sh
@@ -1436,6 +1495,12 @@ def main() -> int:
         app.fade, app.fade_dir, app.pending = 1.0, -1, None
         app.pages.pop("main", None)
         app.goto("main")
+    elif vorspann_noetig(app):
+        # Beim allerersten Start (seit 0.34.225): worum es ueberhaupt geht.
+        spiel_scene(app.window, app, {"action": "vorspann"})
+        app.running = True
+        app.boot_done = True
+        app.fade, app.fade_dir, app.pending = 1.0, -1, None
     while True:
         musik.im_hauptmenue(app.opt)           # die ruhige Fassung (seit 0.34.223)
         result = app.run()
@@ -1449,7 +1514,9 @@ def main() -> int:
         app.fade, app.fade_dir, app.pending = 1.0, -1, None
         app.pages.pop("main", None)
         app.goto("main")
-        if result["action"] in NUR_MENUE and seite == "main":
+        if result["action"] in NUR_MENUE:
+            if seite != "main":
+                app.goto(seite)
             app.page.index = zeile
             app.fade = 0.35
         app.audio.spielen("back")

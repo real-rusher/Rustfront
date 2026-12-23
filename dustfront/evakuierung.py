@@ -183,7 +183,7 @@ class EvakuierungTeil:
         self.ev_phase = "ruf"
         self.ev_rest = float(E["ruf"]) / self._ev_stufe("zeit")
         self.welt.klang("anflug", 0.9)
-        self.ansagen("TRAGSCHRAUBER GERUFEN - ZUR LANDEZONE!", 4.0)
+        self.ansagen("TRAGSCHRAUBER GERUFEN - ZUR LANDEZONE!", 4.0, "heli_ruf")
 
     def _evak_landung(self) -> None:
         from . import fahrzeug as fahrzeug_modul
@@ -196,7 +196,7 @@ class EvakuierungTeil:
         self.welt.dazu(b)
         self.fahrzeuge.append(b)
         self.welt.klang("buggy_tuer", 1.0, pygame.Vector2(self.ev_zone), 0)
-        self.ansagen("ER IST DA - ALLE IN DIE ZONE!", 4.0)
+        self.ansagen("ER IST DA - ALLE IN DIE ZONE!", 4.0, "heli_da")
 
     def _evak_ende(self, gerettet: bool) -> None:
         self.ev_phase = "ende"

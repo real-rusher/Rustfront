@@ -75,7 +75,7 @@ def _nachtwache(r):
     yield 4.0
 
 
-@szene("pk_fussball", "postkarte", "ANSTOSS", "Der Ball ist rund und hat einen Splint.", karte="stellung", dauer=12)
+@szene("pk_fussball", "postkarte", "ANSTOSS", "Der Ball ist rund und hat einen Splint.", karte="stellung", dauer=11.5)
 def _fussball(r):
     f = r.feld(18, 10)
     m = f.mitte
@@ -115,7 +115,7 @@ def _fussball(r):
 
 
 @szene("pk_schneeball", "postkarte", "SCHNEEBALLSCHLACHT", "Die einzige Schlacht, nach der es Kakao gibt.",
-       karte="schneefeld", dauer=10)
+       karte="schneefeld", dauer=9.5)
 def _schneeball(r):
     r.ton, r.wetter = KALT, "schnee"
     f = r.feld(14, 8)
@@ -169,7 +169,7 @@ def _schneeball(r):
     yield 1.4
 
 
-@szene("pk_schafe", "postkarte", "SCHÄFCHEN ZÄHLEN", "Hilft beim Einschlafen. Theoretisch.", karte="flusstal", dauer=11)
+@szene("pk_schafe", "postkarte", "SCHÄFCHEN ZÄHLEN", "Hilft beim Einschlafen. Theoretisch.", karte="flusstal", dauer=11.5)
 def _schafe(r):
     f = r.feld(16, 9)
     m = f.mitte
@@ -296,7 +296,7 @@ def _gymnastik(r):
     yield 2.0
 
 
-@szene("pk_kiste", "postkarte", "NUR EINE KISTE", "Kisten haben normalerweise keine Beine.", karte="stellung", dauer=11)
+@szene("pk_kiste", "postkarte", "NUR EINE KISTE", "Kisten haben normalerweise keine Beine.", karte="stellung", dauer=12.5)
 def _kiste(r):
     f = r.feld(18, 8)
     m = f.mitte
@@ -325,7 +325,7 @@ def _kiste(r):
     yield 2.4
 
 
-@szene("pk_parken", "postkarte", "EINPARKEN", "Passt. Hat Luft. Hatte.", karte="kanalstadt", dauer=11)
+@szene("pk_parken", "postkarte", "EINPARKEN", "Passt. Hat Luft. Hatte.", karte="kanalstadt", dauer=14.0)
 def _parken(r):
     f = r.feld(20, 9)
     m = f.mitte
@@ -357,7 +357,7 @@ def _parken(r):
 
 
 @szene("pk_haendler", "postkarte", "SONDERANGEBOT", "Der Kunde ist König, auch wenn er stöhnt.",
-       karte="staubtal_offen", dauer=11)
+       karte="staubtal_offen", dauer=11.5)
 def _haendler(r):
     f = r.feld(14, 9).kulisse()
     m = f.mitte
@@ -390,7 +390,7 @@ def _haendler(r):
 
 
 @szene("pk_schlange", "postkarte", "BITTE ANSTELLEN", "Auch die Untoten kennen Benimm. Fast alle.",
-       karte="kanalstadt", dauer=11)
+       karte="kanalstadt", dauer=10.5)
 def _schlange(r):
     f = r.feld(20, 8).kulisse()
     m = f.mitte
@@ -484,7 +484,7 @@ def _huhnjagd(r):
     yield 3.4
 
 
-@szene("pk_sterne", "postkarte", "STERNSCHNUPPEN", "Wünsch dir was. Schnell.", karte="staubtal_offen", dauer=12)
+@szene("pk_sterne", "postkarte", "STERNSCHNUPPEN", "Wünsch dir was. Schnell.", karte="staubtal_offen", dauer=11.0)
 def _sterne(r):
     f = r.feld(16, 10).kulisse()
     m = f.mitte
@@ -520,7 +520,7 @@ def _sterne(r):
     yield 2.6
 
 
-@szene("pk_konzert", "postkarte", "PLATZKONZERT", "Für sechs Waffen und einen Dirigenten.", karte="kanalstadt", dauer=12)
+@szene("pk_konzert", "postkarte", "PLATZKONZERT", "Für sechs Waffen und einen Dirigenten.", karte="kanalstadt", dauer=13.0)
 def _konzert(r):
     f = r.feld(16, 10).kulisse()
     m = f.mitte
@@ -585,7 +585,7 @@ def _heimweg(r):
     yield 2.6
 
 
-@szene("pk_warten", "postkarte", "WARTESCHLEIFE", "Ihr Anruf ist uns wichtig.", karte="stellung", dauer=11.5)
+@szene("pk_warten", "postkarte", "WARTESCHLEIFE", "Ihr Anruf ist uns wichtig.", karte="stellung", dauer=11.0)
 def _warten(r):
     f = r.feld(14, 9)
     m = f.mitte

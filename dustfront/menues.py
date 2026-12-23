@@ -300,6 +300,7 @@ PAUSE_HILFE = {
     "konto": "ANMELDEN ODER ANLEGEN. DAS KONTO ZÄHLT DEINE ZAHLEN.",
     "kosmetik": "TON UND BILD DEINER BLENDGRANATE BEARBEITEN.",
     "shop": "FIGUREN, LEUCHTSPUREN, KAPSELN. EINE DEMO: KEIN ECHTES GELD.",
+    "kino": "ALLE ZWISCHENSEQUENZEN ZUM NACHSEHEN.",
     "opt": "BILD, TON, GRAFIK, TASTEN, BARRIEREFREIHEIT, NETZ.",
     "tasten": "ALLE TASTEN - UND JEDE LÄSST SICH UMLEGEN.",
     "credits": "WER DAS SPIEL GEMACHT HAT.",
@@ -336,6 +337,7 @@ class Pause(Menue):
             ("KONTO", "konto"),
             ("KOSMETIK", "kosmetik"),
             ("SHOP (DEMO)", "shop"),
+            ("KINO", "kino"),
             ("EINSTELLUNGEN", "opt"),
             ("STEUERUNG", "tasten"),
             ("MITWIRKENDE", "credits"),
@@ -360,6 +362,9 @@ class Pause(Menue):
         elif el.name == "shop":
             from .ladenseite import Shop
             self.app.schieben(Shop(self.app))
+        elif el.name == "kino":
+            from .kinoseite import KinoSeite
+            self.app.schieben(KinoSeite(self.app))
         elif el.name == "opt":
             self.app.schieben(Einstellungen(self.app))
         elif el.name == "tasten":
@@ -533,9 +538,20 @@ HILFE = {
     ],
     "reset": ["SETZT ALLE WERTE DIESER SEITEN AUF DIE VORGABE ZURÜCK."],
     "zurueck": ["ZURÜCK. GESPEICHERT IST SCHON ALLES."],
+    "zwischensequenzen": [
+        "KURZE SZENEN VOR UND NACH DER RUNDE. JEDE LÄSST SICH ÜBERSPRINGEN.",
+        "NUR NEUE: JEDE SZENE LÄUFT GENAU EINMAL. IM KINO SIND ALLE DA.",
+        "BIST DU GASTGEBER, ENTSCHEIDET DEINE WAHL, OB ES VOR DER RUNDE",
+        "EINEN VORSPANN FÜR ALLE GIBT. AUS: ES GEHT SOFORT LOS.",
+    ],
+    "funkbilder": [
+        "EIN KLEINES FENSTER AM RAND, WENN IM GEFECHT ETWAS GROSSES",
+        "PASSIERT: BOSS, ATOMSCHLAG, LETZTE WELLE. MIT EINEM KURZEN TIPP.",
+    ],
     "reiter_video": ["FENSTER, AUFLÖSUNG, BILDRATE, PIXELRASTER."],
     "reiter_audio": ["LAUTSTÄRKEN."],
-    "reiter_grafik": ["VIGNETTE, OBERE EBENEN, HAUPTMENÜ UND INTRO."],
+    "reiter_grafik": ["VIGNETTE, RÖHRENBILD, QUALITÄT."],
+    "reiter_spiel": ["ZWISCHENSEQUENZEN, FUNKBILDER, OBERE EBENEN, INTRO."],
     "reiter_steuerung": ["DIE TASTENBELEGUNG."],
     "reiter_zugang": ["BLENDGRANATE, BILDWACKELN, KAMERA."],
     "reiter_netz": ["ONLINE-CODE UND LAN."],
@@ -566,7 +582,7 @@ HILFE_ZEILEN = 5
 # Reiter tauscht die Szene aus, und die Steuerung zeigt dieselben Reiter.
 SEITEN = [("VIDEO", "video"), ("AUDIO", "audio"), ("GRAFIK", "grafik"),
           ("STEUERUNG", "steuerung"), ("BARRIEREFREIHEIT", "zugang"),
-          ("NETZ", "netz")]
+          ("NETZ", "netz"), ("SPIEL", "spiel")]
 SEITE_STEUERUNG = 3
 
 
@@ -620,7 +636,7 @@ class Einstellungen(Menue):
         zy = r.y + 56
         baue = {0: self._seite_video, 1: self._seite_audio,
                 2: self._seite_grafik, 4: self._seite_zugang,
-                5: self._seite_netz}[self.seite]
+                5: self._seite_netz, 6: self._seite_spiel}[self.seite]
         baue(zx, zy, zw)
 
         # Fussknoepfe
@@ -676,14 +692,24 @@ class Einstellungen(Menue):
         self.elemente += [
             ui.Schalter(self._reihe(zx, zy, zw, 0), "VIGNETTE", "vignette",
                         o["vignette"]),
-            ui.Schalter(self._reihe(zx, zy, zw, 1), "OBERE EBENEN",
-                        "obere_ebenen", o["obere_ebenen"]),
-            ui.Schalter(self._reihe(zx, zy, zw, 2), "MENÜ: RÖHRENBILD",
+            ui.Schalter(self._reihe(zx, zy, zw, 1), "MENÜ: RÖHRENBILD",
                         "menue_crt", o["menue_crt"]),
+            ui.Schalter(self._reihe(zx, zy, zw, 2), "BESTE QUALITÄT BEIM ZOOM",
+                        "zoom_hochaufloesend", o["zoom_hochaufloesend"]),
+        ]
+
+    def _seite_spiel(self, zx, zy, zw) -> None:
+        """Seit 0.34.225: was weder Bild noch Ton ist."""
+        o = self.app.opt
+        self.elemente += [
+            ui.Wahl(self._reihe(zx, zy, zw, 0), "ZWISCHENSEQUENZEN", "zwischensequenzen",
+                    E.SEQUENZ_WAHL, self._index(E.SEQUENZ_WAHL, o["zwischensequenzen"]),
+                    E.BESCHRIFTUNG["zwischensequenzen"]),
+            ui.Schalter(self._reihe(zx, zy, zw, 1), "FUNKBILDER", "funkbilder", o["funkbilder"]),
+            ui.Schalter(self._reihe(zx, zy, zw, 2), "OBERE EBENEN",
+                        "obere_ebenen", o["obere_ebenen"]),
             ui.Schalter(self._reihe(zx, zy, zw, 3), "INTRO BEIM START",
                         "intro", o["intro"]),
-            ui.Schalter(self._reihe(zx, zy, zw, 4), "BESTE QUALITÄT BEIM ZOOM",
-                        "zoom_hochaufloesend", o["zoom_hochaufloesend"]),
         ]
 
     def _seite_zugang(self, zx, zy, zw) -> None:

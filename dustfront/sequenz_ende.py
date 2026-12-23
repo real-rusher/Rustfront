@@ -121,7 +121,7 @@ def _sieg_titel(r, klein: str, sek: float = 2.8) -> None:
         r.titel("GEWONNEN", klein, sek, K.C_AMBER)
 
 
-@szene("s_salut", "sieg", "SALUT", "In die Luft schießen ist auch eine Meinung.", karte="", dauer=8)
+@szene("s_salut", "sieg", "SALUT", "In die Luft schießen ist auch eine Meinung.", karte="", dauer=7.0)
 def _salut(r):
     f = r.feld(16, 10).kulisse()
     m = f.mitte
@@ -232,7 +232,7 @@ def _fahne(r):
     yield 2.0
 
 
-@szene("s_heimflug", "sieg", "HEIMFLUG", "Einsteigen, anschnallen, einschlafen.", karte="", dauer=10)
+@szene("s_heimflug", "sieg", "HEIMFLUG", "Einsteigen, anschnallen, einschlafen.", karte="", dauer=10.5)
 def _heimflug(r):
     f = r.feld(20, 12).kulisse()
     m = f.mitte
@@ -430,7 +430,7 @@ def _rueckzug(r):
     yield 1.6
 
 
-@szene("n_panne", "niederlage", "PANNE", "Der Fluchtwagen floh als Erster.", karte="", dauer=9)
+@szene("n_panne", "niederlage", "PANNE", "Der Fluchtwagen floh als Erster.", karte="", dauer=9.5)
 def _panne(r):
     f = r.feld(16, 10).kulisse()
     m = f.mitte
@@ -521,7 +521,7 @@ class _Punkt:
         self.pos = V(pos)
 
 
-@szene("n_kapsel", "niederlage", "VERSTÄRKUNG IST DA", "Pünktlich, nur nicht rechtzeitig.", karte="", dauer=9)
+@szene("n_kapsel", "niederlage", "VERSTÄRKUNG IST DA", "Pünktlich, nur nicht rechtzeitig.", karte="", dauer=10.0)
 def _zuspaet(r):
     f = r.feld(14, 10).kulisse()
     m = f.mitte
@@ -550,7 +550,7 @@ def _zuspaet(r):
     yield 2.6
 
 
-@szene("n_regen", "niederlage", "REGEN", "Ausgerechnet heute.", karte="", dauer=8.5)
+@szene("n_regen", "niederlage", "REGEN", "Ausgerechnet heute.", karte="", dauer=8.0)
 def _regen(r):
     f = r.feld(12, 9).kulisse()
     m = f.mitte
@@ -744,7 +744,7 @@ def _podest_blicke(rollen, m) -> None:
             k.schau(m + V(0, 400))
 
 
-@szene("p_marsch", "podest", "EINMARSCH", "Die besten drei gehen selbst hin.", karte="", dauer=8.5)
+@szene("p_marsch", "podest", "EINMARSCH", "Die besten drei gehen selbst hin.", karte="", dauer=9.5)
 def _p_marsch(r):
     f = r.feld(16, 10).kulisse(0.7)
     m = f.mitte
@@ -807,7 +807,7 @@ def _p_kapseln(r):
     yield 3.4
 
 
-@szene("p_panzer", "podest", "VORFAHRT", "Der erste Platz kommt nicht zu Fuß.", karte="", dauer=9.5)
+@szene("p_panzer", "podest", "VORFAHRT", "Der erste Platz kommt nicht zu Fuß.", karte="", dauer=10.5)
 def _p_panzer(r):
     f = r.feld(22, 11).kulisse(0.7)
     m = f.mitte + V(40, 0)

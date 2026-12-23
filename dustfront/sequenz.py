@@ -191,6 +191,9 @@ class RegieKamera(Kamera):
 class Buehne(Testmodus):
     """Die Welt einer Szene. Kein Port, keine Anzeige, keine Eingabe."""
 
+    funkbild_moeglich = False
+    stumm = False
+
     def __init__(self, app, karte: str) -> None:
         self.rollen: list = []
         self.tempo = 1.0
@@ -231,6 +234,10 @@ class Buehne(Testmodus):
 
     def melde(self, *_a, **_k) -> None:
         pass
+
+    def _klang(self, name: str, lautstaerke: float = 1.0, pos=None, ebene: int | None = None) -> None:
+        if not self.stumm:
+            super()._klang(name, lautstaerke, pos, ebene)
 
     def ansagen(self, *_a, **_k) -> None:
         pass
@@ -761,7 +768,7 @@ class Regie:
         self.ueber(sek, lambda w: setattr(self, "weiss", w), staerke, 0.0, "an")
 
     def klang(self, name: str, laut: float = 0.6) -> None:
-        if name in K.KLANG_NAMEN:
+        if name in K.KLANG_NAMEN and not self.b.stumm:
             self.app.klaenge.spielen(name, laut)
 
     # ── Platz ───────────────────────────────────────────────────────
@@ -1199,8 +1206,9 @@ class Abspieler:
     mitgibt (karte, sieger, podest ...)."""
 
     def __init__(self, app, liste, lage: dict | None = None, saat: int | None = None,
-                 hinweis: str = "") -> None:
+                 hinweis: str = "", stumm: bool = False) -> None:
         self.app = app
+        self.stumm = stumm              # die Vorschau im KINO toent nicht
         laden()
         self.liste = [k for k in liste if k in SZENEN]
         self.lage = dict(lage or {})
@@ -1225,6 +1233,7 @@ class Abspieler:
         karte = d.karte or self.lage.get("karte") or vorgabe_karte(d.kennung)
         self._abbauen()
         self.buehne = Buehne(self.app, karte)
+        self.buehne.stumm = self.stumm
         self.regie = Regie(self.buehne, d, self.saat, self.lage)
         # Der Aufbau zaehlt nicht als Spielzeit (sonst liefe der Anfang im
         # Zeitraffer), und die Gefechtsbitte um Speicherputz gilt hier nicht.
@@ -1304,7 +1313,7 @@ class Abspieler:
         ziel.fill((0, 0, 0), (0, K.GAME_H - h, K.GAME_W, h))
         if self.regie is not None:
             self.regie.schriften_zeichnen(ziel)
-            if self.regie.t > 0.6:
+            if self.regie.t > 0.6 and not self.stumm:
                 text = self.hinweis or ("LEERTASTE ÜBERSPRINGEN" if len(self.liste) - self.nr <= 1
                                         else "LEERTASTE WEITER   ESC ALLES ÜBERSPRINGEN")
                 SCHRIFT.zeichnen(ziel, text, K.GAME_W - 10, 12, (96, 88, 78), 1, ausrichtung="rechts")
@@ -1326,8 +1335,11 @@ class Kino(Szene):
             self.abspieler.hinweis = "TASTE DRÜCKEN"
 
     def ereignis(self, ev) -> None:
-        if self.taste_beendet and ev.type in (pygame.KEYDOWN, pygame.MOUSEBUTTONDOWN):
-            self.abspieler.schluss()
+        if self.taste_beendet:
+            # Auch wer nur die Maus anfasst, will zurueck ins Menue.
+            if ev.type in (pygame.KEYDOWN, pygame.MOUSEBUTTONDOWN) or (
+                    ev.type == pygame.MOUSEMOTION and abs(ev.rel[0]) + abs(ev.rel[1]) > 6):
+                self.abspieler.schluss()
             return
         self.abspieler.ereignis(ev)
 
@@ -1371,3 +1383,14 @@ def waehlen(gruppe: str, rnd=None, fuer: str = "", ohne=()) -> str:
     if fuer:
         alle = [s for s in alle if s.fuer == fuer]
     return rnd.choice(alle).kennung if alle else ""
+
+
+def postkarten(opt, zahl: int = 3, rnd=None) -> list:
+    """Welche Postkarten im Hauptmenue laufen: erst die noch unbekannten."""
+    rnd = rnd or random
+    laden()
+    kennt = gesehen(opt)
+    alle = [s.kennung for s in der_gruppe("postkarte")]
+    rnd.shuffle(alle)
+    alle.sort(key=lambda k: k in kennt)
+    return alle[:zahl]

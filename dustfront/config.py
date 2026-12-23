@@ -8835,11 +8835,17 @@ SEQUENZ = dict(
     # Vorspann der anderen; haben alle uebersprungen, geht es sofort los.
     auftakt_hoechstens=16.0,
     # Und so viel laenger steht die Siegtafel, wenn vorher eine Szene laeuft.
-    ende_hoechstens=17.0,
+    ende_hoechstens=20.0,
+    # Zwischen dem letzten Schuss und der Schlussszene steht so lange das
+    # grosse Wort (SIEG, NIEDERLAGE ...).
+    schluss_wort=1.7,
+    # Das Podest kommt in Team- und Koop-Runden erst ab dieser Rundenlaenge (s).
+    podest_ab=150.0,
     # Im Hauptmenue: so lange ruehrt niemand etwas an, dann laufen Postkarten.
     leerlauf=75.0,
-    # Einblendung im Gefecht (Boss, Welle ...): Groesse und Dauer.
-    fenster=dict(breite=196, hoehe=74, dauer=4.2, rein=0.28),
+    # Funkbild im Gefecht (Boss, Atomschlag ...): Groesse, Oberkante, Breite
+    # des Bildfelds, Dauer, Einfahren (s) und wie schnell sich der Text schreibt.
+    fenster=dict(breite=190, hoehe=60, oben=88, bild=54, dauer=5.2, rein=0.28, zeichen_je_s=38.0),
     # Wo Szenen ohne eigene Karte im KINO spielen (reihum je Kennung).
     karten=("staubtal_offen", "flusstal", "kanalstadt", "heerstrasse", "stellung"),
     # Wer in den Szenen als Kamerad auftritt (reihum, je Seite versetzt).

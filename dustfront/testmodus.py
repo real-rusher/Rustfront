@@ -777,6 +777,7 @@ class Testmodus(Gefecht):
 
     ki_stopp = False
     LAGE_IMMER = True
+    sequenzen_moeglich = False      # hier laufen Szenen nur aus dem KINO (Testmenue)
 
     def __init__(self, app, karte: str = "staubtal", zustand: dict | None = None) -> None:
         z = dict(zustand or {})
