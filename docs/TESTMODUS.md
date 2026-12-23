@@ -129,6 +129,7 @@ Testmodus). Diese Seite bekommt dazu eine Zeile:
 
 | Seit | Was im Testmodus dazukam |
 | --- | --- |
+| 0.34.225 | Testmenue (ZEIT / ANSICHT): **KINO: ALLE ZWISCHENSEQUENZEN** (ENTER oeffnet die Seite) und **FUNKBILD ZEIGEN** (ENTER: das naechste der zwoelf, PFEILE: vor und zurueck) - das Fenster steht mitten in der Welt wie im Gefecht. Vor und nach "Runden" laeuft im Testmodus keine Szene. Pruefungen: Abschnitt 0.34.225 in `tests/test_spiel.py`, jede einzelne Szene in `tests/test_verhalten.py` (szenen_1 bis 4). |
 | 0.34.224 | Testmenue (ZEIT / ANSICHT): **SHOP-WARE AN ALLEN FIGUREN** - jede Figur (auch neu gesetzte) bekommt eine Leuchtspur und einen Kapsellack aus dem Demo-Shop, acht Paare und AUS; die Lacke sieht man mit HÖLLENKAPSEL aus dem Spawner. Die 16 Figuren des Shops stehen in der Einstellung AUSSEHEN. Pruefungen im Abschnitt 0.34.224 von `tests/test_spiel.py` |
 | 0.34.221 | Testmenue (ZEIT / ANSICHT): **LAUFTEMPO (FIGUREN)** - 100, 115, 130 oder 150 %, wie die neue Lobby-Regel LAUFTEMPO: alle Figuren laufen so viel schneller, Fahrzeuge bleiben. Pruefung in `tests/test_spiel.py`, Abschnitt 0.34.221. |
 | 0.34.220 | Spawner NACHSCHUB: **HEILFELD** (Seite) - nach 1,5 s heilt ein gruener Kreis 18 s lang die Seite darin; **ATOMSCHLAG** (Seite) - 12 s roter Kreis mit Rueckzaehlung, dann stirbt alles darin. Bots laufen aus dem roten Kreis (INFO zeigt ihn als Gefahrenkreis). Feuer zuendet jetzt Figuren an: wer brennt, hat in der INFO-Ansicht (Taste 8) "BRENNT" im Zustand. Pruefungen in `tests/test_spiel.py`, Abschnitte 0.34.220. |

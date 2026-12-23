@@ -32080,6 +32080,236 @@ for _a224 in K.LADEN["auftritte"]:
         _leer224b.append(_a224)
 pruef("Jeder Auftritt zeigt etwas", not _leer224b, str(_leer224b))
 
+# ── 0.34.225: Zwischensequenzen - vor der Runde, danach und als Funkbild ──
+# (Dass jede einzelne Szene durchlaeuft, prueft tests/test_verhalten.py, szenen_1 bis 4.)
+print("\n-- 0.34.225: Zwischensequenzen")
+from dustfront import sequenz as _sq225, sequenz_teil as _st225, regeln as _R225
+import gastprobe as _GP225
+from dustfront.menues import _umbrechen as _umbr225
+_szn225 = _sq225.laden()
+_gr225 = {g_: len(_sq225.der_gruppe(g_)) for g_ in {s_.gruppe for s_ in _szn225.values()}}
+pruef("Es gibt wenigstens siebzig Szenen, jede mit Name und Laenge",
+      len(_szn225) >= 70 and all(s_.name and s_.dauer >= 3.0 for s_ in _szn225.values()), str(_gr225))
+pruef("... und keine vor einer Runde ist laenger, als der Gastgeber hoechstens wartet",
+      all(s_.dauer <= K.SEQUENZ["auftakt_hoechstens"] for g_ in ("spielart", "karte") for s_ in _sq225.der_gruppe(g_)))
+_ohne225 = [m_ for m_ in K.MODI if m_ != "lobby" and not any(s_.fuer == m_ for s_ in _sq225.der_gruppe("spielart"))]
+pruef("... und eine fuer jede Spielart", not _ohne225, str(_ohne225))
+pruef("... Sieg, Niederlage, Unentschieden und Podest gibt es in mehreren Fassungen",
+      all(_gr225.get(g_, 0) >= 2 for g_ in ("sieg", "niederlage", "podest")) and _gr225.get("remis", 0) >= 1, str(_gr225))
+
+
+class _Opt225:
+    """Eigene Einstellungen je Rechner; der Rest kommt von der App."""
+    def __init__(self, echt, **werte):
+        self.__dict__["_echt"], self.__dict__["_w"] = echt, dict(werte)
+    def __getitem__(self, n):
+        return self._w[n] if n in self._w else self._echt[n]
+    def __setitem__(self, n, wert):
+        if n in self._w:
+            self._w[n] = wert
+        else:
+            self._echt[n] = wert
+    def __getattr__(self, n):
+        return getattr(self.__dict__["_echt"], n)
+
+
+def _paar225(modus="team", karte="staubtal_offen", wirt="an", gast="an", plan=None, **regeln):
+    """Gastgeber und Gast mit eigener Tastatur, beide in der laufenden Reihe.
+    Immer mit Bild: Runde und Szene bauen erst nach ihrem Ladebild auf."""
+    p = _GP225.Probe(app, modus=modus, karte=karte, regeln=regeln, vorlauf=0.1, ping=0.06, schwank=0.01, seed=5)
+    for r, wunsch in ((p.wirt, wirt), (p.gast, gast)):
+        r.app.__dict__["opt"] = _Opt225(app.opt, zwischensequenzen=wunsch, kino_gesehen="", funkbilder=True)
+    p.w.plan = plan or [dict(_R225.vorgabe(), modus=modus, karte=karte, **regeln)]
+    p.w.plan_starten_bald(0)
+    p.laufen(0.7)
+    return p
+
+
+def _leer225(rechner):
+    rechner._post.append(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_SPACE, mod=0, unicode=" ", scancode=0))
+
+
+_p225 = _paar225(bots=2, plan=[dict(_R225.vorgabe(), modus="team", karte="staubtal_offen", bots=2),
+                              dict(_R225.vorgabe(), modus="team", karte="staubtal_offen", bots=2)])
+_w225, _g225 = _p225.w, _p225.g
+pruef("Vor der Runde laeuft bei beiden dieselbe Szene, passend zur Spielart",
+      _w225._sz_art == _g225._sz_art == "auftakt" and _w225.auftakt[1] == _g225.auftakt[1] == "m_team",
+      "%s %s" % (_w225.auftakt, _g225.auftakt))
+_lagen225 = [(k_.nummer, round(k_.pos.x, 2), round(k_.pos.y, 2)) for k_ in _w225.kaempfer.values()]
+_p225.gast.taste("vor", True)
+_p225.laufen(1.5)
+pruef("... solange steht die Runde: keiner bewegt sich, die Uhr laeuft nicht",
+      _lagen225 == [(k_.nummer, round(k_.pos.x, 2), round(k_.pos.y, 2)) for k_ in _w225.kaempfer.values()]
+      and _w225._rundenzeit == 0.0, "%.2f" % _w225._rundenzeit)
+_p225.gast.taste("vor", False)
+_leer225(_p225.gast)
+_p225.laufen(1.0)
+pruef("Der Gast ueberspringt und sieht, auf wen er noch wartet",
+      _g225._sz is None and _w225._sz is not None and _w225.auftakt[3] == 1 and _g225.pausiert
+      and any("GLEICH GEHT ES LOS" in t_ for t_ in _p225.gast.texte) and any("EINER SIEHT" in t_ for t_ in _p225.gast.texte),
+      "%s %s" % (_w225.auftakt, _g225.auftakt))
+_leer225(_p225.wirt)
+_p225.laufen(1.2)
+pruef("Haben alle uebersprungen, geht es sofort los",
+      _w225.auftakt is None and _g225.auftakt is None and not _w225.pausiert and not _g225.pausiert
+      and 0.2 < _w225._rundenzeit < 1.5 and not _w225.vorbei, "%.2f" % _w225._rundenzeit)
+pruef("... und die Szene gilt auf beiden Rechnern als gesehen",
+      "m_team" in _p225.wirt.app.opt["kino_gesehen"] and "m_team" in _p225.gast.app.opt["kino_gesehen"])
+
+# Schluss: ROT (Gastgeber) gewinnt. Jeder sieht seine eigene Szene.
+_w225.sieger_team = _w225.ich.team
+_w225._runde_beenden(True)
+_p225.laufen(1.0)
+pruef("Nach der Runde erst ein grosses Wort, auf jeder Seite das richtige",
+      "SIEG" in _p225.wirt.texte and "NIEDERLAGE" in _p225.gast.texte,
+      "%s | %s" % (_p225.wirt.texte[-2:], _p225.gast.texte[-2:]))
+_p225.laufen(1.6)
+pruef("... dann die Schlussszene: Sieg beim Sieger, Niederlage beim Verlierer",
+      _w225._sz_art == _g225._sz_art == "ende" and _w225._sz is not None and _g225._sz is not None
+      and _szn225[_w225._sz.kennung].gruppe == "sieg" and _szn225[_g225._sz.kennung].gruppe == "niederlage",
+      "%s %s" % (_w225._sz and _w225._sz.kennung, _g225._sz and _g225._sz.kennung))
+_leer225(_p225.wirt)
+_p225.laufen(1.0)
+pruef("Solange noch jemand schaut, zaehlt die Siegtafel nicht herunter",
+      _w225._sz is None and _g225._sz is not None and _w225.plan_weiter < 0, "%.1f" % _w225.plan_weiter)
+_leer225(_p225.gast)
+_p225.laufen(1.5)
+pruef("... danach steht sie fuer alle gleich lang",
+      _g225._sz is None and K.LOBBY["weiter_nach"] - 2.0 < _w225.plan_weiter < K.LOBBY["weiter_nach"]
+      and abs(_w225.plan_weiter - _g225.plan_weiter) < 0.6, "%.1f %.1f" % (_w225.plan_weiter, _g225.plan_weiter))
+_w225.plan_weiter = 0.05
+_p225.laufen(1.2)
+pruef("Die naechste Runde faengt wieder mit einem Vorspann an",
+      not _w225.vorbei and _w225.auftakt is not None and _g225._sz_art == "auftakt", str(_w225.auftakt))
+pruef("... und nicht noch einmal mit derselben Szene", _w225.auftakt is not None and _w225.auftakt[1] != "m_team",
+      str(_w225.auftakt))
+_p225.verlassen()
+
+# Wer nicht mag: AUS beim Gastgeber heisst kein Vorspann, AUS beim Gast nur bei ihm.
+_p225 = _paar225(wirt="aus", gast="an")
+pruef("AUS beim Gastgeber: die Runde faengt sofort an, fuer beide",
+      _p225.w.auftakt is None and _p225.g._sz is None and _p225.w._rundenzeit > 0.0)
+_p225.w.sieger_team = _p225.g.ich.team
+_p225.w._runde_beenden(True)
+_p225.laufen(2.6)
+pruef("... der Gast bekommt seine Schlussszene trotzdem",
+      _p225.w._sz is None and _p225.g._sz_art == "ende" and _szn225[_p225.g._sz.kennung].gruppe == "sieg",
+      str(_p225.g._sz_art))
+_p225.verlassen()
+_p225 = _paar225(wirt="an", gast="aus")
+_p225.laufen(0.8)
+pruef("AUS beim Gast: er wartet mit der Tafel, statt zuzusehen",
+      _p225.w._sz_art == "auftakt" and _p225.g._sz is None and _p225.g.auftakt is not None and _p225.w.auftakt[3] == 1,
+      "%s %s" % (_p225.w.auftakt, _p225.g.auftakt))
+# Wer die Leertaste nie drueckt, haelt die Runde nicht ewig auf.
+_p225.w.auftakt[2] = 0.2
+_p225.laufen(0.8)
+pruef("... und nach der Hoechstzeit geht es los, auch wenn noch jemand schaut",
+      _p225.w.auftakt is None and _p225.w._sz is None and _p225.w._rundenzeit > 0.0 and not _p225.g.pausiert)
+# Faellt der Gast mitten im Schauen aus, wartet niemand auf ihn.
+_p225.w._ende_schauen = {_p225.g.meine_nummer, 77}
+_p225.w._ende_seit = 0.0
+pruef("Ein Gast, den es nicht mehr gibt, haelt die Siegtafel nicht auf",
+      _p225.w._schluss_haelt(0.1) and not (setattr(_p225.w, "_ende_schauen", {77}) or _p225.w._schluss_haelt(0.1)))
+_p225.w._ende_schauen = {_p225.g.meine_nummer}
+_p225.w._ende_seit = K.SEQUENZ["ende_hoechstens"]
+pruef("... und auch sonst keiner laenger als die Hoechstzeit", not _p225.w._schluss_haelt(0.1))
+_p225.verlassen()
+
+# NUR NEUE: was man kennt, kommt nicht wieder.
+_p225 = _paar225(modus="pvp", wirt="neu", gast="neu", zeit=5)
+_wahl225 = _p225.w._auftakt_waehlen
+_p225.w.app.opt["kino_gesehen"] = ",".join(_szn225)
+pruef("NUR NEUE: ist alles gesehen, gibt es keinen Vorspann mehr", _wahl225() == "")
+_p225.w.app.opt["zwischensequenzen"] = "an"
+pruef("... mit AN schon", _wahl225() in _szn225)
+# Jeder gegen jeden: das Podest mit den drei Besten, in der richtigen Reihenfolge.
+_p225.w._auftakt_ende()
+for _i225, _k225 in enumerate(list(_p225.w.kaempfer.values())):
+    _k225.abschuesse = 3 + 4 * _i225
+_podest225 = _p225.w.podest_daten()
+_liste225, _wort225, _f225 = _p225.w._ende_auswahl()
+pruef("Jeder gegen jeden endet auf dem Podest, der Beste zuerst",
+      len(_liste225) == 1 and _szn225[_liste225[0]].gruppe == "podest" and _podest225[0]["wert"].startswith("7 ")
+      and [z_["name"] for z_ in _podest225] == ["BESUCH", "WIRT"], "%s %s" % (_liste225, _podest225))
+_p225.verlassen()
+
+# Die Welt der Runde bleibt unberuehrt, die Szene oeffnet keinen Anschluss.
+_echt225 = netz.Gastgeber
+_auf225 = []
+netz.Gastgeber = lambda *a_, **kw_: (_auf225.append(a_), _echt225(*a_, **kw_))[1]
+_ab225 = _sq225.Abspieler(app, ["m_team", "s_salut"], None, saat=3)
+for i_ in range(240):
+    _ab225.schritt(K.FIXED_DT)
+    if i_ % 60 == 0:
+        _ab225.zeichnen(app.flaeche, 1.0)
+netz.Gastgeber = _echt225
+pruef("Eine Szene oeffnet keine Lobby und keinen Anschluss", not _auf225, str(_auf225))
+_erste225 = _ab225.kennung
+_ab225.ereignis(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_SPACE, mod=0, unicode=" ", scancode=0))
+for i_ in range(180):
+    _ab225.schritt(K.FIXED_DT)
+    if i_ % 60 == 0:
+        _ab225.zeichnen(app.flaeche, 1.0)
+pruef("Die Leertaste springt zur naechsten Szene", _erste225 == "m_team" and _ab225.kennung == "s_salut",
+      "%s -> %s" % (_erste225, _ab225.kennung))
+_ab225.abbrechen()
+
+# Funkbilder: Boss, Atomschlag und Ansagen - beim Gastgeber und beim Gast.
+_p225 = _paar225(modus="pve", wirt="aus", gast="aus")
+_w225, _g225 = _p225.w, _p225.g
+_w225._boss_setzen(1)
+_p225.laufen(0.6)
+pruef("Kommt ein Boss, zeigen ihn Gastgeber und Gast als Funkbild",
+      _w225._fb is not None and _g225._fb is not None and _w225._fb[0] == _g225._fb[0] == _w225.boss.art,
+      "%s %s" % (_w225._fb, _g225._fb))
+_p225.laufen(K.SEQUENZ["fenster"]["dauer"] + 0.3)
+pruef("... und es geht von selbst wieder weg", _w225._fb is None and _g225._fb is None)
+_w225.ansagen("LETZTE WELLE", 3.0, funkbild="letzte_welle")
+_p225.laufen(0.4)
+pruef("Eine Ansage mit Funkbild kommt auch beim Gast an",
+      _w225._fb is not None and _g225._fb is not None and _g225._fb[0] == "letzte_welle", str(_g225._fb))
+_g225.funkbild("atom"); _g225.funkbild("atom"); _g225.funkbild("koloss"); _g225.funkbild("mutter")
+pruef("Kommt viel auf einmal, warten hoechstens zwei, und keines doppelt",
+      [e_[0] for e_ in _g225._fb_warte] == ["atom", "koloss"], str(_g225._fb_warte))
+_p225.gast.app.opt["funkbilder"] = False
+_g225._fb, _g225._fb_warte = None, ()
+_g225.funkbild("koloss")
+pruef("FUNKBILDER AUS: keines", _g225._fb is None)
+_p225.verlassen()
+_zu225 = []
+for _k225, (_b225, _fa225, _wer225, _z225) in _st225.FUNKBILDER.items():
+    if len(_umbr225(_z225, K.SEQUENZ["fenster"]["breite"] - K.SEQUENZ["fenster"]["bild"] - 18)) > 4:
+        _zu225.append(_k225)
+pruef("Jeder Funkspruch passt in sein Fenster (hoechstens vier Zeilen)", not _zu225, str(_zu225))
+
+# KINO: alles zum Nachsehen, dazu die beiden Zeilen im Testmenue.
+from dustfront.kinoseite import KinoSeite as _KS225
+_kino225 = _KS225(app)
+app.schieben(_kino225)
+_alle225 = set()
+for _g_225 in list(_gr225) + ["funk"]:
+    _kino225.gruppe_waehlen(_g_225)
+    _alle225 |= {z_[0] for z_ in _kino225.szenen()}
+pruef("Im KINO steht jede Szene und jedes Funkbild", set(_szn225) | set(_st225.FUNKBILDER) <= _alle225,
+      str(sorted((set(_szn225) | set(_st225.FUNKBILDER)) - _alle225)[:5]))
+app.stapel.remove(_kino225)
+_kino225.verlassen()
+_tm225 = _TM87.Testmodus(app, karte="staubtal")
+app.schieben(_tm225)
+_opt225 = app.opt["funkbilder"]
+app.opt["funkbilder"] = True
+_tm225.menue_wirken("funk", 1, True)
+pruef("Testmenue: FUNKBILD ZEIGEN zeigt eines nach dem anderen",
+      _tm225._fb is not None and _tm225._fb[0] == list(_st225.FUNKBILDER)[0]
+      and any(z_[0] == "funk" and z_[2] != "KEINS" for z_ in _tm225._menue_zeilen()), str(_tm225._fb))
+_tm225.menue_wirken("kino", 1, True)
+pruef("... und KINO oeffnet die Seite mit allen Szenen", isinstance(app.oben, _KS225))
+app.werfen()
+app.opt["funkbilder"] = _opt225
+app.stapel.remove(_tm225)
+_tm225.verlassen()
+
 print()
 print("FEHLER:", fails or "keine")
 pygame.quit()

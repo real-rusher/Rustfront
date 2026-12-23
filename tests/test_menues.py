@@ -12,6 +12,7 @@ Aufruf, danach hilft Umbiegen nichts mehr.
 Ausgabe ist eine Liste von Pruefungen. Am Ende steht, was fehlt.
 """
 import os
+import random
 import shutil
 import sys
 import tempfile
@@ -160,14 +161,18 @@ opt.seite_wechseln(2)
 # Seit 0.34.79 stehen keine grauen NICHT-VERFUEGBAR-Zeilen mehr in den
 # Einstellungen (Menues aufgeraeumt). Auf keiner Seite.
 _platzhalter = []
-for _nr in (0, 1, 2, 4, 5):
+for _nr in (0, 1, 2, 4, 5, 6):
     opt.seite_wechseln(_nr)
     _platzhalter += [el.text for el in opt.elemente if isinstance(el, ui.Platzhalter)]
 pruef("Keine Seite der Einstellungen zeigt NICHT VERFUEGBAR", not _platzhalter,
       ", ".join(_platzhalter))
 opt.seite_wechseln(2)
-pruef("GRAFIK hat Roehrenbild und Intro des Hauptmenues",
-      {"menue_crt", "intro"} <= {el.name for el in opt.elemente})
+pruef("GRAFIK hat das Roehrenbild des Hauptmenues", "menue_crt" in {el.name for el in opt.elemente})
+opt.seite_wechseln(6)
+pruef("SPIEL hat Zwischensequenzen, Funkbilder und das Intro (seit 0.34.225 dort)",
+      {"zwischensequenzen", "funkbilder", "intro"} <= {el.name for el in opt.elemente},
+      str([el.name for el in opt.elemente]))
+opt.seite_wechseln(2)
 # Wie sich eine gesperrte Zeile verhaelt, gilt trotzdem weiter - der
 # Platzhalter selbst ist nicht weg (ui.Platzhalter).
 opt.elemente.append(ui.Platzhalter((40, 300, 200, 16), "PROBE", "probe_gesperrt"))
@@ -504,6 +509,93 @@ pruef("Hauptmenue: Spielen, Ausruestung, Konto, Einstellungen, Hilfe",
        "EINSTELLUNGEN", "HILFE & KINO", "BEENDEN"} <= set(_labels), str(_labels))
 pruef("Jeder Punkt hat eine Erklaerung",
       all(it.info for it in _hm.items if isinstance(it, RM.Action)))
+# ── Zwischensequenzen im Hauptmenue (seit 0.34.225) ───────────────────
+from dustfront import sequenz as _SQ
+_vor225 = {n_: app.opt[n_] for n_ in ("intro", "zwischensequenzen", "kino_gesehen", "bildrate", "fenstermodus")}
+_hk = RM.App(headless=True)
+_hk.boot_done = True
+_hk.goto("extras")
+_namen = [it.label for it in _hk.page.items if isinstance(it, RM.Action)]
+pruef("HILFE & KINO: Tasten, Kino, Mitwirkende, zurueck",
+      _namen == ["SO SPIELST DU", "KINO", "MITWIRKENDE", "ZURÜCK"], str(_namen))
+_hk.goto("controls")
+_hk.handle(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_ESCAPE, mod=0, unicode="", scancode=0))
+_eins = _hk.page.key
+_hk.handle(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_ESCAPE, mod=0, unicode="", scancode=0))
+pruef("Esc geht eine Seite zurueck, nicht gleich ins Hauptmenue", (_eins, _hk.page.key) == ("extras", "main"),
+      "%s, %s" % (_eins, _hk.page.key))
+_hk.goto("extras")
+_hk.page.items[1].activate(_hk)
+pruef("KINO fuehrt ins Kino des Spiels", _hk.result and _hk.result["action"] == "kino", str(_hk.result))
+
+
+def _leerlauf(wert, sek, seite="main", unruhe=False):
+    """Ein Hauptmenue, das `sek` Sekunden niemand anfasst: was es dann startet."""
+    h = RM.App(headless=True)
+    h.boot_done, h.pending, h.result = True, None, None
+    h.opt["zwischensequenzen"] = wert
+    h.goto(seite)
+    for i in range(int(sek * 4)):
+        if unruhe and i % 40 == 0:
+            h.handle(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_DOWN, mod=0, unicode="", scancode=0))
+        h.leerlauf_pruefen(0.25)
+    return (h.result or {}).get("action")
+
+
+_ll = K.SEQUENZ["leerlauf"]
+pruef("Ruehrt lange niemand das Hauptmenue an, laufen Postkarten",
+      _leerlauf("an", _ll - 2) is None and _leerlauf("an", _ll + 2) == "postkarten")
+pruef("... nicht, wenn jemand Tasten drueckt, auf anderen Seiten oder mit AUS",
+      _leerlauf("an", _ll + 20, unruhe=True) is None and _leerlauf("an", _ll + 2, "controls") is None
+      and _leerlauf("aus", _ll + 2) is None)
+app.opt["intro"], app.opt["zwischensequenzen"], app.opt["kino_gesehen"] = True, "an", ""
+_erst = RM.vorspann_noetig(app)
+_SQ.laden()
+_SQ.gesehen_merken(app.opt, ["vorspann"])
+_dann = RM.vorspann_noetig(app)
+app.opt["kino_gesehen"] = ""
+app.opt["zwischensequenzen"] = "aus"
+pruef("Der Vorspann kommt beim allerersten Start und dann nie wieder von selbst",
+      _erst and not _dann and not RM.vorspann_noetig(app))
+app.opt["zwischensequenzen"] = "an"
+_pk1 = _SQ.postkarten(app.opt, 3, random.Random(1))
+_SQ.gesehen_merken(app.opt, _pk1)
+_pk2 = _SQ.postkarten(app.opt, 3, random.Random(1))
+pruef("Postkarten: erst die, die man noch nicht kennt", len(_pk1) == 3 and not set(_pk1) & set(_pk2),
+      "%s %s" % (_pk1, _pk2))
+_kn = _SQ.Kino(app, _pk1, None, saat=2, taste_beendet=True)
+app.schieben(_kn)
+for _ in range(30):
+    _kn.schritt(K.FIXED_DT)
+    _kn.zeichnen(app.flaeche, 1.0)
+_kn.ereignis(pygame.event.Event(pygame.MOUSEMOTION, pos=(1, 1), rel=(2, 1), buttons=(0, 0, 0)))
+_noch = not _kn.abspieler.fertig
+_kn.ereignis(pygame.event.Event(pygame.MOUSEMOTION, pos=(40, 1), rel=(39, 1), buttons=(0, 0, 0)))
+for _ in range(240):
+    if app.oben is not _kn:
+        break
+    _kn.schritt(K.FIXED_DT)
+    _kn.zeichnen(app.flaeche, 1.0)
+pruef("... und die Maus bewegen reicht, um ins Menue zurueckzukommen", _noch and app.oben is not _kn)
+from dustfront.kinoseite import KinoSeite as _KS
+_ks = _KS(app)
+app.schieben(_ks)
+for _ in range(90):
+    _ks.schritt(K.FIXED_DT)
+    _ks.zeichnen(app.flaeche, 1.0)
+schirm(_ks, "menue_11_kino.png")
+_vorher225 = _ks.kennung
+_ks.taste(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RIGHT, mod=0, unicode="", scancode=0))
+_ks.taste(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_DOWN, mod=0, unicode="", scancode=0))
+_wahl225 = _ks.kennung
+_ks.taste(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RETURN, mod=0, unicode="", scancode=0))
+pruef("KINO: Pfeile waehlen, Enter spielt genau diese Szene ab",
+      _wahl225 != _vorher225 and isinstance(app.oben, _SQ.Kino) and app.oben.abspieler.liste[0] == _wahl225,
+      "%s -> %s" % (_vorher225, _wahl225))
+while app.oben is not szene and len(app.stapel) > 1:
+    app.werfen()
+for n_, w_ in _vor225.items():
+    app.opt[n_] = w_
 app.opt["menue_crt"] = False
 app.opt["intro"] = False
 app.opt["spielername"] = "KRAEHE"

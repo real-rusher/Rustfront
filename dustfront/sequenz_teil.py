@@ -416,7 +416,7 @@ class SequenzTeil:
         if self._fb is None:
             self._fb = eintrag
             self.app.klaenge.spielen("menue", 0.5)
-        elif self._fb[0] != kennung and len(self._fb_warte) < 2:
+        elif len(self._fb_warte) < 2 and kennung not in [self._fb[0]] + [e[0] for e in self._fb_warte]:
             self._fb_warte = tuple(self._fb_warte) + (eintrag,)
 
     def funkbild_schritt(self, dt: float) -> None:

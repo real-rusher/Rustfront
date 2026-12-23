@@ -6,7 +6,7 @@ Ausrüstung, Steuerung und Darstellung an.
 
 Geschrieben in Python mit pygame-ce. Schulprojekt, in Arbeit.
 
-**Aktuell: Version 0.34.224, PRE-ALPHA.** Was das heisst, steht weiter unten
+**Aktuell: Version 0.34.225, PRE-ALPHA.** Was das heisst, steht weiter unten
 unter [Versionsnummern](#versionsnummern).
 
 ## Mitwirkende
@@ -649,6 +649,7 @@ Das Spiel selbst liegt im Paket `dustfront/`:
 | `wesen_daten.py` | Spezies, Ziele und Aktionen aus `wesen/*.txt` lesen und prüfen |
 | `bot_goap.py` | Die Bots mit zielorientierter KI (Regel BOT-KI: GOAP) |
 | `gegner_goap.py` | Zombies und Bosse mit zielorientierter KI (Regel GEGNER-KI: GOAP) |
+| `sequenz*.py`, `kinoseite.py` | Zwischensequenzen, Funkbilder und die Seite KINO (docs/SEQUENZEN.md) |
 | `testmodus.py` | Der Testmodus: Beobachter, Ziffernblock, Spawner, Gottmodi (docs/TESTMODUS.md) |
 | `render.py` | Kamera, Tiefenwirkung, Schatten, Ziellinie, HUD |
 | `play.py` | Die Spielregel: Wellen, Tod, Neustart |
@@ -719,6 +720,7 @@ Daneben liegt `docs/`:
 | --- | --- |
 | `KARTE.md` | Der Weltenplan: Kontinent, Orte, Wandler, Front, Meilensteine |
 | `MEHRSPIELER.md` | Der LAN-Mehrspieler vollständig: Aufbau, Protokoll, alle sechs Spielarten, jede Zahl, jeder aufgetretene Fehler, Bauanleitung zum Wiedereinbau |
+| `SEQUENZEN.md` | Zwischensequenzen, Funkbilder und KINO: wann was laeuft, eine neue Szene schreiben, was davon ueber das Netz geht |
 | `KONTO.md` | Konto, Statistik und Loadouts: warum Supabase, warum die Zahlen nicht auseinanderlaufen können, und wie man es in zehn Minuten aufsetzt |
 | `KOSMETIK.md` | Der Demo-Shop (kein echtes Geld): was er ist, wo was steht, neue Waren; dazu der alte Entwurf mit Kisten und Siegtafel |
 
@@ -891,6 +893,7 @@ Die Phase hängt nur davon ab, wie weit das Spiel ist, nicht von der Nummer.
 
 | Version | Was dazukam |
 | --- | --- |
+| 0.34.225 | **74 Zwischensequenzen**, alle mit den Figuren, Fahrzeugen und Karten des Spiels gespielt: ein Vorspann beim ersten Start, eine Szene je Spielart und je Karte **vor der Runde** (bei allen dieselbe), sieben Siege, sechs Niederlagen, zwei Unentschieden und drei Podeste **danach** (jeder sieht die, die zu ihm passt; auf dem Podest stehen die drei Besten mit Figur, Waffe, Titel und Auftritt), dreizehn Ereignisse und siebzehn Postkarten aus dem Lager, die im Hauptmenue nach 75 s Ruhe laufen. **Leertaste ueberspringt immer**; haben alle uebersprungen, geht es sofort los, laenger als 16 s wartet niemand. Mitten im Gefecht dazu **Funkbilder**: ein kleines Fenster rechts (Boss, Atomschlag, letzte Welle, Tragschrauber, Kolonne, der Letzte, der noch steht), das nichts anhaelt. Alles zum Nachsehen im **KINO** (Hauptmenue HILFE & KINO, Pausenmenue, `--kino`). Neuer Reiter SPIEL in den Einstellungen: ZWISCHENSEQUENZEN AN / NUR NEUE / AUS, FUNKBILDER; OBERE EBENEN und INTRO sind dorthin umgezogen. Im Hauptmenue ist SO SPIELST DU jetzt unter HILFE & KINO, Esc geht dort eine Seite zurueck. Lange Pausenmenues ruecken zusammen (beim Gastgeber in der Lobby lag der letzte Eintrag auf den Tastenhinweisen). **Netz/Gefecht: ja** - neues Feld `au`, neue Meldungen `auftakt` und `szene`, Ansagen mit viertem Feld. Gastgeber und Gast brauchen 0.34.225. Karten: unveraendert. Beschrieben in `docs/SEQUENZEN.md`. |
 | 0.34.224 | **Der Demo-Shop.** Im Hauptmenue SHOP (DEMO) und in beiden Pausenmenues: ein Shop wie in Spielen mit echtem Geld - Guthaben in Dollar, Aufladen, Bestelluebersicht, Kasse -, aber **ohne Bezahlung**: kein Feld fuer eine Karte oder ein Konto, keine Verbindung nach draussen, der Hinweis steht auf jeder Seite, und an der Kasse ist Schluss. Verkauft wird **nur Aussehen**: 16 neue Figuren, 8 Leuchtspuren, 8 Lacke fuer die Hoellenkapsel, 8 Auftritte fuer das Podest, 12 Titel, 6 Pakete - alles mit bewegter Vorschau, nichts wird ausgelost, nichts laeuft ab. Gekauftes liegt unter BESITZ, wird dort (oder in der AUSRÜSTUNG) angelegt und wandert mit dem Konto. DEMO ZURÜCKSETZEN stellt alles auf Anfang. Der Gast sieht hinter Geschossen jetzt auch die Leuchtspur-Linie, vorher nur den Kopf der Kugel. **Betrifft das Netz:** neues Feld `zi` (was man angelegt hat). Beschrieben in `docs/KOSMETIK.md` |
 | 0.34.223 | **0.34.220 bis 0.34.222 nachgeprueft und berichtigt.** **Monster** treffen ein Fahrzeug jetzt von allen Seiten (vorher vor und hinter dem Panzer nie) und jagen niemanden, der im Heli fliegt. **Abpraller** an Mauer und Fels nur noch bei flachen Treffern bis 22 Grad, dort gut jeder zweite, und in die richtige Richtung (vorher auch bei 60 Grad, wie an einem runden Fass). **Feuer**: der Feuerschutz zaehlt einmal statt doppelt, wer gerade eingestiegen ist, faengt kein Feuer, nach dem Wiedereinstieg brennt niemand weiter. **Atomschlag** ist in UEBERFALL gesperrt (einer zerstoerte 12 von 16 Fahrzeugen); seine Ansage bleibt stehen, die Rueckzaehlung kommt fuer die letzten 9 s; der Blitz folgt der Einstellung BLENDUNG. **Nachschub-Tafel** passt wieder ins Bild. **Musik** spielt auch im Hauptmenue, ueberlebt volle Gefechte (Klaenge nahmen ihr die Kanaele weg) und setzt nach einer Runde wieder ein. **Fahrzeugkonsole**: die Tempoleiste zeigt bei jeder Bildrate dasselbe, in der Luft steht LANDEN statt RAUS. **Kapseln**: die Hoellenkapsel dreht sich weich (6 statt 18 Grad), mehrere Truppenkapseln zugleich kosten weniger (Glut vorgebaut, zusammen hoechstens zwei neue Bilder je Bild), und Pythons Speicherbereinigung haelt das Gefecht nicht mehr an (gemessen 44 ms). Vier Truppenkapseln zugleich: im Mittel 18 -> 12 ms je Bild. **Netz/Gefecht: ja** - Gastgeber und Gast brauchen beide 0.34.223. |
 | 0.34.222 | **Hoellenkapsel-Lag behoben** (Liste "Neue Sachen"). Jedes neue Bild der fallenden Kapsel kostet Zeit (nachgemessen in 0.34.223: im Mittel 2, hoechstens 7 ms; hier standen faelschlich 30 bis 60 ms), und weil sie sich im Fall dreht, baute jede Kapsel rund 15 davon - mit mehreren Kapseln ruckelte das Bild; beim Einschlag kamen fuenf Groessen fuers Nachfedern und die vier Viertel beim Aufsprengen dazu. Jetzt: 18-Grad-Stufen statt 6, hoechstens ein neues Bild je Bild (sonst das naechste fertige), Nachfedern als Versatz statt Groesse, und alle Bilder baut ein Faden beim Start des Spiels. Nachgemessen: langsamstes Bild im eigenen Fall 15,5 statt 19,5 ms. Netz/Gefecht: nein (nur Zeichnen). |

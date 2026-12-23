@@ -3,7 +3,7 @@ DUSTFRONT - Auftritte fuer das Podest (seit 0.34.224)
 =====================================================
 
 Was um eine Figur herum passiert, wenn sie nach der Runde auf dem Podest steht
-(sequenz_buehne.py) - und in der Vorschau des Demo-Shops (ladenseite.py).
+(sequenz_ende.py) - und in der Vorschau des Demo-Shops (ladenseite.py).
 
 Jeder Auftritt ist eine reine Funktion der Zeit: kein Zustand, kein Schritt,
 bei allen Mitspielern dasselbe Bild. `t` in Sekunden, `mitte` der Punkt, auf

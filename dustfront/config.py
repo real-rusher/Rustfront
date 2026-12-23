@@ -8418,7 +8418,7 @@ LADEN = dict(
         kupferkessel=dict(grund=(178, 106, 60), zweit=(214, 150, 96), muster="ringe"),
         eiszeit=dict(grund=(164, 206, 220), zweit=(236, 250, 255), muster="flammen"),
     ),
-    # Der Auftritt auf dem Podest nach der Runde (sequenz_buehne.py).
+    # Der Auftritt auf dem Podest nach der Runde (sequenz_ende.py).
     auftritte=("konfetti", "feuerwerk", "funkenfontaene", "rauchzeichen", "blitzlicht",
                "goldschauer", "huehnerparade", "seifenblasen"),
     waren=dict(

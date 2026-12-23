@@ -73,6 +73,7 @@ from .fahrzeug import Buggy
 from .font import SCHRIFT
 from .goap import erfuellt as goap_erfuellt
 from .mehrspieler import Gefecht, Kaempfer, KampfBeute, KampfGegner
+from .sequenz_teil import FUNKBILDER
 
 
 def verfuegbar() -> bool:
@@ -778,6 +779,7 @@ class Testmodus(Gefecht):
     ki_stopp = False
     LAGE_IMMER = True
     sequenzen_moeglich = False      # hier laufen Szenen nur aus dem KINO (Testmenue)
+    funk_probe = -1                 # welches Funkbild die Zeile im Testmenue zuletzt zeigte
 
     def __init__(self, app, karte: str = "staubtal", zustand: dict | None = None) -> None:
         z = dict(zustand or {})
@@ -2484,7 +2486,7 @@ class Testmodus(Gefecht):
     MENUE_BEREICHE = (
         ("SPIEL", ("karte", "match", "match_bots", "neu", "respawn", "wieder", "heilen", "einstellungen", "hauptmenue")),
         ("ZEIT / ANSICHT", ("zeit", "faktor", "lauftempo", "flug", "info", "sauber", "runde", "karte_alles",
-                            "nebel", "fernglas", "wasser", "ruecken", "laden", "bildrate", "blend", "ruckeln")),
+                            "nebel", "fernglas", "wasser", "ruecken", "laden", "kino", "funk", "bildrate", "blend", "ruckeln")),
         ("GOTT", ("gott:",)),
         ("KI DER BOTS", ("ki", "ki_daten", "erzwingen", "innen", "verwundete", "sprint", "denktakt", "fliehen",
                          "uebermut", "vielfalt", "panzerjaeger", "vorstoss", "armee_modus")),
@@ -2805,6 +2807,9 @@ class Testmodus(Gefecht):
             ("ruecken", "SKINS: RÜCKEN", RUECKEN_PROBEN[self.ruecken_probe]),
             # Seit 0.34.224: Leuchtspur und Kapsellack aus dem Demo-Shop an allen Figuren.
             ("laden", "SHOP-WARE AN ALLEN FIGUREN", LADEN_PROBEN[self.laden_probe][0]),
+            # Seit 0.34.225: alle Zwischensequenzen, und die Funkbilder mitten in der Welt.
+            ("kino", "KINO: ALLE ZWISCHENSEQUENZEN", "ENTER"),
+            ("funk", "FUNKBILD ZEIGEN (ENTER: NÄCHSTES)", self._funk_probe_text()),
             ("fliehen", "BOTS FLIEHEN IN PANIK", "AN - WIE KAMPAGNE" if self.bot_fliehen else "AUS - WIE IN RUNDEN"),
             ("uebermut", "BOTS ÜBERMÜTIG", "AN - WIE KAMPAGNE" if self.bot_uebermut else "AUS - WIE IN RUNDEN"),
             ("vielfalt", "BOTS: VIELE WAFFEN", "AN - WIE IN RUNDEN" if self.bots_vielfalt else "AUS - DIE FÜNF"),
@@ -3177,6 +3182,15 @@ class Testmodus(Gefecht):
             self.laden_probe = (self.laden_probe + 1) % len(LADEN_PROBEN)
             for k in self.kaempfer.values():
                 self._laden_probe_an(k)
+        elif schluessel == "kino" and ausloesen:
+            from .kinoseite import KinoSeite
+            self.menue_offen = False
+            self.app.schieben(KinoSeite(self.app))
+        elif schluessel == "funk":
+            arten = list(FUNKBILDER)
+            self.funk_probe = (self.funk_probe + schritt) % len(arten)
+            self._fb, self._fb_warte = None, ()
+            self.funkbild(arten[self.funk_probe])
         elif schluessel == "fliehen":
             self.bot_fliehen = not self.bot_fliehen
         elif schluessel == "uebermut":
@@ -3204,6 +3218,13 @@ class Testmodus(Gefecht):
             self.app.schieben(Einstellungen(self.app))
         elif schluessel == "hauptmenue" and ausloesen:
             self.app.laeuft = False
+
+    def _funk_probe_text(self) -> str:
+        if self.funk_probe < 0:
+            return "KEINS"
+        from .kinoseite import FUNK_NAMEN
+        art = list(FUNKBILDER)[self.funk_probe]
+        return FUNK_NAMEN.get(art) or FUNKBILDER[art][2]
 
     def _match_text(self) -> str:
         wahl = self._match_wahl if self._match_wahl in match_arten() else ""

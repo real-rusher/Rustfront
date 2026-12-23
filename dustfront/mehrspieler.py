@@ -8184,6 +8184,10 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                           else "NICHT ANGEMELDET"))
         eintraege.append(("kosmetik", "KOSMETIK", "BLENDGRANATE: TON UND BILD"))
         eintraege.append(("shop", "SHOP", "DEMO"))
+        if self.in_lobby:
+            # Nur in der Lobby: mitten in der Runde saehe man sonst Szenen,
+            # waehrend die eigene Figur draussen steht.
+            eintraege.append(("kino", "KINO", ""))
         eintraege.append(("einstellungen", "EINSTELLUNGEN", ""))
         if self.in_lobby:
             # Von Lobby zu Lobby (seit 0.32): beitreten geht aus jeder
@@ -8401,7 +8405,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
     # gefaehrlich: ein Druck daneben haette das Gefecht beendet.
     TATEN = ("weiter", "raus", "teams", "neu", "ausruestung", "konto", "kosmetik",
              "planen", "starten", "starten_kos", "lobby", "suchen",
-             "beenden", "einstellungen", "code", "respawn", "shop")
+             "beenden", "einstellungen", "code", "respawn", "shop", "kino")
 
     def _menue_wirken(self, schluessel: str, vor: bool, waehlen: bool) -> None:
         if schluessel in self.TATEN and not waehlen:
@@ -8451,6 +8455,12 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             from .ladenseite import Shop
             self._menue_zu()
             self.app.schieben(Shop(self.app))
+            return
+        if schluessel == "kino":
+            # Alle Zwischensequenzen (seit 0.34.225); die Lobby laeuft darunter weiter.
+            from .kinoseite import KinoSeite
+            self._menue_zu()
+            self.app.schieben(KinoSeite(self.app))
             return
         if schluessel == "kosmetik":
             # Seit 0.34.135 im Spiel (gewuenscht); das Gefecht laeuft darunter
@@ -10477,6 +10487,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         "konto": "ANMELDEN, ABMELDEN, DEINE ZAHLEN.",
         "kosmetik": "TON UND BILD DEINER BLENDGRANATE BEARBEITEN.",
         "shop": "FIGUREN, LEUCHTSPUREN, KAPSELN UND MEHR. EINE DEMO: KEIN ECHTES GELD.",
+        "kino": "ALLE ZWISCHENSEQUENZEN ZUM ANSEHEN. DIE LOBBY LÄUFT WEITER.",
         "einstellungen": "BILD, TON, STEUERUNG, BARRIEREFREIHEIT, NETZ.",
         "code": "KOPIERT DEN CODE. WER IHN UNTER MITSPIELEN EINGIBT, KOMMT REIN.",
         "suchen": "LOBBYS IM SELBEN NETZ - ANKLICKEN UND UMSTEIGEN.",
@@ -10488,9 +10499,13 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
 
     def _menue_flaechen(self) -> list:
         """Wo die Eintraege stehen - fuer das Bild und fuer die Maus."""
-        return [pygame.Rect(16, self.MENUE_OBEN + i * self.MENUE_ZEILE,
-                            self.MENUE_SPALTE - 30, 19)
-                for i in range(len(self._menue_baut()))]
+        n = len(self._menue_baut())
+        # Viele Eintraege ruecken zusammen (seit 0.34.225): beim Gastgeber in der
+        # Lobby stand SPIEL BEENDEN sonst auf den Tastenhinweisen am unteren Rand.
+        schritt = min(self.MENUE_ZEILE, (K.GAME_H - 34 - self.MENUE_OBEN) // max(1, n))
+        return [pygame.Rect(16, self.MENUE_OBEN + i * schritt,
+                            self.MENUE_SPALTE - 30, min(19, schritt - 1))
+                for i in range(n)]
 
     def _teams_flaechen(self) -> list:
         """Je Zeile des Team-Managers ihr Rechteck. Bot-Zeilen und Spieler

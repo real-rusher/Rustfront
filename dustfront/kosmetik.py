@@ -27,7 +27,8 @@ Was noch fehlt und bewusst fehlt:
 * Wo er liegt. Das Konto kann es (Profil, Fassungszaehler, siehe
   docs/KONTO.md), aber solange es nichts zu speichern gibt, wird nichts
   gespeichert.
-* Handel, Preise, alles in der Richtung. Steht nicht zur Debatte.
+* Handel und echtes Geld. Steht nicht zur Debatte (Preise gibt es nur in der
+  Demo ohne Bezahlung, laden.py).
 """
 
 from __future__ import annotations
