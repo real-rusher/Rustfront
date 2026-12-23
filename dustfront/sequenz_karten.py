@@ -12,7 +12,7 @@ from . import config as K
 from .sequenz import V, szene
 
 ABEND = (255, 206, 160)
-NACHT = (92, 108, 150)
+NACHT = (146, 160, 202)
 MORGEN = (255, 226, 196)
 KALT = (206, 222, 244)
 

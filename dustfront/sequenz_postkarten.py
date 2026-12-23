@@ -18,7 +18,7 @@ from .sequenz import V, szene
 from .sequenz_ende import _lagerfeuer
 
 ABEND = (255, 206, 160)
-NACHT = (92, 108, 150)
+NACHT = (146, 160, 202)
 MORGEN = (255, 226, 196)
 KALT = (206, 222, 244)
 

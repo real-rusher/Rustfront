@@ -22,8 +22,8 @@ from .font import SCHRIFT
 from .sequenz import V, szene
 
 ABEND = (255, 206, 160)
-NACHT = (92, 108, 150)
-GRAU = (150, 156, 170)
+NACHT = (146, 160, 202)
+GRAU = (184, 188, 198)
 SCHEIN = (255, 236, 200)
 
 

@@ -20,7 +20,7 @@ from .font import SCHRIFT
 from .sequenz import V, szene
 
 ABEND = (255, 206, 160)
-NACHT = (92, 108, 150)
+NACHT = (146, 160, 202)
 MORGEN = (255, 226, 196)
 KALT = (206, 222, 244)
 
@@ -80,12 +80,16 @@ def _vorspann(r):
     p.haelt = False
     r.explosion(f(12, 5), 90)
     r.beben(4)
-    a.haelt = b.haelt = True
+    a.haelt = True
     a.schau(p), b.schau(p)
-    r.fahrt(f(15, 5), 2.5, 1.25)
-    yield 1.6
+    r.fahrt(f(16, 5.5), 2.5, 1.25)
+    yield 1.3
+    # Die Sanitaeterin hat noch etwas dabei: man sieht die Rakete fliegen.
+    r.zeitlupe(0.4)
+    treffer = []
+    r.rakete(b.pos, p.pos, 0.75, hoch=16, wucht=1.2, danach=lambda: (p.zerstoeren(), treffer.append(1)))
+    yield from r.bis(lambda: treffer, 3.0)
     r.zeitlupe(0.25)
-    p.zerstoeren()
     r.beben(5)
     yield 2.0
     r.zeitlupe(1.0)
@@ -107,8 +111,8 @@ def _vorspann(r):
     r.auf(0.3)
     r.fahrt(g(12, 7), 7.0, 1.5)
     yield 2.6
-    for i in range(3):
-        r.nach(0.4 + i * 0.5, lambda i=i: (r.explosion(g(18 + i, 3 + 4 * i), 80), r.beben(2)))
+    for i in range(5):
+        r.nach(i * 0.45, lambda i=i: r.rakete(g(4 + i, -9), g(17 + 1.2 * i, 1.5 + (i * 5) % 11), 1.3, hoch=130))
     r.titel("DUSTFRONT", "SCHROTT, STAUB UND SCHLECHTE ENTSCHEIDUNGEN", 5.0, K.C_AMBER)
     yield 4.6
     r.zu(0.6)
@@ -133,8 +137,8 @@ def _pvp(r):
         k.pendel = 26
     huhn = r.tier("huhn", m - V(150, -30))
     huhn.gehe(m + V(-14, 4), m + V(20, -6), tempo=44)
-    r.kamera(m, 0.95)
-    r.fahrt(m, 5.5, 0.62)
+    r.kamera(m, 1.1)
+    r.fahrt(m, 5.5, 0.86)
     yield 2.0
     r.blase(leute[1], "...")
     yield 1.6
@@ -146,7 +150,7 @@ def _pvp(r):
         k.pendel = 0
         k.schau(leute[(i + 3) % 6]).haelt = True
     huhn.gehe(m + V(10, 260), tempo=190)
-    r.fahrt(m, 0.4, 0.9)
+    r.fahrt(m, 0.4, 1.05)
     r.beben(3)
     yield 1.1
     r.titel("PVP", "JEDER GEGEN JEDEN. AUCH DU.", 2.4)
@@ -165,7 +169,7 @@ def _pve(r):
     for i, k in enumerate(leute):
         k.schau(m + (k.pos - m) * 10)
         k.pendel = 20
-    r.lichter = [(k, 230, (255, 240, 206), 52) for k in leute] + [(m, 60, (190, 180, 160), 0)]
+    r.lichter = [(k, 330, (255, 244, 214), 64) for k in leute] + [(m, 120, (230, 214, 186), 0)]
     r.kamera(m, 0.55)
     r.ort("IRGENDWO DRAUSSEN", "ES IST ZU STILL")
     r.fahrt(m, 4.0, 0.9)
@@ -275,9 +279,7 @@ def _versus(r):
     r.ton, r.wetter = ABEND, "staub"
     a = r.figur(m - V(210, 0), 0, "nomad", "revolver", 0)
     b = r.figur(m + V(210, 0), 1, "wolf", "revolver", 180)
-    ballen = r.ding("gestruepp", m + V(160, -70), 0, 7)
-    ballen.dreh, ballen.huepft = -260, 5
-    ballen.gehe(m + V(-260, 60), tempo=70)
+    r.steppenlaeufer(m + V(330, -70), m + V(-420, 70), 95)
     r.kamera(m - V(170, 0), 0.5)
     r.ort("KURZ VOR ZWÖLF", "NIEMAND HAT ES EILIG")
     yield 1.8
@@ -346,23 +348,45 @@ def _schlacht(r):
         w.fahre(f(26, y), hoechst=85)
     leute = r.trupp([f(3 + (i % 3), 3.6 + 0.9 * i) for i in range(7)], 0)
     for i, k in enumerate(leute):
-        k.gehe(f(27, 3.6 + 0.9 * i), gang=0.7)
+        k.gehe(f(15, 3.6 + 0.9 * i), gang=0.7)
+    # Die andere Seite: Blau wartet rechts, hinter Sandsaecken.
+    f.bauen(K.SANDSACK, *[(23, y) for y in (3, 4, 5, 8, 9, 10)])
+    gegen = [r.wagen("panzer", f(27, 2.4), 180, 1), r.wagen("jagdpanzer", f(28, 7), 180, 1),
+             r.wagen("panzerwagen", f(27, 11.6), 180, 1)]
+    blau = r.trupp([f(24.3, 3 + 0.95 * i) for i in range(8)], 1, blick=180)
+    for k in blau:
+        k.schau(f(8, 6.5))
     r.kamera(f(2, 6), 0.8)
     r.ort("FRONTABSCHNITT", "VERSTÄRKUNG IST UNTERWEGS. SIE SIND ES.")
-    r.fahrt(f(8, 6.5), 3.6, 1.0)
-    yield 3.4
-    for i in range(7):
-        r.nach(0.35 * i, lambda i=i: (r.explosion(f(11 + (i * 5) % 9, 1 + (i * 4) % 12), 70 + 8 * (i % 3)),
-                                      r.beben(2)))
-    r.fahrt(f(14, 7), 3.0, 1.5)
+    r.fahrt(f(8, 6.5), 3.0, 1.0)
+    yield 2.8
+    r.schriften = []
+    r.kamera(f(27, 6.5), 0.85)
+    r.fahrt(f(25, 6.5), 1.8, 0.9)
+    r.blase(blau[3], "!", 1.0)
+    yield 1.5
+    # Beide Seiten im Bild. Panzer und Leute schiessen wirklich aufeinander,
+    # dazu faellt Raketenfeuer dazwischen.
+    r.kamera(f(15, 6.8), 1.5)
+    r.fahrt(f(16, 6.8), 5.0, 1.65)
+    for w, z in zip(kolonne[:3], gegen):
+        w.schau(z).haelt = True
+    for w, z in zip(gegen, kolonne):
+        w.schau(z).haelt = True
+    for i, k in enumerate(leute):
+        k.schau(blau[i]).haelt = True
+    for i, k in enumerate(blau):
+        k.schau(leute[i % len(leute)]).haelt = True
+    for i in range(8):
+        von, nach = (f(-6, -12), f(20 + (i * 3) % 8, 1.5 + (i * 5) % 11)) if i % 2 else \
+            (f(36, -12), f(4 + (i * 5) % 11, 1.5 + (i * 7) % 11))
+        r.nach(0.35 * i, lambda von=von, nach=nach: r.rakete(von, nach, 1.4, hoch=170, wucht=0.9))
     yield 1.2
     heli = r.wagen("kampfheli", f(-6, 4), 0, 0)
     heli.b.luft = True
     heli.b.hoehe = 90.0
     heli.fahre(f(40, 6), hoechst=400)
-    for k in leute:
-        k.haelt = True
-    yield 2.0
+    yield 1.6
     r.sprich("FUNK", "An alle: vorwärts. An den Rest: auch vorwärts.")
     yield 2.0
     r.titel("SCHLACHT", "PUNKTE EINNEHMEN, NACHSCHUB RUFEN, FRONT VERSCHIEBEN", 3.2)
@@ -407,19 +431,36 @@ def _stellung(r):
     yield 2.8
 
 
+def _fackeln(r, orte, sek: float) -> None:
+    """Signalfackeln am Boden: Glut, Funken und je eine schmale Rauchfahne."""
+    def glut(ziel, regie):
+        kam = regie.b.kamera
+        g = 1.0 / max(0.4, kam.zoom)
+        for i, p in enumerate(orte):
+            q = kam.zu_bild(V(p))
+            an = 0.75 + 0.25 * math.sin(regie.t * 27 + i * 2)
+            pygame.draw.circle(ziel, (int(255 * an), int(90 * an), int(60 * an)), q, max(2, int(3 * g)))
+            pygame.draw.circle(ziel, (255, 232, 200), q, max(1, int(1.4 * g)))
+    r.malen.append(glut)
+    for p in orte:
+        r.qualm(p, sek, "staub", dichte=6.0, gross=6.0, hoch=3.0, glut=True)
+
+
 @szene("m_evakuierung", "spielart", "DER LETZTE FLUG", "EVAKUIERUNG: Der Pilot wartet nicht gern.",
        karte="", dauer=10.5, fuer="evakuierung")
 def _evakuierung(r):
     f = r.feld(20, 12).kulisse()
     m = f.mitte
     r.ton = NACHT
-    r.rauch(m)
-    leute = r.trupp([m + V(-70, 40), m + V(-60, -44), m + V(76, 10)], 0, ("sanitaeter", "nomad", "funker"),
+    # Vier Signalfackeln, von jeder eine duenne Rauchfahne.
+    fackeln = [m + V(x, y) for x, y in ((-64, -52), (64, -52), (-64, 52), (64, 52))]
+    _fackeln(r, fackeln, 11.0)
+    leute = r.trupp([m + V(-104, 40), m + V(-96, -44), m + V(106, 10)], 0, ("sanitaeter", "nomad", "funker"),
                     ("mp", "sturm", "schrot"))
     for k in leute:
         k.schau(k.pos + (k.pos - m) * 3)
         k.pendel = 30
-    r.lichter = [(k, 200, (255, 236, 200), 48) for k in leute] + [(m, 210, (255, 120, 90), 0)]
+    r.lichter = [(k, 260, (255, 240, 206), 56) for k in leute] + [(p, 150, (255, 130, 100), 0) for p in fackeln]
     r.kamera(m, 0.7)
     r.sprich("FUNK", "Landezone ist markiert. Wo bleibt der Heli?")
     r.fahrt(m, 4.0, 1.0)
@@ -427,7 +468,8 @@ def _evakuierung(r):
     heli = r.wagen("kampfheli", m + V(-420, -150), 20, 0)
     heli.b.luft = True
     heli.b.hoehe = 90.0
-    heli.fahre(m + V(0, -10), hoechst=260)
+    heli.fahre(m, hoechst=260)
+    r.lichter.append((heli, 190, (240, 246, 255), 0))
     yield 0.6
     r.sprich("PILOT", "Zwei Minuten. Wer dann nicht drin ist, läuft.")
     horde = [r.zombie(("renner", "laeufer", "laeufer")[i % 3], p) for i, p in enumerate(ring(m, 16, 330, 10))]
@@ -440,10 +482,25 @@ def _evakuierung(r):
             if leben:
                 k.schau(min(leben, key=lambda z: z.pos.distance_to(k.pos)))
         yield 0.4
-    r.titel("EVAKUIERUNG", "RELAIS HOCHFAHREN, HELI RUFEN, EINSTEIGEN", 3.2)
-    for k in leute:
-        k.gehe(m + (k.pos - m) * 0.4)
-    yield 3.2
+    # Er setzt auf, alle steigen ein, er hebt ab.
+    heli.halt()
+    yield 0.5
+    m = V(heli.pos)
+    r.ueber(1.3, lambda h: setattr(heli.b, "hoehe", h), heli.b.hoehe, 0.0)
+    yield 1.3
+    heli.b.luft = False
+    r.staub(m, 60)
+    for i, k in enumerate(leute):
+        k.ruhe().gehe(m + (k.pos - m) * 0.12)
+        r.nach(1.1 + 0.25 * i, k.ab)
+    r.titel("EVAKUIERUNG", "RELAIS HOCHFAHREN, HELI RUFEN, EINSTEIGEN", 3.4)
+    yield 1.7
+    heli.b.luft = True
+    r.ueber(1.2, lambda h: setattr(heli.b, "hoehe", h), 0.0, 90.0)
+    r.fahrt(m, 1.6, 1.25)
+    yield 0.6
+    heli.fahre(m + V(900, -260), hoechst=300)
+    yield 1.6
 
 
 @szene("m_mechkoenig", "spielart", "ES GIBT NUR EINEN", "MECHKÖNIG: Ein Mech, viele Interessenten.",
@@ -489,10 +546,10 @@ def _mechkoenig(r):
 @szene("m_konvoi", "spielart", "BITTE NICHT ÜBERHOLEN", "KONVOI: Die Fracht kommt an. So der Plan.",
        karte="", dauer=11.5, fuer="konvoi")
 def _konvoi(r):
-    f = r.feld(30, 9).kulisse()
-    wagen = [r.wagen(a, f(x, 4), 0, 0) for a, x in (("panzerwagen", 9), ("trosswagen", 5), ("trosswagen", 1))]
-    for w in wagen:
-        w.fahre(f(40, 4), hoechst=62)
+    f = r.feld(34, 9).kulisse()
+    wagen = [r.wagen(a, f(x, 4), 0, 0) for a, x in (("panzerwagen", 12), ("trosswagen", 6.3), ("trosswagen", 0.6))]
+    for w, h in zip(wagen, (62, 60, 58)):
+        w.fahre(f(46, 4), hoechst=h)
     neben = r.trupp([f(4, 2), f(7, 6.2), f(2, 6.2), f(9, 2)], 0, ("gefreiter", "funker", "nomad", "sanitaeter"))
     for k in neben:
         k.gehe(k.pos + V(1200, 0), gang=0.62)
@@ -505,8 +562,10 @@ def _konvoi(r):
     yield 1.9
     r.sprich("FUNK", "Nein.")
     yield 1.2
-    r.explosion(wagen[0].pos + V(150, -20), 85)
-    r.beben(3)
+    # Aus dem Hinterhalt: die Rakete kommt von oben rechts, knapp vorbei.
+    r.rakete(wagen[0].pos + V(330, -250), wagen[0].pos + V(96, -34), 0.75, hoch=20, wucht=0.9)
+    r.fahrt(None, 0.8, 1.05)
+    yield 0.75
     r.blase(neben[0], "!")
     for w in wagen:
         w.halt()
@@ -564,8 +623,12 @@ def _sturmlandung(r):
     f = r.feld(24, 13).kulisse()
     r.kamera(f(12, 6), 1.3)
     r.auf(0.25)
-    for i, (x, y) in enumerate(((5, 3), (9, 9), (13, 4), (17, 8), (20, 3), (7, 6))):
-        r.nach(0.35 * i, lambda x=x, y=y: r.kapsel(f(x, y), 0))
+    # Die ersten sind im ersten Bild schon unterwegs.
+    for x, y in ((9, 9), (13, 4)):
+        r.kapsel(f(x, y), 0)
+    r.vorspulen(0.9)
+    for i, (x, y) in enumerate(((5, 3), (17, 8), (20, 3), (7, 6))):
+        r.nach(0.3 * i, lambda x=x, y=y: r.kapsel(f(x, y), 0))
     r.fahrt(f(12, 6), 4.5, 1.0)
     yield 3.4
     r.beben(3)
@@ -587,26 +650,33 @@ def _ueberfall(r):
     for k in lauer:
         k.schau(f(14, 3))
     arten = ("krad", "panzerwagen", "trosswagen", "funkwagen", "werfer", "panzer")
-    zug = [r.wagen(a, f(-4 * i + 2, 3.5), 0, 1) for i, a in enumerate(arten)]
+    zug = [r.wagen(a, f(-4 * i + 7, 3.5), 0, 1) for i, a in enumerate(arten)]
     for w in zug:
         w.fahre(f(60, 3.5), hoechst=64)
-    begleiter = r.trupp([f(-4 * i + 3, 5.4) for i in range(5)] + [f(-4 * i, 1.4) for i in range(4)], 1)
+    begleiter = r.trupp([f(-4 * i + 8, 5.4) for i in range(5)] + [f(-4 * i + 5, 1.4) for i in range(4)], 1)
     for k in begleiter:
         k.gehe(k.pos + V(1500, 0), gang=0.6)
         k.pendel = 16
-    r.kamera(f(16, 10), 0.6)
+    r.kamera(f(16, 9.4), 0.65)
     r.ort("HEERSTRASSE, KILOMETER 31", "SIE SIND PÜNKTLICH")
     r.sprich("FUNK", "Keiner schießt, bevor ich es sage.")
-    yield 3.0
-    r.fahrt(f(14, 5), 3.5, 1.05)
-    yield 3.0
+    yield 1.8
+    r.fahrt(f(14, 6.6), 3.0, 1.2)
+    yield 2.6
     r.sprich("FUNK", "Noch nicht.")
     yield 1.4
     r.sprich("FUNK", "Noch ni...")
-    yield 0.9
-    r.explosion(zug[0].pos, 95)
-    zug[0].zerstoeren()
+    yield 0.8
+    # Einer konnte nicht warten: die Rakete fliegt sichtbar von der Lauer zum Krad.
+    r.blase(lauer[1], "UPS", 0.9)
+    getroffen = []
+    r.zeitlupe(0.55)
+    r.rakete(lauer[1].pos, zug[0].pos + V(26, 0), 0.62, hoch=10, wucht=1.1,
+             danach=lambda: (zug[0].zerstoeren(), getroffen.append(1)))
+    yield from r.bis(lambda: getroffen, 2.0)
+    r.zeitlupe(1.0)
     r.beben(5)
+    r.rakete(lauer[0].pos, zug[1].pos, 0.8, hoch=10, wucht=1.0)
     for k in lauer:
         k.haelt = True
         k.schau(zug[1])
@@ -747,13 +817,28 @@ def _mutter(r):
     yield 2.6
 
 
+def _flasche(r, boss, wohin) -> None:
+    """Der Brandstifter wirft: die Flasche fliegt im Bogen und brennt dort,
+    wo sie zerspringt."""
+    from .entities import Brandflaeche
+    ziel = V(wohin)
+
+    def brennt():
+        r.b.welt.feuer.append(Brandflaeche(ziel, 0, radius=46.0, von=boss, verschont="feind"))
+        r.klang("flamme", 0.5)
+        r.funken(ziel, 16)
+        r.staub(ziel, 14)
+    r.wurf(boss.pos + V(-16, -8), ziel, 0.9, danach=brennt)
+
+
 @szene("e_brandstifter", "ereignis", "ES RIECHT NACH GRILL", "Der Brandstifter wirft, wo du stehst.",
        karte="staubtal_offen", dauer=10, fuer="brandstifter")
 def _brandstifter(r):
     f = r.feld(20, 10).kulisse()
     m = f.mitte
-    r.ton, r.wetter = (196, 120, 92), "glut"
-    boss = r.zombie("brandstifter", m + V(150, 0), leben=9.0)
+    r.ton, r.wetter = (242, 186, 150), "glut"
+    boss = r.zombie("brandstifter", m + V(150, 0), ki=False, leben=9.0)
+    boss.winkel = 180.0
     leute = r.trupp([m + V(-140, -40), m + V(-150, 30)], 0, ("rekrut", "wolf"), ("sturm", "lmg"))
     for k in leute:
         k.schau(boss)
@@ -763,14 +848,22 @@ def _brandstifter(r):
     r.klang("boss_ansage", 0.8)
     r.titel("BRANDSTIFTER", "BLEIB IN BEWEGUNG", 2.6, K.C_RED)
     yield 2.4
-    r.fahrt(m, 1.4, 1.0)
-    yield 0.8
+    r.fahrt(m + V(-10, 0), 1.2, 1.0)
+    yield 1.0
+    # Man sieht jede Flasche fliegen - und wo sie zerspringt.
+    _flasche(r, boss, leute[0].pos)
+    yield 0.45
     r.blase(leute[0], "HEISS", 1.0)
-    leute[0].druecke("dash").gehe(m + V(-220, -120))
-    leute[1].gehe(m + V(-170, 120))
+    leute[0].druecke("dash").gehe(m + V(-60, -96))
+    yield 0.7
+    _flasche(r, boss, leute[1].pos + V(10, 10))
+    yield 0.35
+    leute[1].gehe(m + V(-60, 92))
     leute[0].haelt = leute[1].haelt = True
-    yield 2.0
+    yield 1.1
+    _flasche(r, boss, leute[0].pos + V(-30, 8))
     r.sprich("REKRUT", "Steht das Feuer im Dienstplan?")
+    leute[0].gehe(m + V(-10, -60))
     yield 2.6
 
 
@@ -781,10 +874,14 @@ def _kapsel(r):
     yield from sequenz_ende.kapsel_innen(r, 5.0)
     f = r.feld(14, 9).kulisse()
     r.kamera(f.mitte, 1.0)
-    r.auf(0.2)
     k = r.kapsel(f.mitte, 0)
+    r.vorspulen(1.0)
+    r.auf(0.2)
+    r.zeitlupe(0.7)
     r.fahrt(f.mitte, 3.0, 0.6)
-    yield 3.0
+    yield 2.0
+    r.zeitlupe(1.0)
+    yield 1.2
     if k is not None:
         r.blase(k, "UFF", 1.2)
     yield 1.4
@@ -807,61 +904,142 @@ def _truppen(r):
     yield 2.4
 
 
+class _Rakete3:
+    """Die Rakete Nummer `nr` einer laufenden Salve, fuer die Kamera."""
+
+    def __init__(self, r, b, nr: int) -> None:
+        self.r, self.b = r, b
+        self.e = b.einschlaege[min(nr, len(b.einschlaege) - 1)]
+        self._zuletzt = V(b.pos)
+
+    @property
+    def pos(self) -> V:
+        flug = K.WERFER["salve"]["flug"]
+        if self.e in self.b.einschlaege and self.e[0] <= flug:
+            x, y, z, _g, _k = self.r.b._raketen_bahn(self.b, self.e)(max(0.0, min(1.0, 1.0 - self.e[0] / flug)))
+            self._zuletzt = V(x, y - z)
+        return self._zuletzt
+
+
 @szene("e_artillerie", "ereignis", "FEUERWALZE", "Raketenwerfer. Der Boden macht mit.",
-       karte="flusstal", dauer=11)
+       karte="staubtal_offen", dauer=17)
 def _artillerie(r):
-    f = r.feld(28, 12).kulisse()
-    w = [r.wagen("werfer", f(2, 3), 0, 0), r.wagen("werfer", f(2, 8), 0, 0)]
-    a = r.figur(f(5, 5.5), 0, "funker", "mp", 0)
-    r.kamera(f(4, 5.5), 0.7)
+    f = r.feld(36, 13).kulisse(0.4)
+    ziel = f(29, 6.5)
+    werfer = [r.wagen("werfer", f(2, 3.4), 0, 0), r.wagen("werfer", f(2, 9.2), 0, 0)]
+    a = r.figur(f(5.5, 6.4), 0, "funker", "mp", 0)
+    b = r.figur(f(4.6, 7.8), 0, "grenadier", "sturm", 0)
+    # Das Ziel: eine Stellung mit Mauern, Kisten und Wagen. In der Mitte steht einer.
+    f.bauen(K.WAND, *[(x, y) for x in range(25, 34) for y in (3, 10) if x not in (28, 29, 30)])
+    f.bauen(K.SANDSACK, (26, 5), (26, 6), (26, 7), (26, 8), (32, 5), (32, 8))
+    f.bauen(K.HOLZKISTE, (27, 4), (28, 4), (31, 9), (32, 9))
+    wagen = [r.wagen("trosswagen", f(28, 9), 200, 1, leer=True), r.wagen("buggy", f(31, 4.4), 120, 1, leer=True)]
+    mitte = r.figur(ziel, 1, "rekrut", "sturm", 180)
+    leute = r.trupp([f(27.4, 6), f(27, 8), f(31, 7)], 1, blick=180)
+    for k in leute + [mitte]:
+        k.pendel = 24
+    for w in werfer:
+        w.schau(ziel)
+        w.b.phase = 2                    # die Gestelle heben sich
+    r.kamera(f(3.6, 6.3), 0.72)
+    r.fahrt(f(4.4, 6.0), 3.0, 0.85)
     r.sprich("FUNKER", "Zielkoordinaten durch. Ohren zu.")
-    yield 2.2
-    for i in range(8):
-        r.nach(0.16 * i, lambda i=i: (r.staub(w[i % 2].pos + V(-40, 0), 26), r.funken(w[i % 2].pos, 18),
-                                      r.klang("werfer_start", 0.4), r.beben(1.2)))
-    yield 1.6
-    r.fahrt(f(20, 6), 1.2, 1.2)
-    yield 1.2
-    for i in range(14):
-        r.nach(0.16 * i, lambda i=i: (r.explosion(f(13 + i, 2 + (i * 5) % 9), 86), r.beben(3)))
-    r.fahrt(f(22, 6), 3.0, 1.4)
-    yield 2.8
-    r.fahrt(f(6, 5.5), 1.0, 0.7)
-    yield 1.0
-    a.schau(f(20, 6))
+    yield 2.7
+    # Eine echte Salve: zwoelf Raketen aus zwoelf Rohren. Wo sie einschlagen,
+    # steht fest - rundherum um den in der Mitte.
+    kranz = [ziel + V(weit, 0).rotate(w) for w, weit in zip(range(0, 360, 30), (112, 150, 118) * 4)]
+    kranz = [V(p.x, ziel.y + (p.y - ziel.y) * 0.95) for p in kranz]
+    r.salve(werfer[0], kranz[0::2])
+    r.nach(0.25, lambda: r.salve(werfer[1], kranz[1::2]))
+    for k in (a, b):
+        r.nach(0.5, lambda k=k: k.schau(f(30, -6)))
+    r.fahrt(f(5.4, 3.4), 2.4, 1.05)
+    r.beben(2)
+    yield 2.0
+    # Mit ihnen fliegen: die Kamera haengt an der dritten Rakete.
+    flug = _Rakete3(r, werfer[0].b, 2)
+    r.kamera(flug.pos, 1.0)
+    r.folge(flug, (30, 0), 30.0)
+    yield 1.5
+    # ... und unten sieht einer nach oben.
+    r.kamera(ziel, 0.55)
+    mitte.pendel = 0
+    mitte.schau(ziel + V(-60, -200))
+    r.blase(mitte, "?", 0.8)
+    yield 0.55
+    r.fahrt(ziel + V(0, -30), 0.9, 1.15)
+    for k in leute:
+        k.gehe(k.pos + V(300, 60 if k.pos.y > ziel.y else -60), gang=1.0)
+    yield from r.bis(lambda: not (werfer[0].b.einschlaege or werfer[1].b.einschlaege), 7.0)
+    for w in wagen:
+        if not w.b.kaputt:
+            w.zerstoeren()
+    yield 0.7
+    r.fahrt(ziel, 1.6, 0.6)
+    yield 1.5
+    r.blase(mitte, "...", 1.4)
+    yield 1.4
+    r.schriften = []
+    r.kamera(f(5, 7), 0.55)
+    a.schau(b)
+    b.schau(a)
     r.sprich("FUNKER", "Vielleicht etwas weiter links.")
-    yield 2.2
+    yield 2.4
 
 
 @szene("e_heli", "ereignis", "LUFTHOHEIT", "Der Kampfheli. Man hört ihn, bevor man ihn bereut.",
-       karte="heerstrasse", dauer=9.5)
+       karte="heerstrasse", dauer=12)
 def _heli(r):
-    f = r.feld(26, 11).kulisse()
-    m = f.mitte
-    ziele = [r.wagen("trosswagen", f(16, 3), 180, 1), r.wagen("panzerwagen", f(20, 7), 180, 1)]
-    r.trupp([f(15, 6), f(18, 5), f(21, 4)], 1)
-    r.kamera(f(18, 5), 0.8)
+    f = r.feld(28, 11).kulisse()
+    ziele = [r.wagen("panzerwagen", f(17, 5), 0, 1), r.wagen("trosswagen", f(12.5, 5), 0, 1)]
+    for w in ziele:
+        w.fahre(f(40, 5), hoechst=42)
+    leute = r.trupp([f(10 + 2.4 * i, 3 + 4.2 * (i % 2)) for i in range(5)], 1)
+    for k in leute:
+        k.gehe(k.pos + V(900, 0), gang=0.42)
+        k.pendel = 14
+    r.kamera(f(14, 5), 0.8)
+    r.fahrt(f(17, 5), 3.2, 0.9)
     r.ort("NACHSCHUBSTRASSE", "FREIER HIMMEL. NOCH.")
-    yield 1.8
-    heli = r.wagen("kampfheli", f(-8, 5), 0, 0)
+    yield 1.7
+    r.klang("rotor", 0.7)
+    heli = r.wagen("kampfheli", f(-6, 2.4), 0, 0)
     heli.b.luft = True
     heli.b.hoehe = 90.0
-    heli.fahre(f(12, 5), hoechst=300).schau(ziele[0])
-    r.fahrt(m, 1.6, 1.25)
-    yield 1.4
+    heli.fahre(f(9, 4), hoechst=330).schau(ziele[0])
+    r.blase(leute[1], "?", 0.8)
+    leute[1].schau(heli)
+    yield 0.8
+    r.schriften = []
+    for w in ziele:
+        w.halt()
+    for i, k in enumerate(leute):
+        k.pendel = 0
+        r.blase(k, "!", 0.6)
+        k.schau(None).gehe(k.pos + V(260 + 50 * i, -170 if i % 2 == 0 else 190), gang=1.0)
+    r.fahrt(f(14, 5), 1.0, 1.3)
+    yield 0.7
     heli.haelt = True
-    r.beben(2)
-    yield 1.0
-    for z in ziele:
-        r.explosion(z.pos, 90)
-        z.zerstoeren()
-        r.beben(4)
-        yield 0.5
+    yield from r.bis(lambda: heli.pos.x > f(4.5, 0).x, 2.0)
+    # Aus den Behaeltern unter den Stummelfluegeln: erst der vordere, dann der hintere.
+    fahrer = []
+    for nr, w in enumerate(ziele):
+        for seite in (-1, 1):
+            von = heli.pos + V(26, 24 * seite).rotate(heli.b.winkel)
+            ende = (lambda w=w: (w.zerstoeren(), r.beben(4))) if seite > 0 else None
+            r.nach(0.6 * nr + 0.1 * (seite + 1), lambda von=von, w=w, ende=ende, s=seite: r.rakete(
+                von, w.pos + V(-10, 12 * s), 0.7, ab=88.0, wucht=1.0, danach=ende))
+        # Der Fahrer springt noch rechtzeitig heraus und rennt.
+        r.nach(0.6 * nr + 0.35, lambda w=w: fahrer.append(r.raus(w, w.pos + V(-10, 44))))
+        r.nach(0.6 * nr + 0.4, lambda: fahrer[-1] is not None and fahrer[-1].gehe(
+            fahrer[-1].pos + V(420, 160), gang=1.0))
+    yield 2.3
     heli.haelt = False
-    heli.fahre(f(44, 2), hoechst=400)
-    yield 1.0
+    heli.fahre(f(46, 0), hoechst=400)
+    r.fahrt(f(17, 5), 2.0, 1.15)
+    yield 1.2
     r.sprich("PILOT", "Straße ist frei. Und breiter.")
-    yield 2.6
+    yield 2.8
 
 
 @szene("e_letzter", "ereignis", "DER LETZTE STEHT", "Alle liegen. Einer nicht. Noch nicht.",
@@ -919,47 +1097,65 @@ def _welle(r):
 
 
 @szene("e_mech", "ereignis", "GUTEN MORGEN", "Vier Mechs wachen auf. Keiner hatte Kaffee.",
-       karte="kanalstadt", dauer=11)
+       karte="kanalstadt", dauer=12.5)
 def _mech(r):
-    f = r.feld(26, 10).kulisse()
+    f = r.feld(26, 13).kulisse()
     r.ton = KALT
     arten = ("schreiter", "brecher", "glutstampfer", "bollwerk")
-    mechs = [r.wagen(a, f(4 + 6 * i, 4), 90, 0) for i, a in enumerate(arten)]
+    mechs = [r.wagen(a, f(4 + 6 * i, 2.6), 90, 0) for i, a in enumerate(arten)]
     texte = ("SCHNELL", "NAH DRAN", "HEISS", "SCHWER")
-    r.kamera(mechs[0].pos, 0.4)
+    # Die geparkten Autos, um die es am Ende geht.
+    autos = [r.wagen(a, f(4 + 6 * i, 8.6), 90 + 20 * (i % 2), 0, leer=True)
+             for i, a in enumerate(("buggy", "krad", "buggy", "funkwagen"))]
     for i, (w, t) in enumerate(zip(mechs, texte)):
-        r.kamera(w.pos, 0.42)
-        r.fahrt(w.pos + V(0, 8), 1.6, 0.5, "gerade")
+        r.kamera(w.pos + V(0, 16), 0.46)
+        r.fahrt(w.pos + V(0, 24), 1.6, 0.54, "gerade")
         w.schau(w.pos + V(160 if i % 2 else -160, 120))
         r.klang("mech_schritt", 0.6)
         r.schriften = []
         r.titel(w.b.werte.get("name", w.b.art.upper()), t, 1.5)
         yield 1.6
     r.schriften = []
-    r.kamera(f(13, 4), 1.0)
+    r.kamera(f(13, 5), 1.15)
     for w in mechs:
         w.schau(None)
-        w.fahre(w.pos + V(0, 260), hoechst=60)
-    r.fahrt(f(13, 7), 3.5, 1.35)
-    for i in range(5):
-        r.nach(0.55 * i, lambda: (r.beben(2.4), r.klang("mech_schritt", 0.7)))
-    yield 1.4
-    r.sprich("FUNK", "Vorsicht mit den Autos. Die gehören je... egal.")
-    yield 3.0
+        w.fahre(w.pos + V(0, 420), hoechst=70)
+    r.fahrt(f(13, 8), 3.5, 1.4)
+    r.sprich("FUNK", "Vorsicht mit den Autos. Die gehören...")
+
+    def platt(dt):
+        # Wer auf ein Auto tritt, tritt es platt.
+        for w in mechs:
+            for a in autos:
+                if not a.b.kaputt and w.pos.distance_to(a.pos) < 76.0:
+                    a.zerstoeren()
+                    r.beben(4)
+        return any(not a.b.kaputt for a in autos)
+    r.spur(platt)
+    for i in range(7):
+        r.nach(0.5 * i, lambda: (r.beben(1.8), r.klang("mech_schritt", 0.7)))
+    yield from r.bis(lambda: all(a.b.kaputt for a in autos), 4.5)
+    yield 0.5
+    r.sprich("FUNK", "...ach, egal.")
+    yield 2.2
 
 
 @szene("e_kolonne", "ereignis", "INVENTUR", "Alles, was das Spiel an Rädern und Ketten hat.",
-       karte="heerstrasse", dauer=16)
+       karte="heerstrasse", dauer=18.5)
 def _kolonne(r):
-    f = r.feld(34, 8).kulisse()
-    arten = ("krad", "buggy", "funkwagen", "trosswagen", "panzerwagen", "flakwagen", "werfer", "jagdpanzer",
-             "panzer", "flakpanzer")
-    zug = [r.wagen(a, f(30 - 3.4 * i, 3.5), 0, 0) for i, a in enumerate(arten)]
+    f = r.feld(44, 8).kulisse()
+    # Jeder mit so viel Luft vor sich, wie er lang ist (Kacheln zum Vordermann).
+    arten = (("krad", 0), ("buggy", 2.6), ("funkwagen", 3.6), ("trosswagen", 4.4), ("panzerwagen", 4.4),
+             ("flakwagen", 4.0), ("werfer", 4.6), ("jagdpanzer", 5.6), ("panzer", 4.8), ("flakpanzer", 4.6))
+    zug, x = [], 42.0
+    for a, luft in arten:
+        x -= luft
+        zug.append(r.wagen(a, f(x, 3.5), 0, 0))
     for w in zug:
-        w.fahre(f(90, 3.5), hoechst=46)
+        w.fahre(f(120, 3.5), hoechst=46)
     namen = {b.b: b.b.werte.get("name", b.b.art.upper()) for b in zug}
-    r.kamera(f(33, 3.5), 0.6)
-    r.fahrt(f(17.5, 3.5), 13.0, 0.7, "gerade")
+    r.kamera(f(43, 3.5), 0.62)
+    r.fahrt(f(19, 3.5), 14.6, 0.72, "gerade")
 
     def schild(ziel, regie):
         kam = regie.b.kamera
@@ -972,38 +1168,66 @@ def _kolonne(r):
     r.malen.append(schild)
     yield 3.0
     r.sprich("LAGERIST", "Zehn Fahrzeuge raus. Null zurück. Wie immer.")
-    yield 10.4
-    r.malen.clear()
-    r.fahrt(f(26, 3.5), 1.6, 1.8)
-    yield 2.4
+    yield 11.8
+    r.malen.remove(schild)
+    r.fahrt(f(31, 3.5), 1.6, 2.1)
+    yield 2.6
 
 
 @szene("e_flak", "ereignis", "HIMMEL ZU", "Flak. Der Himmel ist heute geschlossen.",
-       karte="stellung", dauer=9)
+       karte="stellung", dauer=14.5)
 def _flak(r):
-    f = r.feld(22, 11).kulisse()
+    f = r.feld(24, 12).kulisse()
     m = f.mitte
-    r.ton = NACHT
-    flak = [r.wagen("flakpanzer", m + V(-120, 40), 0, 0), r.wagen("flakwagen", m + V(110, 60), 180, 0)]
-    r.lichter = [(flak[0], 260, (240, 246, 255), 30), (flak[1], 260, (240, 246, 255), 30)]
-    r.kamera(m, 0.9)
+    r.ton = (156, 172, 210)
+    flak = [r.wagen("flakpanzer", m + V(-120, 70), 0, 0), r.wagen("flakwagen", m + V(110, 84), 180, 0)]
+    a = r.figur(m + V(-20, 96), 0, "gefreiter", "sturm", -90)
+    a.pendel = 20
+    r.lichter = [(w, 340, (246, 250, 255), 26) for w in flak] + [(m + V(0, 90), 150, (210, 206, 190), 0)]
+    r.kamera(m + V(0, 40), 0.8)
     r.ort("FLAKSTELLUNG", "BESUCHSZEIT: KEINE")
-    yield 1.6
     r.klang("bomber", 0.7)
+    # Drei Transporter in Keilform, von links nach rechts.
+    zug = [r.flieger(m + V(x - 620, y), m + V(1300, y), 165.0, hoch=118.0, team=1)
+           for x, y in ((0, 10), (-120, -86), (-120, 92))]
+    r.lichter += [(w, 170, (226, 232, 246), 0) for w in zug]
+    yield 1.3
+    r.blase(a, "!", 0.9)
+    a.pendel = 0
+    a.schau(m + V(-300, -200))
     for w in flak:
-        w.schau(m + V(0, -200))
+        w.schau(zug[0])
+    r.fahrt(m + V(-20, -20), 1.6, 1.15)
+    yield 1.1
+    for w in flak:
         w.haelt = True
-    for i in range(16):
-        p = m + V(r.rnd.uniform(-260, 260), r.rnd.uniform(-170, -20))
 
-        def puff(p=p):
-            from . import effekte
-            effekte.flak(r.b.welt, p, 0, 60.0)
-            r.klang("flak_burst", 0.4)
-        r.nach(0.6 + 0.24 * i, puff)
-    r.fahrt(m + V(0, -40), 4.0, 1.3)
-    yield 4.4
-    r.beben(3)
-    r.explosion(m + V(190, -90), 80)
-    r.sprich("RICHTSCHÜTZE", "Der wollte eh nur Prospekte abwerfen.")
-    yield 2.9
+    def puff():
+        from . import effekte
+        z = zug[r.rnd.randrange(3)]
+        if z.lebt and not z.brennt:
+            p = z.ort + V(r.rnd.uniform(-10, 120), r.rnd.uniform(-70, 60))
+            effekte.flak(r.b.welt, p, 0, z.hoch)
+    for i in range(26):
+        r.nach(0.15 * i, puff)
+    yield 2.0
+    # Der hintere bekommt etwas ab: er brennt, trudelt und faellt rechts hinter die Mauer.
+    r.zeitlupe(0.6)
+    zug[2].getroffen(lambda: r.klang("werfer_explosion", 0.8))
+    r.fahrt(m + V(130, 40), 1.8, 1.3)
+    r.lichter.append((zug[2], 260, (255, 190, 110), 0))
+    yield 1.3
+    r.zeitlupe(1.0)
+    # Die anderen werfen ab, was sie dabeihaben.
+    for z in zug[:2]:
+        r.nach(0.2, lambda z=z: r.blaetter(z.ort, 46, hoch=z.hoch, breit=150.0, liegen=9.0))
+    yield 1.6
+    for w in flak:
+        w.haelt = False
+    r.fahrt(m + V(-10, 60), 2.0, 0.75)
+    yield 2.4
+    r.sprich("RICHTSCHÜTZE", "Das sind Prospekte.")
+    yield 2.0
+    a.schau(m + V(40, 140))
+    r.sprich("GEFREITER", "Sandsäcke. Drei zum Preis von vier.")
+    yield 3.0

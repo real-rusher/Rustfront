@@ -203,6 +203,10 @@ class Buehne(Testmodus):
             "wellen_an": False, "beute_an": False, "bot_fliehen": False})
         # Nichts, was nach Anzeige aussieht: keine Balken, keine Aufschriften.
         self.renderer.balken_zeichnen = lambda *a, **k: None
+        # Auch keine Warnringe (seit 0.34.228): der Zuschauer muss nicht ausweichen.
+        self.renderer.ankuendigung = lambda *a, **k: None
+        self.flug: list = []             # Raketen, Flieger, Blaetter (sequenz_flug.py)
+        self._blitz_wann: dict = {}
         self.renderer.aufschriften_zeichnen = lambda *a, **k: None
         self.kamera = RegieKamera(self._geist.pos)
         self.kamera.anteil = self.app.opt.ruckel_anteil()
@@ -259,7 +263,36 @@ class Buehne(Testmodus):
     def _bots(self):
         return [k for k in super()._bots() if k.hirn is not None]
 
+    def schritt(self, dt: float) -> None:
+        super().schritt(dt)
+        for f in list(self.flug):
+            f.schritt(dt * self.tempo)
+            if not f.lebt and f in self.flug:
+                self.flug.remove(f)
+        # Wer unter Dauerfeuer steht, waere sonst sekundenlang weiss (seit
+        # 0.34.228): je Wesen hoechstens alle `blitz_pause` Sekunden einer.
+        jetzt, s = self._zeit, K.SEQUENZ
+        for b in self.fahrzeuge:
+            b.blitz = 0.0                # ein ganz weisser Panzer sieht nur kaputt aus
+        for w in self.welt.wesen:
+            if getattr(w, "blitz", 0.0) <= 0.0:
+                continue
+            seit = jetzt - self._blitz_wann.get(id(w), -9.0)
+            if seit > s["blitz_pause"]:
+                self._blitz_wann[id(w)] = jetzt
+            elif seit > s["blitz_lang"]:
+                w.blitz = 0.0
+
     # ── das Bild ────────────────────────────────────────────────────
+    def _werfer_zeichnen_boden(self, flaeche, ebene, ecke) -> None:
+        pass                             # keine roten Zielkreise
+
+    def _raketen_zeichnen(self, ziel) -> None:
+        super()._raketen_zeichnen(ziel)
+        ecke = self.kamera.ecke
+        for f in sorted(self.flug, key=lambda f: getattr(f, "hoch", 0.0)):
+            f.zeichnen(ziel, ecke)
+
     def zeichnen(self, ziel, alpha: float) -> None:
         misch = self.welt_anteil(alpha)
         self.kamera.alpha = alpha
@@ -733,7 +766,11 @@ class Regie:
 
     # ── Text ────────────────────────────────────────────────────────
     def titel(self, gross: str, klein: str = "", sek: float = 3.0, farbe=None) -> None:
-        self.schriften.append(Schrift("titel", sek, gross=gross, klein=klein, farbe=farbe or K.C_CREAM))
+        # Seit 0.34.228 im unteren Drittel: in der Mitte verdeckte er genau das,
+        # worum es ging. Auf schwarzem Bild steht er weiter in der Mitte.
+        self.schriften = [s for s in self.schriften if s.art != "ort"]
+        self.schriften.append(Schrift("titel", sek, gross=gross, klein=klein, farbe=farbe or K.C_CREAM,
+                                      mitte=K.GAME_H // 2 if self.schwarz >= 0.9 and self.t > 0.1 else K.SEQUENZ["titel_y"]))
 
     def ort(self, zeile: str, unten: str = "", sek: float = 3.6) -> None:
         """Ort und Zeit, Buchstabe fuer Buchstabe, unten links."""
@@ -886,6 +923,82 @@ class Regie:
             return r
         return k
 
+    # ── in der Luft (sequenz_flug.py, seit 0.34.228) ─────────────────
+    def rakete(self, von, nach, sek: float = 1.2, **w):
+        from .sequenz_flug import Rakete
+        f = Rakete(self, von, nach, sek, **w)
+        self.b.flug.append(f)
+        return f
+
+    def flieger(self, von, nach, tempo: float = 170.0, **w):
+        from .sequenz_flug import Flieger
+        f = Flieger(self, von, nach, tempo, **w)
+        self.b.flug.append(f)
+        return f
+
+    def blaetter(self, ort, zahl: int = 60, **w):
+        from .sequenz_flug import Blaetter
+        f = Blaetter(self, ort, zahl, **w)
+        self.b.flug.append(f)
+        return f
+
+    def wurf(self, von, nach, sek: float = 0.85, **w):
+        from .sequenz_flug import Wurf
+        f = Wurf(self, von, nach, sek, **w)
+        self.b.flug.append(f)
+        return f
+
+    def steppenlaeufer(self, von, nach, tempo: float = 80.0, **w):
+        from .sequenz_flug import Steppenlaeufer
+        f = Steppenlaeufer(self, von, nach, tempo, **w)
+        self.b.flug.append(f)
+        return f
+
+    def raus(self, wagen, ort=None):
+        """Wer am Steuer sitzt, steigt aus und ist ab da eine Figur."""
+        k = wagen.k
+        if k is None or not k.lebt:
+            return None
+        self.b._fahrzeug_loesen(k)
+        wagen.k = None
+        k.pos.update(ort if ort is not None else wagen.pos + V(0, 30).rotate(wagen.b.winkel))
+        k.vorher.update(k.pos)
+        r = Rolle(self, k)
+        self.b.rollen.append(r)
+        return r
+
+    def salve(self, werfer, punkt) -> None:
+        """Eine echte Salve des Raketenwerfers: sechs Raketen aus den Rohren,
+        wie im Spiel - nur ohne auf Aufbau und Reichweite zu warten. `punkt`
+        darf eine Liste sein: dann schlaegt jede genau dort ein."""
+        b = werfer.b
+        b.phase, b.fortschritt = 2, 1.0
+        punkte = None if isinstance(punkt, V) or isinstance(punkt[0], (int, float)) else list(punkt)
+        self.b._werfer_salve(b, V(punkte[0] if punkte else punkt), b.fahrer.team if b.fahrer is not None else 0)
+        for e, p in zip(b.einschlaege, punkte or ()):
+            e[1], e[2] = p[0], p[1]
+
+    def qualm(self, ort, sek: float = 6.0, palette: str = "grau", dichte: float = 9.0, gross: float = 12.0,
+              hoch: float = 4.0, glut: bool = False) -> None:
+        """Eine Rauchfahne aus Pixelballen: aus einem Motor, einer Fackel,
+        einem Wrack. `ort` darf mitfahren (etwas mit `.pos`)."""
+        lauf = {"rest": sek, "takt": 0.0}
+
+        def tun(dt):
+            dt *= self.b.tempo
+            lauf["rest"] -= dt
+            lauf["takt"] += dt * dichte
+            while lauf["takt"] >= 1.0:
+                lauf["takt"] -= 1.0
+                p, r = (ort.pos if hasattr(ort, "pos") else ort), self.rnd
+                effekte.rauch(self.b.welt, r, p[0] + r.uniform(-4, 4), p[1] + r.uniform(-3, 3), hoch, 0, palette,
+                              3, gross * r.uniform(0.7, 1.15), r.uniform(1.4, 2.4), vx=r.uniform(4, 18),
+                              vy=r.uniform(-6, 4), vz=r.uniform(20, 38), zaeh=0.6)
+                if glut:
+                    effekte.funken(self.b.welt, r, p[0], p[1], hoch, 0, 2, 70.0, 0.4)
+            return lauf["rest"] > 0.0
+        self.spur(tun)
+
     def ruf(self, was: str, ort, team: int = 0, **w):
         w.setdefault("team", team)
         return self.b.nachschub_setzen(was, V(ort), w)
@@ -1008,13 +1121,13 @@ class Regie:
                         for i in range(76):
                             a = int(120 * min(1.0, i / 18.0, (75 - i) / 18.0) * s.deckung())
                             pygame.draw.line(band, (0, 0, 0, a), (0, i), (K.GAME_W, i))
-                        ziel.blit(band, (0, K.GAME_H // 2 - 34))
+                        ziel.blit(band, (0, w["mitte"] - 34))
                     # Die Buchstaben ruecken auseinander, solange der Titel steht.
                     abstand = 1 + int(min(5.0, s.alter * 1.6))
                     skala = 4 if SCHRIFT.breite(w["gross"], 4, 6) < K.GAME_W - 60 else 3
                     if SCHRIFT.breite(w["gross"], skala, 6) > K.GAME_W - 40:
                         skala = 2
-                    y = K.GAME_H // 2 - 5 * skala
+                    y = w["mitte"] - 5 * skala
                     SCHRIFT.zeichnen(f, w["gross"], K.GAME_W // 2 + 2, y + 2, (0, 0, 0), skala, abstand, "mitte")
                     SCHRIFT.zeichnen(f, w["gross"], K.GAME_W // 2, y, w["farbe"], skala, abstand, "mitte")
                     breit = int(120 * _an(s.alter / 0.7))

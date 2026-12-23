@@ -8891,6 +8891,10 @@ BOSSE = {
 # ── Zwischensequenzen (seit 0.34.225, sequenz.py) ──────────────────
 SEQUENZ = dict(
     balken=38,                # schwarze Balken oben und unten (Pixel)
+    titel_y=262,              # Mitte des Titels: unteres Drittel (seit 0.34.228)
+    # Ein Treffer blitzt in den Szenen nur kurz und nicht dauernd (s).
+    blitz_lang=0.07,
+    blitz_pause=0.45,
     blende=0.35,              # Schwarzblende beim Ueberspringen (s)
     # So lange wartet der Gastgeber vor einer Runde hoechstens auf den
     # Vorspann der anderen; haben alle uebersprungen, geht es sofort los.
@@ -8914,7 +8918,7 @@ SEQUENZ = dict(
            "rekrut", "mg_schuetze", "ronin", "jackal"),
     wetter=dict(
         schnee=dict(zahl=150, zug=(-26.0, 46.0), schlinger=18.0, farbe=(236, 242, 248)),
-        sturm=dict(zahl=170, zug=(-420.0, 60.0), lang=0.035, farbe=(214, 176, 122), dunst=(150, 104, 58, 52)),
+        sturm=dict(zahl=170, zug=(-420.0, 60.0), lang=0.035, farbe=(214, 176, 122), dunst=(168, 122, 74, 84)),
         regen=dict(zahl=170, zug=(-70.0, 460.0), lang=0.024, farbe=(140, 160, 178), dunst=(24, 32, 44, 34)),
         asche=dict(zahl=90, zug=(-14.0, 24.0), schlinger=24.0, farbe=(176, 168, 160)),
         glut=dict(zahl=70, zug=(26.0, -64.0), schlinger=30.0, farbe=(255, 156, 62)),
