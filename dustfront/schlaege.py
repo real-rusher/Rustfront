@@ -170,15 +170,16 @@ def zuenden(g, a) -> None:
         if weit > A["rand"]:
             continue
         if weit <= A["radius"]:
-            anteil = 1.0
+            anteil, leute, wagen = 1.0, A["schaden"], A["fahrzeug"]
         else:
             anteil = 1.0 - (weit - A["radius"]) / max(1.0, A["rand"] - A["radius"])
+            leute, wagen = (s * anteil for s in A["rand_schaden"])
         ab = z.pos - p
         schub = ab.normalize() * 600.0 * anteil if ab.length_squared() > 1.0 else None
         # Ein Wagen nimmt `fahrzeug`; wer drin sitzt, teilt sein Schicksal. Wer
         # noch in der Kapsel faellt oder fliegt, ist nicht `trefferbar` (oben).
-        schaden_an(z, A["schaden"] * anteil, schub, a.von, "spreng", p, A["fahrzeug"] * anteil)
-        if getattr(z, "lebt", False) and anteil > 0.3:
+        schaden_an(z, leute, schub, a.von, "spreng", p, wagen)
+        if getattr(z, "lebt", False) and weit <= A["radius"]:
             from . import brennen
             brennen.anzuenden(z, a.von)
     # Unverwundbar? Nicht im Kreis. Wer im Einstiegsschutz steht, stirbt auch.
@@ -353,16 +354,16 @@ def zeichnen(g, ziel) -> None:
 
 
 def blitz_zeichnen(g, ziel) -> None:
-    """Der weisse Blitz ueber dem ganzen Bild (atompilz.zuenden merkt ihn sich
-    in der Welt): je naeher man war, desto heller und laenger."""
-    b = g.welt.__dict__.get("atom_blitz")
-    if not b:
+    """Der weisse Blitz ueber dem ganzen Bild: je naeher man war, desto
+    laenger. Er haengt am Alter des Pilzes, nicht an der Uhr der Welt: die
+    laeuft nur beim Gastgeber, beim Gast blieb das Bild sonst weiss."""
+    if not g.welt.atompilze:
         return
-    zeit, pos = b
-    alter = g.welt.zeit - zeit
+    pilz = g.welt.atompilze[-1]
+    alter = pilz.alter
     A = K.ATOMSCHLAG
     ich = getattr(g, "ich", None)
-    weit = ich.pos.distance_to(pos) if ich is not None else 0.0
+    weit = ich.pos.distance_to((pilz.x, pilz.y)) if ich is not None else 0.0
     dauer = A["blitz"] * (1.0 if weit < A["rand"] * 2 else 0.5)
     if alter > dauer or alter < 0.0:
         return

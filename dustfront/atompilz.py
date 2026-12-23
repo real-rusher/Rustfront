@@ -618,7 +618,6 @@ def _legen(ziel, blits) -> None:
 def zuenden(welt, pos, ebene: int, radius: float) -> None:
     pilz = Atompilz(pos, ebene, radius)
     welt.atompilze.append(pilz)
-    welt.atom_blitz = (welt.zeit, pygame.Vector2(pos))
     boden = _brandboden(int(radius))
     welt.ebene(ebene).dekal(boden, pos[0], pos[1])
     welt.ruckeln(20.0, "explosion", pygame.Vector2(pos), ebene)

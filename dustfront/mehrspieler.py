@@ -7227,6 +7227,10 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
 
         # Der Gast simuliert nichts, seine Rueckmeldungen muessen aber
         # trotzdem laufen: Staubringe und Aufschriften altern hier.
+        # Auch die Uhr der Welt (seit 0.34.228): sie stand beim Gast still. Das
+        # Bild blieb nach dem Atomschlag weiss, Schneespuren verblassten nie,
+        # Flammen standen, und fehlende Kacheln erbat er nur ein einziges Mal.
+        self.welt.zeit += dt
         self.welt.effekte_schritt(dt)
         # Flammen an brennenden Gegnern (seit 0.34.220): die kennt der Gast nur als Liste.
         if self.__dict__.get("_fremde_brennen"):
@@ -8077,6 +8081,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             # Im Menue faehrt die Maus ueber die Eintraege - die Kamera
             # soll ihr dabei nicht folgen.
             self._kamera_versatz = self.app.eingabe.blick_versatz(self.kamera)
+        self._zum_pilz_ruecken(dt)
         self.kamera.schritt(dt, self._kamera_ziel(), self.ich.ziel,
                             (ebene.pixel_breite, ebene.pixel_hoehe),
                             versatz=self._kamera_versatz, scope=self.scope_an())
@@ -9305,6 +9310,26 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             return False
         p = atompilz.frisch(self.welt)
         return p is not None and self.ich.pos.distance_to((p.x, p.y)) < K.ATOMPILZ["zoom_weite"]
+
+    def _zum_pilz_ruecken(self, dt: float) -> None:
+        """Solange der Pilz waechst, rueckt das Bild ein Stueck zu ihm hin -
+        die Kappe steht weit ueber dem Einschlag und laege sonst oft ausserhalb
+        des Bildes. Die eigene Figur bleibt dabei immer im Bild."""
+        soll = pygame.Vector2()
+        if self._pilz_im_blick() and self.ich is not None and not self.scope_an():
+            p, (hx, hy) = atompilz.frisch(self.welt), K.ATOMPILZ["rueckt"]
+            weg = pygame.Vector2(p.x, p.y - K.ATOMPILZ["hoehe"] * 0.7) - self.ich.pos
+            soll.update(max(-hx, min(hx, weg.x * 0.5)), max(-hy, min(hy, weg.y * 0.6)))
+        ist = self.__dict__.get("_pilz_versatz")
+        if ist is None:
+            if not soll:
+                return
+            ist = self._pilz_versatz = pygame.Vector2()
+        ist += (soll - ist) * min(1.0, K.ATOMPILZ["rueckt_tempo"] * dt)
+        if not soll and ist.length() < 0.5:
+            self._pilz_versatz = None
+            return
+        self._kamera_versatz = pygame.Vector2(self._kamera_versatz or (0, 0)) + ist
 
     def _zoom_begrenzen(self) -> None:
         """Faellt die Erlaubnis weg (Funkwagen faehrt los, Tragschrauber

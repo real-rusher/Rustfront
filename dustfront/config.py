@@ -7932,11 +7932,15 @@ BRENNEN = dict(
 #               denen es ihn nicht gibt (seit 0.34.223): im UEBERFALL beendete
 #               ein einziger die Runde (12 von 16 Fahrzeugen weg, gemessen).
 HEILFELD = dict(vorlauf=1.5, dauer=18.0, radius=95.0, heilung=16.0)
-#               Seit 0.34.228 reicht er weiter (520/860 statt 430/700), und
-#               `zerstoeren` ist der ganze Kreis: jede Mauer, dazu alles in
-#               `verdampft`, was sonst nie kaputt geht.
-ATOMSCHLAG = dict(vorlauf=12.0, radius=520.0, rand=860.0, schaden=2500.0, fahrzeug=4000.0,
-                  zerstoeren=520.0, verdampft=("brocken", "schrott", "gestruepp"),
+#               Seit 0.34.228 reicht er weiter (700 statt 430), und `zerstoeren`
+#               ist der ganze Kreis: jede Mauer, dazu alles in `verdampft`, was
+#               sonst nie kaputt geht. Vorher war es auch weit ausserhalb des
+#               roten Kreises noch toedlich, obwohl die Ansage "raus aus dem
+#               roten Kreis" lautet. Jetzt gilt der Kreis: draussen bekommt man
+#               an seiner Kante `rand_schaden` (Leute, Fahrzeuge), bis `rand`
+#               immer weniger.
+ATOMSCHLAG = dict(vorlauf=12.0, radius=700.0, rand=1000.0, schaden=2500.0, fahrzeug=4000.0,
+                  rand_schaden=(70.0, 900.0), zerstoeren=700.0, verdampft=("brocken", "schrott", "gestruepp"),
                   blitz=1.1, nach=2.0,
                   zaehlen_ab=9, gesperrt=("ueberfall",))
 
@@ -7954,11 +7958,14 @@ ATOMSCHLAG = dict(vorlauf=12.0, radius=520.0, rand=860.0, schaden=2500.0, fahrze
 #   koerner/asche: einzelne Teilchen dazu, nester: glimmende Stellen am Boden. grollt: so lange bebt es nach.
 #   schauen: so lange darf das Bild weiter hinaus (`zoom`, bis `zoom_weite` px
 #   vom Einschlag), damit man den Pilz auch von ausserhalb des Kreises sieht.
-ATOMPILZ = dict(je_radius=520.0, hoehe=318.0, ring=122.0, dick=92.0, stiel=56.0, kragen=74.0, fuss=300.0, flach=0.46,
+ATOMPILZ = dict(je_radius=700.0, hoehe=318.0, ring=122.0, dick=92.0, stiel=56.0, kragen=74.0, fuss=300.0, flach=0.46,
                 steigt=2.1, waelzt=0.95, zieht=0.34, rollt=1.5, gluht=6.5, steht=11.0, dauer=17.0,
                 fuss_steht=4.0, fuss_legt=5.5, wind=(1.2, 2.6),
                 ballen=dict(kappe=520, kuppel=250, stiel=360, fuss=520), koerner=900, asche=420, nester=170,
-                grollt=4.5, schauen=8.0, zoom=2.0, zoom_weite=1500.0)
+                grollt=4.5, schauen=8.0, zoom=2.0, zoom_weite=1500.0,
+                # So weit (px) rueckt das Bild dabei zum Pilz hin, in der Hoehe zu seiner Kappe:
+                # genau so viel, dass man noch alles sieht, was man ohne Zoom auch saehe.
+                rueckt=(300.0, 180.0), rueckt_tempo=3.0)
 
 # Die Minikarte oben links (minikarte.py), ein Versuch. Groesse in
 # Spielpixeln: hoechstens so breit und hoch, die Seiten wie die Karte.
