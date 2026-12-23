@@ -421,7 +421,6 @@ class Welt:
         # Reine Rueckmeldung: Staubringe beim Aufsetzen und kurze
         # Aufschriften ueber aufgesammelter Beute. Beides entscheidet
         # nichts, es sagt nur, dass etwas passiert ist.
-        self.ringe: list = []
         self.aufschriften: list = []
         # Feuerbaelle der Panzerkanone und wer nach dem Rammen noch fliegt
         # (seit 0.34.59). Reine Rueckmeldung wie die Ringe: beim Gast
@@ -432,6 +431,7 @@ class Welt:
         # Brocken, Fetzen, Ringe - jedes mit Hoehe. Beim Gast aus derselben
         # Explosion.
         self.effekte: list = []
+        self.atompilze: list = []         # seit 0.34.228 (atompilz.py)
         # Kurze helle Blitze bei Explosionen (seit 0.34.64): [Ort, Ebene,
         # Radius, Rest, Dauer]. Beim Gast aus derselben Explosion.
         self.lichtblitze: list = []
@@ -616,7 +616,7 @@ class Welt:
             wolke(self, pos, 12, 90, b["glitzer_dauer"] * 1.2, (196, 222, 255),
                   ebene, 1, "funke", reibung=1.4)
             wolke(self, pos, 6, 50, 0.7, K.C_MUTED, ebene, 2, "staub")
-            self.aufschlagring(pos, ebene, b["ring"])
+            self.aufschlagstaub(pos, ebene, b["staub"])
             self.ruckeln(b["kamera"], "explosion", pos, ebene)
             if not self.blitz(pos, ebene, von):
                 self.klang(K.skin("blend_knall"), 1.0, pos, ebene)
@@ -640,7 +640,7 @@ class Welt:
             for i in range(6):
                 ende = pos + pygame.Vector2(radius, 0).rotate(i * 60 + pos.x % 60)
                 self.entladung([pos, ende], ebene, "blitz")
-            self.aufschlagring(pos, ebene, 1.2)
+            self.aufschlagstaub(pos, ebene, 1.2)
             self.ruckeln(4.0, "explosion", pos, ebene)
             self.klang("plasma", 0.8, pos, ebene)
             return
@@ -651,12 +651,12 @@ class Welt:
             self.klang("nagel_wand", 0.35, pos, ebene)
             return
         if art == "boden":
-            # Der Bodenschlag des Hammers (seit 0.34.66): Staub, ein Ring,
+            # Der Bodenschlag des Hammers (seit 0.34.66): Staub,
             # Risse (ein kleiner Krater) und ein dumpfer Schlag.
             wolke(self, pos, 22, 170, 0.6, K.C_MUTED_DK, ebene, 2, "staub")
             wolke(self, pos, 10, 220, 0.35, (122, 86, 46), ebene, 1, "staub",
                   reibung=2.0)
-            self.aufschlagring(pos, ebene, 1.4)
+            self.aufschlagstaub(pos, ebene, 1.4)
             self.krater(pos, ebene, radius * 0.25, int(abs(pos.x) * 7 + abs(pos.y) * 13))
             self.ruckeln(5.0, "explosion", pos, ebene)
             self.klang("hammer_boden", 1.0, pos, ebene)
@@ -671,15 +671,20 @@ class Welt:
             effekte_modul.ARTEN[art](self, pos, ebene, radius)
             return
         if art == "emp":
-            # Die EMP-Granate (seit 0.34.65): kein Feuer, kein Krater - ein
-            # blauer Kranz, der den Kreis zeigt, in dem Fahrzeuge ausfallen.
-            for i in range(28):
-                winkel = i * 360.0 / 28
-                p = pos + pygame.Vector2(radius * 0.9, 0).rotate(winkel)
-                wolke(self, p, 1, 40, 0.5, (150, 220, 255), ebene, 1, "funke")
+            # Die EMP-Granate (seit 0.34.65): kein Feuer, kein Krater - Blitze,
+            # die von der Mitte bis an den Rand zucken, so weit, wie Fahrzeuge
+            # ausfallen (seit 0.34.228, vorher ein Kranz aus Funken).
+            saat = int(abs(pos.x) * 7 + abs(pos.y) * 13)
+            for i in range(9):
+                winkel = i * 40.0 + saat % 40
+                ende = pos + pygame.Vector2(radius * (0.95 if i % 3 else 0.6), 0).rotate(winkel)
+                # Direkt, nicht ueber die Meldung: der Gast spielt die ganze
+                # Explosion selbst nach und saehe den Blitz sonst doppelt.
+                Welt.entladung(self, [pos, ende], ebene, "blitz")
+                wolke(self, ende, 3, 60, 0.5, (150, 220, 255), ebene, 1, "funke")
             wolke(self, pos, 20, 260, 0.45, (200, 240, 255), ebene, 2, "funke")
             wolke(self, pos, 10, 120, 0.8, (90, 170, 230), ebene, 1, "funke")
-            self.aufschlagring(pos, ebene, 1.2)
+            self.aufschlagstaub(pos, ebene, 1.2)
             self.klang("emp", 0.8, pos, ebene)
             return
         if art in ("panzer", "c4", "spreng", "klein", "feuer"):
@@ -687,11 +692,11 @@ class Welt:
                             * (1.6 if art in ("panzer", "c4") else 1.0))
         if art == "klein":
             # Die kleinen Raketen des Raketenbuendels (seit 0.34.64): ein
-            # heller Blitz, ein Kranz Funken, wenig Rauch, ein kleiner Ring -
+            # heller Blitz, ein Kranz Funken, wenig Rauch -
             # sechs davon hintereinander sollen sechs Schlaege sein.
             wolke(self, pos, 18, 300, 0.4, (255, 220, 150), ebene, 2, "funke")
             wolke(self, pos, 8, 110, 0.6, K.C_MUTED_DK, ebene, 2, "staub")
-            self.aufschlagring(pos, ebene, 0.7)
+            self.aufschlagstaub(pos, ebene, 0.7)
             self.brandfleck(pos, ebene, radius * 0.6)
             self.ruckeln(2.5, "explosion", pos, ebene)
             self.klang("granate", 0.6, pos, ebene)
@@ -711,7 +716,7 @@ class Welt:
             wolke(self, pos, 20, 240, 1.0, (122, 86, 46), ebene, 2, "staub",
                   reibung=2.0)
             self.krater(pos, ebene, f["krater"], saat)
-            self.aufschlagring(pos, ebene, 1.4)
+            self.aufschlagstaub(pos, ebene, 1.4)
             self.ruckeln(f["kamera"], "explosion", pos, ebene)
             self.klang("panzer_einschlag", 1.0, pos, ebene)
             return
@@ -719,7 +724,7 @@ class Welt:
             wolke(self, pos, 42, 390, 0.75, (255, 224, 164), ebene, 2,
                   "funke")
             wolke(self, pos, 30, 190, 1.1, K.C_MUTED_DK, ebene, 2, "staub")
-            self.aufschlagring(pos, ebene, 1.6)
+            self.aufschlagstaub(pos, ebene, 1.6)
             self.ruckeln(13.0, "explosion", pos, ebene)
             self.klang("c4_explosion", 1.0, pos, ebene)
             return
@@ -926,10 +931,11 @@ class Welt:
             name = "nahkampf_schwung"
         self.klang(name, 0.7, pos, ebene)
 
-    def aufschlagring(self, pos, ebene: int, wucht: float = 1.0) -> None:
-        """Ein Staubring, der vom Aufsetzpunkt nach aussen laeuft."""
-        self.ringe.append([pygame.Vector2(pos), int(ebene),
-                           K.STURZ["ring_dauer"], max(0.15, float(wucht))])
+    def aufschlagstaub(self, pos, ebene: int, wucht: float = 1.0) -> None:
+        """Staub, den ein Aufschlag flach ueber den Boden treibt (seit
+        0.34.228; vorher ein Ring aus Kloetzen)."""
+        weite = K.STURZ["staub_weite"] * max(0.15, float(wucht))
+        effekte_modul.staubstoss(self, effekte_modul._rnd(pos, 41), pos[0], pos[1], int(ebene), weite, 0.55)
 
     def aufschrift(self, pos, ebene: int, text: str, farbe=K.C_CREAM) -> None:
         """Kurzer Text, der ueber der Stelle aufsteigt und verblasst.
@@ -986,10 +992,6 @@ class Welt:
         legt sie jetzt selbst an, und was nie altert, liegt bis zum Ende
         der Runde im Bild.
         """
-        for ring in self.ringe:
-            ring[2] -= dt
-        if any(r[2] <= 0 for r in self.ringe):
-            self.ringe = [r for r in self.ringe if r[2] > 0]
         for a in self.aufschriften:
             a[4] -= dt
         if any(a[4] <= 0 for a in self.aufschriften):
@@ -1016,6 +1018,9 @@ class Welt:
         elif any(getattr(e, "glut", None) for e in self.ebenen):
             for e in self.ebenen:
                 e.glut = {}
+        if self.atompilze:
+            from . import atompilz
+            atompilz.schritt(self, dt)
         if self.effekte:
             neu = []
             for f in self.effekte:

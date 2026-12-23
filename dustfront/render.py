@@ -1929,7 +1929,7 @@ class Renderer:
 
     def effekte_zeichnen(self, ziel, welt, index, ecke, boden: bool) -> None:
         """Das Effektsystem (seit 0.34.122, effekte.py): `boden` die Schicht
-        vor den Figuren (Druckringe), sonst alles ueber den Mauern."""
+        vor den Figuren (Bodenstaub), sonst alles ueber den Mauern."""
         liste = getattr(welt, "effekte", None)
         if liste:
             from . import effekte
@@ -2212,7 +2212,6 @@ class Renderer:
                 continue
             mitte = fb.pos - ecke
             if teil == "glut":
-                self._druckwelle(ziel, fb, mitte)
                 for versatz, radius, start, dauer in fb.ballen:
                     t = fb.alter - start
                     if t < 0.0 or t > dauer:
@@ -2252,25 +2251,6 @@ class Renderer:
                 pygame.draw.circle(fl, tuple(farbe) + (deck,), (n, n), rr)
                 p = mitte + versatz + tempo * t - pygame.Vector2(0, f["rauch_steigen"] * t)
                 ziel.blit(fl, (round(p.x - n), round(p.y - n)))
-
-    def _druckwelle(self, ziel, fb, mitte) -> None:
-        """Eine flache Ellipse am Boden, die schnell auslaeuft (seit 0.34.96)."""
-        f = K.FEUERBALL
-        dauer, radius, flach = f["druckwelle"]
-        if fb.alter > dauer:
-            return
-        a = fb.alter / dauer
-        rr = radius * (a ** 0.6)
-        if rr < 2.0:
-            return
-        hell = (1.0 - a) ** 1.5
-        farbe = tuple(int(c * hell) for c in f["druck_farbe"])
-        rect = pygame.Rect(0, 0, int(rr * 2), max(2, int(rr * 2 * flach)))
-        rect.center = (round(mitte.x), round(mitte.y))
-        fl = pygame.Surface(rect.size)
-        fl.fill((0, 0, 0))
-        pygame.draw.ellipse(fl, farbe, fl.get_rect(), max(1, int(3 * (1.0 - a)) + 1))
-        ziel.blit(fl, rect.topleft, special_flags=pygame.BLEND_RGB_ADD)
 
     def _brocken(self, ziel, fb, mitte) -> None:
         """Brocken im Bogen: Hoehe aus Wurf und Schwere, der Schatten bleibt
@@ -2981,7 +2961,7 @@ class Renderer:
         """Alles auf einer Ebene, in der Reihenfolge, in der es sich in
         einer echten Welt verdeckt (seit 0.34.5):
 
-        1. am Boden: Zonenkreis, Feuer, Staubringe, Figuren samt Schatten
+        1. am Boden: Zonenkreis, Feuer, Bodenstaub, Figuren samt Schatten
         2. die Mauern, Kisten und Faesser - sie verdecken Pixel fuer Pixel,
            was am Boden hinter ihnen liegt
         3. was fliegt: Geschosse, Funken, Muendungsfeuer - jeweils ganz,
@@ -3002,7 +2982,6 @@ class Renderer:
         self.feuer_zeichnen(ziel, welt, idx, ecke, eigene)
         self.naegel_zeichnen(ziel, welt, idx, ecke)
         self.gas_zeichnen(ziel, welt, idx, ecke)
-        self.ringe_zeichnen(ziel, welt, idx, ecke)
         self.bodenstaub_zeichnen(ziel, welt, idx, ecke, alpha)
         self.effekte_zeichnen(ziel, welt, idx, ecke, True)
         self.wesen_zeichnen(ziel, welt, idx, ecke, alpha, dunkel)
@@ -3056,26 +3035,6 @@ class Renderer:
     def _linie(self) -> pygame.Surface:
         return self._puffer("linie")
 
-
-    def ringe_zeichnen(self, ziel, welt, index: int, ecke) -> None:
-        """Staubringe: liegen am Boden, also vor den Mauern gezeichnet."""
-        st = K.STURZ
-        for (pos, ebene, rest, wucht) in welt.ringe:
-            if ebene != index:
-                continue
-            f = 1.0 - max(0.0, rest / st["ring_dauer"])
-            weite = st["ring_weite"] * wucht * f
-            klotz = max(2, int(4 * (1.0 - f) + 2))
-            deckung = int(200 * (1.0 - f))
-            if deckung <= 4:
-                continue
-            p = pos - ecke
-            flaeche = pygame.Surface((klotz, klotz), pygame.SRCALPHA)
-            flaeche.fill((*K.C_MUTED, deckung))
-            for i in range(8):
-                a = math.tau * i / 8 + wucht
-                ziel.blit(flaeche, (p.x + math.cos(a) * weite - klotz / 2,
-                                    p.y + math.sin(a) * weite * 0.6 - klotz / 2))
 
     def aufschriften_zeichnen(self, ziel, welt, index: int, ecke) -> None:
         """Beute- und Schadenszahlen: Anzeige, ueber den Mauern."""

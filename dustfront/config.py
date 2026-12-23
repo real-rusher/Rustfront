@@ -928,6 +928,7 @@ KLANG_NAMEN = (
     "fallschirm_riss",      # der Schirm eines Abwurfs reisst
     "absturz",              # ein Fahrzeug schlaegt nach dem Sturz auf
     "werfer_explosion",     # der Werfer geht hoch (seit 0.34.120)
+    "atomschlag",           # der Atomschlag (seit 0.34.228)
     "werfer_start",         # eine Rakete des Werfers startet (seit 0.34.143)
     "werfer_anflug",        # sie heult herunter, kurz vor dem Einschlag
     "einschlag",            # Rakete oder Bombe schlaegt ein
@@ -3490,8 +3491,6 @@ FEUERBALL = dict(
     # hoch sie sind.
     steigen=30.0,                 # so hoch steigt die Glut (px)
     rauch_steigen=26.0,           # so schnell steigt der Rauch (px/s)
-    druckwelle=(0.32, 96.0, 0.55),  # Dauer, Radius, Hoehe der Ellipse (x Breite)
-    druck_farbe=(255, 214, 160),
     brocken=16,
     brocken_tempo=(50.0, 150.0),  # zur Seite (px/s)
     brocken_hoch=(120.0, 230.0),  # nach oben (px/s)
@@ -5682,8 +5681,7 @@ STURZ = dict(
     min_schaden=3.0,
     staub=22,             # Partikel beim Aufsetzen
     ruckeln=2.4,          # Grundwert des Kameraschlags, dazu die Hoehe
-    ring_dauer=0.34,      # so lange steht der Staubring am Boden
-    ring_weite=34.0,      # so weit laeuft er auseinander
+    staub_weite=46.0,     # so weit treibt der Aufschlag Staub ueber den Boden (px)
     abrutschen=140.0,     # Pixel je Sekunde, mit denen man im Flug an einem
                           # Hindernis unter sich zur Seite rutscht
 )
@@ -5919,7 +5917,7 @@ WASSER = dict(
     kopf_radius=5.0,          # so gross ist, was ueber Wasser getroffen werden kann (px)
     koerper_deck=165,         # wie deutlich der Koerper unter Wasser zu sehen ist (0 bis 255)
     koerper_farbe=(120, 170, 196), # so faerbt das Wasser ihn ein
-    platsch_ring=(4.0, 26.0, 0.7), # der Ring beim Hineingehen: von, bis (px), Dauer (s)
+    platsch=(26.0, 22, 130.0),     # beim Hineingehen: Weite (px), Tropfen, wie hoch sie spritzen (px/s)
 )
 
 # Wasser ohne Kachelraster (seit 0.34.209, gewuenscht: "Lass Wasser 10000x
@@ -7925,9 +7923,33 @@ BRENNEN = dict(
 #               denen es ihn nicht gibt (seit 0.34.223): im UEBERFALL beendete
 #               ein einziger die Runde (12 von 16 Fahrzeugen weg, gemessen).
 HEILFELD = dict(vorlauf=1.5, dauer=18.0, radius=95.0, heilung=16.0)
-ATOMSCHLAG = dict(vorlauf=12.0, radius=430.0, rand=700.0, schaden=2500.0, fahrzeug=4000.0,
-                  zerstoeren=330.0, feuer=10, blitz=1.6, nach=2.0,
+#               Seit 0.34.228 reicht er weiter (520/860 statt 430/700), und
+#               `zerstoeren` ist der ganze Kreis: jede Mauer, dazu alles in
+#               `verdampft`, was sonst nie kaputt geht.
+ATOMSCHLAG = dict(vorlauf=12.0, radius=520.0, rand=860.0, schaden=2500.0, fahrzeug=4000.0,
+                  zerstoeren=520.0, verdampft=("brocken", "schrott", "gestruepp"),
+                  blitz=1.1, nach=2.0,
                   zaehlen_ab=9, gesperrt=("ueberfall",))
+
+# Der Atompilz (seit 0.34.228, atompilz.py; gewuenscht: "ein richtig fetter,
+# dreidimensionaler Atompilz aus extrem vielen Partikeln").
+#   je_radius: fuer diesen Wirkkreis gelten die Masse darunter (Weltpixel).
+#   hoehe, ring, dick: Mitte der Kappe ueber dem Boden, Weite und Dicke des
+#   Rings, aus dem sie besteht; stiel: Radius der Saeule, kragen: so viel
+#   breiter ist sie, wo sie in die Kappe uebergeht; fuss: so weit rollt der Staub; flach: Kreise in der Luft sieht man so flach.
+#   steigt: Zeitmass des Aufstiegs (s); waelzt/zieht: wie schnell die Kappe
+#   umlaeuft und es im Stiel hinaufgeht; rollt: Zeitmass des Staubs.
+#   gluht: so lange leuchtet es von innen; steht: ab dann zerfaellt er bis
+#   `dauer`; fuss_steht/fuss_legt: der Staub am Boden legt sich frueher.
+#   ballen: wie viele Rauchballen je Teil (jeder aus Dutzenden Teilchen),
+#   koerner/asche: einzelne Teilchen dazu, nester: glimmende Stellen am Boden. grollt: so lange bebt es nach.
+#   schauen: so lange darf das Bild weiter hinaus (`zoom`, bis `zoom_weite` px
+#   vom Einschlag), damit man den Pilz auch von ausserhalb des Kreises sieht.
+ATOMPILZ = dict(je_radius=520.0, hoehe=318.0, ring=122.0, dick=92.0, stiel=56.0, kragen=74.0, fuss=300.0, flach=0.46,
+                steigt=2.1, waelzt=0.95, zieht=0.34, rollt=1.5, gluht=6.5, steht=11.0, dauer=17.0,
+                fuss_steht=4.0, fuss_legt=5.5, wind=(1.2, 2.6),
+                ballen=dict(kappe=520, kuppel=250, stiel=360, fuss=520), koerner=900, asche=420, nester=170,
+                grollt=4.5, schauen=8.0, zoom=2.0, zoom_weite=1500.0)
 
 # Die Minikarte oben links (minikarte.py), ein Versuch. Groesse in
 # Spielpixeln: hoechstens so breit und hoch, die Seiten wie die Karte.
@@ -8144,7 +8166,7 @@ BLENDEN = dict(
     # Pixeln (nah + (1 - schwelle) * (weite - nah)).
     schwelle=0.4,
     glitzer_dauer=1.1,    # so lange leuchtet der Glitzer nach
-    ring=1.3,             # Wucht des Druckrings
+    staub=1.3,            # Wucht des Staubs, den sie aufwirbelt
     kamera=2.5,           # Kameraschlag - weniger als bei der Granate
     blickwinkel=100.0,    # innerhalb dieses Kegels gilt man als hinsehend
     # Der Funke in der Welt: klein, hell, kurz. Aus der Entfernung soll

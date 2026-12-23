@@ -515,6 +515,33 @@ def _werfer_explosion_ton(seed=0):
     )
 
 
+@platzhalter_klang("atomschlag")
+def _atomschlag_ton(seed=0):
+    """Der Atomschlag (seit 0.34.228): ein Riss, dann nichts - und dann der
+    Druck. Ein Schlag, so tief, dass man ihn mehr spuert als hoert, darueber
+    ein Sturm, der anschwillt und acht Sekunden lang ausrollt."""
+    dauer = 7.5
+    sturm = _rauschen(dauer, 1.0, 1500, 70, 0.0, seed + 401)
+    grollen = _rauschen(dauer, 1.0, 260, 60, 0.0, seed + 402)
+    n = len(sturm)
+    for i in range(n):
+        s = i / RATE
+        huelle = min(1.0, s / 0.35) * math.exp(-s / 2.3)
+        wogt = 0.78 + 0.22 * math.sin(s * 3.1 + 0.6 * math.sin(s * 1.3))
+        sturm[i] *= huelle * wogt * 0.8
+        if i < len(grollen):
+            grollen[i] *= min(1.0, s / 0.2) * math.exp(-s / 3.0) * (0.8 + 0.2 * math.sin(s * 5.3))
+    pause = [0.0] * int(RATE * 0.16)
+    return _mischen(
+        _rauschen(0.12, 0.85, 14000, 5000, 1.6, seed + 403, hp=True),
+        pause + _schlag(38, 11, 3.2, 1.0, 1.0),
+        pause + _schlag(84, 20, 1.6, 1.0, 1.5),
+        pause + sturm,
+        pause + grollen,
+        [0.0] * int(RATE * 1.7) + _schlag(52, 16, 2.0, 0.5, 1.4),
+    )
+
+
 @platzhalter_klang("werfer_start")
 def _werfer_start_ton(seed=0):
     """Eine Rakete des Werfers verlaesst ihr Rohr (seit 0.34.143, gemeldet:

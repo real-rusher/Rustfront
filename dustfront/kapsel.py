@@ -327,10 +327,9 @@ def einschlag(welt, pos, ebene: int, code: float, person: bool = False) -> None:
     r = fx._rnd(pos, 21)
     fx.blitz(welt, x, y, 4, ebene, laenge * 1.6, 0.08)
     welt.lichtblitz(pygame.Vector2(x, y), ebene, laenge * 1.2)
-    # Staub, der ueber den Boden rollt, und ein Ring.
+    # Staub, der ueber den Boden rollt, davor Sandkoerner.
     fx.staubwand(welt, r, x, y, ebene, laenge * 0.6, 14, "staub", tempo=230.0, groesse=(5, 10), dauer=1.4)
-    fx.ring(welt, x, y, ebene, laenge * 0.4, laenge * 2.2, 0.4, (236, 220, 182))
-    fx.ring(welt, x, y, ebene, laenge * 0.3, laenge * 1.3, 0.25, (255, 236, 200))
+    fx.staubstoss(welt, r, x, y, ebene, laenge * 2.4, 0.6)
     fx.brockenwurf(welt, r, x, y, 4, ebene, 10, 170.0, "erde", (1, 3), hoch=(0.5, 1.3), liegen=3.0)
     fx.funken(welt, r, x, y, 6, ebene, 14, 260.0, 0.35, farbe=(255, 210, 140), hoch=0.5)
     fx.rauch(welt, r, x, y, 3, ebene, "staub", laenge * 0.3, laenge * 0.9, 1.6, vz=20.0, zaeh=2.0)
@@ -364,7 +363,7 @@ def auf(welt, pos, ebene: int, code: float, person: bool = False) -> None:
     fx.blitz(welt, x, y, 8, ebene, laenge * 1.3, 0.06)
     fx.funken(welt, r, x, y, 8, ebene, 16, 220.0, 0.3, farbe=(255, 236, 180), hoch=0.7)
     fx.rauch(welt, r, x, y, 6, ebene, "grau", laenge * 0.25, laenge * 0.8, 1.2, vz=30.0, zaeh=2.2)
-    fx.ring(welt, x, y, ebene, laenge * 0.3, laenge * 1.5, 0.3, (230, 230, 230))
+    fx.staubstoss(welt, r, x, y, ebene, laenge * 1.4, 0.45, "weiss", 16)
     # Der Ring, der liegen bleibt.
     f = fx.Fx("hk_offen" if person else "kapsel_offen", x, y, 0.0, ebene, d["liegen"])
     f.r0 = laenge

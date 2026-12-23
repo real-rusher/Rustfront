@@ -665,9 +665,8 @@ class Buggy(Wesen):
             if v > 20.0 and self._spritz_rest <= 0.0:
                 self._spritz_rest = K.WASSER["spritzer_takt"]
                 from . import effekte
-                effekte.ring(self.welt, self.pos.x, self.pos.y, self.ebene,
-                             self.werte.get("halb", 16.0) * 0.6, self.werte.get("halb", 16.0) * 1.6, 0.8,
-                             (178, 214, 222))
+                effekte.spritzer(self.welt, effekte.random, self.pos.x, self.pos.y, self.ebene,
+                                 self.werte.get("halb", 16.0) * 1.8, 12, 60.0 + v * 0.3)
         self._mauer_befreien()
         if fahrer and self.welt is not None and getattr(self.welt, "zerstoerung_an", True):
             # Baeume umfahren, Holzkisten zermalmen
@@ -3997,7 +3996,7 @@ class Schreiter(Panzer):
         from . import effekte
         from .entities import wolke
         if w.seicht(p, self.ebene):
-            effekte.ring(w, p.x, p.y, self.ebene, 4.0, 16.0, 0.6, (178, 214, 222))
+            effekte.spritzer(w, effekte.random, p.x, p.y, self.ebene, 24.0, 14, 90.0)
             return
         wolke(w, p, int(f["stampf_staub"] * schwer) + 2, 55.0, 0.7, K.C_SAND_KORN,
               self.ebene, 2, "bodenstaub")

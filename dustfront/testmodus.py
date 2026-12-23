@@ -2097,7 +2097,7 @@ class Testmodus(Gefecht):
         # loeschen): Kapselteile, Truemmer und Wrackbrocken (Effekte),
         # Feuerbaelle, fliegende Leichen, Blut-, Brand- und Kraterflecken,
         # Schneespuren, und die Kapseln und Abwuerfe der SCHLACHT.
-        for name in ("effekte", "feuerbaelle", "flugleichen", "ringe", "aufschriften",
+        for name in ("effekte", "atompilze", "feuerbaelle", "flugleichen", "aufschriften",
                      "lichtblitze", "entladungen", "schneespuren"):
             liste = getattr(self.welt, name, None)
             if isinstance(liste, list):

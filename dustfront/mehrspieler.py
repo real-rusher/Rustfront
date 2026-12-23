@@ -57,6 +57,7 @@ from . import bestenliste
 from . import config as K
 from . import plattform
 from . import ablage
+from . import atompilz
 from . import schlaege
 from .anzeige import RAND_OBEN, RAND_UNTEN, Anzeige
 from . import konto as konto_modul
@@ -7915,7 +7916,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             vorher = self._flughoehen.get(k.nummer, 0.0)
             if vorher > 1.0 and k.flug <= 0.01 and k.lebt:
                 wucht = min(1.0, vorher / 240.0)
-                self.welt.aufschlagring(k.pos, k.ebene, wucht)
+                self.welt.aufschlagstaub(k.pos, k.ebene, wucht)
                 wolke(self.welt, k.pos, int(K.STURZ["staub"] * 0.6),
                       140, 0.5, K.C_MUTED_DK, k.ebene, 1, "staub")
                 self.welt.klang("sturz", 0.55 + 0.45 * wucht, k.pos, k.ebene)
@@ -8061,6 +8062,8 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         kapsel_zoom = self.absprung_zoom()
         if kapsel_zoom is not None:
             soll = max(soll, kapsel_zoom)     # in der Hoellenkapsel weiter hinaus (seit 0.34.182)
+        if self._pilz_im_blick():
+            soll = max(soll, K.ATOMPILZ["zoom"])     # den Atompilz sehen (seit 0.34.228)
         z += (soll - z) * min(1.0, K.ZOOM["weich"] * dt)
         self._zoom_weich = soll if abs(soll - z) < 0.004 else z
         # Gezeichnet wird in Stufen von 1/40. GRUND: Die Leinwand ist
@@ -9143,6 +9146,8 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             self.abwuerfe_zeichnen(ziel, misch)
             self.napalm_bomben_zeichnen(ziel)       # seit 0.34.130
             schlaege.zeichnen(self, ziel)           # Heilfeld, Atomschlag (seit 0.34.220)
+        if self.welt.atompilze:
+            atompilz.zeichnen(self.welt, ziel, self.kamera.ecke)      # seit 0.34.228, ueber allem
         schlaege.blitz_zeichnen(self, ziel)         # der Blitz des Atomschlags (seit 0.34.220)
         # Ziellinie und Streukegel nicht, solange man ein Medkit anlegt:
         # dann schiesst man nicht, und eine Linie saehe aus, als ob.
@@ -9288,7 +9293,18 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                     (regel[2] == "aufgebaut" and getattr(b, "phase", 0) == 2)
                     or (regel[2] == "luft" and getattr(b, "in_der_luft", False))):
                 hoechst, klar = max(hoechst, regel[0]), max(klar, regel[1])
+        if self._pilz_im_blick():
+            klar = max(klar, K.ATOMPILZ["zoom"])
         return hoechst, klar
+
+    def _pilz_im_blick(self) -> bool:
+        """Waechst gerade ein Atompilz in der Naehe (seit 0.34.228)? Dann geht
+        das Bild von selbst so weit hinaus wie das Mausrad: wer rechtzeitig aus
+        dem Kreis gelaufen ist, saehe sonst nur den Rand der Staubwolke."""
+        if not self.welt.atompilze or self.ich is None:
+            return False
+        p = atompilz.frisch(self.welt)
+        return p is not None and self.ich.pos.distance_to((p.x, p.y)) < K.ATOMPILZ["zoom_weite"]
 
     def _zoom_begrenzen(self) -> None:
         """Faellt die Erlaubnis weg (Funkwagen faehrt los, Tragschrauber
@@ -9606,10 +9622,22 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             pygame.draw.circle(s, K.C_TEAL + (22 if aktiv else 12,), c, int(r))
             pygame.draw.circle(s, K.C_TEAL + (150 if aktiv else 80,), c, int(r), 1)
             if aktiv:
+                # Mit jedem Takt zucken Blitze vom Mast in die Flaeche (seit
+                # 0.34.228, vorher ein Ring, der nach aussen lief).
                 takt = f["takt"]
                 puls = (t % takt) / takt
-                pygame.draw.circle(s, (214, 255, 246, int(180 * (1.0 - puls))), c,
-                                   max(2, int(r * (0.25 + 0.75 * puls))), 1)
+                wurf = random.Random(int(t / takt) * 31 + int(m.x + ecke.x))
+                for _ in range(5):
+                    w_ = wurf.uniform(0.0, 2 * math.pi)
+                    weit = r * wurf.uniform(0.45, 0.95)
+                    pts = [c]
+                    for j in range(1, 6):
+                        q_ = weit * j / 5.0
+                        quer = wurf.uniform(-9.0, 9.0) if j < 5 else 0.0
+                        pts.append((c[0] + math.cos(w_) * q_ - math.sin(w_) * quer,
+                                    c[1] + math.sin(w_) * q_ + math.cos(w_) * quer))
+                    if puls < 0.55:
+                        pygame.draw.lines(s, (214, 255, 246, int(210 * (1.0 - puls / 0.55))), False, pts, 1)
                 rest = max(0.0, min(1.0, b.phase_rest / f["dauer"]))
                 rect = pygame.Rect(0, 0, int(r * 2 - 10), int(r * 2 - 10))
                 rect.center = c
@@ -9619,8 +9647,9 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
 
     def _funk_kranz(self, flaeche, b, ecke) -> None:
         """Der Kreis eines Funkwagens (seit 0.34.111): beim Aufbauen waechst
-        er, aufgebaut steht er - PEILEN tuerkis, STOEREN bernstein, mit einer
-        Welle, die vom Mast nach aussen laeuft."""
+        er, aufgebaut steht er - PEILEN tuerkis mit einem Strahl, der sich wie
+        beim Radar dreht, STOEREN bernstein mit Rauschen in der Flaeche (seit
+        0.34.228, vorher lief bei beiden ein Ring nach aussen)."""
         f = b.werte
         r0 = b.radius_wirkung
         m = b.mast_mitte() - ecke
@@ -9632,9 +9661,19 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         c = (s.get_width() // 2, s.get_height() // 2)
         pygame.draw.circle(s, farbe + (16 if b.phase == 2 else 8,), c, int(r))
         pygame.draw.circle(s, farbe + (150 if b.phase == 2 else 70,), c, int(r), 1)
-        if b.phase == 2:
-            t = (self.welt.zeit / 2.4) % 1.0
-            pygame.draw.circle(s, farbe + (int(120 * (1.0 - t)),), c, max(2, int(r * t)), 1)
+        if b.phase == 2 and b.modus == 1:
+            wurf = random.Random(int(self.welt.zeit * 9.0))
+            for _ in range(46):
+                w_, d_ = wurf.uniform(0.0, 2 * math.pi), r * wurf.random() ** 0.5
+                s.fill(farbe + (wurf.randrange(60, 170),),
+                       (int(c[0] + math.cos(w_) * d_), int(c[1] + math.sin(w_) * d_), wurf.randrange(3, 16), 1))
+        elif b.phase == 2:
+            dreht = self.welt.zeit * 1.5
+            for j in range(12):
+                w0, w1 = dreht - j * 0.055, dreht - (j + 1) * 0.055
+                pygame.draw.polygon(s, farbe + (int(62 * (1.0 - j / 12.0)),), [
+                    c, (c[0] + math.cos(w0) * r, c[1] + math.sin(w0) * r),
+                    (c[0] + math.cos(w1) * r, c[1] + math.sin(w1) * r)])
         flaeche.blit(s, (m.x - c[0], m.y - c[1]))
 
     def _kreis_zeichnen(self, flaeche, ebene: int, ecke) -> None:

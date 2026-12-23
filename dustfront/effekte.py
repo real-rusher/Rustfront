@@ -21,8 +21,10 @@ auf das Bestehende" zu bauen.
   (die Teilchen ruecken auseinander), steigen, treiben und verblassen weich.
 * **Funken** ziehen einen Streifen in Flugrichtung, **Stofffetzen** flattern
   (sie werden schmal und breit, waehrend sie sich drehen) und sinken langsam,
-  **Druckwellen** laufen als Ring ueber den Boden, ein **Blitz** erhellt
-  kurz die Umgebung.
+  der Druck treibt **Staubkoerner** flach nach aussen (`staubstoss`), ein
+  **Blitz** erhellt kurz die Umgebung. Druckringe gibt es seit 0.34.228 nicht
+  mehr (gewuenscht: "diese Schallwelle, die nur aus einem Ring besteht,
+  moechte ich nicht mehr sehen").
 * Am Boden bleiben eigene Brandflecken und Truemmer (`fx_brand_N`,
   `fx_teil_N`).
 
@@ -227,7 +229,7 @@ def brocken(groesse: int, art: str, variante: int, winkel: int) -> pygame.Surfac
 
 class Fx:
     """Ein Teilchen eines Effekts. `art`: rauch, feuer, funke, brocken,
-    fetzen, ring, blitz, glut. Ort (x, y) am Boden, `z` die Hoehe darueber."""
+    fetzen, blitz, glut. Ort (x, y) am Boden, `z` die Hoehe darueber."""
 
     __slots__ = ("art", "x", "y", "z", "vx", "vy", "vz", "g", "zaeh", "alter", "dauer",
                  "r0", "r1", "palette", "variante", "farbe", "winkel", "dreh", "ebene",
@@ -431,17 +433,6 @@ def _zeichne(ziel, f: Fx, ex: float, ey: float) -> None:
         dunkel = tuple(int(c * 0.62) for c in f.farbe)
         pygame.draw.polygon(ziel, dunkel, pkte)
         pygame.draw.polygon(ziel, f.farbe, [(px * 0.8 + x * 0.2, py * 0.8 + y * 0.2) for px, py in pkte])
-    elif f.art == "ring":
-        r = f.r0 + (f.r1 - f.r0) * (1.0 - (1.0 - a) ** 2.5)
-        deck = int(220 * (1.0 - a) * f.deckung)
-        if deck <= 8 or r < 2:
-            return
-        n = int(r * 2 + 8)
-        flaeche = pygame.Surface((n, n), pygame.SRCALPHA)
-        dick = max(1, int((1.0 - a) * 6 + 1))
-        pygame.draw.circle(flaeche, f.farbe + (deck,), (n // 2, n // 2), int(r), dick)
-        pygame.draw.circle(flaeche, (255, 255, 255, deck // 3), (n // 2, n // 2), max(1, int(r) - dick), 1)
-        ziel.blit(flaeche, (int(x - n / 2), int(y - n / 2)))
     elif f.art == "leuchtspur":
         # Die Flakgranate (seit 0.34.123): ein greller Kopf, dahinter ein
         # roter Schweif - von schraeg oben gesehen steigt sie im Bild zu
@@ -622,13 +613,51 @@ def fetzen(welt, r, x, y, z, ebene, anzahl, farben, groesse=(2, 4), tempo=90.0, 
         _neu(welt, f)
 
 
-def ring(welt, x, y, ebene, r0, r1, dauer, farbe=(232, 214, 176), boden=True, z=0.0, deckung=1.0) -> Fx:
-    f = Fx("ring", x, y, z, ebene, dauer)
-    f.r0, f.r1 = r0, r1
-    f.farbe = farbe
-    f.boden = boden
-    f.deckung = deckung
-    return _neu(welt, f)
+def staubstoss(welt, r, x, y, ebene, weite, dauer=0.7, palette="staub", anzahl=0, boden=True,
+               groesse=(1, 2, 2, 3)) -> None:
+    """Der Druck einer Explosion am Boden (seit 0.34.228, vorher ein Ring):
+    Sandkoerner und Staub, flach nach aussen getrieben. Jedes Korn fliegt
+    verschieden weit - so fuellt es die Flaeche und wird nirgends zur Linie."""
+    toene = PALETTEN[palette]
+    k = 4.5                                             # bremst schnell, wie Staub in Luft
+    traegt = (1.0 - math.exp(-k * dauer)) / k
+    for _ in range(anzahl or max(8, min(70, int(weite * 0.7)))):
+        w = r.uniform(0.0, 2.0 * math.pi)
+        weit = weite * r.uniform(0.12, 1.0) ** 0.7
+        f = Teilchen("rauch", x, y, 0.0, ebene, dauer * r.uniform(0.6, 1.25))
+        start = weite * 0.08 * r.random()
+        c, s = math.cos(w), math.sin(w)
+        f.x0, f.y0, f.z0 = x + c * start, y + s * start, r.uniform(0.0, 3.0)
+        v = weit / max(0.05, traegt)
+        f.vx, f.vy, f.vz = c * v, s * v, r.uniform(4.0, 30.0)
+        f.zaeh, f.g = k, 40.0
+        f.boden = boden
+        f.variante = r.randrange(100)
+        f.r0 = r.choice(groesse)
+        f.farbe, f.r1 = toene[r.choice((0, 0, 1, 1, 2, 3))], 0
+        f.palette = palette
+        _neu(welt, f)
+
+
+def spritzer(welt, r, x, y, ebene, weite, anzahl, hoch=70.0) -> None:
+    """Wasser spritzt (seit 0.34.228, vorher Wellenringe): Tropfen im Bogen,
+    dazwischen ein paar Flecken Schaum, die auf dem Wasser auseinandertreiben."""
+    for i in range(anzahl):
+        w = r.uniform(0.0, 2.0 * math.pi)
+        c, s = math.cos(w), math.sin(w)
+        schaum = i % 3 == 0
+        dauer = r.uniform(0.5, 0.9) if schaum else r.uniform(0.25, 0.5)
+        v = weite * r.uniform(0.3, 1.0) / dauer * (1.6 if schaum else 1.0)
+        f = Teilchen("rauch", x, y, 0.0, ebene, dauer)
+        f.x0, f.y0, f.z0 = x + c * 2.0, y + s * 2.0, 0.0
+        f.vx, f.vy = c * v, s * v * 0.75
+        f.vz = 0.0 if schaum else hoch * r.uniform(0.5, 1.0)
+        f.zaeh, f.g = (3.0, 0.0) if schaum else (0.6, hoch * 4.0)
+        f.boden = schaum
+        f.variante = r.randrange(100)
+        f.r0 = r.choice((2, 3)) if schaum else r.choice((1, 1, 2))
+        f.farbe, f.r1 = r.choice(((214, 236, 240), (178, 214, 222), (236, 248, 250))), 0
+        _neu(welt, f)
 
 
 def blitz(welt, x, y, z, ebene, radius, dauer=0.12) -> Fx:
@@ -786,10 +815,10 @@ def schirm_reisst(welt, pos, ebene: int, hoehe: float, seite: int) -> None:
 
 def absturz(welt, pos, ebene: int) -> None:
     """Ein Wagen schlaegt ohne Schirm auf: eine Staubwand rollt nach aussen,
-    eine Wolke steigt, Erdbrocken und Funken fliegen, ein Druckring."""
+    eine Wolke steigt, Erdbrocken und Funken fliegen."""
     r = _rnd(pos, 5)
     x, y = pos[0], pos[1]
-    ring(welt, x, y, ebene, 10, 110, 0.6, (226, 206, 160))
+    staubstoss(welt, r, x, y, ebene, 120, 0.8)
     staubwand(welt, r, x, y, ebene, 40, 22, "staub", 300.0, (6, 11), 1.8, dicht=1.6)
     for _ in range(6):
         rauch(welt, r, x + r.uniform(-14, 14), y + r.uniform(-10, 10), 2, ebene, "staub", 8, 18, 2.4,
@@ -804,12 +833,12 @@ def absturz(welt, pos, ebene: int) -> None:
 def fahrzeug_aufprall(welt, pos, ebene: int, hoehe: float) -> None:
     """Ein Wagen schlaegt nach dem Sturz ueber eine Kante auf (seit 0.34.146):
     der Staub drueckt ringsum flach heraus, eine Wolke steigt, Gesteinsbrocken
-    und ein paar Blechteile springen, Funken unter den Raedern, ein Druckring.
+    und ein paar Blechteile springen, Funken unter den Raedern.
     Alles waechst mit der Fallhoehe `hoehe` (eine Ebene sind etwa 120 px)."""
     r = _rnd(pos, 13)
     x, y = pos[0], pos[1]
     w = max(0.5, min(1.6, hoehe / 120.0))
-    ring(welt, x, y, ebene, 8, 70 + 50 * w, 0.5, (224, 204, 160))
+    staubstoss(welt, r, x, y, ebene, 70 + 50 * w, 0.6)
     staubwand(welt, r, x, y, ebene, 30 * w, int(14 + 10 * w), "staub", 220.0 + 80 * w, (5, 10), 1.6, dicht=1.4)
     for _ in range(int(3 + 3 * w)):
         rauch(welt, r, x + r.uniform(-12, 12), y + r.uniform(-9, 9), 2, ebene, "staub", 6, 14 + 4 * w, 2.0,
@@ -825,8 +854,7 @@ def raketenstart(welt, pos, ebene: int, code: float) -> None:
     """Eine Rakete verlaesst das Rohr. Vorn ein kurzer Feuerstoss; hinten der
     Rueckstrahl - wie bei einer Panzerfaust, nur viel mehr: ein Kegel aus
     weissem Druckrauch schiesst nach hinten, quillt auf und bleibt lange
-    stehen, am Boden reisst er eine breite Staubwand hoch, ein flacher
-    Druckring laeuft ueber den Boden. `code` = Steilheit * 1000 + Richtung
+    stehen, am Boden reisst er eine breite Staubwand hoch. `code` = Steilheit * 1000 + Richtung
     (seit 0.34.123): das hintere Ende des Rohrs liegt tiefer und naeher,
     je steiler es steht."""
     code = int(code)
@@ -858,7 +886,7 @@ def raketenstart(welt, pos, ebene: int, code: float) -> None:
         rauch(welt, r, hx + math.cos(w) * 20, hy + math.sin(w) * 20, 1, ebene, "staub", 5,
               r.uniform(10, 18), r.uniform(1.8, 2.8), vx=math.cos(w) * v, vy=math.sin(w) * v,
               vz=r.uniform(2, 12), zaeh=2.8)
-    ring(welt, hx - vor[0] * 20, hy - vor[1] * 20, ebene, 6, 70, 0.45, (236, 222, 188))
+    staubstoss(welt, r, hx - vor[0] * 20, hy - vor[1] * 20, ebene, 80, 0.6)
     welt.ruckeln(4.5, "explosion", pygame.Vector2(x, y), ebene)
     # Der Ton steckt seit 0.34.143 hier statt im Gefecht: so hoert ihn
     # auch der Gast, der die Explosion gemeldet bekommt.
@@ -874,12 +902,12 @@ def rauchspur(welt, x, y, z, ebene, seed: int) -> None:
 
 def einschlag(welt, pos, ebene: int, groesse: float = 1.0) -> None:
     """Eine Rakete oder Bombe schlaegt ein: Feuerball, der aufsteigt, eine
-    Erdfontaene, schwarzer Rauch, ein Druckring, ein Brandfleck."""
+    Erdfontaene, schwarzer Rauch, Staub flach nach aussen, ein Brandfleck."""
     r = _rnd(pos, 7)
     x, y = pos[0], pos[1]
     g = groesse
     blitz(welt, x, y, 6, ebene, int(80 * g), 0.14)
-    ring(welt, x, y, ebene, 8, 90 * g, 0.5, (238, 222, 186))
+    staubstoss(welt, r, x, y, ebene, 95 * g, 0.7)
     for i in range(int(6 * g) + 2):
         feuer(welt, r, x + r.uniform(-10, 10) * g, y + r.uniform(-8, 8) * g, r.uniform(2, 10), ebene,
               4 * g, r.uniform(9, 15) * g, r.uniform(0.35, 0.6), vz=r.uniform(20, 70),
@@ -915,8 +943,7 @@ def rakete_einschlag(welt, pos, ebene: int, code: float) -> None:
     Stufen und mit der Flugrichtung (`raketen_code`):
 
     1. Detonation: ein weisser Kern, sofort ein grosser orangefarbener Schein.
-    2. Druckwelle: ein scharfer heller Ring, dahinter ein Staubring, der ueber
-       den Boden rollt.
+    2. Druck: Sand und Staub, flach nach aussen getrieben.
     3. Feuerball: kurz und flach, in Flugrichtung gezogen - er kuehlt in einer
        halben Sekunde ueber Orange und Rot zu Rauch ab.
     4. Erdfontaene: ein Kegel aus Sand und Brocken, nach vorn geworfen, der
@@ -938,9 +965,8 @@ def rakete_einschlag(welt, pos, ebene: int, code: float) -> None:
     blitz(welt, x + vor[0] * 6 * g, y + vor[1] * 6 * g, 8, ebene, int(120 * g), 0.22)
     if hasattr(welt, "lichtblitz"):
         welt.lichtblitz(pygame.Vector2(x, y), ebene, 70.0 * g)
-    # 2. Druckwelle
-    ring(welt, x, y, ebene, 4, 64 * g, 0.22, (252, 246, 228), deckung=0.9)
-    ring(welt, x, y, ebene, 6, 46 * g, 0.7, (206, 182, 136), deckung=0.75)
+    # 2. Druck
+    staubstoss(welt, r, x, y, ebene, 70 * g, 0.6)
     # 3. Feuerball, in Flugrichtung gezogen
     for i in range(int(5 * g) + 3):
         d = r.uniform(-4.0, 14.0) * g
@@ -1000,8 +1026,7 @@ def werfer_explosion(welt, pos, ebene: int, radius: float) -> None:
     r = _rnd(pos, 8)
     x, y = pos[0], pos[1]
     blitz(welt, x, y, 10, ebene, 260, 0.3)
-    ring(welt, x, y, ebene, 12, radius * 1.1, 0.8, (246, 236, 210))
-    ring(welt, x, y, ebene, 8, radius * 0.7, 1.1, (214, 190, 146), deckung=0.8)
+    staubstoss(welt, r, x, y, ebene, radius * 1.15, 1.0, anzahl=140, groesse=(2, 2, 3, 4))
     for i in range(22):
         w = r.uniform(0, 2 * math.pi)
         d = r.uniform(0, 26)
@@ -1089,8 +1114,8 @@ def bombe_los(welt, pos, ebene: int, hoehe: float) -> None:
 
 def bombe(welt, pos, ebene: int) -> None:
     """Die Bombe schlaegt ein - schwerer als eine Rakete: eine Erdfontaene
-    schiesst hoch und regnet herunter, ein Feuerball, schwarzer Rauch, ein
-    grosser Druckring und ein Krater."""
+    schiesst hoch und regnet herunter, ein Feuerball, schwarzer Rauch und ein
+    Krater."""
     r = _rnd(pos, 10)
     x, y = pos[0], pos[1]
     einschlag(welt, pos, ebene, 1.4)
@@ -1102,49 +1127,6 @@ def bombe(welt, pos, ebene: int) -> None:
               g=330.0, zaeh=0.8, dicht=1.5)
     brockenwurf(welt, r, x, y, 4, ebene, 18, 160.0, "erde", (1, 3), hoch=(1.2, 2.4), liegen=4.0)
     welt.brand_dekal(pygame.Vector2(x, y), ebene, 2, r.uniform(0, 360))
-
-
-def atom(welt, pos, ebene: int, radius: float) -> None:
-    """Der Atomschlag (seit 0.34.220, schlaege.py): ein weisser Blitz ueber das
-    ganze Bild (schlaege.blitz_zeichnen liest `atom_blitz`), ein riesiger
-    Feuerball, zwei Druckringe, eine Staubwand bis zum Rand, eine Saeule aus
-    Rauch und Feuer und oben der Pilz, der lange stehen bleibt."""
-    r = _rnd(pos, 23)
-    x, y = pos[0], pos[1]
-    radius = max(100.0, float(radius))
-    welt.atom_blitz = (welt.zeit, pygame.Vector2(x, y))
-    blitz(welt, x, y, 30, ebene, int(radius * 0.9), 0.9)
-    ring(welt, x, y, ebene, 20, radius * 1.5, 1.6, (255, 236, 190), boden=True)
-    ring(welt, x, y, ebene, 10, radius * 0.9, 1.1, (255, 170, 90), boden=True)
-    staubwand(welt, r, x, y, ebene, radius, 40, "staub", tempo=radius * 1.3, groesse=(10, 18),
-              dauer=3.4, dicht=1.4)
-    # Der Feuerball am Boden.
-    for i in range(16):
-        w = r.uniform(0, 2 * math.pi)
-        d = r.uniform(0, radius * 0.35)
-        feuer(welt, r, x + math.cos(w) * d, y + math.sin(w) * d, r.uniform(10, 50), ebene,
-              r.uniform(10, 20), r.uniform(26, 44), r.uniform(1.4, 2.4), vz=r.uniform(20, 80))
-    # Die Saeule und der Pilz: Rauch, der hoch steigt und oben breit wird.
-    for i in range(22):
-        hoch = 40 + i * 14
-        breit = 12 + (i / 22.0) ** 2 * radius * 0.5
-        w = r.uniform(0, 2 * math.pi)
-        rauch(welt, r, x + math.cos(w) * breit * 0.4, y + math.sin(w) * breit * 0.25, hoch, ebene,
-              "schwarz" if i % 3 else "grau", 10, 18 + breit * 0.15, r.uniform(6.0, 9.0),
-              vx=math.cos(w) * breit * 0.3, vy=math.sin(w) * breit * 0.15, vz=r.uniform(6, 18),
-              zaeh=0.5, verzoegert=i * 0.05, dicht=1.6)
-    for i in range(14):
-        w = 2 * math.pi * i / 14
-        rauch(welt, r, x + math.cos(w) * radius * 0.25, y + math.sin(w) * radius * 0.12, 330, ebene,
-              "grau", 14, 34, r.uniform(8.0, 11.0), vx=math.cos(w) * 22, vy=math.sin(w) * 10, vz=4,
-              zaeh=0.4, verzoegert=0.9, dicht=1.6)
-    brockenwurf(welt, r, x, y, 6, ebene, 40, radius * 0.8, "erde", (1, 3), hoch=(1.6, 3.0), liegen=6.0)
-    for i in range(6):
-        w = r.uniform(0, 360)
-        d = r.uniform(0, radius * 0.4)
-        welt.brand_dekal(pygame.Vector2(x, y) + pygame.Vector2(d, 0).rotate(w), ebene, 3, r.uniform(0, 360))
-    welt.ruckeln(14.0, "explosion", pygame.Vector2(x, y), ebene)
-    welt.klang("c4_explosion", 1.0, pygame.Vector2(x, y), ebene)
 
 
 # ══════════════════════════════════════════════════════════════════
@@ -1205,7 +1187,7 @@ for _i in range(8):
 def jagd_einschlag(welt, pos, ebene: int, richtung: float) -> None:
     """Die Granate der Jagdkanone schlaegt ein (seit 0.34.154): kein
     Feuerball, keine Druckwelle - ein harter Schlag, Funken zurueck, wo sie
-    herkam, ein Staubstoss und ein kleiner Ring."""
+    herkam, ein Staubstoss."""
     r = _rnd(pos, 13)
     x, y = pos[0], pos[1]
     blitz(welt, x, y, 6, ebene, 34, 0.06)
@@ -1219,7 +1201,7 @@ def jagd_einschlag(welt, pos, ebene: int, richtung: float) -> None:
         f.farbe = (255, r.randint(190, 230), 130)
         _neu(welt, f)
     rauch(welt, r, x, y, 2, ebene, "staub", 4, r.uniform(9, 14), r.uniform(0.9, 1.3), vz=12.0, zaeh=2.4)
-    ring(welt, x, y, ebene, 4, 26, 0.25, (232, 214, 170))
+    staubstoss(welt, r, x, y, ebene, 34, 0.45)
     brockenwurf(welt, r, x, y, 3, ebene, 4, 110.0, "erde", (1, 2), liegen=1.5)
     welt.ruckeln(2.0, "explosion", pygame.Vector2(x, y), ebene)
     welt.klang("panzer_einschlag", 0.55, pygame.Vector2(x, y), ebene)
@@ -1231,7 +1213,7 @@ def jagd_abprall(welt, pos, ebene: int, code: float) -> None:
     Effekt ... in der Naehe grosse Funken spruehen, alles aber realistisch").
     Ein greller Blitz, ein Faecher heller Funkenstreifen in die neue Richtung,
     grosse gluehende Splitter, die im Bogen fliegen, aufspringen und ausgluehen,
-    Rueckspritzer und Mauerbrocken von der Wand weg, Staub, ein kurzer Druckring,
+    Rueckspritzer und Mauerbrocken von der Wand weg, Staub,
     ein harter Ruck und drei Klaenge uebereinander. Kein Feuerball - es ist
     Stahl auf Stein, keine Explosion.
     `code` = (Achse + 1) * 1000 + neue Richtung (Achse 0: senkrechte Wand, 1:
@@ -1254,7 +1236,6 @@ def jagd_abprall(welt, pos, ebene: int, code: float) -> None:
     blitz(welt, x, y, 8, ebene, 70, 0.08)
     blitz(welt, x, y, 8, ebene, 34, 0.16)
     welt.lichtblitz(pygame.Vector2(x, y), ebene, 60.0)
-    ring(welt, x, y, ebene, 4, 46, 0.18, (255, 236, 190))
     # Der Faecher: viele helle Streifen in die neue Richtung, schnell, flach.
     for _ in range(46):
         f = Fx("funke", x, y, r.uniform(3, 12), ebene, r.uniform(0.25, 0.6))
@@ -1707,6 +1688,11 @@ def _truppenkapsel():
     return truppenkapsel
 
 
+def _atompilz():
+    from . import atompilz
+    return atompilz
+
+
 def _seite_hoehe(radius: float) -> tuple:
     """Fallschirme: `radius` = Hoehe * 10 + Seite (0 oder 1)."""
     r = int(round(radius))
@@ -1735,7 +1721,7 @@ ARTEN = {
     # Raketen des Kampfhelis (seit 0.34.188): r = raketen_code(Richtung, Groesse).
     "rakete_einschlag": lambda w, p, e, r: rakete_einschlag(w, p, e, r),
     "bombe": lambda w, p, e, r: bombe(w, p, e),
-    "atom": lambda w, p, e, r: atom(w, p, e, r),                      # r = Radius (seit 0.34.220)
+    "atom": lambda w, p, e, r: _atompilz().zuenden(w, p, e, r),       # r = Radius (seit 0.34.228 atompilz.py)
     "bombe_los": lambda w, p, e, r: bombe_los(w, p, e, r),            # r = Hoehe
     "heli_treffer": lambda w, p, e, r: heli_treffer(w, p, e, r),      # r = Hoehe (seit 0.34.127)
     "jagd_einschlag": lambda w, p, e, r: jagd_einschlag(w, p, e, r),  # r = Flugrichtung (seit 0.34.154)

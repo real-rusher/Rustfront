@@ -124,7 +124,7 @@ def tueren_waehlen(vorn) -> list:
 # ══════════════════════════════════════════════════════════════════
 
 def einschlag(welt, pos, ebene: int, code: float) -> None:
-    """Sie schlaegt ein: Blitz, Staubwand, Ring, Brocken, Krater - und die
+    """Sie schlaegt ein: Blitz, Staubwand, Brocken, Krater - und die
     Kapsel selbst steht da (zwei Teilchen: was flach liegt, vor den Figuren;
     was steht, nach den Mauern)."""
     from . import effekte as fx
@@ -177,7 +177,7 @@ def auf(welt, pos, ebene: int, code: float) -> None:
 
 
 def rampen(welt, pos, ebene: int, code: float) -> None:
-    """Die Luken schlagen auf: Staub an jedem Rampenende, ein flacher Ring."""
+    """Die Luken schlagen auf: Staub an jedem Rampenende."""
     from . import effekte as fx
     x, y = float(pos[0]), float(pos[1])
     r = fx._rnd(pos, 33)
@@ -188,7 +188,6 @@ def rampen(welt, pos, ebene: int, code: float) -> None:
         fx.rauch(welt, r, ex, ey, 2, ebene, "staub", 4, r.uniform(10, 14), r.uniform(0.9, 1.2),
                  vx=u.x * 30.0, vy=u.y * 30.0, vz=10.0, zaeh=2.4, dicht=0.8)
         fx.brockenwurf(welt, r, ex, ey, 2, ebene, 3, 90.0, "erde", (1, 2), hoch=(0.3, 0.7), liegen=3.0)
-    fx.ring(welt, x, y, ebene, ende * 0.6, ende * 1.3, 0.3, (226, 210, 170))
     welt.ruckeln(2.0, "explosion", pygame.Vector2(x, y), ebene)
     welt.klang("buggy_tuer", 1.0, pygame.Vector2(x, y), ebene)
 

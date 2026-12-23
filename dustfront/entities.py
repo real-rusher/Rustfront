@@ -159,7 +159,7 @@ class Wesen:
             self.aufschlag()
 
     def aufschlag(self) -> None:
-        """Aufsetzen: Staub, Ring, Schlag, Ton - und dann erst der Schaden.
+        """Aufsetzen: Staub, Schlag, Ton - und dann erst der Schaden.
 
         Ein Sturz ueber zwei Etagen war vorher fast nicht zu bemerken: ein
         bisschen Staub, ein bisschen Schaden, kein Ton. Jetzt haengt alles
@@ -182,7 +182,7 @@ class Wesen:
               130 + 90 * wucht, 0.5, K.C_MUTED_DK, self.ebene, 1, "staub")
         w.ruckeln(st["ruckeln"] + h * 0.035, "sturz", self.pos, self.ebene,
                   self)
-        w.aufschlagring(self.pos, self.ebene, wucht)
+        w.aufschlagstaub(self.pos, self.ebene, wucht)
         w.klang("sturz", 0.55 + 0.45 * wucht, self.pos, self.ebene)
         if hasattr(self, "zaehlen"):
             self.zaehlen("stuerze")
@@ -3371,10 +3371,10 @@ class Spieler(Wesen):
                     if len(self.welt.schneespuren) > 900:
                         del self.welt.schneespuren[:100]
                 elif self.schwimmt or self.welt.seicht(self.pos, self.ebene):
-                    # Im Wasser (seit 0.34.131): Wellenringe statt Staub.
+                    # Im Wasser (seit 0.34.131): es spritzt, statt zu stauben.
                     from . import effekte
-                    effekte.ring(self.welt, self.pos.x, self.pos.y + 3, self.ebene,
-                                 3.0, 15.0, 0.7, (178, 214, 222))
+                    effekte.spritzer(self.welt, effekte.random, self.pos.x, self.pos.y + 3, self.ebene,
+                                     12.0, 5, 34.0)
                 elif not (getattr(self.welt, "satz", "") in ("gruen", "festung")
                           and self.welt.ebene(self.ebene).kachel(
                               int(self.pos.x // K.TILE), int(self.pos.y // K.TILE))
@@ -3571,10 +3571,8 @@ class Spieler(Wesen):
         self.treffer_radius = K.WASSER["kopf_radius"] if jetzt else 0.0
         if jetzt and not alt:
             from . import effekte
-            r0, r1, dauer = K.WASSER["platsch_ring"]
-            effekte.ring(self.welt, self.pos.x, self.pos.y, self.ebene, r0, r1, dauer, (196, 226, 236))
-            effekte.ring(self.welt, self.pos.x, self.pos.y, self.ebene, r0 * 0.5, r1 * 0.6, dauer * 0.7,
-                         (232, 246, 250))
+            weite, tropfen, hoch = K.WASSER["platsch"]
+            effekte.spritzer(self.welt, effekte.random, self.pos.x, self.pos.y, self.ebene, weite, tropfen, hoch)
             self.welt.klang("platsch", 0.7, self.pos, self.ebene)
 
     def feuern(self) -> None:

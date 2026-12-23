@@ -626,38 +626,61 @@ def _ueberfall(r):
 # ══════════════════════════════════════════════════════════════════
 
 @szene("e_atom", "ereignis", "FÜNF VOR ZWÖLF", "Atomschlag. Sonnenbrille empfohlen.",
-       karte="staubtal_offen", dauer=17)
+       karte="staubtal_offen", dauer=34)
 def _atom(r):
-    f = r.feld(26, 14).kulisse()
-    m = f.mitte
-    leute = r.trupp([m + V(-210, 60), m + V(-190, 100), m + V(-240, 96)], 0, ("funker", "nomad", "sanitaeter"))
+    f = r.feld(36, 14).kulisse(0.35)
+    ziel = f(31, 8)
+    # Das Ziel: ein ummauerter Hof mit Kisten. Hinterher steht davon nichts mehr.
+    f.bauen(K.WAND, *[(x, y) for x in range(27, 36) for y in (5, 11) if x not in (30, 31)])
+    f.bauen(K.WAND, *[(x, y) for x in (27, 35) for y in range(6, 11) if y != 8])
+    f.bauen(K.HOLZKISTE, (28, 6), (29, 6), (28, 7), (33, 10), (34, 10))
+    f.bauen(K.SANDSACK, (29, 9), (30, 9), (32, 7), (33, 7))
+    r.wagen("buggy", f(33, 8), 200, 1, leer=True)
+    # Der Trupp steht knapp ausserhalb von `rand`: naeher ueberlebt es niemand.
+    leute = r.trupp([f(2, 7), f(3.2, 8.4), f(1.6, 9)], 0, ("funker", "nomad", "sanitaeter"))
     for k in leute:
-        k.schau(m + V(200, -60))
-    # Schon bestellt, wenn das Gespraech anfaengt: der Vorlauf sind 12 s.
-    r.ruf("atomschlag", m + V(420, -40), 0)
-    r.vorspulen(1.2)
-    r.kamera(m + V(-190, 70), 0.6)
+        k.schau(ziel)
+    r.ruf("atomschlag", ziel, 0)
+    r.kamera(f(4, 8), 0.6)
+    yield 0.4
     r.sprich("FUNKER", "Leitstelle, wir hätten da gern etwas Größeres.")
     yield 2.8
     r.sprich("LEITSTELLE", "Definieren Sie größer.")
     yield 2.0
     r.sprich("FUNKER", "Ja.")
+    yield 1.4
+    # Hinueber zum Ziel: der rote Kreis zaehlt schon.
+    r.kamera(ziel + V(-40, 10), 1.0)
+    r.fahrt(ziel + V(0, -20), 3.2, 1.3)
+    yield 3.0
+    r.kamera(f(3, 8), 0.7)
+    r.sprich("SANITÄTERIN", "Ist das weit genug weg?")
     yield 1.2
-    r.klang("anflug", 0.7)
-    r.fahrt(m + V(60, 0), 2.4, 1.5)
+    r.blase(leute[0], "?", 0.8)
+    # Die Totale: links der Trupp, rechts das Ziel, darueber Platz fuer den Pilz.
+    r.nach(0.9, lambda: r.kamera(ziel + V(-250, -165), 2.0))
+    yield from r.bis(lambda: bool(r.b.welt.atompilze), 6.0)
+    r.zeitlupe(0.55)
     yield 1.6
-    for k in leute:
-        r.blase(k, "!", 0.8)
-        k.gehe(k.pos - V(120, -10), gang=1.0)
-    yield max(0.2, float(K.ATOMSCHLAG["vorlauf"]) - 1.2 - 7.6)
-    r.zeitlupe(0.45)
-    yield 2.4
     r.zeitlupe(1.0)
+    yield 2.6
+    r.fahrt(ziel + V(-40, -205), 6.0, 1.75)
+    yield 4.4
     r.ton = ABEND
     r.wetter = "asche"
-    yield 1.4
+    yield 1.6
+    r.kamera(f(3, 8), 0.6)
     r.sprich("SANITÄTERIN", "Ich glaube, das hat gereicht.")
-    yield 2.2
+    yield 3.0
+    r.sprich("LEITSTELLE", "Steht der Hof noch?")
+    yield 2.4
+    # Der Pilz ist verweht: wo die Mauern standen, ist verbrannte Erde.
+    yield from r.bis(lambda: not r.b.welt.atompilze, 6.0)
+    r.kamera(ziel + V(-60, 20), 1.35)
+    r.fahrt(ziel, 4.0, 1.2)
+    yield 0.7
+    r.sprich("FUNKER", "Welcher Hof?")
+    yield 3.0
 
 
 @szene("e_koloss", "ereignis", "DER KOLOSS", "Er hat keine Eile. Er hat auch keinen Hals.",

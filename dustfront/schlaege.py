@@ -18,14 +18,14 @@ bots._gefahren_sammeln). Dann:
 * ein weisser Blitz ueber den ganzen Bildschirm (je naeher, desto laenger),
 * alles im Kreis `radius` stirbt, egal auf welcher Seite, bis `rand`
   nimmt der Schaden nach aussen ab; Fahrzeuge nehmen `fahrzeug`,
-* was zerstoerbar ist, ist im Kreis `zerstoeren` weg (Kisten, Kakteen,
-  Sandsaecke, Mauern),
-* eine Druckwelle laeuft ueber den Boden, eine Pilzwolke steigt auf,
-  ringsum brennt es (`feuer` Brandflaechen), ein schwarzer Krater bleibt.
+* was zerstoerbar ist, ist im Kreis `zerstoeren` weg - auch jede Mauer
+  (seit 0.34.228 im ganzen Kreis, vorher nur in der Mitte),
+* der Atompilz steigt auf (seit 0.34.228, atompilz.py), verbrannte Erde und
+  ein Krater bleiben.
 
 Je Seite immer nur einer zugleich. Gerechnet beim Gastgeber; der Gast
 bekommt Kreise und Rueckzaehlung in "hl" der Schlachtmeldung, das Bild der
-Explosion ueber die Wirkung "atom" (effekte.atom).
+Explosion ueber die Wirkung "atom" (atompilz.zuenden).
 
 Zahlen in K.HEILFELD und K.ATOMSCHLAG.
 """
@@ -36,6 +36,7 @@ import math
 
 import pygame
 
+from . import atompilz
 from . import config as K
 
 
@@ -151,8 +152,10 @@ def schritt(g, dt: float) -> None:
 
 
 def zuenden(g, a) -> None:
-    """Die Explosion: Schaden, Zerstoerung, Feuer, das Bild fuer alle."""
-    from .entities import Brandflaeche, schaden_an
+    """Die Explosion: Schaden, Zerstoerung, das Bild fuer alle. Brandflaechen
+    legt sie seit 0.34.228 keine mehr: sie standen im Kreis um den Pilz und
+    sahen aus wie jedes andere Feuer. Was nachglueht, malt atompilz.py."""
+    from .entities import schaden_an
     A = K.ATOMSCHLAG
     w = g.welt
     p = a.pos
@@ -185,33 +188,30 @@ def zuenden(g, a) -> None:
             k.unverwundbar = 0.0
             schaden_an(k, A["schaden"], None, a.von, "spreng", p)
     _zerstoeren(w, p, A["zerstoeren"])
-    for i in range(A["feuer"]):
-        winkel = 360.0 * i / A["feuer"]
-        ort = p + pygame.Vector2(A["radius"] * 0.55, 0).rotate(winkel)
-        if w.frei(ort, 4, 0) and w.wasser(ort, 0) == 0:
-            w.feuer.append(Brandflaeche(ort, 0, radius=70.0, dauer=14.0, von=a.von))
-    if hasattr(w, "brandfleck"):
-        w.brandfleck(pygame.Vector2(p), 0, A["radius"] * 0.5)
 
 
 def _zerstoeren(w, p, radius: float) -> None:
     """Alles Zerstoerbare im Kreis weg - ohne Splitterbild je Kachel (das
     waeren Hunderte Wirkungen auf einmal): die Kacheln werden Boden, die
-    Aenderung geht wie jede andere ans Netz (Welt.kachel_log)."""
+    Aenderung geht wie jede andere ans Netz (Welt.kachel_log). Seit 0.34.228
+    im ganzen Kreis und auf allen Ebenen: jede Mauer faellt, dazu, was sonst
+    nichts kaputt macht (K.ATOMSCHLAG `verdampft`). Gewachsener Fels bleibt,
+    er traegt die Plateaus, und die aeusserste Reihe der Karte auch."""
     if not getattr(w, "zerstoerung_an", True):
         return
     from . import zerstoerung
-    e = w.ebene(0)
     T = K.TILE
     r2 = radius * radius
-    for ty in range(max(0, int((p.y - radius) // T)), min(e.hoehe, int((p.y + radius) // T) + 1)):
-        for tx in range(max(0, int((p.x - radius) // T)), min(e.breite, int((p.x + radius) // T) + 1)):
-            mx, my = (tx + 0.5) * T - p.x, (ty + 0.5) * T - p.y
-            if mx * mx + my * my > r2:
-                continue
-            kachel = e.kachel(tx, ty)
-            if zerstoerung.material(kachel) is not None or kachel == K.GESTRUEPP:
-                w.kachel_aendern(0, tx, ty, K.BODEN)
+    weg = set(k for k, d in K.KACHELN.items()
+              if zerstoerung.material(k) is not None or d["name"] in K.ATOMSCHLAG["verdampft"])
+    for nr, e in enumerate(w.ebenen):
+        for ty in range(max(1, int((p.y - radius) // T)), min(e.hoehe - 1, int((p.y + radius) // T) + 1)):
+            for tx in range(max(1, int((p.x - radius) // T)), min(e.breite - 1, int((p.x + radius) // T) + 1)):
+                if e.kachel(tx, ty) not in weg:
+                    continue
+                mx, my = (tx + 0.5) * T - p.x, (ty + 0.5) * T - p.y
+                if mx * mx + my * my <= r2:
+                    w.kachel_aendern(nr, tx, ty, K.BODEN)
 
 
 # ---- Netz ----------------------------------------------------------------------
@@ -277,10 +277,16 @@ def zeichnen(g, ziel) -> None:
             puls = 0.5 + 0.5 * math.sin(zeit * 4.0)
             pygame.draw.circle(flaeche, (90, 230, 120, int(26 + 22 * puls)), (c, c), r)
             pygame.draw.circle(flaeche, (140, 255, 160, 170), (c, c), r, 2)
-            # Ein Ring, der nach innen laeuft: man sieht, dass es wirkt.
-            ri = int(r * (1.0 - (zeit * 0.6) % 1.0))
-            if ri > 3:
-                pygame.draw.circle(flaeche, (170, 255, 190, 90), (c, c), ri, 1)
+            # Kleine Kreuze, die aufsteigen: man sieht, dass es wirkt (seit
+            # 0.34.228, vorher ein Ring, der nach innen lief).
+            for i in range(9):
+                lauf = (zeit * 0.55 + i * 0.37) % 1.0
+                w_ = i * 2.4 + int(zeit * 0.55 + i * 0.37) * 1.7
+                x_ = c + int(math.cos(w_) * r * (0.2 + 0.09 * i * 0.9))
+                y_ = c + int(math.sin(w_) * r * (0.2 + 0.09 * i * 0.9) - 20 * lauf)
+                deck = int(230 * math.sin(math.pi * lauf))
+                flaeche.fill((190, 255, 205, deck), (x_ - 2, y_, 5, 1))
+                flaeche.fill((190, 255, 205, deck), (x_, y_ - 2, 1, 5))
         else:
             pygame.draw.circle(flaeche, (140, 255, 160, 110), (c, c), r, 1)
         ziel.blit(flaeche, (m[0] - c, m[1] - c))
@@ -293,6 +299,9 @@ def zeichnen(g, ziel) -> None:
         m = (int(a.pos.x - ecke.x), int(a.pos.y - ecke.y))
         if a.gezuendet:
             continue
+        # Die Bilder des Pilzes schon jetzt malen, je Bild ein wenig: sonst
+        # stockte das Spiel genau im Augenblick der Explosion.
+        atompilz.vorbauen()
         r = int(A["radius"])
         flaeche = _scheibe(r, (220, 40, 30))
         c = r + 2
@@ -315,8 +324,8 @@ def zeichnen(g, ziel) -> None:
 
 
 def blitz_zeichnen(g, ziel) -> None:
-    """Der weisse Blitz ueber dem ganzen Bild (effekte.atom merkt ihn sich in
-    der Welt): je naeher man war, desto heller und laenger."""
+    """Der weisse Blitz ueber dem ganzen Bild (atompilz.zuenden merkt ihn sich
+    in der Welt): je naeher man war, desto heller und laenger."""
     b = g.welt.__dict__.get("atom_blitz")
     if not b:
         return
