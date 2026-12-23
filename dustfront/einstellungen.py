@@ -274,7 +274,7 @@ KURZ = {
     "left ctrl": "L-STRG", "right ctrl": "R-STRG",
     "left alt": "L-ALT", "right alt": "ALT GR",
     "left meta": "L-META", "right meta": "R-META",
-    "escape": "ESC", "return": "ENTER", "space": "LEER",
+    "escape": "ESC", "return": "ENTER", "space": "LEERTASTE",
     "backspace": "RÜCK", "tab": "TAB", "caps lock": "FESTST",
     "up": "HOCH", "down": "RUNTER", "left": "LINKS", "right": "RECHTS",
     "page up": "BILD HOCH", "page down": "BILD RUNTER",

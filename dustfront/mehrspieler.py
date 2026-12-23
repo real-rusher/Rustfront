@@ -7038,8 +7038,16 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         # noch dort - und der Gast buchte die Runde unter eigener Kennung.
         if not self.gast.offen and not self._eingang:
             self.hinweis = "VERBINDUNG VERLOREN  [ESC]"
-            self._abbruch_buchen()          # mit dem letzten Zwischenstand
             zugang = getattr(self.gast, "zugang", None)
+            if self.heimkehr and zugang is not None and not zugang.fehler:
+                # cloudflared legt manchmal auf, bevor seine Zeile mit dem
+                # Grund da ist (seit 0.34.227): kurz darauf warten, sonst
+                # stand bei einem falschen Code nur "VERBINDUNG VERLOREN".
+                zugang.schritt()
+                self._grund_warten = self.__dict__.get("_grund_warten", 0.0) + dt
+                if not zugang.fehler and self._grund_warten < K.KOMFORT["grund_warten"]:
+                    return
+            self._abbruch_buchen()          # mit dem letzten Zwischenstand
             if self.heimkehr and zugang is not None and zugang.fehler:
                 # Ueber einen Online-Code: cloudflared weiss meist genauer,
                 # woran es lag (Code falsch, Lobby zu, Cloudflare weg).
@@ -11012,7 +11020,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                 int(self.plan_weiter + 0.99), self.plan_ausblick()),
                 K.GAME_W // 2, K.GAME_H - 30, K.C_AMBER, 1,
                 ausrichtung="mitte")
-        f.zeichnen(ziel, "[%s] ANDERE SEITE  ·  [ESC] MENÜ" % self._tastenname("inventar"),
+        f.zeichnen(ziel, "[%s] ANDERE TAFEL  ·  [ESC] MENÜ" % self._tastenname("inventar"),
                    K.GAME_W // 2, K.GAME_H - 18, K.C_MUTED_DK, 1, ausrichtung="mitte")
 
     @staticmethod

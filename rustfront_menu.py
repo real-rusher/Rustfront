@@ -467,11 +467,11 @@ STEUERUNG = [
     ("MEDKIT", ("heilen",), ""),
     ("NAHKAMPF", ("nahkampf",), ""),
     ("FEUERART", ("feuermodus",), ""),
-    ("FÄHIGKEIT / WERKZEUG", ("faehigkeit",), ""),
-    ("WERKZEUG WECHSELN", ("werkzeug",), ""),
+    ("LETZTE WAFFE", ("waffe_zuletzt",), ""),
+    ("FÄHIGKEIT / WECHSELN", ("faehigkeit", "werkzeug"), ""),
+    ("ZEICHEN FÜRS TEAM", ("markieren",), ""),
     ("INVENTAR / NACHSCHUB", ("inventar",), ""),
-    ("SCHIESSEN", (), "MAUS LINKS"),
-    ("ZIELEN", (), "MAUS RECHTS"),
+    ("SCHIESSEN / ZIELEN", (), "MAUS L / R"),
     ("WAFFE WÄHLEN", (), "1 - 9"),
     ("ZOOM", (), "MAUSRAD"),
     ("RUNDE EINSTELLEN", ("planen",), ""),
@@ -489,10 +489,10 @@ def steuerung_zeilen() -> list[tuple[str, str]]:
             raus.append((text, fest or "-"))
             continue
         try:
-            if len(aktionen) == 4:
+            if len(aktionen) > 1:
                 # WASD in einer Zeile statt vier: jeweils die erste Taste.
-                tasten = " ".join(E.taste_kurz(opt.tasten.get(a, ["?"])[0])
-                                  for a in aktionen)
+                tasten = (" " if len(aktionen) == 4 else " / ").join(
+                    E.taste_kurz((opt.tasten.get(a) or ["?"])[0]) for a in aktionen)
             else:
                 tasten = E.belegung_text(opt.tasten.get(aktionen[0], []))
         except Exception:

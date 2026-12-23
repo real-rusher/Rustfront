@@ -709,9 +709,9 @@ class Shop(Menue):
         platz = innen if art != "figur" else pygame.Rect(innen.x, innen.y, innen.width, innen.height - 58)
         self.vorschau(ziel, self.ware, platz, self.zeit, gross=True)
         if art == "figur":
-            # Dieselbe Figur ohne Mannschaft, in Rot und in Blau.
-            for i, (vorsatz, text, farbe) in enumerate((("", "OHNE TEAM", K.C_MUTED), ("rot_", "ORANGE", K.C_TEAM_ORANGE),
-                                                        ("blau_", "BLAU", K.C_TEAM_BLAU))):
+            # Dieselbe Figur ohne Team, in Rot und in Blau.
+            for i, (vorsatz, text, farbe) in enumerate((("", "OHNE TEAM", K.C_MUTED), ("rot_", K.TEAMS["namen"][0], K.C_TEAM_ORANGE),
+                                                        ("blau_", K.TEAMS["namen"][1], K.C_TEAM_BLAU))):
                 x = l.centerx + (i - 1) * 96
                 s = self._figur(self.ware, vorsatz, "sturm", 1, -20)
                 ziel.blit(s, s.get_rect(center=(x, l.bottom - 38)))

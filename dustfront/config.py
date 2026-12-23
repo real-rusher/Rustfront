@@ -1405,6 +1405,7 @@ KOMFORT = dict(
     ping_takt=1.0,           # so oft misst der Gast den Ping
     leitung_still=2.0,       # so lange nichts vom Gastgeber: Hinweis im Bild
     frage=4.0,               # so lange gilt "NOCH EINMAL DRÜCKEN"
+    grund_warten=0.6,        # so lange wartet der Gast nach dem Auflegen auf den Grund von cloudflared
     code_gilt=12 * 3600,     # so lange steht der letzte Online-Code im Feld
 )
 # Zeichen fuers eigene Team (mittlere Maustaste oder B).

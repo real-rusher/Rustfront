@@ -498,6 +498,9 @@ _zeilen = dict(RM.steuerung_zeilen())
 pruef("Die Steuerung im Hauptmenue ist die des Spiels",
       _zeilen.get("NACHLADEN") == E.belegung_text(app.opt.tasten["nachladen"])
       and "BAUEN" not in _zeilen, str(_zeilen))
+pruef("... mit den neuen Tasten (seit 0.34.227), und LEERTASTE statt LEER",
+      _zeilen.get("LETZTE WAFFE") == "LEERTASTE" and _zeilen.get("ZEICHEN FÜRS TEAM") == "B"
+      and _zeilen.get("FÄHIGKEIT / WECHSELN") == "C / X" and _zeilen.get("LAUFEN") == "W A S D", str(_zeilen))
 # Das Hauptmenue (seit 0.34.79 aufgeraeumt): keine Knoepfe, die nichts
 # tun, eine Erklaerkarte je Punkt, und Einstellungen nur noch im Spiel.
 pruef("Hauptmenue: ohne FORTSETZEN, Region und eigene Optionsseite",

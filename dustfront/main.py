@@ -168,7 +168,7 @@ def gefecht(gastgeber: bool, wohin: str = "", name: str = "",
                 print("Gastgeber laeuft: %s - %s"
                       % (regeln["name"], regeln["hinweis"]))
                 if regeln["teams"]:
-                    print("Mannschaften: %s gegen %s, neue Leute gehen in die "
+                    print("Teams: %s gegen %s, neue Leute kommen ins "
                           "kleinere." % K.TEAMS["namen"])
                 if regeln["zone"]:
                     print("Der Kreis liegt in der Kartenmitte, Ebene %d. Wer dort "
@@ -177,7 +177,7 @@ def gefecht(gastgeber: bool, wohin: str = "", name: str = "",
                 elif regeln["runden"]:
                     print("Ein Leben je Runde, %d Runden werden gespielt, bei "
                           "Gleichstand eine mehr als Matchpoint. Aufhelfen geht "
-                          "nur in der eigenen Mannschaft."
+                          "nur im eigenen Team."
                           % (K.VERSUS["runden"] if runden is None else runden))
                 elif not regeln["revive"]:
                     print("Endet nach %s" % ("Zeit" if ende_art == "zeit"

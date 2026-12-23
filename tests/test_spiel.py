@@ -32589,6 +32589,40 @@ pruef("Mitten in der Runde fragt das Menue nach - erst der zweite Druck fuehrt h
       _einmal227 == ([], True) and _frage227 and _heim227 == [""], "%s %s %s" % (_einmal227, _frage227, _heim227))
 _g227._frage = ("raus", _g227._zeit - K.KOMFORT["frage"] - 0.1)
 pruef("... nach %d s gilt der erste Druck nicht mehr" % K.KOMFORT["frage"], not _g227.menue_fragt("raus"))
+
+
+# --- Falscher Online-Code: cloudflared legt auf, sein Grund kommt etwas spaeter
+class _Zugang227:
+    fehler, rufe = "", 0
+
+    def schritt(self):
+        self.rufe += 1
+        if self.rufe == self.nach:
+            self.fehler = "LOBBY NICHT ERREICHBAR - CODE FALSCH ODER ZU"
+
+    def schliessen(self):
+        pass
+
+
+def _auflegen227(nach):
+    del _heim227[:]
+    _g227.gast.zugang = _Zugang227()
+    _g227.gast.zugang.nach = nach
+    _g227.heimkehr, _g227.__dict__["_grund_warten"], _g227.menue = True, 0.0, None
+    _g227._eingang.clear()
+    for n_ in range(400):
+        _g227.schritt(K.FIXED_DT)
+        if _heim227:
+            return _heim227[0], n_
+    return "", 400
+
+
+_g227.gast.leitung.schliessen("weg")
+_spaet227, _nie227 = _auflegen227(20), _auflegen227(-1)
+pruef("Falscher Code: der Gast wartet kurz auf den Grund von cloudflared und nennt ihn",
+      "CODE FALSCH" in _spaet227[0], str(_spaet227))
+pruef("... kommt keiner, geht es nach %.1f s ohne weiter" % K.KOMFORT["grund_warten"],
+      _nie227[0].startswith("VERBINDUNG ZU ") and _nie227[1] * K.FIXED_DT <= K.KOMFORT["grund_warten"] + 0.1, str(_nie227))
 _p227b.verlassen()
 
 # --- Fadenkreuz: Bild, wann es gilt, was es ans System gibt
