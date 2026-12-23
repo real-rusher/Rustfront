@@ -458,7 +458,7 @@ class AbsprungTeil:
             liste = [((p.x - ecke.x, p.y - ecke.y), an, zeit - t) for p, an, t in spur[:-1]]
             art_kapsel.fall(ziel, (boden.x, boden.y), anteil, A["laenge"], seite_mit_lack(k),
                             k.__dict__.get("kapsel_winkel", 0.0), zeit, liste, eigen=eigen,
-                            hub_px=hub_px, person=True)
+                            hub_px=hub_px, person=True, marke_an=not self.__dict__.get("ohne_marken"))
         for n in [n for n in spuren if n not in da]:
             del spuren[n]
 

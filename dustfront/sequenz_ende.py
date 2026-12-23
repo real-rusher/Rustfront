@@ -16,6 +16,8 @@ import pygame
 from . import art_figuren as figuren
 from . import auftritt
 from . import config as K
+from . import effekte
+from . import podest_bild
 from .font import SCHRIFT
 from .sequenz import V, szene
 
@@ -318,40 +320,167 @@ def _lagerfeuer(r, m) -> None:
     r.spur(flackern)
 
 
-@szene("s_huhn", "sieg", "DAS MASKOTTCHEN", "Ein Huhn, ein Panzer, keine Fragen.", karte="", dauer=9)
-def _maskottchen(r):
-    f = r.feld(24, 9).kulisse()
-    t = _team(r)
-    r.ton = ABEND
-    p = r.wagen("panzer", f(2, 4), 0, t)
-    huhn = _Punkt(p.pos)
-    r.spur(lambda dt: huhn.pos.update(p.pos + V(-6, -4)) or True)
+class _HuhnAmSteuer:
+    """Das Huhn, sobald es auf den Panzer steigt: gemalt, weil Tuerme ueber
+    allem stehen, was in der Welt herumlaeuft. Erst sitzt niemand im Panzer,
+    danach nur das Huhn - die Luke steht offen, und im Turm ist sonst keiner
+    zu sehen."""
+    LUKE = V(-4.5, -4.5)                 # Mitte der Kommandantenluke auf dem Turm
 
-    def sitzen(ziel, regie):
-        # Gemalt, damit es obenauf sitzt: als Tier der Welt stuende es unter
-        # dem Panzer.
-        s = regie.app.bilder.gedreht(K.TIERE["huhn"].get("bild", "tier_huhn"), math.sin(regie.t * 2) * 30)
-        g = 1.5 / max(0.4, regie.b.kamera.zoom)
-        s = pygame.transform.scale(s, (int(s.get_width() * g), int(s.get_height() * g)))
-        q = regie.b.kamera.zu_bild(huhn.pos) + V(math.sin(regie.t * 7), abs(math.sin(regie.t * 5)) * -3)
+    def __init__(self, r, wagen, von) -> None:
+        self.r, self.wagen, self.von = r, wagen, V(von)
+        self.start = r.t
+        self.offen = 0.0                 # Luke: 0 zu, 1 offen
+        self.kopf = 0.0                  # so weit schaut es heraus (0 bis 1)
+        r.malen.append(self.malen)
+
+    def luke(self) -> V:
+        b = self.wagen.b
+        return b.aufbau_mitte() + self.LUKE.rotate(b.aufbau)
+
+    @property
+    def pos(self) -> V:
+        t = self.r.t - self.start
+        if t >= 1.5:
+            return self.luke()
+        # Zwei Huepfer: vom Boden aufs Heck, vom Heck auf den Turm.
+        heck = self.wagen.b.pos + V(-34, -2).rotate(self.wagen.b.winkel)
+        if t < 0.6:
+            return self.von.lerp(heck, min(1.0, t / 0.45))
+        return heck.lerp(self.luke(), min(1.0, max(0.0, (t - 0.75) / 0.45)))
+
+    def hub(self) -> float:
+        t = self.r.t - self.start
+        if t < 0.45:
+            return math.sin(math.pi * t / 0.45) * 15.0
+        if 0.75 < t < 1.2:
+            return math.sin(math.pi * (t - 0.75) / 0.45) * 13.0
+        return 0.0
+
+    def malen(self, ziel, regie) -> None:
+        g = 1.0 / max(0.4, regie.b.kamera.zoom)
+        zu = regie.b.kamera.zu_bild
+        b, t = self.wagen.b, self.r.t - self.start
+        if self.offen > 0.0:
+            q = zu(self.luke())
+            rad = 7.2 * g
+            # Der Deckel, nach hinten geklappt, und das dunkle Loch.
+            d = zu(self.luke() + V(-11.5 * self.offen, 0).rotate(b.aufbau))
+            pygame.draw.circle(ziel, (26, 22, 14), (int(d.x), int(d.y)), int(rad + g))
+            pygame.draw.circle(ziel, (150, 124, 78), (int(d.x), int(d.y)), int(rad))
+            pygame.draw.circle(ziel, (108, 88, 54), (int(d.x), int(d.y)), int(rad * 0.62))
+            pygame.draw.circle(ziel, (12, 9, 7), (int(q.x), int(q.y)), int(rad))
+            pygame.draw.circle(ziel, (74, 60, 38), (int(q.x), int(q.y)), int(rad), max(1, int(g)))
+        unten = t > 1.5
+        if unten and self.kopf <= 0.02:
+            return
+        gross = 1.15 * (self.kopf if unten else 1.0)
+        if unten:
+            # Es schaut dahin, wohin es faehrt, und nickt dabei.
+            winkel = b.winkel + math.sin(regie.t * 5.0) * 10.0
+            p = self.luke() + V(1.5 * math.sin(regie.t * 9.0), 0).rotate(b.winkel)
+        else:
+            weg = self.luke() - self.von
+            winkel = math.degrees(math.atan2(weg.y, weg.x))
+            p = self.pos
+        s = regie.app.bilder.gedreht("tier_huhn_weiss", winkel)
+        s = pygame.transform.scale(s, (max(2, int(s.get_width() * g * gross)), max(2, int(s.get_height() * g * gross))))
+        s.fill(tuple(min(255, int(c)) for c in regie.ton) if regie.ton else (255, 255, 255),
+               special_flags=pygame.BLEND_RGB_MULT)
+        q = zu(p) - V(0, self.hub() * g)
+        if not unten:
+            sch = pygame.mask.from_surface(s).to_surface(setcolor=(8, 6, 6, 110), unsetcolor=(0, 0, 0, 0))
+            ziel.blit(sch, sch.get_rect(center=zu(p) + V(3 * g, 4 * g)))
         ziel.blit(s, s.get_rect(center=q))
-    r.malen.append(sitzen)
-    leute = r.trupp([f(5 + 2.4 * i, 1.4 if i % 2 else 6.8) for i in range(8)], t)
-    for k in leute:
-        k.schau(huhn)
-    p.fahre(f(40, 4), hoechst=52)
-    r.kamera(f(4, 4), 0.5)
-    r.folge(p, (14, 0))
+        if unten and self.kopf > 0.9:
+            # Ein Stahlhelm. Sicherheit geht vor.
+            h = q + V(3.4 * g * gross, 0).rotate(winkel)
+            pygame.draw.circle(ziel, (22, 24, 16), (int(h.x), int(h.y)), int(3.6 * g))
+            pygame.draw.circle(ziel, (92, 100, 62), (int(h.x), int(h.y)), int(2.8 * g))
+            pygame.draw.circle(ziel, (138, 146, 96), (int(h.x - g), int(h.y - g)), max(1, int(1.1 * g)))
+
+
+@szene("s_huhn", "sieg", "DAS MASKOTTCHEN", "Ein Huhn, ein Panzer, keine Fragen.", karte="", dauer=17)
+def _maskottchen(r):
+    """Das Huhn steigt in den leeren Panzer und faehrt damit weg. Am Steuer
+    sitzt fuer die Welt eine Figur der Regie - gezeigt wird sie nirgends."""
+    f = r.feld(34, 13).kulisse()
+    t = _team(r)
+    r.ton = (255, 232, 206)
+    p = r.wagen("panzer", f(7, 6), 0, t, leer=True)
+    p.b.aufbau_bild_name = lambda: p.b.aufbau_name      # nie ein Kopf im Turm
+    leute = r.trupp([f(x, y) for x, y in ((10.4, 3.4), (11.9, 2.9), (13.0, 4.2), (10.8, 8.4), (12.4, 9.0), (13.6, 7.8))], t)
+    for i, k in enumerate(leute):                       # zwei Gruppen, die sich unterhalten
+        k.schau(f(11.8, 3.6) if i < 3 else f(12.3, 8.3))
+    huhn = r.tier("huhn", f(1.4, 7.4), 1)
+    r.kamera(f(4.6, 6.2), 0.4)
+    huhn.gehe(f(3.2, 7.2), tempo=46)
+    yield 1.0
+    r.blase(huhn, "GACK", 0.9)
+    yield 0.8
+    huhn.gehe(p.pos + V(-62, 6), tempo=62)
+    r.fahrt(p.pos + V(-6, 0), 1.2, 0.36)
+    yield from r.bis(lambda: huhn.da, 4.0)
+    yield 0.25
+    am_steuer = _HuhnAmSteuer(r, p, huhn.pos)
+    huhn.ab()
+    r.klang("klebt", 0.5)
+    yield 0.95
+    r.klang("buggy_tuer", 0.9)
+    r.ueber(0.3, lambda w: setattr(am_steuer, "offen", w))
+    yield 1.1
+    # Von hier an faehrt jemand. Nur nicht, wen man erwartet.
+    k = r.b.puppe_setzen(p.pos, 0, {"team": max(0, t), "waffe_figur": "sturm", "aussehen": ""})
+    k.team = t
+    r.b._einsteigen(k, p.b)
+    p.k = k
+    r.klang("panzer_motor", 0.8)
+    r.beben(2.5)
+    for i in range(5):                                  # der Motor spuckt kurz schwarz
+        r.nach(0.12 * i, lambda i=i: effekte.rauch(
+            r.b.welt, r.rnd, p.pos.x - 42, p.pos.y + (9 if i % 2 else -9), 5.0, 0, "schwarz", 4, 11, 1.2,
+            vx=-46.0, vz=20.0, deckung=0.8))
+    r.fahrt(f(9.3, 6), 0.9, 0.72)
+    p.schau(f(9, 1))
+    yield 0.7
+    for i, s in enumerate(leute):
+        s.schau(p)
+        r.blase(s, "!" if i % 2 else "?", 1.0)
+    p.schau(f(12, 11))
+    r.sprich("KURT", "Wer sitzt da drin?")
+    yield 1.5
+    r.klang("buggy_tuer", 0.5)
+    r.ueber(0.25, lambda w: setattr(am_steuer, "kopf", w))
+    r.fahrt(p.pos + V(10, 0), 0.5, 0.36)
+    p.schau(f(30, 6))
+    yield 0.5
+    r.blase(am_steuer, "GACK", 1.2)
+    yield 1.3
+    r.sprich("ÖZLEM", "Das Huhn.")
+    p.fahre(f(12, 4.4), f(16, 7.8), f(21, 4.2), f(26, 7.6), f(40, 6), hoechst=66)
+    r.fahrt(p.pos + V(60, 0), 0.8, 0.6)
+    # Wer im Weg steht, springt - und rennt dann hinterher.
+    for i, s in enumerate(leute):
+        s.gehe(s.pos + V(-24, -50 if i < 3 else 46), gang=1.5)
+    yield 0.9
+    r.folge(p, (-34, -34))
+    lauf = {"n": 0.0}
+
+    def hinterher(dt):
+        lauf["n"] -= dt
+        if lauf["n"] <= 0:
+            lauf["n"] = 0.35
+            for i, s in enumerate(leute):
+                s.gehe(p.pos + V(-74 - 22 * (i % 3), (-1 if i < 3 else 1) * (26 + 13 * (i % 3))), gang=1.35)
+                s.schau(p)
+        return True
+    r.nach(0.5, lambda: r.spur(hinterher))
     r.klang("won_match", 0.7)
-    yield 1.8
+    yield 1.4
     _sieg_titel(r, "ALLE ENTSCHEIDUNGEN TRAF DAS HUHN")
-    for i, k in enumerate(leute):
-        r.nach(0.35 * i, lambda k=k: k.gehe(k.pos + V(180, 0), gang=0.8))
-    yield 3.2
-    r.blase(huhn, "GACK", 1.4)
-    yield 1.6
+    yield 3.0
     r.sprich("FUNK", "Jawohl, Kommandant.")
-    yield 2.2
+    yield 2.4
 
 
 @szene("s_tanz", "sieg", "DER TANZ", "Zwölf Tonnen Rhythmusgefühl.", karte="", dauer=9)
@@ -668,34 +797,33 @@ _BEISPIEL = (dict(name="ERSTER", team=0, skin="ronin", waffe="sturm", titel="", 
              dict(name="ZWEITER", team=1, skin="viper", waffe="mp", titel="", auftritt="", wert=""),
              dict(name="DRITTER", team=0, skin="wolf", waffe="lmg", titel="", auftritt="", wert=""))
 
-# Je Platz: Versatz des Blocks, Groesse, Farbe der Zahl.
-_BLOECKE = ((V(0, -16), (66, 54), (240, 192, 84)), (V(-78, 2), (62, 46), (196, 204, 212)),
-            (V(78, 8), (62, 42), (206, 134, 84)))
-
-
 def _podest_leute(r) -> list:
     return [dict(d) for d in (r.lage.get("podest") or _BEISPIEL)[:3]]
 
 
-def _podest_bauen(r, m) -> list:
-    """Drei Betonbloecke als Bild auf den Boden. Gibt die Standorte zurueck."""
-    orte = []
-    for nr, (ab, (b, h), farbe) in enumerate(_BLOECKE):
-        tief = (15, 9, 5)[nr]
-        s = pygame.Surface((b + 8, h + tief + 8), pygame.SRCALPHA)
-        pygame.draw.rect(s, (0, 0, 0, 90), (6, 8, b, h + tief))
-        pygame.draw.rect(s, (58, 52, 48), (2, 2, b, h + tief))
-        pygame.draw.rect(s, (128, 120, 110), (2, 2, b, h))
-        pygame.draw.rect(s, (150, 142, 130), (2, 2, b, 3))
-        pygame.draw.rect(s, (30, 26, 24), (2, 2, b, h + tief), 1)
-        for i in range(9):
-            x, y = 6 + (i * 29 + nr * 13) % (b - 10), 7 + (i * 17) % (h - 10)
-            s.fill((112, 104, 95), (x, y, 2 + i % 3, 1))
-        pygame.draw.rect(s, farbe, (4, h + 3, b - 4, 2))
-        SCHRIFT.zeichnen(s, str(nr + 1), 2 + b // 2, h - 11, farbe, 1, ausrichtung="mitte")
-        r.dekal(s, m + ab + V(0, tief / 2))
-        orte.append(m + ab - V(0, 4))
-    return orte
+def _podest_bauen(r, m, ohne_ersten: bool = False) -> list:
+    """Das Podest hinstellen (podest_bild.py, seit 0.34.228 mit Hoehe). Gibt
+    zurueck, wo man auf den Bloecken steht.
+
+    Es ist ein Ding der Welt, kein Bild auf dem Boden: Krater und Brandflecken
+    liegen darunter, und wer darauf steht, wird danach gezeichnet."""
+    bild = podest_bild.bild(ohne_ersten)
+    d = r.ding("kiste", m - V(0, 60), 0.0, 1.0)
+    d.w.schatten = False
+    d.w.schiebbar = False
+    d.w.schicht = -1                 # vor allem anderen, auch vor Panzern
+    d.w.zeichnet_selbst = True
+    mx, my = podest_bild.MITTE
+
+    def unten(_renderer, ziel, p, _dunkel=None):
+        ziel.blit(bild, (int(round(p.x - mx)), int(round(p.y + 60 - my))))
+    d.w.zeichnen_unten = unten
+    d.w.zeichnen_oben = lambda *_a, **_k: None
+    return [m + V(podest_bild.ort(nr)) for nr in range(3)]
+
+
+def _podest_weg(m, platz: int) -> list:
+    return [m + V(p) for p in podest_bild.weg(platz)]
 
 
 def _podest_schilder(r, leute, rollen, zeigen) -> None:
@@ -734,8 +862,72 @@ def _podest_schilder(r, leute, rollen, zeigen) -> None:
 
 
 def _podest_licht(r, m) -> None:
-    r.ton = (84, 86, 108)
-    r.lichter = [(m + V(0, -10), 300, (255, 246, 228), 0)]
+    """Halbdunkel; hell wird es erst, wenn jemand aufgerufen ist."""
+    r.ton = (112, 112, 132)
+    r.lichter = [(m + V(0, -10), 330, (196, 190, 184), 0)]
+    r.kegel = []
+
+    def malen(ziel, regie):
+        # Die Scheinwerfer: Lichtkegel von oben, addiert.
+        for wer, ab in regie.kegel:
+            t = min(1.0, (regie.t - ab) / 0.25)
+            f = t * (0.86 + 0.06 * math.sin(regie.t * 9.0))
+            p = regie.b.kamera.zu_bild(wer.pos)
+            z = max(0.4, regie.b.kamera.zoom)
+            s = _kegelbild(int(46 / z), max(8, int(p.y)) + int(12 / z))
+            s = s.copy()
+            w = int(255 * f)
+            s.fill((w, w, w), special_flags=pygame.BLEND_RGB_MULT)
+            ziel.blit(s, (int(p.x - s.get_width() / 2), 0), special_flags=pygame.BLEND_RGB_ADD)
+    r.malen.append(malen)
+
+
+_KEGEL: dict = {}
+
+
+def _kegelbild(radius: int, hoch: int) -> pygame.Surface:
+    """Ein Strahl von oben, unten so breit wie der Lichtfleck. In 8er-Stufen
+    gemerkt, damit eine Kamerafahrt nicht jedes Bild einen neuen baut."""
+    radius, hoch = max(8, radius // 4 * 4), max(16, (hoch + 7) // 8 * 8)
+    s = _KEGEL.get((radius, hoch))
+    if s is None:
+        s = pygame.Surface((2 * radius, hoch))
+        for y in range(hoch):
+            a = y / hoch
+            halb = radius * (0.24 + 0.76 * a)
+            for k in range(6):
+                h = halb * (1.0 - k / 6.0)
+                ton = int((4 + 3 * a) * (k + 1) * 0.62)
+                s.fill((ton, int(ton * 0.95), int(ton * 0.78)), (int(radius - h), y, int(2 * h), 1))
+        # Unten rund auslaufen lassen: der Fleck auf dem Block ist eine Ellipse.
+        rund = pygame.Surface(s.get_size())
+        rund.fill((255, 255, 255), (0, 0, 2 * radius, hoch - radius // 2))
+        pygame.draw.ellipse(rund, (255, 255, 255), (0, hoch - radius, 2 * radius, radius))
+        s.blit(rund, (0, 0), special_flags=pygame.BLEND_RGB_MULT)
+        if len(_KEGEL) > 60:
+            _KEGEL.clear()
+        _KEGEL[(radius, hoch)] = s
+    return s
+
+
+def _podest_aufruf(r, m, rollen, zeigen, nr: int) -> None:
+    """Platz `nr` wird aufgerufen: Scheinwerfer an, Name hoch, Beifall."""
+    zeigen[nr] = r.t
+    r.kegel.append((rollen[nr], r.t))
+    r.lichter.append((rollen[nr], 90, (255, 246, 224), 0))
+    r.klang("trefferzeichen_toedlich" if nr else "won_match", 0.6)
+    if nr == 0:
+        r.beben(1.5)
+
+
+def _podest_zuschauer(r, m) -> list:
+    """Beide Seiten stehen vorn am Teppich und schauen hinauf."""
+    zu = r.trupp([m + V(x, y) for x, y in ((-150, 92), (-108, 104), (-66, 92), (66, 94), (106, 106), (148, 92))],
+                 0, blick=-90)
+    for i, k in enumerate(zu):
+        k.k.team = i % 2
+        k.schau(m + V(0, -20))
+    return zu
 
 
 def _podest_blicke(rollen, m) -> None:
@@ -744,49 +936,52 @@ def _podest_blicke(rollen, m) -> None:
             k.schau(m + V(0, 400))
 
 
-@szene("p_marsch", "podest", "EINMARSCH", "Die besten drei gehen selbst hin.", karte="", dauer=9.5)
+@szene("p_marsch", "podest", "EINMARSCH", "Die besten drei gehen selbst hin.", karte="", dauer=11.5)
 def _p_marsch(r):
     f = r.feld(16, 10).kulisse(0.7)
     m = f.mitte
     leute = _podest_leute(r)
-    orte = _podest_bauen(r, m)
+    _podest_bauen(r, m)
     _podest_licht(r, m)
-    zu = r.trupp([m + V(-150 + 50 * i, 104 + 8 * (i % 2)) for i in range(7)], 0, blick=-90)
-    for i, k in enumerate(zu):
-        k.k.team = i % 2
-        k.schau(m)
+    zu = _podest_zuschauer(r, m)
     rollen, zeigen = [None] * 3, [None] * 3
+    # Platz 1 geht vor Platz 2: beide nehmen die Stufen links.
     for nr, d in enumerate(leute):
-        von = m + (V(0, -140), V(-214, 10), V(214, 14))[nr]
-        rollen[nr] = r.figur(von, d.get("team", -1), d.get("skin", ""), d.get("waffe") or "sturm", 90)
+        von = m + (V(-214, 14), V(-262, 18), V(226, 14))[nr]
+        rollen[nr] = r.figur(von, d.get("team", -1), d.get("skin", ""), d.get("waffe") or "sturm", 180 if nr == 2 else 0)
     _podest_schilder(r, leute, rollen, zeigen)
-    r.kamera(m, 0.62)
-    r.fahrt(m + V(0, -14), 6.5, 0.46)
-    for nr in range(len(leute) - 1, -1, -1):
-        rollen[nr].gehe(orte[nr], gang=0.9)
-        yield from r.bis(lambda nr=nr: rollen[nr].da, 2.0)
+    r.kamera(m + V(0, -6), 0.72)
+    r.fahrt(m + V(0, -26), 5.2, 0.58)
+    for nr in range(len(leute)):
+        rollen[nr].gehe(*_podest_weg(m, nr), gang=0.62)
+    for nr in range(len(leute)):
+        yield from r.bis(lambda nr=nr: rollen[nr].da, 4.5)
         rollen[nr].schau(m + V(0, 400))
-        zeigen[nr] = r.t
-        r.klang("trefferzeichen_toedlich" if nr else "won_match", 0.6)
+    yield 0.5
+    for nr in range(len(leute) - 1, -1, -1):
+        _podest_aufruf(r, m, rollen, zeigen, nr)
         if nr == 0:
-            r.beben(1.5)
             for k in zu:
                 k.pendel = 34
-        yield 0.35
-    yield 3.2
+        yield 0.75
+    yield 3.0
 
 
-@szene("p_kapseln", "podest", "PUNKTLANDUNG", "Drei Kapseln, drei Blöcke, keine Übung.", karte="", dauer=9)
+@szene("p_kapseln", "podest", "PUNKTLANDUNG", "Drei Kapseln, drei Blöcke, keine Übung.", karte="", dauer=10)
 def _p_kapseln(r):
     f = r.feld(16, 10).kulisse(0.7)
     m = f.mitte
     leute = _podest_leute(r)
     orte = _podest_bauen(r, m)
     _podest_licht(r, m)
+    zu = _podest_zuschauer(r, m)
     rollen, zeigen = [None] * 3, [None] * 3
     _podest_schilder(r, leute, rollen, zeigen)
-    r.kamera(m, 0.72)
+    r.spur(lambda dt: _kapsel_verglueht(r, m))
+    r.kamera(m + V(0, -44), 0.78)
     r.klang("anflug", 0.6)
+    # Sie fallen mit rund 900 px/s: ohne Zeitlupe saehe man sie zwei Bilder lang.
+    r.nach(1.75, lambda: r.zeitlupe(0.4))
     for nr in range(len(leute) - 1, -1, -1):
         d = leute[nr]
         k = r.kapsel(orte[nr], d.get("team", -1))
@@ -796,49 +991,144 @@ def _p_kapseln(r):
         k.k.team = d.get("team", -1)
         rollen[nr] = k
         k.schau(m + V(0, 400))
-        yield 0.5
-    yield 2.0
-    r.fahrt(m + V(0, -14), 3.0, 0.46)
+        yield 0.55
+    yield from r.bis(lambda: all(k is None or k.k.kapsel_rest <= 0.0 for k in rollen), 4.0)
+    yield 0.25
+    r.zeitlupe(0.75)
+    yield from r.bis(lambda: all(k is None or k.k.kapsel_steckt <= 0.0 for k in rollen), 3.0)
+    yield 0.5
+    r.zeitlupe(1.0)
+    r.fahrt(m + V(0, -26), 3.0, 0.58)
+    yield 0.9
     for nr in range(len(leute) - 1, -1, -1):
         rollen[nr].gehe(orte[nr])
-        zeigen[nr] = r.t
-        r.klang("trefferzeichen_toedlich" if nr else "won_match", 0.6)
-        yield 0.55
-    yield 3.4
+        _podest_aufruf(r, m, rollen, zeigen, nr)
+        if nr == 0:
+            for k in zu:
+                k.pendel = 34
+        yield 0.75
+    yield 3.0
 
 
-@szene("p_panzer", "podest", "VORFAHRT", "Der erste Platz kommt nicht zu Fuß.", karte="", dauer=10.5)
+def _kapsel_verglueht(r, m) -> bool:
+    """Auf dem Podest bleibt von einer Kapsel nichts liegen (gemeldet: die
+    Wrackteile lagen "so komisch drauf"). In dem Augenblick, in dem sie ihre
+    Wand absprengt, geht sie in einem Feuerball auf: die vier Teile rasen
+    auseinander und vergluehen im Flug, der Bodenring ist im Feuer weg."""
+    welt = r.b.welt
+    feld = pygame.Rect(int(m.x - 185), int(m.y - 110), 370, 170)
+    for f in welt.effekte:
+        if not feld.collidepoint(f.x, f.y):
+            continue
+        if f.art == "hk_offen":
+            f.dauer = 0.01
+            p = V(f.x, f.y)
+            r.explosion(p, 44)
+            effekte.knall(welt, p, 0, "c4")      # gross genug, dass die Teile darin verschwinden
+            r.funken(p, 34)
+            r.beben(2.5)
+        elif f.art == "hk_teil" and f.prallt:
+            f.prallt = False
+            f.liegt = 0.0
+            f.dauer = 0.2
+            f.vx, f.vy, f.vz, f.g = f.vx * 4.2, f.vy * 3.0, f.vz * 2.2, 120.0
+        elif f.art in ("brocken", "fetzen", "stueck") and f.z <= 0.5 and f.dauer > f.alter + 0.2:
+            f.dauer = f.alter + 0.2              # Truemmer rollen nicht auf dem Block herum
+    return True
+
+
+@szene("p_panzer", "podest", "VORFAHRT", "Der erste Platz kommt nicht zu Fuß. Er bleibt gleich oben stehen.",
+       karte="", dauer=13)
 def _p_panzer(r):
-    f = r.feld(22, 11).kulisse(0.7)
-    m = f.mitte + V(40, 0)
+    """Statt Block 1 steht dort eine Rampe. Der Panzer von Platz 1 faehrt sie
+    hinauf, dreht den Turm zum Publikum, und wer drin sitzt, steigt oben aus:
+    der Panzer IST der Block."""
+    f = r.feld(18, 14).kulisse(0.7)
+    m = f.mitte + V(0, -60)
     leute = _podest_leute(r)
-    orte = _podest_bauen(r, m)
+    orte = _podest_bauen(r, m, ohne_ersten=True)
     _podest_licht(r, m)
     rollen, zeigen = [None] * 3, [None] * 3
     for nr in range(1, len(leute)):
         d = leute[nr]
         rollen[nr] = r.figur(orte[nr], d.get("team", -1), d.get("skin", ""), d.get("waffe") or "sturm", 90)
+        rollen[nr].schau(m + V(0, 400))
     erster = leute[0]
-    p = r.wagen("panzer", m + V(-370, -92), 0, max(0, erster.get("team", 0)))
-    p.fahre(m + V(-20, -92), hoechst=150)
+    p = r.wagen("panzer", m + V(0, 222), -90, max(0, erster.get("team", -1)), erster.get("skin", ""))
+    p.schau(m + V(0, -400))
+    r.lichter.append((p, 260, (255, 240, 206), 46))
+    zu = r.trupp([m + V(x, y) for x, y in ((-160, 84), (-118, 98), (-78, 110), (82, 108), (120, 98), (160, 86))], 0,
+                 blick=-90)
+    for i, k in enumerate(zu):
+        k.k.team = i % 2
+        k.schau(p)
     _podest_schilder(r, leute, rollen, zeigen)
-    r.kamera(m, 0.6)
+    # Erst die Luecke zeigen: zwei stehen schon, in der Mitte fehlt jemand.
+    r.kamera(m + V(0, -24), 0.62)
+    yield 0.4
     for nr in range(len(leute) - 1, 0, -1):
-        zeigen[nr] = r.t
-        rollen[nr].schau(p)
-        r.klang("trefferzeichen_toedlich", 0.5)
+        _podest_aufruf(r, m, rollen, zeigen, nr)
         yield 0.5
-    r.fahrt(m + V(-20, -36), 1.6, 0.8)
-    yield from r.bis(lambda: p.pos.x > m.x - 90, 4.0)
+    for nr in range(1, len(leute)):
+        r.blase(rollen[nr], "?", 0.9)
+        rollen[nr].schau(p)
+    yield 0.4
+    p.fahre(m + V(0, -108), hoechst=110)
+    r.fahrt(m + V(0, 64), 0.9, 0.9)
+    yield from r.bis(lambda: p.pos.y < m.y + 128, 5.0)
+    p.hoechst = 66
+    r.beben(1.6)                                   # die Ketten greifen auf der Rampe
+    r.klang("buggy_aufprall", 0.5)
+    r.fahrt(m + V(0, -30), 2.2, 0.7)
+    yield from r.bis(lambda: p.pos.y < m.y - 62, 5.0)
     p.halt()
-    rollen[0] = r.figur(m + V(-20, -50), erster.get("team", -1), erster.get("skin", ""),
-                        erster.get("waffe") or "sturm", 90)
-    r.klang("buggy_tuer", 0.8)
-    rollen[0].gehe(orte[0], gang=0.8)
-    yield 0.8
-    r.fahrt(m + V(0, -14), 1.8, 0.46)
-    _podest_blicke(rollen, m)
-    zeigen[0] = r.t
-    r.klang("won_match", 0.7)
-    r.beben(1.5)
-    yield 4.2
+    r.beben(1.2)
+    r.lichter = [x for x in r.lichter if x[0] is not p]
+    p.schau(m + V(0, 500))                         # der Turm dreht sich zum Publikum
+    yield from r.bis(lambda: abs((p.b.aufbau - 90.0 + 180.0) % 360.0 - 180.0) < 6.0, 4.5)
+    yield 0.3
+    rollen[0] = _AufDemTurm(r, p, erster)
+    r.klang("buggy_tuer", 0.9)
+    yield 0.7
+    for nr in range(1, len(leute)):
+        rollen[nr].schau(m + V(0, 400))
+    r.fahrt(m + V(0, -52), 1.4, 0.62)
+    _podest_aufruf(r, m, rollen, zeigen, 0)
+    for k in zu:
+        k.schau(m)
+        k.pendel = 34
+    yield 4.0
+
+
+class _AufDemTurm:
+    """Wer aus der Turmluke steigt und oben stehen bleibt. Gemalt, weil Tuerme
+    ueber allen Figuren gezeichnet werden: eine Figur der Welt stuende hier
+    unter dem Turm. Vom Augenblick des Aussteigens an sitzt niemand mehr drin."""
+
+    def __init__(self, r, wagen, d: dict) -> None:
+        self.r, self.wagen, self.start = r, wagen, r.t
+        k = wagen.k
+        r.b._fahrzeug_loesen(k)
+        r.b.loeschen(k)
+        wagen.k = None
+        team, skin = d.get("team", -1), d.get("skin", "")
+        vorsatz = ("rot_", "blau_")[team] if team in (0, 1) else ""
+        n = figuren.bildname(skin, vorsatz, d.get("waffe") or "sturm")
+        self.bild = n if r.app.bilder.mass(n) else figuren.bildname(skin, vorsatz)
+        r.malen.append(self.malen)
+
+    @property
+    def pos(self) -> V:
+        t = max(0.0, min(1.0, (self.r.t - self.start) / 0.6))
+        # Aus der Luke heraus und einen Schritt auf das Turmdach.
+        return self.wagen.b.pos + V(0, -4 - 10 * math.sin(math.pi * t) - 4 * t)
+
+    def malen(self, ziel, regie) -> None:
+        t = max(0.0, min(1.0, (regie.t - self.start) / 0.6))
+        g = (0.82 + 0.18 * t) / max(0.4, regie.b.kamera.zoom)
+        s = regie.app.bilder.gedreht(self.bild, 90.0 + math.sin(regie.t * 1.6) * 16.0)
+        s = pygame.transform.scale(s, (int(s.get_width() * g), int(s.get_height() * g)))
+        q = regie.b.kamera.zu_bild(self.pos)
+        sch = pygame.mask.from_surface(s).to_surface(setcolor=(8, 6, 6, 130), unsetcolor=(0, 0, 0, 0))
+        ziel.blit(sch, sch.get_rect(center=(q.x + 4 * g, q.y + 7 * g)))
+        ziel.blit(s, s.get_rect(center=q))

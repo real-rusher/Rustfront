@@ -5406,6 +5406,15 @@ LASER = dict(farbe=(232, 44, 32), staerke=120, punkt=(255, 96, 70), ab=30.0,
 LICHTBLITZ = dict(dauer=0.11, je_radius=0.9, mindestens=22.0, hoechstens=120.0,
                   farbe=(255, 214, 150), kern=(255, 250, 230))
 
+# Der Feuerball von Granate, C4 und kleiner Rakete (seit 0.34.228,
+# effekte.knall): Zahl der Feuer-, Rauch- und Erdballen, der Brocken und der
+# gluehenden Stuecke darunter.
+KNALL = {
+    "spreng": dict(groesse=1.0, feuer=9, rauch=7, erde=8, brocken=9, glut=5),
+    "klein": dict(groesse=0.62, feuer=6, rauch=3, erde=4, brocken=4, glut=3),
+    "c4": dict(groesse=1.5, feuer=14, rauch=11, erde=14, brocken=16, glut=9),
+}
+
 # Was im Bogen fliegt (seit 0.34.64): die Hoehe zeigt sich als Groesse UND
 # als Versatz nach oben im Bild - gemeldet: "die Flugkurve geht nach unten
 # auf dem Bildschirm, sollte nach oben gehen". `hoch` Pixel je Pixel Hoehe.

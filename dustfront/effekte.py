@@ -931,6 +931,34 @@ def einschlag(welt, pos, ebene: int, groesse: float = 1.0) -> None:
     welt.klang("einschlag", min(1.0, 0.6 + 0.3 * g), pygame.Vector2(x, y), ebene)
 
 
+def knall(welt, pos, ebene: int, art: str) -> None:
+    """Granate, C4 und kleine Rakete (seit 0.34.228): ein Feuerball, der
+    aufgeht und zu Rauch wird, dazu Erde und Splitter. Vorher war ihr Bild
+    fast nur eine helle Scheibe. Der Rauch bleibt duenn und kurz: anders als
+    nach einer Bombe soll man gleich weiterkaempfen koennen. Klang, Ruckeln
+    und Brandfleck macht weiter Welt.explosion."""
+    d = K.KNALL[art]
+    r = _rnd(pos, 13)
+    x, y, g = pos[0], pos[1], d["groesse"]
+    for i in range(d["feuer"]):
+        w = r.uniform(0, 2 * math.pi)
+        weit = r.uniform(0, 13) * g
+        feuer(welt, r, x + math.cos(w) * weit, y + math.sin(w) * weit * 0.8, r.uniform(2, 9), ebene,
+              4 * g, r.uniform(9, 15) * g, r.uniform(0.24, 0.46), vz=r.uniform(24, 80) * g,
+              verzoegert=r.uniform(0.0, 0.05))
+    for i in range(d["rauch"]):
+        rauch(welt, r, x + r.uniform(-11, 11) * g, y + r.uniform(-9, 9) * g, r.uniform(4, 12), ebene,
+              "schwarz" if i % 3 else "grau", 4 * g, r.uniform(9, 14) * g, r.uniform(0.9, 1.5),
+              vx=r.uniform(-20, 20), vy=r.uniform(-14, 14), vz=r.uniform(22, 48), zaeh=1.4,
+              verzoegert=r.uniform(0.1, 0.24), deckung=0.75)
+    for i in range(d["erde"]):
+        w = r.uniform(0, 2 * math.pi)
+        rauch(welt, r, x, y, 2, ebene, "erde", 3, r.uniform(6, 10) * g, r.uniform(0.6, 1.0),
+              vx=math.cos(w) * r.uniform(50, 130) * g, vy=math.sin(w) * r.uniform(40, 100) * g,
+              vz=r.uniform(50, 130) * g, g=170.0, zaeh=1.8)
+    brockenwurf(welt, r, x, y, 2, ebene, d["brocken"], 190.0 * g, "erde", (1, 2), liegen=2.0, glut=d["glut"])
+
+
 def raketen_code(richtung: float, groesse: float) -> float:
     """Richtung und Groesse eines Raketeneinschlags in einer Zahl (fuer
     Welt.explosion und das Netz): Groesse in Zehnteln * 1000 + Richtung."""

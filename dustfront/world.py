@@ -690,6 +690,8 @@ class Welt:
         if art in ("panzer", "c4", "spreng", "klein", "feuer"):
             self.lichtblitz(pos, ebene, max(radius, 40.0 if art != "klein" else 20.0)
                             * (1.6 if art in ("panzer", "c4") else 1.0))
+        if art in ("c4", "klein", "spreng"):
+            effekte_modul.knall(self, pos, ebene, art)
         if art == "klein":
             # Die kleinen Raketen des Raketenbuendels (seit 0.34.64): ein
             # heller Blitz, ein Kranz Funken, wenig Rauch -

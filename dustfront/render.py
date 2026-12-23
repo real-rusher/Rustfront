@@ -449,6 +449,7 @@ class Renderer:
         self._dunkel: dict[tuple, tuple] = {}     # (Quelle, dunkle Fassung), siehe dunkel
         self._schatten_cache: dict[tuple, pygame.Surface] = {}
         self._tiefen: dict[int, pygame.Surface] = {}
+        self._blitze: dict[tuple, pygame.Surface] = {}    # Blitz einer Explosion, siehe lichtblitze_zeichnen
         # Wie gross die Flaeche ist, auf die die Welt gezeichnet wird. Fast
         # immer das Bild selbst; mit Zoom (mehrspieler.py) eine groessere,
         # die danach verkleinert wird. Alles, was die Welt zeichnet, fragt
@@ -2184,20 +2185,27 @@ class Renderer:
             ziel.blit(s, (p.x - s.get_width() / 2, p.y - s.get_height() / 2))
 
     def lichtblitze_zeichnen(self, ziel, welt, index, ecke) -> None:
-        """Der kurze Blitz einer Explosion (seit 0.34.64): zwei Kreise,
-        additiv, die in K.LICHTBLITZ["dauer"] verloeschen."""
+        """Der kurze Blitz einer Explosion (seit 0.34.64): ein weicher Schein,
+        additiv, der in K.LICHTBLITZ["dauer"] verloescht. Seit 0.34.228 ohne
+        Rand - vorher sah man zwei harte Scheiben."""
         lb = K.LICHTBLITZ
         for pos, ebene, r, rest, dauer in welt.lichtblitze:
             if ebene != index:
                 continue
             f = max(0.0, rest / dauer)
-            n = int(r) + 2
-            fl = pygame.Surface((n * 2, n * 2))
-            fl.fill((0, 0, 0))
-            aussen = tuple(int(c * f * 0.55) for c in lb["farbe"])
-            innen = tuple(int(c * f) for c in lb["kern"])
-            pygame.draw.circle(fl, aussen, (n, n), max(1, int(r * (0.7 + 0.3 * f))))
-            pygame.draw.circle(fl, innen, (n, n), max(1, int(r * 0.4 * f)))
+            n = int(r) // 4 * 4 + 4
+            stufe = max(1, int(f * 6 + 0.999))
+            fl = self._blitze.get((n, stufe))
+            if fl is None:
+                fl = pygame.Surface((n * 2, n * 2))
+                fl.fill((0, 0, 0))
+                staerke = stufe / 6.0
+                for i in range(n, 0, -2):
+                    t = 1.0 - i / float(n)
+                    a, k = 0.62 * t ** 1.7 * staerke, min(1.0, 1.5 * t ** 5) * staerke
+                    pygame.draw.circle(fl, tuple(min(255, int(x * a + y * k)) for x, y in zip(lb["farbe"], lb["kern"])),
+                                       (n, n), i)
+                self._blitze[(n, stufe)] = fl
             m = pos - ecke
             ziel.blit(fl, (m.x - n, m.y - n), special_flags=pygame.BLEND_RGB_ADD)
 

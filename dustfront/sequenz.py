@@ -197,6 +197,7 @@ class Buehne(Testmodus):
     def __init__(self, app, karte: str) -> None:
         self.rollen: list = []
         self.tempo = 1.0
+        self.ohne_marken = True          # keine Zielmarken unter fallenden Kapseln (absprung.py)
         super().__init__(app, karte=karte, zustand={
             "wie_runde": True, "sauber": True, "wiedereinstieg": False, "verwundete": False,
             "wellen_an": False, "beute_an": False, "bot_fliehen": False})
