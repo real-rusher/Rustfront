@@ -1796,13 +1796,8 @@ class Renderer:
         radius = float(f.get("radius", w.radius) or w.radius)
         if f.get("art") == "brut":
             radius = w.radius * 2.2
-        n = int(radius) // 2 + 2
-        flaeche = pygame.Surface((2 * n, 2 * n), pygame.SRCALPHA)
-        pygame.draw.circle(flaeche, (120, 30, 20, 60), (n, n), n - 2)
-        voll = max(1, int((n - 2) * (1.0 - anteil)))
-        pygame.draw.circle(flaeche, (*K.C_RED, 105), (n, n), voll)
-        pygame.draw.circle(flaeche, (*K.C_RED, 65), (n, n), int(voll * 0.7))
-        ziel.blit(pygame.transform.scale(flaeche, (4 * n, 4 * n)), (int(p.x) - 2 * n, int(p.y) - 2 * n))
+        from . import effekte
+        effekte.warnflaeche(ziel, p, radius, 1.0 - anteil)
 
     def _bildpunkt(self, weltpos, kamera, k: float) -> pygame.Vector2:
         """Wo ein Weltpunkt im Bild liegt, wenn er mit k verkleinert wird.

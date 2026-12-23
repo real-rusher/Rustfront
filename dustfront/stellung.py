@@ -778,8 +778,7 @@ class StellungTeil:
             for i in range(18):
                 a0 = math.radians(dreh + i * 20)
                 pygame.draw.arc(bild, farbe + (220,), (m - r, m - r, 2 * r, 2 * r), a0, a0 + math.radians(12), 3)
-            innen = max(8.0, r * anteil)
-            pygame.draw.circle(bild, (255, 210, 190, 170), (m, m), innen, 1)
+            pygame.draw.circle(bild, farbe + (70,), (m, m), max(8.0, r * (1.0 - anteil)))   # laeuft voll
             for w in range(4):                               # Pfeile nach innen
                 v = pygame.Vector2(1, 0).rotate(w * 90 + 45 + dreh * 0.25)
                 quer = pygame.Vector2(-v.y, v.x)
@@ -792,9 +791,9 @@ class StellungTeil:
             SCHRIFT.zeichnen(bild, l["name"], int(m), int(m + r * 0.45), (255, 214, 200), 1,
                              ausrichtung="mitte")
         else:
-            # Gelandet: der Ring verblasst.
+            # Gelandet: die Flaeche verblasst.
             a = max(0.0, min(1.0, l["nach"] / T["nachlauf"])) if l["offen"] <= 0 else 1.0
-            pygame.draw.circle(bild, farbe + (int(170 * a),), (m, m), r, 2)
+            pygame.draw.circle(bild, farbe + (int(60 * a),), (m, m), r)
         flaeche.blit(bild, (q.x - m, q.y - m))
 
     def stellung_auf_karte(self, ziel, punkt, mass_px: float, m: float = 1.0, namen: bool = False) -> None:

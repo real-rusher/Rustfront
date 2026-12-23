@@ -666,6 +666,20 @@ def blitz(welt, x, y, z, ebene, radius, dauer=0.12) -> Fx:
     return _neu(welt, f)
 
 
+def warnflaeche(ziel, p, radius: float, voll: float) -> None:
+    """Gleich passiert hier etwas: der Boden laeuft von der Mitte aus rot voll,
+    bei `voll` 1.0 bis an den Rand - dann kommt es. Der Rand zeigt, wie weit
+    es reicht. Fuer Bosse, Artillerie und alles, was sich ankuendigt (seit
+    0.34.228; vorher ueberall ein duenner Ring, der sich zuzog)."""
+    n = max(2, int(radius) // 2) + 2
+    bild = pygame.Surface((2 * n, 2 * n), pygame.SRCALPHA)
+    pygame.draw.circle(bild, (120, 30, 20, 60), (n, n), n - 2)
+    innen = max(1, int((n - 2) * max(0.0, min(1.0, voll))))
+    pygame.draw.circle(bild, (*K.C_RED, 95), (n, n), innen)
+    pygame.draw.circle(bild, (*K.C_RED, 125), (n, n), int(innen * 0.55))
+    ziel.blit(pygame.transform.scale(bild, (4 * n, 4 * n)), (int(p[0]) - 2 * n, int(p[1]) - 2 * n))
+
+
 def staubwand(welt, r, x, y, ebene, radius, anzahl, palette="staub", tempo=260.0, groesse=(6, 12),
               dauer=1.6, dicht=1.0) -> None:
     """Staub, der von der Mitte aus ueber den Boden rollt."""

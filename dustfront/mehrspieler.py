@@ -2115,13 +2115,8 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                     continue
                 r = s["radius"]
                 rest = max(0.0, min(1.0, e[0] / s["flug"]))
-                a = 30 + int(50 * (1.0 - rest))
-                surf = pygame.Surface((int(r * 2 + 6), int(r * 2 + 6)), pygame.SRCALPHA)
-                c = (surf.get_width() // 2, surf.get_height() // 2)
-                pygame.draw.circle(surf, K.C_RED + (a,), c, int(r))
-                pygame.draw.circle(surf, K.C_RED + (200,), c, int(r), 1)
-                pygame.draw.circle(surf, (255, 236, 200, 220), c, max(2, int(r * rest)), 1)
-                flaeche.blit(surf, (m.x - c[0], m.y - c[1]))
+                from . import effekte
+                effekte.warnflaeche(flaeche, m, r, 1.0 - rest)
         zeiger = self.app.eingabe.ziel_welt(self.kamera, ich.pos) if mein is not None else None
         if mein is not None and mein.aufgebaut and w.oberste_ebene(zeiger) == ebene:
             p = zeiger - ecke
@@ -9811,13 +9806,13 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                              farbe, 1, ausrichtung="mitte")
 
     def _ankuendigung_zeichnen(self, ziel, p, daten, vorlauf) -> None:
-        """Was ein Boss gleich tut, bevor er es tut.
+        """Was ein Boss gleich tut, bevor er es tut (beim Gast; beim
+        Gastgeber Maler.ankuendigung in render.py - dasselbe Bild).
 
-        Ein Ring, der sich zuzieht - dieselbe Sprache wie die
-        Zielerfassung des Raketenwerfers, damit man sie nicht neu lernen
-        muss. Beim Stampfer hat er die Groesse des Schadens: man sieht
-        also nicht nur **dass** etwas kommt, sondern auch **wohin** es
-        reicht, und kann entscheiden statt zu raten.
+        Der Boden laeuft rot voll. Beim Stampfer hat die Flaeche die
+        Groesse des Schadens: man sieht also nicht nur **dass** etwas
+        kommt, sondern auch **wohin** es reicht, und kann entscheiden
+        statt zu raten.
         """
         f = daten.get("faehigkeit") or {}
         gesamt = max(0.01, f.get("vorlauf", 0.5))
@@ -9825,11 +9820,8 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         radius = float(f.get("radius", daten.get("radius", 12)) or 12)
         if f.get("art") == "brut":
             radius = daten.get("radius", 16) * 2.2
-        # Aussen der volle Umfang, innen der zulaufende Ring.
-        pygame.draw.circle(ziel, (78, 30, 22), (int(p.x), int(p.y)),
-                           int(radius), 1)
-        jetzt = int(radius * (0.25 + 0.75 * anteil))
-        pygame.draw.circle(ziel, K.C_RED, (int(p.x), int(p.y)), max(2, jetzt), 2)
+        from . import effekte
+        effekte.warnflaeche(ziel, p, radius, 1.0 - anteil)
 
     # Was der Gast nur gemeldet bekommt: Gegner, Beute, Geschosse und
     # geworfene Granaten. Ohne das fliegt einem eine Granate ins Gesicht,
