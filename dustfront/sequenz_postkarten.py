@@ -174,7 +174,7 @@ def _schafe(r):
     f = r.feld(16, 9)
     m = f.mitte
     r.ton = NACHT
-    r.lichter = [(m + V(0, -10), 230, (214, 224, 255), 0)]
+    r.lichter = [(m + V(0, 20), 420, (214, 224, 255), 0)]
     # Ein Zaun, auf den Boden gemalt: eine echte Kachel laege ueber den Schafen.
     zaun = pygame.Surface((20, 150), pygame.SRCALPHA)
     pygame.draw.rect(zaun, (0, 0, 0, 80), (9, 4, 9, 146))
@@ -186,7 +186,7 @@ def _schafe(r):
         pygame.draw.rect(zaun, (190, 148, 98), (1, y, 15, 2))
     r.dekal(zaun, m + V(16, 0))
     k = r.figur(m + V(-20, 118), 0, "rekrut", "sturm", 270)
-    schafe = [r.tier("schaf", m + V(-190 - 74 * i, 0), i % 3) for i in range(6)]
+    schafe = [r.tier("schaf", m + V(-190 - 74 * i, 0), 2 * (i % 2)) for i in range(6)]
     zaehler = {"n": 0}
     for i, s in enumerate(schafe):
         s.gehe(m + V(420, 0), tempo=58)
@@ -303,6 +303,24 @@ def _kiste(r):
     wache = r.figur(m + V(60, -60), 1, "gefreiter", "sturm", 90)
     kiste = r.ding("holzkiste", m + V(-200, 20), 0, 14)
     wache.schau(m + V(500, -60))
+    # Beim Laufen schauen vorn und hinten Stiefel heraus. Steht sie, ist sie Kiste.
+    def stiefel(ziel, regie):
+        if kiste.da:
+            return
+        z = regie.b.kamera.zoom
+        p = regie.b.kamera.zu_bild(kiste.pos)
+        for i in range(4):
+            takt = math.sin(regie.t * 16 + math.pi * (i % 2 + i // 2))
+            if takt < 0.0:
+                continue                 # der Fuss ist gerade unter der Kiste
+            x = (15 + 5 * takt) * (1 if i < 2 else -1)
+            y = -7 if i % 2 else 7
+            b, h = max(2, int(9 / z)), max(2, int(6 / z))
+            q = pygame.Rect(0, 0, b, h)
+            q.center = (int(p.x + x / z), int(p.y + y / z))
+            pygame.draw.rect(ziel, (24, 18, 14), q.inflate(2, 2))
+            pygame.draw.rect(ziel, (104, 74, 46), q)
+    r.malen.append(stiefel)
     r.kamera(m + V(-40, 0), 0.62)
     yield 1.0
     for nr, x in enumerate((-120, -40, 50)):
@@ -332,9 +350,18 @@ def _parken(r):
     a = r.wagen("buggy", m + V(-96, 40), 0, 0, leer=True)
     b = r.wagen("buggy", m + V(96, 40), 0, 0, leer=True)
     p = r.wagen("panzer", m + V(-330, -50), 0, 0)
-    einweiser = r.figur(m + V(0, 120), 0, "pionier", "mp", 270)
+    einweiser = r.figur(m + V(0, 96), 0, "pionier", "mp", 270)
     einweiser.schau(p)
-    r.kamera(m + V(-30, 0), 0.75)
+
+    def platt(w):
+        # Der Panzer faehrt darueber: vom Buggy bleibt ein flacher Fladen.
+        bild = r.b.renderer.fahrzeug_ganz(w.b).copy()
+        r.explosion(w.pos, 34)
+        r.b.loeschen(w.b)
+        bild.fill((92, 84, 78), special_flags=pygame.BLEND_RGB_MULT)
+        r.dekal(pygame.transform.scale(bild, (int(bild.get_width() * 1.18), int(bild.get_height() * 1.1))), w.pos)
+        r.qualm(w.pos, 3.0, "schwarz", dichte=6.0, gross=11.0)
+    r.kamera(m + V(-30, 14), 0.78)
     p.fahre(m + V(-240, -50), m + V(-170, 20), m + V(-90, 42), m + V(160, 44), hoechst=80)
     r.sprich("EINWEISER", "Kommen, kommen, kommen...")
     yield 2.4
@@ -343,11 +370,15 @@ def _parken(r):
     r.beben(3)
     r.klang("metall_bruch", 0.8)
     r.funken(a.pos + V(30, 0), 20)
-    a.zerstoeren()
-    yield from r.bis(lambda: p.pos.distance_to(b.pos) < 80, 3.4)
+    r.blase(einweiser, "STOPP!", 1.1)
+    einweiser.gehe(m + V(30, 104))
+    platt(a)
+    yield from r.bis(lambda: p.pos.distance_to(b.pos) < 66, 4.5)
     r.klang("metall_bruch", 0.8)
-    b.zerstoeren()
+    r.funken(b.pos + V(-30, 0), 20)
+    platt(b)
     r.beben(3)
+    yield from r.bis(lambda: p.pos.distance_to(b.pos) < 40, 1.6)
     p.halt()
     yield 0.8
     r.blase(einweiser, "...", 1.4)
@@ -484,74 +515,112 @@ def _huhnjagd(r):
     yield 3.4
 
 
-@szene("pk_sterne", "postkarte", "STERNSCHNUPPEN", "Wünsch dir was. Schnell.", karte="staubtal_offen", dauer=11.0)
+@szene("pk_sterne", "postkarte", "STERNSCHNUPPEN", "Wünsch dir was. Schnell.", karte="staubtal_offen", dauer=12.0)
 def _sterne(r):
-    f = r.feld(16, 10).kulisse()
+    f = r.feld(18, 10).kulisse()
     m = f.mitte
     r.ton = NACHT
     _lagerfeuer(r, m + V(0, 40))
     a = r.figur(m + V(-40, 34), 0, "sanitaeter", "mp", 270)
     b = r.figur(m + V(40, 34), 0, "nomad", "sturm", 270)
     a.schau(m + V(-40, -200)), b.schau(m + V(40, -200))
-    schnuppen = [(1.6, 60, 60), (4.6, 420, 48), (6.2, 260, 40), (6.5, 520, 52), (6.8, 140, 44), (7.0, 380, 60),
-                 (7.2, 60, 48), (7.4, 300, 56)]
-    ab = r.t
+    r.kamera(m + V(0, 0), 0.62)
+    # Hoch oben zieht die erste vorbei: man sieht nur den hellen Strich.
+    stern = {"t0": r.t + 0.9}
 
     def himmel(ziel, regie):
-        for t0, x, y in schnuppen:
-            t = regie.t - ab - t0
-            if 0 <= t < 0.7:
-                p = V(x + 260 * t, y + 90 * t)
-                pygame.draw.line(ziel, (255, 240, 200), p, p - V(40, 14) * min(1.0, t * 4), 2)
-                pygame.draw.line(ziel, (190, 160, 120), p - V(40, 14), p - V(74, 26) * min(1.0, t * 3), 1)
+        t = regie.t - stern["t0"]
+        if 0 <= t < 0.9:
+            p = V(90 + 420 * t, 56 + 90 * t)
+            for i in range(14):
+                f_ = 1.0 - i / 14.0
+                ziel.fill((int(255 * f_), int(238 * f_), int(190 * f_)),
+                          (int(p.x - 7 * i), int(p.y - 1.5 * i), max(1, 4 - i // 4), max(1, 3 - i // 5)),
+                          special_flags=pygame.BLEND_RGB_ADD)
     r.malen.append(himmel)
-    r.kamera(m + V(0, 10), 0.55)
-    yield 1.6
+    yield 1.7
     r.sprich("SANITÄTERIN", "Eine Sternschnuppe! Wünsch dir was!")
-    yield 3.0
+    yield 2.4
+    # Die zweite faellt nicht vorbei.
+    r.rakete(m + V(-420, -330), m + V(134, -56), 1.1, hoch=60, wucht=1.0)
+    yield 1.5
+    a.schau(m + V(134, -56)), b.schau(m + V(134, -56))
     r.sprich("NOMADE", "Das war Artillerie.")
-    yield 1.8
-    r.sprich("SANITÄTERIN", "...so viele Wünsche.")
-    for i in range(6):
-        r.nach(1.0 + 0.24 * i, lambda i=i: (r.explosion(m + V(-190 + 76 * i, -120 + 20 * (i % 2)), 74), r.beben(2.6)))
     yield 1.6
-    a.gehe(m + V(-300, 170))
-    b.gehe(m + V(300, 170))
-    yield 2.6
+    r.sprich("SANITÄTERIN", "...so viele Wünsche.")
+    for i, (x, y) in enumerate(((-150, -84), (-20, -112), (168, -30), (-176, 14), (60, -70), (-90, -50), (150, 70))):
+        r.nach(0.3 + 0.28 * i, lambda x=x, y=y: r.rakete(m + V(x - 440, y - 300), m + V(x, y), 1.0, hoch=60, wucht=1.0,
+                                                          stumm=True))
+    yield 1.5
+    a.gehe(m + V(-300, 190))
+    b.gehe(m + V(300, 190))
+    r.fahrt(m, 1.6, 0.8)
+    yield 3.0
 
 
-@szene("pk_konzert", "postkarte", "PLATZKONZERT", "Für sechs Waffen und einen Dirigenten.", karte="kanalstadt", dauer=13.0)
+@szene("pk_konzert", "postkarte", "PLATZKONZERT", "Für sechs Waffen und einen Dirigenten.", karte="kanalstadt", dauer=13.5)
 def _konzert(r):
-    f = r.feld(16, 10).kulisse()
+    f = r.feld(18, 12)
     m = f.mitte
-    r.ton = NACHT
-    r.lichter = [(m + V(0, 10), 260, (255, 236, 210), 0)]
+    r.ton = (176, 184, 214)
+    grund = [(m + V(0, 20), 300, (255, 236, 210), 0)]
+    r.lichter = list(grund)
     dirigent = r.figur(m + V(0, 78), -1, "ghost", "brecheisen", 270)
     waffen = ("schrot", "revolver", "sturm", "mp", "scharf", "doppelflinte")
-    orchester = [r.figur(m + V(96, 0).rotate(200 + 28 * i) * 1.1, i % 2, s, w, 90) for i, (s, w) in enumerate(zip(
+    orchester = [r.figur(m + V(-118 * math.cos(math.radians(8 + 32.8 * i)), -88 * math.sin(math.radians(8 + 32.8 * i))), i % 2, s, w, 90) for i, (s, w) in enumerate(zip(
         ("gefreiter", "viper", "nomad", "wolf", "ronin", "jackal"), waffen))]
     for k in orchester:
         k.schau(k.pos + (k.pos - m) * 5)
+    huhn = r.tier("huhn", m + V(30, 84))
+    huhn.blick = m
+    toene: list = []
+
+    def noten(ziel, regie):
+        # Jeder Schuss ist ein Ton: der steigt als Note auf, je Musiker eine Farbe.
+        kam = regie.b.kamera
+        for ort, ab, farbe, doppelt in toene:
+            t = (regie.t - ab) / 1.3
+            if 0 <= t < 1:
+                p = kam.zu_bild(ort + V(8 * math.sin(t * 7 + ab * 9), -14 - 52 * t))
+                x, y = int(p.x), int(p.y)
+                for dx in ((0, 9) if doppelt else (0,)):
+                    pygame.draw.circle(ziel, (20, 16, 14), (x + dx, y), 4)
+                    pygame.draw.circle(ziel, farbe, (x + dx, y), 3)
+                    pygame.draw.line(ziel, farbe, (x + dx + 3, y), (x + dx + 3, y - 12), 2)
+                pygame.draw.line(ziel, farbe, (x + 3, y - 12), (x + (12 if doppelt else 8), y - (12 if doppelt else 8)), 2)
+    r.malen.append(noten)
+    farben = ((250, 214, 130), (240, 130, 90), (150, 220, 140), (130, 200, 240), (220, 160, 240), (250, 240, 220))
+
+    def spiele(n):
+        k = orchester[n]
+        k.feuer(0.09)
+        toene.append((V(k.pos), r.t, farben[n], n % 2))
+        muendung = k.pos + (k.pos - m).normalize() * 26
+        r.lichter = grund + [(muendung, 74, (255, 214, 130), 0)]
     # Schlag je Achtel: wer in welchem Takt dran ist.
     muster = ((0,), (1,), (2,), (1,), (0, 4), (1,), (2, 3), (1,), (0,), (5,), (2,), (5,), (0, 4), (1, 3), (0, 2), (0, 5))
-    r.kamera(m + V(0, -16), 0.72)
+    r.kamera(m + V(0, -8), 0.76)
+    r.fahrt(m + V(0, -14), 9.0, 0.92)
     r.sprich("DIRIGENT", "Und... eins, zwei, drei.")
     yield 2.4
     for runde in range(2):
         for i, dran in enumerate(muster):
             dirigent.schau(dirigent.pos + V(200, 0).rotate(-90 + (46 if i % 2 else -46)))
+            huhn.huepft = 3
+            r.lichter = list(grund)
             for n in dran:
-                orchester[n].feuer(0.05)
-            yield 0.23
+                spiele(n)
+            yield 0.24
     r.beben(3)
-    for k in orchester:
-        k.feuer(0.4)
+    for n in range(6):
+        spiele(n)
+        orchester[n].feuer(0.5)
     yield 0.9
+    r.lichter = list(grund)
+    dirigent.schau(m + V(0, 300))
     r.sprich("PUBLIKUM", "ZUGABE!")
-    huhn = r.tier("huhn", m + V(0, 126))
-    huhn.blick = m
-    r.blase(huhn, "GACK", 1.2)
-    yield 2.0
+    r.blase(huhn, "GACK", 1.4)
+    yield 2.2
 
 
 @szene("pk_heimweg", "postkarte", "DER LANGE HEIMWEG", "Wer den Sprit vergisst, schiebt.", karte="staubtal_offen",
@@ -585,7 +654,7 @@ def _heimweg(r):
     yield 2.6
 
 
-@szene("pk_warten", "postkarte", "WARTESCHLEIFE", "Ihr Anruf ist uns wichtig.", karte="stellung", dauer=11.0)
+@szene("pk_warten", "postkarte", "WARTESCHLEIFE", "Ihr Anruf ist uns wichtig.", karte="stellung", dauer=12.0)
 def _warten(r):
     f = r.feld(14, 9)
     m = f.mitte
@@ -607,10 +676,10 @@ def _warten(r):
     r.sprich("ANSAGE", "Sie sind auf Platz zwei der Warteschlange.")
     yield 3.0
     r.sprich("FUNKER", "Wir werden beschossen!")
-    yield 2.2
-    r.explosion(m + V(170, -70), 70)
-    r.beben(3)
-    yield 0.8
+    for i, (x, y) in enumerate(((120, -66), (-150, 62), (30, 92))):
+        r.nach(0.3 + 0.7 * i, lambda x=x, y=y: r.rakete(m + V(x + 330, y - 210), m + V(x, y), 0.8, hoch=50, wucht=0.9))
+    yield 2.9
     r.sprich("ANSAGE", "Sie sind auf Platz drei der Warteschlange.")
     r.blase(k, "...", 2.0)
-    yield 3.6
+    r.nach(1.6, lambda: r.rakete(m + V(-420, -190), m + V(-96, -70), 0.9, hoch=60, wucht=0.9))
+    yield 3.8

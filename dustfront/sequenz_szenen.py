@@ -16,6 +16,7 @@ import math
 import pygame
 
 from . import config as K
+from . import effekte
 from .font import SCHRIFT
 from .sequenz import V, szene
 
@@ -294,13 +295,17 @@ def _versus(r):
         r.titel(z, "", 0.6, K.C_AMBER)
         r.klang("menue", 0.5)
         yield 0.6
-    a.feuer(0.1), b.feuer(0.1)
+    # Beide ziehen gleichzeitig: in Zeitlupe sieht man die Kugeln fliegen.
+    r.zeitlupe(0.22)
+    a.feuer(0.12), b.feuer(0.12)
+    r.fahrt(m, 1.0, 0.7)
     r.beben(3)
-    r.blitz(0.4, 0.8)
-    r.schwarz = 1.0
-    yield 0.15
-    r.titel("VERSUS", "EIN LEBEN JE RUNDE", 2.0)
-    yield 2.0
+    yield 1.3
+    r.zeitlupe(1.0)
+    huhn = r.tier("huhn", m + V(-6, 6))
+    r.blase(huhn, "GACK?", 1.6)
+    r.titel("VERSUS", "EIN LEBEN JE RUNDE", 2.4)
+    yield 2.6
 
 
 @szene("m_huegel", "spielart", "MEIN KREIS", "HÜGEL: Es ist kein schöner Kreis. Aber es ist deiner.",
@@ -712,38 +717,53 @@ def _atom(r):
         k.schau(ziel)
     r.ruf("atomschlag", ziel, 0)
     r.kamera(f(4, 8), 0.6)
-    yield 0.4
+    yield 0.3
     r.sprich("FUNKER", "Leitstelle, wir hätten da gern etwas Größeres.")
-    yield 2.8
+    yield 2.5
     r.sprich("LEITSTELLE", "Definieren Sie größer.")
-    yield 2.0
+    yield 1.7
     r.sprich("FUNKER", "Ja.")
-    yield 1.4
-    # Hinueber zum Ziel: der rote Kreis zaehlt schon.
+    yield 1.0
+    # Hinueber zum Ziel: noch steht der Hof.
     r.kamera(ziel + V(-40, 10), 1.0)
     r.fahrt(ziel + V(0, -20), 3.2, 1.3)
-    yield 3.0
+    yield 2.6
     r.kamera(f(3, 8), 0.7)
     r.sprich("SANITÄTERIN", "Ist das weit genug weg?")
     yield 1.2
     r.blase(leute[0], "?", 0.8)
     # Die Totale: links der Trupp, rechts das Ziel, darueber Platz fuer den Pilz.
-    r.nach(0.9, lambda: r.kamera(ziel + V(-250, -165), 2.0))
-    yield from r.bis(lambda: bool(r.b.welt.atompilze), 6.0)
+    r.nach(0.9, lambda: r.kamera(ziel + V(-240, -185), 2.05))
+    yield from r.bis(lambda: bool(r.b.welt.atompilze), 7.0)
     r.zeitlupe(0.55)
     yield 1.6
     r.zeitlupe(1.0)
-    yield 2.6
-    r.fahrt(ziel + V(-40, -205), 6.0, 1.75)
-    yield 4.4
-    r.ton = ABEND
+    yield 2.2
+    # Er waechst weiter - die Kamera weicht zurueck, damit der Hut ganz im Bild bleibt.
+    r.fahrt(ziel + V(-60, -265), 5.0, 2.3)
+    alt = r.ton or (255, 255, 255)
+    r.ueber(5.0, lambda w: setattr(r, "ton", tuple(int(a + (b - a) * w) for a, b in zip(alt, ABEND))))
+    yield 2.0
     r.wetter = "asche"
-    yield 1.6
+    yield 2.0
+    # Beim Trupp kommt der Staub an: eine Wand, die ueber sie hinwegfegt.
     r.kamera(f(3, 8), 0.6)
+    for i in range(16):
+        r.nach(0.05 * i, lambda i=i: effekte.staubwand(r.b.welt, r.rnd, f(9.5 - 0.75 * i, 0).x, f(0, 5 + 1.6 * (i % 5)).y,
+                                                       0, 60, 9))
+    for i, k in enumerate(leute):
+        r.nach(0.25 + 0.08 * i, lambda k=k: k.gehe(k.pos - V(46, 0), gang=0.9))
+    r.beben(5)
+    yield 1.1
+    for k in leute:
+        k.schau(ziel)
     r.sprich("SANITÄTERIN", "Ich glaube, das hat gereicht.")
-    yield 3.0
-    r.sprich("LEITSTELLE", "Steht der Hof noch?")
     yield 2.4
+    # Zurueck zum Pilz: er steht noch, wird dunkel und verweht.
+    r.kamera(ziel + V(-60, -290), 2.4)
+    r.fahrt(ziel + V(-40, -300), 5.5, 2.55)
+    yield 1.0
+    r.sprich("LEITSTELLE", "Steht der Hof noch?")
     # Der Pilz ist verweht: wo die Mauern standen, ist verbrannte Erde.
     yield from r.bis(lambda: not r.b.welt.atompilze, 6.0)
     r.kamera(ziel + V(-60, 20), 1.35)
@@ -789,7 +809,7 @@ def _koloss(r):
 def _mutter(r):
     f = r.feld(18, 10).kulisse()
     m = f.mitte
-    r.ton = (150, 120, 128)
+    r.ton = (190, 160, 166)
     boss = r.zombie("mutter", m, ki=False, leben=9.0)
     r.kamera(m, 0.4)
     r.fahrt(m, 3.4, 0.7)
@@ -825,7 +845,7 @@ def _flasche(r, boss, wohin) -> None:
 
     def brennt():
         r.b.welt.feuer.append(Brandflaeche(ziel, 0, radius=46.0, von=boss, verschont="feind"))
-        r.klang("flamme", 0.5)
+        r.klang("molotov", 0.6)
         r.funken(ziel, 16)
         r.staub(ziel, 14)
     r.wurf(boss.pos + V(-16, -8), ziel, 0.9, danach=brennt)
@@ -875,7 +895,7 @@ def _kapsel(r):
     f = r.feld(14, 9).kulisse()
     r.kamera(f.mitte, 1.0)
     k = r.kapsel(f.mitte, 0)
-    r.vorspulen(1.0)
+    r.vorspulen(1.7)
     r.auf(0.2)
     r.zeitlupe(0.7)
     r.fahrt(f.mitte, 3.0, 0.6)

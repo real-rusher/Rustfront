@@ -8894,7 +8894,7 @@ SEQUENZ = dict(
     titel_y=262,              # Mitte des Titels: unteres Drittel (seit 0.34.228)
     # Ein Treffer blitzt in den Szenen nur kurz und nicht dauernd (s).
     blitz_lang=0.07,
-    blitz_pause=0.45,
+    blitz_pause=0.45, blitz_gross=20.0,
     blende=0.35,              # Schwarzblende beim Ueberspringen (s)
     # So lange wartet der Gastgeber vor einer Runde hoechstens auf den
     # Vorspann der anderen; haben alle uebersprungen, geht es sofort los.

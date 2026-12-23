@@ -153,25 +153,25 @@ def _salut(r):
     yield 0.6
 
 
-@szene("s_parade", "sieg", "PARADE", "Alles, was noch fährt, fährt jetzt im Kreis.", karte="", dauer=9.5)
+@szene("s_parade", "sieg", "PARADE", "Alles, was noch fährt, fährt vorbei.", karte="", dauer=9.5)
 def _parade(r):
-    f = r.feld(28, 10).kulisse()
+    f = r.feld(30, 10).kulisse()
     t = _team(r)
     r.ton = ABEND
-    zug = [r.wagen(a, f(x, 3.6), 0, t) for a, x in (("buggy", 7), ("panzer", 3), ("schreiter", -1), ("krad", -4))]
+    zug = [r.wagen(a, f(x, 3.6), 0, t) for a, x in (("buggy", 12), ("panzer", 7.6), ("schreiter", 3), ("krad", -0.6))]
     for w in zug:
-        w.fahre(f(60, 3.6), hoechst=74)
-    zu = r.trupp([f(5 + 2.6 * i, 6.6 + 0.4 * (i % 2)) for i in range(7)], t, blick=-90)
-    huhn = r.tier("huhn", f(10, 6.2))
+        w.fahre(f(60, 3.6), hoechst=64)
+    zu = r.trupp([f(6 + 2.6 * i, 6.6 + 0.4 * (i % 2)) for i in range(7)], t, blick=-90)
+    huhn = r.tier("huhn", f(12.6, 5.2))
     for k in zu:
         k.schau(zug[1])
-    r.kamera(f(6, 5), 0.7)
-    r.fahrt(f(15, 5), 7.0, 0.85, "gerade")
+    r.kamera(f(9, 5), 0.8)
+    r.fahrt(f(17, 5), 8.5, 0.9, "gerade")
     r.klang("won_match", 0.7)
     yield 1.6
     _sieg_titel(r, "BITTE WINKEN SIE MIT BEIDEN HÄNDEN")
     huhn.huepft = 5
-    huhn.gehe(f(22, 5.6), tempo=70)
+    huhn.gehe(f(20, 3.6), f(40, 3.6), tempo=86)
     for i, k in enumerate(zu):
         if i % 2:
             r.nach(0.3 * i, lambda k=k: k.druecke("dash"))
@@ -529,19 +529,21 @@ def _nieder_titel(r, klein: str, sek: float = 2.8) -> None:
 
 
 @szene("n_rueckzug", "niederlage", "GEORDNETER RÜCKZUG", "Er war weder das eine noch das andere.",
-       karte="", dauer=9)
+       karte="", dauer=10)
 def _rueckzug(r):
     f = r.feld(26, 10).kulisse()
     t = _team(r)
-    r.ton, r.wetter = GRAU, "asche"
+    r.ton, r.wetter = (206, 206, 212), "asche"
     leute = r.trupp([f(20 + (i % 3), 1.6 + 1.5 * i) for i in range(5)], t)
     leute.append(r.held(f(23, 5), 180))
     for i, k in enumerate(leute):
         r.nach(0.12 * i, lambda k=k: k.gehe(V(f(-14, 0).x, k.pos.y), gang=1.0))
-    r.kamera(f(18, 5), 0.8)
-    r.fahrt(f(8, 5), 3.6, 0.8, "gerade")
-    for i in range(6):
-        r.nach(0.4 * i, lambda i=i: (r.explosion(f(24 - 1.6 * i, 1 + (i * 3) % 8), 70), r.beben(2)))
+    r.kamera(f(18, 5), 0.85)
+    r.fahrt(f(8, 5), 3.8, 0.85, "gerade")
+    # Von rechts oben kommt die Antwort: jede Rakete knapp hinter den Letzten.
+    for i in range(7):
+        p = f(23.5 - 2.4 * i, 1 + (i * 3) % 8)
+        r.nach(0.1 + 0.46 * i, lambda p=p: r.rakete(p + V(330, -250), p, 0.75, hoch=40, wucht=0.9, stumm=True))
     r.sprich("FUNK", "Wir ziehen uns geordnet zurück!")
     yield 3.8
     r.fahrt(f(6, 5), 0.6, 0.7)
@@ -551,37 +553,33 @@ def _rueckzug(r):
     einer = leute[2]
     einer.k.pos = f(-6, 4.6)
     einer.gehe(f(6, 4.8))
-    helm = r.ding("medkit", f(6.6, 4.8))
+    kasten = r.ding("medkit", f(6.6, 4.8))
     yield 1.5
     r.blase(einer, "MEINS", 0.9)
-    helm.ab()
+    kasten.ab()
     einer.gehe(f(-16, 4.6))
     yield 1.6
 
 
-@szene("n_panne", "niederlage", "PANNE", "Der Fluchtwagen floh als Erster.", karte="", dauer=9.5)
+@szene("n_panne", "niederlage", "PANNE", "Der Fluchtwagen floh als Erster.", karte="", dauer=12.5)
 def _panne(r):
-    f = r.feld(16, 10).kulisse()
+    f = r.feld(20, 10).kulisse()
     m = f.mitte
     t = _team(r)
     r.ton = GRAU
-    w = r.wagen("buggy", m, 12, t, leer=True)
+    w = r.wagen("buggy", m, 8, t, leer=True)
 
-    def qualm(ziel, regie):
-        # Ein duenner Faden aus der Haube. Die Rauchwolke des Spiels deckt
-        # alles zu, was man hier sehen soll.
-        for i in range(14):
-            alter = (regie.t * 0.42 + i / 14.0) % 1.0
-            q = regie.b.kamera.zu_bild(m + V(22 + 14 * math.sin(alter * 6 + i), -4 - 90 * alter))
-            s = _ballen(int(4 + 16 * alter), int(120 * (1 - alter)))
-            ziel.blit(s, s.get_rect(center=q))
-    r.malen.append(qualm)
+    class Haube:
+        @property
+        def pos(self):
+            return w.pos + V(20, 0).rotate(w.b.winkel)
+    r.qualm(Haube(), 20.0, "grau", dichte=9.0, gross=13.0, hoch=8.0)
     leute = r.trupp([m + V(-10, 46), m + V(44, 40), m + V(52, -36)], t)
     leute.append(r.held(m + V(-54, 20), 0))
     for k in leute:
         k.schau(w)
     r.kamera(m, 0.45)
-    r.fahrt(m, 6.0, 0.62)
+    r.fahrt(m, 6.0, 0.55)
     yield 1.0
     r.sprich("FAHRER", "Er macht so ein Geräusch.")
     yield 2.0
@@ -591,25 +589,28 @@ def _panne(r):
     yield 1.4
     for k in leute:
         k.gehe(k.pos + V(-560, 0), gang=0.35)
+    r.fahrt(m + V(-20, 0), 1.6, 0.7)
+    yield 1.5
+    # Kaum sind sie weg, springt er an - und faehrt allein in die andere Richtung.
+    r.klang("buggy_motor", 0.7)
+    r.funken(Haube().pos, 18)
+    ab = r.t
+
+    def fliehen(dt):
+        tempo = min(150.0, 90.0 * max(0.0, r.t - ab - 0.4)) + 8.0 * math.sin(r.t * 30) * (r.t - ab < 0.6)
+        w.b.pos += V(tempo * dt, 0).rotate(w.b.winkel)
+        return r.t - ab < 6.0
+    r.spur(fliehen)
+    yield 0.7
+    for k in leute:
+        k.halt().schau(w)
+    r.blase(leute[-1], "HE!", 1.2)
     r.klang("lost_match", 0.7)
     _nieder_titel(r, "ZU FUSS IST AUCH SCHÖN")
-    yield 3.0
-
-
-_QUALM: dict = {}
-
-
-def _ballen(rad: int, deck: int) -> pygame.Surface:
-    """Ein weicher grauer Ballen, gemerkt."""
-    schluessel = (rad, deck // 12)
-    s = _QUALM.get(schluessel)
-    if s is None:
-        s = pygame.Surface((2 * rad, 2 * rad), pygame.SRCALPHA)
-        for i in range(3):
-            pygame.draw.circle(s, (150 + 14 * i, 146 + 14 * i, 142 + 14 * i, (deck // 12) * 12), (rad, rad),
-                               max(1, rad - i * rad // 4))
-        _QUALM[schluessel] = s
-    return s
+    yield 1.2
+    for k in leute[1:]:
+        k.gehe(k.pos + V(700, 0), gang=0.9)
+    yield 2.4
 
 
 @szene("n_horde", "niederlage", "BUFFET", "Für die Zombies war es ein schöner Abend.", karte="", dauer=9)
@@ -683,43 +684,93 @@ def _zuspaet(r):
 def _regen(r):
     f = r.feld(12, 9).kulisse()
     m = f.mitte
-    r.ton, r.wetter = (120, 134, 164), "regen"
+    r.ton, r.wetter = (158, 172, 202), "regen"
+    # Pfuetzen, und jeder Tropfen darin spritzt.
+    pfuetzen = [(m + V(x, y), b) for x, y, b in ((-46, 26, 44), (52, 30, 34), (18, -44, 52), (-110, -30, 40), (120, -20, 46))]
+    for ort, b in pfuetzen:
+        s = pygame.Surface((b, b // 2), pygame.SRCALPHA)
+        pygame.draw.ellipse(s, (44, 58, 78, 150), s.get_rect())
+        pygame.draw.ellipse(s, (92, 116, 146, 150), s.get_rect().inflate(-b // 4, -b // 5))
+        pygame.draw.ellipse(s, (150, 176, 204, 130), (b // 4, b // 9, b // 4, max(2, b // 14)))
+        r.dekal(s, ort)
+
+    def tropfen(dt):
+        if r.rnd.random() < 0.22:
+            ort, b = r.rnd.choice(pfuetzen)
+            effekte.spritzer(r.b.welt, r.rnd, ort.x + r.rnd.uniform(-b, b) * 0.35, ort.y + r.rnd.uniform(-b, b) * 0.14,
+                             0, 5, 3, 22.0)
+        return True
+    r.spur(tropfen)
     k = r.held(m, 90)
     k.schau(m + V(0, 300))
+    huhn = r.tier("huhn", m + V(40, 4))
+    huhn.blick = k
     r.kamera(m + V(0, -10), 0.36)
-    r.fahrt(m, 7.0, 0.9)
+    r.fahrt(m, 7.0, 0.8)
     yield 1.6
     r.sprich("FUNK", "Hier regnet es nie, haben sie gesagt.")
     yield 2.6
     r.klang("lost_match", 0.7)
     _nieder_titel(r, "NASS UND ZWEITER")
     k.gehe(m + V(-300, 60), gang=0.3)
-    yield 3.4
+    yield 0.9
+    huhn.gehe(m + V(-260, 62), tempo=30)
+    huhn.huepft = 2
+    yield 2.5
 
 
-@szene("n_abschlepp", "niederlage", "ABSCHLEPPDIENST", "Wer verliert, räumt auf.", karte="", dauer=9.5)
+@szene("n_abschlepp", "niederlage", "ABSCHLEPPDIENST", "Wer verliert, räumt auf.", karte="", dauer=12)
 def _abschlepp(r):
-    f = r.feld(24, 9).kulisse()
+    f = r.feld(26, 9).kulisse()
     t = _team(r)
     r.ton = GRAU
+    tross = r.wagen("trosswagen", f(10, 4.4), 0, t)
     wracks = [r.wagen(a, f(x, y), w, t, leer=True) for a, x, y, w in (
-        ("panzer", 14, 3, 30), ("buggy", 18, 6, 200), ("panzerwagen", 10, 6, 100))]
+        ("panzer", 6, 4.4, 4), ("buggy", 21, 7.6, 200), ("panzerwagen", 15, 1.6, 164))]
     for w in wracks:
         w.zerstoeren()
     r.b.schritt(K.FIXED_DT)
-    tross = r.wagen("trosswagen", f(-1, 4.6), 0, t)
-    tross.fahre(f(7, 4.6), hoechst=70)
-    r.kamera(f(13, 4.5), 0.9)
-    r.fahrt(f(9, 4.5), 4.0, 0.8)
-    yield 2.8
+    # Der Panzer haengt schon am Haken: er steht genau eine Seillaenge dahinter.
+    a, b = wracks[0].b, tross.b
+    a.pos.update(b.haken() - V(r.b._fahrzeug_vorn(a) + K.ABSCHLEPPEN["abstand"], 0))
+    a.winkel = 0.0
+    r.qualm(a.pos + V(-10, 0), 2.0, "schwarz", dichte=7.0, gross=12.0, hoch=8.0)
+    mann = r.figur(b.haken() + V(-6, 30), t, "pionier", "brecheisen", 270)
+    mann.schau(b.haken())
+    r.kamera(f(8, 4.6), 0.62)
+    yield 0.9
+    r.klang("metall_bruch", 0.5)
+    r.funken(b.haken(), 10)
+    b.anhang, a._gezogen_von = a, b
+    r.blase(mann, "FERTIG!", 1.0)
+    yield 1.0
+    tross.fahre(f(60, 4.4), hoechst=62)
+    schleif = {"weg": V(a.pos)}
+
+    def schleifen(dt):
+        # Ohne Ketten zieht er Furchen, und es kreischt.
+        if a.pos.distance_to(schleif["weg"]) > 7.0:
+            schleif["weg"] = V(a.pos)
+            for s in (-15, 15):
+                p = a.pos + V(-26, s).rotate(a.winkel)
+                furche = pygame.Surface((9, 4), pygame.SRCALPHA)
+                furche.fill((38, 28, 20, 120))
+                r.dekal(pygame.transform.rotate(furche, -a.winkel), p)
+                if r.rnd.random() < 0.3:
+                    r.funken(p, 4)
+        return True
+    r.spur(schleifen)
+    r.fahrt(f(13, 4.6), 5.0, 0.8, "gerade")
+    yield 1.4
     r.sprich("LAGERIST", "Die waren alle geliehen.")
-    yield 2.4
+    yield 2.3
     r.sprich("FUNK", "Von wem?")
     yield 1.4
     r.sprich("LAGERIST", "Von den anderen.")
     r.klang("lost_match", 0.7)
-    _nieder_titel(r, "DIE KAUTION IST WEG", 2.6)
-    yield 2.9
+    r.fahrt(f(17, 4.6), 3.4, 0.85, "gerade")
+    _nieder_titel(r, "DIE KAUTION IST WEG", 2.9)
+    yield 3.2
 
 
 # ══════════════════════════════════════════════════════════════════

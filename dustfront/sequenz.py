@@ -277,6 +277,9 @@ class Buehne(Testmodus):
         for w in self.welt.wesen:
             if getattr(w, "blitz", 0.0) <= 0.0:
                 continue
+            if getattr(w, "radius", 0.0) > s["blitz_gross"]:
+                w.blitz = 0.0            # auch ein Koloss wird keine weisse Scheibe
+                continue
             seit = jetzt - self._blitz_wann.get(id(w), -9.0)
             if seit > s["blitz_pause"]:
                 self._blitz_wann[id(w)] = jetzt
@@ -951,6 +954,22 @@ class Regie:
     def steppenlaeufer(self, von, nach, tempo: float = 80.0, **w):
         from .sequenz_flug import Steppenlaeufer
         f = Steppenlaeufer(self, von, nach, tempo, **w)
+        self.b.flug.append(f)
+        return f
+
+    def versinken(self, wagen, weg: float, sek: float = 4.2):
+        """Der Wagen faehrt ins tiefe Wasser und geht unter. Wer drinsitzt,
+        taucht erst mit `raus` wieder auf."""
+        from .sequenz_flug import Versinken
+        b = wagen.b
+        f = Versinken(self, self.b.renderer.fahrzeug_ganz(b).copy(), b.pos, weg, sek)
+        b.geschw.update(0, 0)
+        if b in self.b.welt.wesen:
+            self.b.welt.wesen.remove(b)
+        if b in self.b.fahrzeuge:
+            self.b.fahrzeuge.remove(b)
+        if wagen in self.b.rollen:
+            self.b.rollen.remove(wagen)
         self.b.flug.append(f)
         return f
 

@@ -10,6 +10,7 @@ gezeigt". Darum gilt in den Szenen: was einschlaegt, sieht man vorher kommen.
 * `Flieger` - ein Flugzeug hoch ueber dem Boden; getroffen qualmt es,
               trudelt und schlaegt auf.
 * `Blaetter` - Flugblaetter, die herunterflattern und liegen bleiben.
+* `Versinken` - ein Wagen geht im tiefen Wasser unter.
 
 Alles hier wird von der Buehne in der Welt gemalt (Buehne._raketen_zeichnen),
 also mit Zoom und unter dem Licht der Szene.
@@ -438,3 +439,70 @@ class Steppenlaeufer:
         _schatten(ziel, x + 3, y + 9, int(12 - hub * 0.3), 90)
         s = _steppenlaeufer()[int(self.t * self.tempo / 11.0) % 8]
         ziel.blit(s, s.get_rect(center=(int(x), int(y - hub))))
+
+
+# ══════════════════════════════════════════════════════════════════
+# Wasser
+# ══════════════════════════════════════════════════════════════════
+
+class Versinken:
+    """Ein Wagen geht im tiefen Wasser unter (er faehrt dabei nach rechts oder
+    links): er gleitet aus, die Nase taucht zuerst ein, das Wasser steigt bis
+    ans Heck, und am Ende kommen nur noch Blasen."""
+
+    def __init__(self, regie, bild, ort, weg: float, sek: float = 4.2) -> None:
+        self.regie, self.bild = regie, bild
+        self.von, self.weg, self.sek = V(ort), weg, sek
+        self.t = 0.0
+        self.lebt = True
+        self._takt = 0.0
+        self.blasen: list = []
+
+    @property
+    def pos(self) -> V:
+        f = 1.0 - (1.0 - min(1.0, self.t / (self.sek * 0.55))) ** 3
+        return self.von + V(self.weg * f, 0)
+
+    def schritt(self, dt: float) -> None:
+        self.t += dt
+        q, rnd, p = self.t / self.sek, self.regie.rnd, self.pos
+        self._takt += dt * (26.0 if q < 0.5 else 11.0 if q < 1.5 else 0.0)
+        while self._takt >= 1.0:
+            self._takt -= 1.0
+            if q < 0.5:
+                # Bugwelle: spritzt vorn und an den Seiten.
+                s = 1 if self.weg > 0 else -1
+                effekte.spritzer(self.regie.b.welt, rnd, p.x + s * rnd.uniform(4, 24), p.y + rnd.uniform(-15, 15), 0,
+                                 14, 3, 46.0 * (1.0 - q))
+            else:
+                self.blasen.append([p.x + rnd.uniform(-22, 22), p.y + rnd.uniform(-11, 11), 0.0, rnd.choice((1, 2, 2, 3))])
+        for b in self.blasen:
+            b[2] += dt
+        self.blasen = [b for b in self.blasen if b[2] < 0.7]
+        if q > 2.0 and not self.blasen:
+            self.lebt = False
+
+    def zeichnen(self, ziel, ecke) -> None:
+        p, q = self.pos - ecke, self.t / self.sek
+        bild = self.bild
+        breit, hoch = bild.get_size()
+        kasten = bild.get_bounding_rect()
+        rechts = self.weg > 0
+        for x in range(kasten.left, kasten.right, 2):
+            # 0 am Heck, 1 an der Nase: die Nase ist zuerst unten.
+            vorn = (x - kasten.left) / max(1.0, kasten.width)
+            vorn = vorn if rechts else 1.0 - vorn
+            tief = min(1.0, max(0.0, q * 1.7 - (1.0 - vorn) * 0.7))
+            if tief >= 1.0:
+                continue
+            streifen = bild.subsurface((x, kasten.top, min(2, breit - x), kasten.height)).copy()
+            if tief > 0.0:
+                m = 1.0 - tief
+                streifen.fill((int(255 * (0.35 + 0.65 * m)), int(255 * (0.55 + 0.45 * m)), int(255 * (0.7 + 0.3 * m)),
+                               int(255 * min(1.0, 1.25 * m))), special_flags=pygame.BLEND_RGBA_MULT)
+            ziel.blit(streifen, (int(p.x - breit / 2) + x, int(p.y - hoch / 2 + kasten.top + tief * 5)))
+        for x, y, t, r in self.blasen:
+            r = max(1, int(r * min(1.0, 0.4 + t * 2.0)))
+            bx, by = int(x - ecke.x), int(y - ecke.y - t * 6)
+            pygame.draw.circle(ziel, (150, 206, 222), (bx, by), r)
+            pygame.draw.circle(ziel, (232, 248, 252), (bx, by), r, 1)
