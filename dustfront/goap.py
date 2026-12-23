@@ -375,7 +375,7 @@ class Gehirn:
                 self.plan = plan
                 self._neu_planen_bis = jetzt + g["neu_planen"]
                 return self.plan[0]
-            self.log("KEIN PLAN FUER %s" % z.name)
+            self.log("KEIN PLAN FÜR %s" % z.name)
         if self.ziel is not None:
             self.log("NICHTS ZU TUN")
         self.ziel = None

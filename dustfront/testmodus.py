@@ -4360,7 +4360,7 @@ class Testmodus(Gefecht):
             zeile("PANIK %.1f  SCHRECK %.1f  EINGESCH. %.1f  ZULETZT %s" % (
                 innen.panik_rest, innen.schreck_rest, innen.eingeschossen,
                 innen.zuletzt or "-"), K.C_MUTED)
-            zeile("GEBUNDEN %.1f  BEDENKT %.1f  GEHOERT %d%s" % (
+            zeile("GEBUNDEN %.1f  BEDENKT %.1f  GEHÖRT %d%s" % (
                 gehirn.gebunden, getattr(h, "_bedenk_rest", 0.0),
                 len(getattr(h, "lagebild", ())),
                 "  GESCHWÄCHT" if getattr(h, "geschwaecht", False) else ""), K.C_MUTED)

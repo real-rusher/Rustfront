@@ -1978,7 +1978,7 @@ class SchlachtTeil:
         drin = {n for _k, _s, namen in gruppen for n in namen}
         rest = [n for n, _k, _t in S["belohnungen"] if n not in drin and not n.startswith("bau_")]
         if rest:
-            gruppen.append(("SONST", 1, rest))
+            gruppen.append(("ANDERES", 1, rest))
         koepfe, zeilen, reihe = [], {}, []
         # Mit BAUEN (drei Zeilen mehr rechts) etwas enger, damit Hilfe und ADMIN passen.
         zeile = cls.ZEILE - (1 if bauen else 0)
@@ -2215,7 +2215,7 @@ class SchlachtTeil:
         punkte = getattr(ich, "schlacht_punkte", 0) if ich is not None else 0
         SCHRIFT.zeichnen(ziel, "PUNKTE: %d" % punkte + ("  (GRATIS)" if gratis else ""),
                          16, 30, K.C_TEAL if gratis else K.C_CREAM, 1)
-        SCHRIFT.zeichnen(ziel, "KILL +%d  FAHRZEUG +HALBER PREIS  HELFEN +%d" % (
+        SCHRIFT.zeichnen(ziel, "ABSCHUSS +%d  FAHRZEUG +HALBER PREIS  HELFEN +%d" % (
             S["punkte"]["abschuss"], S["punkte"]["aufhelfen"]),
             16, 40, K.C_MUTED, 1)
         koepfe, _zeilen, reihe = self._meine_tafel()
@@ -2260,9 +2260,6 @@ class SchlachtTeil:
             if bots_:
                 kosten_ = self.belohnung_preis(name_, bots_)
                 text_ = "%s +%d BOT%s" % (text_, bots_, "S" if bots_ > 1 else "")
-            elif self.besatzung_plaetze(name_):
-                # Was die Kaestchen tun, steht hier, solange keins angekreuzt ist.
-                hilfe_ = "KÄSTCHEN = BOTS (+%d P), 1. FÄHRT [A/D]" % S["besatzung"]["preis"]
             SCHRIFT.zeichnen(ziel, "%s  %d P%s" % (text_, kosten_, ("  FREI " + bis_) if bis_ else ""),
                              16, self._belohnung_hilfe_rect(self.stellung).y + 2, K.C_CREAM, 1)
             if hilfe_:
@@ -2283,9 +2280,13 @@ class SchlachtTeil:
         if meldung and getattr(self, "_sl_meldung_rest", 0.0) > 0.0:
             SCHRIFT.zeichnen(ziel, meldung, 428, K.GAME_H - 46, K.C_AMBER, 1, ausrichtung="mitte")
         if self.belohnung_wahl < 0:
-            hilfe = "1. [1-9] ODER KLICK LINKS: WAS ANFORDERN   [TAB] ZU"
+            hilfe = "1. WAS? [1-9] ODER ANKLICKEN   [TAB] SCHLIESSEN"
         else:
-            hilfe = "2. [KLICK AUF DIE KARTE] WOHIN   [RECHTSKLICK] ZURÜCK   [TAB] ZU"
+            # Was die Kaestchen tun, steht seit 0.34.226 hier und nicht mehr
+            # anstelle der Erklaerung zum Fahrzeug.
+            bots = ("[A/D] BOTS DAZU (JE %d P)   " % S["besatzung"]["preis"]
+                    if self.besatzung_plaetze(S["belohnungen"][self.belohnung_wahl][0]) else "")
+            hilfe = "2. WOHIN? KARTE ANKLICKEN   " + bots + "[RECHTSKLICK] ZURÜCK   [TAB] SCHLIESSEN"
         SCHRIFT.zeichnen(ziel, hilfe, K.GAME_W // 2, K.GAME_H - 18, K.C_MUTED, 1,
                          ausrichtung="mitte")
 

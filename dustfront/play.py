@@ -210,7 +210,7 @@ class Spiel(Szene):
         try:
             wert = float(teile[2]) if len(teile) > 2 else 100.0
         except ValueError:
-            self.hinweis = "ADMIN: ZAHL UNGUELTIG"
+            self.hinweis = "ADMIN: UNGÜLTIGE ZAHL"
             return
         spieler = [w for w in self.welt.wesen if getattr(w, "fraktion", "") == "mensch"]
         alle = list(self.welt.wesen)

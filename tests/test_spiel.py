@@ -23829,7 +23829,7 @@ pruef("Netz: Magazine und Schildstand kommen beim Gast an (netz_extra)",
       _kop170.schild_stand == round(_m170.schild_stand, 1) and _kop170.flak_mag.rest == _m170.flak_mag.rest
       and (_br2_170.links.rest, _br2_170.rechts.rest) == (7, 12))
 pruef("Anzeige: jeder Mech sagt, wie er bedient wird und was er noch hat",
-      all(_FZ169.neu(a_, _m170.pos).steuer_hilfe().startswith("[LMB]")
+      all(_FZ169.neu(a_, _m170.pos).steuer_hilfe().startswith("[MAUS L]")
           and _FZ169.neu(a_, _m170.pos).munition_text()[0] for a_ in _AM169.ARTEN + ("schreiter",)))
 _tm170.blick = 0
 _tm170.zeichnen(_b169, 0.5)
@@ -32309,6 +32309,72 @@ app.werfen()
 app.opt["funkbilder"] = _opt225
 app.stapel.remove(_tm225)
 _tm225.verlassen()
+
+# ══════════════════════════════════════════════════════════════════
+print("\n-- 0.34.226: Texte - verstaendlich, einheitlich und ganz zu lesen")
+# ══════════════════════════════════════════════════════════════════
+import ast as _ast226
+import pathlib as _pl226
+import re as _re226
+
+from dustfront import menues as _ME226, regeln as _R226
+from dustfront.font import SCHRIFT as _SF226
+
+
+def _texte226():
+    """Jeder Text im Code, der ganz gross geschrieben ist (so stehen sie im Bild)."""
+    wurzel = _pl226.Path(K.__file__).resolve().parent
+    for datei in sorted(wurzel.glob("*.py")) + [wurzel.parent / "rustfront_menu.py"]:
+        baum = _ast226.parse(datei.read_text(encoding="utf-8"))
+        for knoten in _ast226.walk(baum):
+            if isinstance(knoten, _ast226.Constant) and isinstance(knoten.value, str):
+                t = knoten.value
+                if t.upper() == t and _re226.search("[A-ZÄÖÜ]{3}", t):
+                    yield "%s:%d" % (datei.name, knoten.lineno), t
+
+
+_alle226 = list(_texte226())
+# Woerter, die es nur mit Umlaut gibt - FEUER und BAUEN sind keine.
+_asc226 = _re226.compile(r"\b(FUER|UEBER|NAECHST|ZURUECK|KOENN|MUESS|GEHOER|WAEHL|LOESCH|HOECHST|UNGUELT|SPUER"
+                         r"|TRAEUM|HAETT|WAERE?\b|FUESS|GEFAELLT|FLUECHT|SANITAET|SUED|TAGELOEH|AENDER|VERZOEG)")
+_ohne226 = [(w, t) for w, t in _alle226 if _asc226.search(t)]
+pruef("Angezeigter Text hat richtige Umlaute (kein FUER, NAECHSTE, ZURUECK ...)",
+      len(_alle226) > 1500 and not _ohne226, "%d Texte, %s" % (len(_alle226), _ohne226[:4]))
+# Ein Wort je Sache: TEAM, RUNDE, LOADOUT, LOBBY BEITRETEN, KOSMETIK.
+_alt226 = [(w, t) for w, t in _alle226 if _re226.search(
+    r"MANNSCHAFT|\bPARTIE\b|\bMITSPIELEN EINGIBT|SPIELERKOSMETIK|\bSATZ\b|\bLMB\b|\bRMB\b|JE SEITE", t)]
+pruef("Eine Sache heisst ueberall gleich (TEAM, RUNDE, LOADOUT, KOSMETIK, MAUS L / MAUS R)", not _alt226, str(_alt226[:4]))
+
+# Rundentafel: jede Zeile hat eine Erklaerung, und sie passt in zwei Zeilen.
+_fehlt226, _lang226 = [], []
+for _m226 in K.MODI:
+    _d226 = _R226.saeubern({"modus": _m226})
+    for _f226 in _R226.FELDER:
+        if not _f226.gilt(_d226) or _f226.schluessel == "kosmetik":
+            continue
+        _t226 = _f226.hilfe_text(_d226)
+        if not _t226:
+            _fehlt226.append((_m226, _f226.schluessel))
+        elif len(_ME226._umbrechen(_t226, 568)) > 2:
+            _lang226.append((_m226, _f226.schluessel))
+pruef("Rundentafel: jede Regel erklaert sich, in hoechstens zwei Zeilen",
+      not _fehlt226 and not _lang226, "ohne: %s, zu lang: %s" % (sorted(set(k for _m, k in _fehlt226)), _lang226[:4]))
+pruef("... und bei SPIELART steht, wie die gewaehlte Spielart geht",
+      "KOLONNE" in _R226.NACH_NAME["modus"].hilfe_text({"modus": "ueberfall"})
+      and "KREIS" in _R226.NACH_NAME["modus"].hilfe_text({"modus": "huegel"}))
+
+# Nachschub-Tafel: die Zeile unter der Liste endet vor der Karte (244 px).
+_breit226 = [(n, _SF226.breite(t)) for n, t in K.SCHLACHT["belohnung_hilfe"].items() if _SF226.breite(t) > 244]
+_leer226 = [n for n, _k, _t in K.SCHLACHT["belohnungen"] if not K.SCHLACHT["belohnung_hilfe"].get(n)]
+pruef("Nachschub: jede Zeile hat eine Erklaerung, und keine laeuft in die Karte",
+      not _breit226 and not _leer226, "zu breit %s, ohne %s" % (_breit226, _leer226))
+pruef("... die TRUPPENKAPSEL sagt, wie viele wirklich aussteigen",
+      {4: "VIER", 5: "FÜNF", 6: "SECHS"}[K.TRUPPENKAPSEL["anzahl"]] in K.SCHLACHT["belohnung_hilfe"]["truppenkapsel"])
+
+# Einstellungen: die Erklaerung passt in ihren Kasten.
+_zu226 = [k for k, z in _ME226.HILFE.items()
+          if len(z) > _ME226.HILFE_ZEILEN or max(_SF226.breite(t) for t in z) > 540]
+pruef("Einstellungen: jede Erklaerung passt in ihren Kasten", not _zu226, str(_zu226))
 
 print()
 print("FEHLER:", fails or "keine")

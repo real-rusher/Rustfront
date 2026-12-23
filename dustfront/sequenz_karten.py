@@ -87,7 +87,7 @@ def _heerstrasse(r):
     yield 2.5
 
 
-@szene("k_staubtal", "karte", "STAUBTAL", "Drei Etagen Wüste, kein Aufzugmusik.", karte="staubtal",
+@szene("k_staubtal", "karte", "STAUBTAL", "Drei Etagen Wüste, keine Aufzugmusik.", karte="staubtal",
        dauer=11, fuer="staubtal")
 def _staubtal(r):
     r.ton, r.wetter = ABEND, "staub"

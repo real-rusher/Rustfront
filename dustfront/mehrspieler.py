@@ -4738,7 +4738,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         lenken = "[%s/%s] FAHREN  [%s/%s] LENKEN" % (t("vor"), t("zurueck"), t("links"), t("rechts"))
         if self._ist_mitfahrer(ich):
             if self._mein_heli_als_schuetze(ich) is not None:
-                return "[MAUS] KANONE DREHEN  [LMB] KANONE  [RMB] RAKETEN  [F] LENKRAKETE  [%s] AUSSTEIGEN" % taste_e
+                return "[MAUS] KANONE DREHEN  [MAUS L] KANONE  [MAUS R] RAKETEN  [F] LENKRAKETE  [%s] AUSSTEIGEN" % taste_e
             return "AUFGESESSEN  [%s] ABSTEIGEN" % taste_e
         wagen = self._mein_wagen()
         if wagen is None:
@@ -4747,7 +4747,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             return "[%s/%s] VOR/ZURÜCK  [%s/%s] DREHEN  [UMSCHALT/%s] HÖHE  [%s HALTEN] LANDEN / AUSSTEIGEN" % (
                 t("vor"), t("zurueck"), t("links"), t("rechts"), t("nachladen"), taste_e)
         if wagen.art == "tragschrauber":
-            return "[%s/%s] GAS  [%s/%s] KURVE  [RMB/%s] HÖHE  [%s HALTEN] LANDEN / AUSSTEIGEN" % (
+            return "[%s/%s] GAS  [%s/%s] KURVE  [MAUS R/%s] HÖHE  [%s HALTEN] LANDEN / AUSSTEIGEN" % (
                 t("vor"), t("zurueck"), t("links"), t("rechts"), t("nachladen"), taste_e)
         if getattr(wagen, "rechteckig", False):
             return "[%s/%s] FAHREN  [%s/%s] DREHEN  [MAUS] ZIELEN  [%s] AUSSTEIGEN" % (
@@ -5460,7 +5460,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                    mitte, r.y + 86, K.C_CREAM, 1, ausrichtung="mitte")
         f.zeichnen(ziel, rat, mitte, r.y + 100, K.C_AMBER, 1,
                    ausrichtung="mitte")
-        f.zeichnen(ziel, "NEUESTER STAND: ZWEIG MULTIPLAYER-TEST",
+        f.zeichnen(ziel, "DIE NEUESTE VERSION LIEGT IM ZWEIG MULTIPLAYER-TEST.",
                    mitte, r.y + 114, K.C_MUTED, 1, ausrichtung="mitte")
         f.zeichnen(ziel, "[ESC] ZURÜCK", mitte, r.bottom - 16, K.C_MUTED_DK, 1,
                    ausrichtung="mitte")
@@ -8240,7 +8240,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         try:
             wert = float(teile[2]) if len(teile) > 2 else 100.0
         except ValueError:
-            self.hinweis = "ADMIN: ZAHL UNGUELTIG"
+            self.hinweis = "ADMIN: UNGÜLTIGE ZAHL"
             return
         spieler = list(self.kaempfer.values())
         alle = list(self.welt.wesen)
@@ -10478,21 +10478,21 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
     MENUE_HILFE = {
         "weiter": "ZURÜCK INS SPIEL.",
         "starten": "STARTET DIE NÄCHSTE GEPLANTE RUNDE FÜR ALLE.",
-        "starten_kos": "STARTET, SOBALD DIE KOSMETIK BEI ALLEN IST.",
-        "planen": "SPIELART, KARTE UND REGELN DER NÄCHSTEN RUNDE (TASTE P).",
-        "neu": "BRICHT DIE RUNDE AB UND FÄNGT SIE NEU AN.",
-        "teams": "MITSPIELER SOFORT IN DIE ANDERE MANNSCHAFT.",
+        "starten_kos": "STARTET, SOBALD ALLE DIE KOSMETIK GELADEN HABEN.",
+        "planen": "SPIELART, KARTE UND REGELN DER NÄCHSTEN RUNDE. GEHT AUCH MIT P.",
+        "neu": "BRICHT DIE RUNDE AB UND STARTET SIE NEU.",
+        "teams": "BOTS EINSTELLEN UND SPIELER EINEM TEAM ZUTEILEN.",
         "ausruestung": "KLASSE, WAFFEN, AUSSEHEN. IN DER LOBBY SOFORT, IN EINER "
                        "RUNDE AB DEM NÄCHSTEN EINSTIEG.",
-        "konto": "ANMELDEN, ABMELDEN, DEINE ZAHLEN.",
+        "konto": "ANMELDEN, ABMELDEN UND DEINE ZAHLEN ANSEHEN.",
         "kosmetik": "TON UND BILD DEINER BLENDGRANATE BEARBEITEN.",
         "shop": "FIGUREN, LEUCHTSPUREN, KAPSELN UND MEHR. EINE DEMO: KEIN ECHTES GELD.",
         "kino": "ALLE ZWISCHENSEQUENZEN ZUM ANSEHEN. DIE LOBBY LÄUFT WEITER.",
-        "einstellungen": "BILD, TON, STEUERUNG, BARRIEREFREIHEIT, NETZ.",
-        "code": "KOPIERT DEN CODE. WER IHN UNTER MITSPIELEN EINGIBT, KOMMT REIN.",
-        "suchen": "LOBBYS IM SELBEN NETZ - ANKLICKEN UND UMSTEIGEN.",
+        "einstellungen": "BILD, TON, TASTEN, BARRIEREFREIHEIT UND NETZ.",
+        "code": "KOPIERT DEN CODE. WER IHN UNTER LOBBY BEITRETEN EINGIBT, KOMMT ZU DIR.",
+        "suchen": "OFFENE LOBBYS ANSEHEN ODER EINEN CODE EINGEBEN.",
         "raus": "ZURÜCK IN DEINE EIGENE LOBBY.",
-        "respawn": "DU STIRBST UND KOMMST NEU. HAT DICH GERADE EIN GEGNER GETROFFEN, ZÄHLT ES FÜR IHN.",
+        "respawn": "DU STIRBST UND STEIGST NEU EIN. HAT DICH GERADE EIN GEGNER GETROFFEN, ZÄHLT DER ABSCHUSS FÜR IHN.",
         "lobby": "BEENDET DIE RUNDE. ALLE GEHEN ZURÜCK IN DIE LOBBY.",
         "beenden": "SCHLIESST DAS SPIEL.",
     }
@@ -10720,7 +10720,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         if zeilen:
             self.menue_zeile = max(0, min(len(zeilen) - 1, self.menue_zeile))
         else:
-            f.zeichnen(ziel, "IN DIESER SPIELART GIBT ES WEDER BOTS NOCH MANNSCHAFTEN",
+            f.zeichnen(ziel, "IN DIESER SPIELART GIBT ES WEDER BOTS NOCH TEAMS.",
                        mitte, 100, K.C_MUTED, 1, ausrichtung="mitte")
         for i, (zeile, r) in enumerate(zip(zeilen, flaechen)):
             aktiv = (i == self.menue_zeile)
@@ -10763,10 +10763,10 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         if zeilen:
             art = zeilen[self.menue_zeile][0]
             hilfe = {
-                "fuellen": "MACHT DIE MANNSCHAFTEN MIT BOTS GLEICH GROSS. WER DAZUKOMMT, VERDRÄNGT EINEN BOT.",
-                "bots": "SO VIELE BOTS SPIELEN HIER IMMER MIT. MIT AUFFÜLLEN GILT DIE GRÖSSERE ZAHL.",
-                "mensch": ("IN DIESE MANNSCHAFT KOMMT ER IN DER NÄCHSTEN RUNDE."
-                           if self.in_lobby else "WECHSELT SOFORT UND STEIGT BEI DER NEUEN MANNSCHAFT EIN."),
+                "fuellen": "FÜLLT DIE TEAMS MIT BOTS GLEICH GROSS AUF. WER DAZUKOMMT, ERSETZT EINEN BOT.",
+                "bots": "SO VIELE BOTS SPIELEN IMMER MIT. ZUSAMMEN MIT AUFFÜLLEN GILT DIE GRÖSSERE ZAHL.",
+                "mensch": ("IN DIESEM TEAM IST DER SPIELER IN DER NÄCHSTEN RUNDE."
+                           if self.in_lobby else "DER SPIELER WECHSELT SOFORT UND STEIGT IM NEUEN TEAM EIN."),
             }.get(art, "")
         if hilfe:
             # Zwei Zeilen, wenn noetig - die Tafel ist schmaler als das Bild.
@@ -10977,7 +10977,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                 int(self.plan_weiter + 0.99), self.plan_ausblick()),
                 K.GAME_W // 2, K.GAME_H - 30, K.C_AMBER, 1,
                 ausrichtung="mitte")
-        f.zeichnen(ziel, "[%s] SEITE  ·  [ESC] MENÜ" % self._tastenname("inventar"),
+        f.zeichnen(ziel, "[%s] ANDERE SEITE  ·  [ESC] MENÜ" % self._tastenname("inventar"),
                    K.GAME_W // 2, K.GAME_H - 18, K.C_MUTED_DK, 1, ausrichtung="mitte")
 
     @staticmethod

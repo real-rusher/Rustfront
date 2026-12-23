@@ -216,7 +216,7 @@ class LobbySuche(Menue):
     sind, fliegen also nicht hinaus, nur weil man sich umsieht.
     """
 
-    titel = "MITSPIELEN"
+    titel = "LOBBY BEITRETEN"
 
     def __init__(self, app, gefecht=None) -> None:
         # Nur ein Gefecht taugt als Lobby darunter (seit 0.34.156): kam
@@ -373,7 +373,7 @@ class LobbySuche(Menue):
 
     def verbinden(self, adresse: str, passwort: str = "") -> None:
         if not adresse.strip():
-            self.sagen("ERST DEN CODE DES GASTGEBERS EINGEBEN")
+            self.sagen("GIB ZUERST DEN CODE DES GASTGEBERS EIN")
             return
         if self._zugang is not None:
             return
@@ -409,7 +409,7 @@ class LobbySuche(Menue):
             e = getattr(el, "eintrag", {})
             if e.get("passwort") and not self._wert("wort"):
                 self._feld_setzen([f.name for f in self.felder].index("wort"))
-                self.sagen("DIESE LOBBY HAT EIN KENNWORT - ERST EINGEBEN")
+                self.sagen("DIESE LOBBY HAT EIN KENNWORT - GIB ES UNTEN EIN")
                 return
             self.verbinden(e.get("adresse", ""), self._wert("wort"))
 
@@ -469,20 +469,19 @@ class LobbySuche(Menue):
         if not self._liste():
             y = r.y + 44 + 22
             if self.sucher is None:
-                zeilen = ["CODE DES GASTGEBERS UNTEN EINGEBEN",
-                          "(EINFÜGEN MIT STRG+V) - GEHT ÜBER DAS INTERNET",
-                          "OHNE ROUTER- ODER FIREWALL-EINSTELLUNG.",
+                zeilen = ["GIB UNTEN DEN CODE DES GASTGEBERS EIN.",
+                          "MIT STRG+V KANNST DU IHN EINFÜGEN.",
                           "",
-                          "LOBBYS IM EIGENEN NETZ: EINSTELLUNGEN > NETZ >",
-                          "IM LAN SICHTBAR (DANN FRAGT WINDOWS EINMAL NACH)."]
+                          "LOBBYS IM SELBEN NETZ SIEHST DU, WENN UNTER",
+                          "EINSTELLUNGEN > NETZ \"IM LAN SICHTBAR\" AN IST."]
             else:
                 zeilen = ["SUCHE ..." if self.sucher.sock is not None
-                          else "SUCHE GEHT HIER NICHT: %s"
+                          else "DIE SUCHE GEHT HIER NICHT: %s"
                           % self.sucher.fehler.upper()[:30],
                           "",
-                          "WER IM SELBEN NETZ DUSTFRONT OFFEN HAT,",
-                          "ERSCHEINT HIER VON SELBST. ÜBER DAS INTERNET:",
-                          "UNTEN DEN CODE DES GASTGEBERS EINGEBEN."]
+                          "LOBBYS IM SELBEN NETZ ERSCHEINEN HIER VON SELBST.",
+                          "FÜR EINE LOBBY IM INTERNET GIBST DU UNTEN DEN",
+                          "CODE DES GASTGEBERS EIN."]
             for i, zeile in enumerate(zeilen):
                 SCHRIFT.zeichnen(ziel, zeile, r.centerx, y + i * 11,
                                  K.C_MUTED if i == 0 else K.C_MUTED_DK, 1, 1,

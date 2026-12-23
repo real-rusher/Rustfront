@@ -1010,10 +1010,10 @@ class Anzeige:
             return            # die Einstiegskarte sagt es (seit 0.34.131)
         _text(ziel, "GEFALLEN", W // 2, H // 2 - 10, K.C_RED, 2, "mitte")
         if g.regeln["runden"]:
-            _text(ziel, "RAUS BIS ZUR NÄCHSTEN RUNDE", W // 2, H // 2 + 8,
+            _text(ziel, "DU BIST BIS ZUR NÄCHSTEN RUNDE RAUS", W // 2, H // 2 + 8,
                   K.C_MUTED, 1, "mitte")
         elif not g.regeln["revive"]:
-            _text(ziel, "WIEDER IN %.0f" % max(0.0, ich.wieder_in), W // 2,
+            _text(ziel, "EINSTIEG IN %.0f" % max(0.0, ich.wieder_in), W // 2,
                   H // 2 + 8, K.C_MUTED, 1, "mitte")
 
     def hinweis(self, ziel, text) -> None:

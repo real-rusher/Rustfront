@@ -66,7 +66,7 @@ class MechkoenigTeil:
         if b is not None and (getattr(b, "kaputt", False) or not getattr(b, "lebt", True)):
             self.mk_mech = None
             self.mk_rest = float(MK["pause"])
-            self.ansagen("DER MECH IST GEFALLEN - DER NAECHSTE KOMMT", 2.5)
+            self.ansagen("DER MECH IST GEFALLEN - DER NÄCHSTE KOMMT", 2.5)
             b = None
         if b is None and self.mk_zone is None:
             self.mk_rest -= dt

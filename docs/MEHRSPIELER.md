@@ -491,7 +491,7 @@ Gewuenscht, ein wenig nach Battlefront: eine grosse Karte, keine Phasen.
 
 **FEST.**
 
-* Jede Seite steht von Anfang an mit `JE SEITE` Kaempfern da (Regel
+* Jede Seite steht von Anfang an mit `JE TEAM` Kaempfern da (Regel
   `schlacht_seite`, Vorgabe `SCHLACHT["je_seite"]` = 24, 12 bis 30). Fehlen
   Menschen, stehen sofort Bots (`bots_soll`); die Regeln zum Auffuellen
   gelten hier nicht.
@@ -707,7 +707,7 @@ draussen. Also lauscht niemand mehr nach draussen:
   **Code**. Bereit ist er, wenn cloudflared "Registered tunnel connection"
   schreibt. `--protocol http2` statt QUIC, weil eine UDP-Steckdose, auf der
   Antworten ankommen, unter Windows die Firewall-Abfrage ausloesen kann.
-* Der Gast gibt den Code unter MITSPIELEN ein. `online.Zugang` startet
+* Der Gast gibt den Code unter LOBBY BEITRETEN ein. `online.Zugang` startet
   `cloudflared access tcp --hostname CODE.trycloudflare.com --url
   127.0.0.1:Q`, wartet auf "Start Websocket listener" und verbindet das
   Spiel ganz gewoehnlich mit 127.0.0.1:Q. **Ab da ist es dieselbe Leitung
@@ -2059,6 +2059,7 @@ der Gastgeber einen Port, jetzt jeder (jeder sitzt in seiner eigenen
 | 0.34.195 | Neue Spielart `ueberfall` (MODI: schlacht, ueberfall, teams, koop, stufen) auf der neuen Karte **HEERSTRASSE** (`karten/heerstrasse.txt` - beide brauchen die Datei). Neue Regeln `uf_leben` (WIEDEREINSTIEG) und `uf_punkte` (STARTPUNKTE) in der Lobby. Die Schlacht-Meldung traegt `uf` = [Form als Text, Fortschritt der Kolonne x 1000, Restzeit, Ziele [[Name, Art, x, y, Stand 0/1/2, Leben in Prozent]], gesperrte Stationen [Nummern], Leben [[Spielernummer, Rest oder -1]], Funkspruch]; der Gast zeigt daraus Ziele, Form, Zeit und Leben und sperrt Stationen in seiner Einstiegsliste ("KOLONNE NAH"). Kolonne, Formen, Entern und alles, was die Bots tun, rechnet nur der Gastgeber; die Fahrzeuge und Leute der Kolonne gehen wie alle anderen ueber die Weltmeldung. Gefecht beim Gastgeber: Granate und Rakete tragen ihren Schuetzen nur ins Protokoll der Kolonne ein (`welt.knall_urheber`, nicht als `von` an `welt.explosion` - das ginge an das Gehoer der Bots), damit sie eigene Granaten von Fallen unterscheidet; Bot-Fahrer allgemein: Wendeseite (`_wende_seite`), Feststecken erst ab `steckt_drehung` Grad Drehung. | Die Versionspruefung weist 0.34.194 ab |
 | 0.34.196 | Kampfheli: in `netz_extra` hat jeder Eintrag von `einschlaege` ein sechstes Feld, die Hoehe, in der der Schuss einschlaegt (0 am Boden; vorher immer am Boden) - der Gast zeichnet Leuchtspur und Einschlag dort. Gefecht beim Gastgeber: Bots zielen auf Helis in der Hoehe (`bots.luft_punkt`), Schuesse des Kampfhelis treffen Luftziele (`luft.kampfheli_schritt`, `_heli_schuss_luft`), fliegende Helis stossen zusammen und nehmen Schaden (`luft.luft_stoss_schritt`, `K.LUFT_STOSS`, Abschuss als `rammen`), der Tragschrauber-Bot jagt Bodenziele. Keine neue Meldung. | Gastgeber und Gast brauchen 0.34.196 - mit 0.34.195 beim Gast schlagen Heli-Schuesse auf Luftziele scheinbar am Boden ein |
 | 0.34.197 | Keine neue Meldung. Gefecht beim Gastgeber (ÜBERFALL): die Kolonne faehrt an einem einzelnen Feind vorn, der seit ein paar Sekunden nicht trifft, nach 6 s HALT vorbei (KONTAKT, `Kolonne._vorbei_ziehen`); der Funkspruch in `uf` kann "VORBEI, ..." enthalten. | Gastgeber und Gast sollen 0.34.197 haben (die Versionspruefung verlangt dieselbe Version); der Gast rechnet von der Kolonne nichts selbst |
+| 0.34.226 | Nichts am Protokoll: nur Texte (Menues, Rundentafel, Nachschub, Hilfen). Ansagen des Gastgebers kommen weiter als Text an, deshalb brauchen beide dieselbe Version. |
 | 0.34.225 | Zwischensequenzen (docs/SEQUENZEN.md). Weltmeldung `au` = [Nummer, Szene, Sekunden, wie viele noch zuschauen], solange der Gastgeber vor der Runde auf den Vorspann der anderen wartet (die Runde steht, hoechstens `K.SEQUENZ["auftakt_hoechstens"]`). Neue Meldungen des Gasts: `auftakt` (`nr`: fertig oder uebersprungen) und `szene` (`an` 1/0: sieht seine Schlussszene; solange steht die Uhr der Siegtafel, hoechstens `ende_hoechstens`). Ansagen `an` haben ein viertes Feld, die Kennung eines Funkbilds oder leer. Die Szenen selbst rechnet jeder fuer sich. |
 | 0.34.224 | Neues Feld `zi` neben `sk`: vier Kennungen aus dem Demo-Shop (Leuchtspur, Kapsellack, Auftritt, Titel) - im `hallo`, in `aussehen` und im Spielereintrag der Weltmeldung (dort nur, wenn etwas angelegt ist). Jede Seite nimmt nur an, was in `K.LADEN` steht (`laden.zier_saeubern`). Farbige Geschosse reisen als Bildname `geschoss_<farbe>` wie bisher `geschoss`; der Lack der Kapsel steckt vorn in der Zahl von `kapsel.kodieren` (* 100000). |
 | 0.34.223 | Keine neue Meldung. Beide rechnen den Abpraller an Mauer und Fels jetzt aus der getroffenen Flaeche (`entities._stoss_achsen`), darum muessen beide dieselbe Fassung haben. Beim Gastgeber: Monster greifen Fahrzeuge an ihrem Umriss an, Fliegende sind kein Ziel, `atomschlag` ist in UEBERFALL gesperrt (`ATOMSCHLAG["gesperrt"]`). |

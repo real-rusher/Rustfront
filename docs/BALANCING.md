@@ -18,7 +18,7 @@ eingebaut sind, mit Messungen: `docs/BALANCE_VORSCHLAEGE.md` (Stand 0.34.147).
 * **Schweres kommt nach und nach** - nicht nach festen Minuten, sondern nach
   dem Spielverlauf (FREISCHALTEN, siehe unten).
 * **Hoechstens so viele je Seite** fuer alles, was gehaeuft das Spiel kippt -
-  seit 0.34.130 nur mit der Regel HÖCHSTENS JE SEITE (erweiterte Ansicht,
+  seit 0.34.130 nur mit der Regel FAHRZEUGE BEGRENZEN (erweiterte Ansicht,
   Vorgabe aus: beliebig viele).
 * **Unterstuetzer nur in der eigenen Haelfte**: Funkwagen, Werfer und
   Tragschrauber wirken auf Entfernung und gehoeren nach hinten.

@@ -76,7 +76,7 @@ class Seele:
         grund = self.vorgeschichte["grund"]
         if grund == "ZWANG":
             self.zuege["treue"] *= 0.5
-        elif grund in ("PFLICHT", "UEBERZEUGUNG"):
+        elif grund in ("PFLICHT", "ÜBERZEUGUNG"):
             self.zuege["treue"] = min(1.0, self.zuege["treue"] + 0.3)
         narbe = self.vorgeschichte["narbe"]
         self.gefuehle = dict(angst=0.15 if narbe != "WAR NOCH NIE IM GEFECHT" else 0.3,
@@ -218,7 +218,7 @@ class Seele:
             self.zuletzt = "verweigert (Befehl %s)" % befehl.name
             return "verweigern"
         if befehl.art != "ruhe" and w >= s["zoegern_ab"]:
-            self.denken("DAS GEFAELLT MIR NICHT.")
+            self.denken("DAS GEFÄLLT MIR NICHT.")
             return "gehorchen"
         return "gehorchen"
 

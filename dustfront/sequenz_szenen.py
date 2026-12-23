@@ -332,7 +332,7 @@ def _huegel(r):
         k.schau(andere[(i + 1) % 5]).haelt = True
     a.druecke("dash").gehe(m - V(0, 200))
     r.beben(3)
-    r.titel("HÜGEL", "WER DRINSTEHT, BEKOMMT DIE PUNKTE", 2.8)
+    r.titel("HÜGEL", "WER IHN ALLEIN HÄLT, GEWINNT", 2.8)
     yield 2.6
 
 
@@ -440,7 +440,7 @@ def _evakuierung(r):
             if leben:
                 k.schau(min(leben, key=lambda z: z.pos.distance_to(k.pos)))
         yield 0.4
-    r.titel("EVAKUIERUNG", "ABZEICHEN HOLEN, HELI RUFEN, EINSTEIGEN", 3.2)
+    r.titel("EVAKUIERUNG", "RELAIS HOCHFAHREN, HELI RUFEN, EINSTEIGEN", 3.2)
     for k in leute:
         k.gehe(m + (k.pos - m) * 0.4)
     yield 3.2
@@ -519,7 +519,7 @@ def _konvoi(r):
         k.pendel = 0
     r.fahrt(None, 1.0, 1.1)
     yield 1.4
-    r.titel("KONVOI", "BRING DIE WAGEN INS ZIEL. ODER VERHINDERE ES.", 3.0)
+    r.titel("KONVOI", "ROT BEGLEITET DEN WAGEN, BLAU HÄLT IHN AUF", 3.0)
     yield 2.8
 
 
@@ -552,7 +552,7 @@ def _beutezug(r):
     for k in (a, b, c):
         k.haelt = True
     r.beben(2)
-    r.titel("BEUTEZUG", "EINSAMMELN, HEIMTRAGEN, NICHT TEILEN", 2.8)
+    r.titel("BEUTEZUG", "ZOMBIES BRINGEN PUNKTE, DER BOSS EINEN MECH", 2.8)
     yield 2.6
 
 
@@ -570,7 +570,7 @@ def _sturmlandung(r):
     yield 3.4
     r.beben(3)
     yield 1.0
-    r.titel("STURMLANDUNG", "MASTEN HALTEN, BIS DIE VERSTÄRKUNG FÄLLT", 3.2)
+    r.titel("STURMLANDUNG", "ZERSTÖRT IHRE FUNKMASTEN, BEVOR EURE FALLEN", 3.2)
     for rolle in r.b.rollen:
         if hasattr(rolle, "gang"):
             rolle.gehe(rolle.pos + V(260, 0), gang=0.9)

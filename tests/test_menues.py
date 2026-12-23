@@ -697,7 +697,7 @@ _n_vor = len(app.konto.loadouts)
 _gew_vor = app.konto.gewaehlt
 aus.ausloesen(next(el for el in aus.elemente if el.name == "neu"))
 _feld = next(el for el in aus.elemente if el.name == "satzname")
-pruef("NEUER SATZ legt einen an, waehlt ihn und stellt die Wahl auf seinen Namen",
+pruef("NEU legt ein Loadout an, waehlt ihn und stellt die Wahl auf seinen Namen",
       len(app.konto.loadouts) == _n_vor + 1 and app.konto.gewaehlt == _n_vor
       and aus.gewaehlt() is _feld, "%d Saetze" % len(app.konto.loadouts))
 _feld.wert = ""

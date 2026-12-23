@@ -4131,7 +4131,7 @@ class Schreiter(Panzer):
 
     # ---- Anzeige und Bots (seit 0.34.169 je Mech) -------------------------
     def steuer_hilfe(self) -> str:
-        return "[LMB] ZWILLINGS-MG  [RMB] RAKETEN"
+        return "[MAUS L] ZWILLINGS-MG  [MAUS R] RAKETEN"
 
     def munition_text(self):
         """(Text, bereit?) unter dem Mech, fuer den, der ihn steuert."""
@@ -4308,7 +4308,7 @@ class Brecher(_WeitererMech):
             self.ruecklauf = f["ruecklauf"]
 
     def steuer_hilfe(self) -> str:
-        return "[LMB] KANONE LINKS  [RMB] KANONE RECHTS"
+        return "[MAUS L] KANONE LINKS  [MAUS R] KANONE RECHTS"
 
     def munition_text(self):
         return ("KANONEN %s | %s" % (self.links.text(), self.rechts.text()),
@@ -4405,7 +4405,7 @@ class Glutstampfer(_WeitererMech):
         w.schussknall(m, richtung, self.ebene, "mech_flamme", self.fahrer)
 
     def steuer_hilfe(self) -> str:
-        return "[LMB] FLAMMENWERFER  [RMB] PANZERKANONE"
+        return "[MAUS L] FLAMMENWERFER  [MAUS R] PANZERKANONE"
 
     def munition_text(self):
         rest = self.takt.get("mech_panzerkanone", 0.0)
@@ -4534,7 +4534,7 @@ class Bollwerk(_WeitererMech):
         ziel.blit(s, s.get_rect(center=mitte))
 
     def steuer_hilfe(self) -> str:
-        return "[LMB] FLAK-ZWILLING  [RMB HALTEN] SCHILD"
+        return "[MAUS L] FLAK-ZWILLING  [MAUS R HALTEN] SCHILD"
 
     def munition_text(self):
         schild = "OBEN" if self.schild_oben else ("FÄHRT" if self.schild_stand > 0.05 else "UNTEN")

@@ -123,7 +123,7 @@ def loadout_saeubern(roh) -> dict | None:
             break
         if wahl not in wuerfe:
             wuerfe.append(wahl)
-    raus = {"name": name or "SATZ", "waffen": waffen, "wuerfe": wuerfe}
+    raus = {"name": name or "LOADOUT", "waffen": waffen, "wuerfe": wuerfe}
     # Die Waffe fuer F (seit 0.34.96): sie ersetzt das Brecheisen und
     # belegt keinen Waffenplatz. Nur, wenn es nicht das Brecheisen ist.
     nk = roh.get("nahkampf")
@@ -764,7 +764,7 @@ class Konto:
         if len(self.loadouts) >= K.LOADOUT["hoechstens"]:
             return self.gewaehlt
         neu = dict(self.loadout)
-        neu["name"] = "SATZ %d" % (len(self.loadouts) + 1)
+        neu["name"] = "LOADOUT %d" % (len(self.loadouts) + 1)
         nr = len(self.loadouts)
         self.loadout_setzen(nr, neu)
         self.loadout_waehlen(nr)

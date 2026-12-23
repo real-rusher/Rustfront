@@ -349,7 +349,7 @@ class Inventar(Szene):
         if self.greift is not None and not self.zieht:
             SCHRIFT.zeichnen(ziel, "AUFGENOMMEN", r.right - 6, r.y + 5,
                              K.C_TEAL, 1, 1, "rechts")
-        for i, z in enumerate(("ZIEHEN TAUSCHT ZWEI PLÄTZE.",
+        for i, z in enumerate(("ZIEHEN: PLÄTZE TAUSCHEN.",
                                "MUNITION BLEIBT AN DER WAFFE")):
             SCHRIFT.zeichnen(ziel, ui.kuerzen(z, r.width - 12), r.x + 6,
                              r.bottom - 22 + i * 10, K.C_MUTED_DK, 1)
@@ -396,7 +396,7 @@ class Inventar(Szene):
                                           r.width - 12),
                          r.x + 6, y + 2, K.C_MUTED_DK, 1)
         if d["art"] == "schuss" and d.get("fokus_dauer"):
-            hinweis = "MIT RECHTS ZIELT MAN EIN"
+            hinweis = "MIT RECHTS ZIELST DU GENAU"
         elif d["art"] == "wurf":
             hinweis = "FLIEGT SO WEIT WIE GEZIELT"
         elif d["art"] == "nahkampf":

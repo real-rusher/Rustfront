@@ -585,7 +585,7 @@ class Zug:
             seele.tratschen(partner, self)
         elif hasattr(m.hirn, "sagen"):
             m.hirn.sagen(a.rnd.choice(("WIE LANGE NOCH?", "NOCH KAFFEE DA?", "RUHIG HEUTE.",
-                                       "HAST DU WAS GEHOERT?", "MEINE FUESSE...")))
+                                       "HAST DU WAS GEHÖRT?", "MEINE FÜSSE...")))
 
     # ── VERTEIDIGEN ──────────────────────────────────────────────
     def _verteidigen(self, b, leute) -> None:

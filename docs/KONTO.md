@@ -1008,7 +1008,7 @@ Funktion, die Sperre und den Zeilenschutz.
 
 ### 5.9 Die Serverliste (seit 0.34.155)
 
-Unter MITSPIELEN stehen seit 0.34.155 neben den Lobbys im eigenen Netz alle
+Unter LOBBY BEITRETEN stehen seit 0.34.155 neben den Lobbys im eigenen Netz alle
 Lobbys mit Online-Code, deren Gastgeber angemeldet ist und IN DER
 SERVERLISTE eingeschaltet hat (`dustfront/serverliste.py`). Dafuer braucht
 es **eine Tabelle** - einmal im SQL-Editor ausfuehren. Bis dahin steht in

@@ -296,15 +296,15 @@ class Menue(Szene):
 # Was ein Eintrag der Pause tut (seit 0.34.79) - rechts unter dem Stand.
 PAUSE_HILFE = {
     "weiter": "ZURÜCK INS SPIEL.",
-    "ausruestung": "KLASSE, ZWEI WAFFEN, WURFWAFFE UND AUSSEHEN.",
-    "konto": "ANMELDEN ODER ANLEGEN. DAS KONTO ZÄHLT DEINE ZAHLEN.",
+    "ausruestung": "KLASSE, WAFFEN UND AUSSEHEN WÄHLEN.",
+    "konto": "ANMELDEN, ANLEGEN UND DEINE ZAHLEN ANSEHEN.",
     "kosmetik": "TON UND BILD DEINER BLENDGRANATE BEARBEITEN.",
     "shop": "FIGUREN, LEUCHTSPUREN, KAPSELN. EINE DEMO: KEIN ECHTES GELD.",
     "kino": "ALLE ZWISCHENSEQUENZEN ZUM NACHSEHEN.",
-    "opt": "BILD, TON, GRAFIK, TASTEN, BARRIEREFREIHEIT, NETZ.",
-    "tasten": "ALLE TASTEN - UND JEDE LÄSST SICH UMLEGEN.",
+    "opt": "BILD, TON, GRAFIK, TASTEN, BARRIEREFREIHEIT UND NETZ.",
+    "tasten": "ALLE TASTEN ANSEHEN UND ÄNDERN.",
     "credits": "WER DAS SPIEL GEMACHT HAT.",
-    "raus": "BEENDET DIESEN VERSUCH. DER STAND GEHT VERLOREN.",
+    "raus": "BEENDET DIE RUNDE. DEIN STAND GEHT VERLOREN.",
 }
 
 
@@ -394,7 +394,7 @@ class Pause(Menue):
         auf = ui.aufklappen(self.zeit, 0)
         SCHRIFT.zeichnen(ziel, "PAUSE", 16 - int((1 - auf) * 20), 20,
                          K.C_AMBER, 3)
-        SCHRIFT.zeichnen(ziel, "DAS SPIEL STEHT", 16, 48, K.C_MUTED, 1)
+        SCHRIFT.zeichnen(ziel, "DAS SPIEL IST ANGEHALTEN", 16, 48, K.C_MUTED, 1)
         pygame.draw.line(ziel, K.C_MUTED_DK, (16, 62), (self.SPALTE - 14, 62))
         for i, el in enumerate(self.elemente):
             el.ueber = (i == self.wahl) and not el.gesperrt
@@ -449,95 +449,93 @@ HILFE = {
     "fenstermodus": [
         "FENSTER LÄSST SICH VERSCHIEBEN UND IN DER GRÖSSE ZIEHEN.",
         "RANDLOS FÜLLT DEN BILDSCHIRM, ALT+TAB BLEIBT SCHNELL.",
-        "VOLLBILD ÜBERNIMMT DEN BILDSCHIRM GANZ ALLEIN.",
+        "VOLLBILD HAT DEN BILDSCHIRM FÜR SICH ALLEIN.",
     ],
     "aufloesung": [
-        "GRÖSSE DES FENSTERS. IM VOLLBILD GILT DER BILDSCHIRM.",
-        "GERECHNET WIRD IMMER MIT 640 MAL 360 UND DANN VERGRÖSSERT.",
+        "GRÖSSE DES FENSTERS. IM VOLLBILD GILT DIE DES BILDSCHIRMS.",
+        "DAS SPIEL RECHNET IMMER MIT 640 X 360 UND VERGRÖSSERT DANN.",
     ],
     "bildrate": [
-        "OBERGRENZE DER BILDER JE SEKUNDE.",
-        "UNBEGRENZT IST FLÜSSIGER, BEGRENZT SCHONT AKKU UND LÜFTER.",
-        "DIE SPIELREGEL LÄUFT IMMER MIT 120 SCHRITTEN, UNABHÄNGIG DAVON.",
+        "HÖCHSTENS SO VIELE BILDER JE SEKUNDE.",
+        "UNBEGRENZT IST FLÜSSIGER, EINE GRENZE SCHONT AKKU UND LÜFTER.",
+        "DAS TEMPO DES SPIELS ÄNDERT SICH DADURCH NICHT.",
     ],
     "pixelraster": [
-        "FÜLLT DAS FENSTER NUTZT JEDEN PIXEL, KANN ABER LEICHT WISCHEN.",
-        "GANZE PIXEL VERGRÖSSERT NUR UM 2X, 3X, 4X - GESTOCHEN SCHARF,",
-        "DAFÜR BLEIBT AUSSEN EIN SCHWARZER RAND STEHEN.",
-        "OHNE FLIMMERN FÜLLT DAS FENSTER UND GLÄTTET KRUMME GRÖSSEN",
-        "(Z.B. 1440X900): KEIN WISCHEN, ETWAS WEICHER, KOSTET LEISTUNG.",
+        "FÜLLT DAS FENSTER: NUTZT DEN GANZEN PLATZ, KANN LEICHT FLIMMERN.",
+        "GANZE PIXEL: GESTOCHEN SCHARF, ABER AUSSEN BLEIBT EIN SCHWARZER",
+        "RAND, WENN DAS FENSTER KEINE 2-, 3- ODER 4-FACHE GRÖSSE HAT.",
+        "FÜLLT, OHNE FLIMMERN: GLÄTTET KRUMME GRÖSSEN WIE 1440 X 900.",
+        "ETWAS WEICHER UND KOSTET LEISTUNG.",
     ],
     "grafikkarte": [
-        "AN: DIE GRAFIKKARTE VERGRÖSSERT DAS BILD AUFS FENSTER - SPART",
-        "VOR ALLEM BEI GROSSEN FENSTERN UND IM VOLLBILD SPÜRBAR ZEIT.",
-        "AUS: DER PROZESSOR MACHT ES WIE BISHER. AUF SEHR SCHWACHEN",
-        "GRAFIKCHIPS KANN AUS SCHNELLER SEIN. OHNE SCHNELLE GRAFIKKARTE",
-        "BLEIBT ES VON SELBST BEIM PROZESSOR.",
+        "AN: DIE GRAFIKKARTE VERGRÖSSERT DAS BILD. DAS MACHT DAS SPIEL",
+        "SCHNELLER, VOR ALLEM IN GROSSEN FENSTERN UND IM VOLLBILD.",
+        "AUS: DER PROZESSOR MACHT ES. AUF SEHR SCHWACHEN GRAFIKCHIPS",
+        "KANN DAS SCHNELLER SEIN.",
     ],
     "gpu_bild": [
-        "NUR MIT GPU SKALIERT: DIE GRAFIKKARTE SETZT DAS GANZE BILD",
-        "ZUSAMMEN, AUCH MIT BESTE QUALITÄT (DIE WELT IN VOLLER AUFLÖSUNG).",
-        "SPART DEM PROZESSOR ZEIT, VOR ALLEM BEI GROSSEN FENSTERN.",
-        "NEU - FALLS ES FLACKERT ODER LANGSAMER WIRD: AUS.",
+        "BRAUCHT GPU SKALIERT. DIE GRAFIKKARTE SETZT DANN DAS GANZE BILD",
+        "ZUSAMMEN. DAS ENTLASTET DEN PROZESSOR, VOR ALLEM IN GROSSEN",
+        "FENSTERN UND MIT BESTE QUALITÄT.",
+        "FLACKERT ES ODER WIRD ES LANGSAMER: AUSSCHALTEN.",
     ],
-    "ton_gesamt": ["REGELT ALLES ZUSAMMEN, AUCH DIE MUSIK."],
+    "ton_gesamt": ["DIE LAUTSTÄRKE VON ALLEM ZUSAMMEN."],
     "ton_effekte": [
         "SCHÜSSE, SCHRITTE, EINSCHLÄGE.",
-        "WIRD MIT GESAMT MULTIPLIZIERT, NICHT ERSETZT.",
+        "DER REGLER GESAMT GILT ZUSÄTZLICH.",
     ],
     "ton_musik": [
-        "LAUTSTÄRKE DER MUSIK.",
-        "IM MENÜ RUHIG, IM GEFECHT LAUTER, JE MEHR LOS IST.",
+        "DIE MUSIK IST IM MENÜ RUHIG UND WIRD IM GEFECHT LAUTER,",
+        "JE MEHR LOS IST.",
     ],
-    "probe": ["SPIELT EINEN SCHUSS, DAMIT MAN DIE LAUTSTÄRKE HÖRT."],
-    "vignette": ["DUNKLE ECKEN. ZIEHT DEN BLICK ZUR MITTE."],
+    "probe": ["SPIELT EINEN SCHUSS AB, DAMIT DU DIE LAUTSTÄRKE HÖRST."],
+    "vignette": ["DUNKLERE ECKEN, DIE DEN BLICK ZUR MITTE LENKEN."],
     "zoom_hochaufloesend": [
-        "DIE WELT IN FENSTERAUFLÖSUNG, AUCH OHNE ZOOM: SO SCHARF WIE MÖGLICH,",
-        "EIGENE FIGUR UND FAHRZEUG OHNE PIXELZITTERN. GILT SOFORT.",
-        "BRAUCHT MEHR RECHENZEIT - MIT BILD AUF DER GPU DEUTLICH WENIGER.",
+        "ZEICHNET DIE WELT IN DER VOLLEN AUFLÖSUNG DES FENSTERS.",
+        "SCHÄRFER, UND FIGUR UND FAHRZEUG ZITTERN NICHT. GILT SOFORT.",
+        "BRAUCHT MEHR LEISTUNG, MIT BILD AUF DER GPU DEUTLICH WENIGER.",
     ],
     "bildschirm_ruckeln": [
         "WIE STARK DAS BILD BEI EXPLOSIONEN UND TREFFERN WACKELT.",
-        "ES RUCKELT NUR NOCH, WAS NAH GENUG UND AUF DERSELBEN EBENE",
-        "PASSIERT. AUF 0 STEHT DAS BILD VOLLKOMMEN STILL.",
-        "GEHÖRT ZUM KONTO: GILT AN JEDEM RECHNER, AN DEM DU DICH",
-        "ANMELDEST.",
+        "ES ZÄHLT NUR, WAS NAH UND AUF DEINER EBENE PASSIERT.",
+        "BEI 0 STEHT DAS BILD VÖLLIG STILL.",
+        "WIRD IM KONTO GESPEICHERT.",
     ],
-    "partikel": ["MENGE AN STAUB, FUNKEN UND HÜLSEN."],
     "obere_ebenen": [
-        "IM MEHRSPIELER: OB DIE ETAGE ÜBER DIR ZU BEGINN JEDER PARTIE",
-        "GEZEIGT WIRD, WO SIE ÜBER SPIELFLÄCHE LIEGT. PLATEAUS BLEIBEN",
-        "IMMER. IN DER RUNDE SCHALTET Q UM (UMLEGBAR). GEHÖRT ZUM KONTO.",
+        "ZEIGT IM MEHRSPIELER DIE ETAGE ÜBER DIR, SOBALD EINE RUNDE",
+        "BEGINNT. PLATEAUS SIEHST DU IMMER. IN DER RUNDE SCHALTET Q SIE",
+        "EIN UND AUS. WIRD IM KONTO GESPEICHERT.",
     ],
     "blendung": [
-        "WIE EINE BLENDGRANATE BEI DIR AUSSIEHT. WIE VOM WERFER: WEISS,",
-        "MIT SEINEM BILD (SPIELERKOSMETIK). NUR WEISS / NUR SCHWARZ: EINE",
-        "FLÄCHE OHNE FREMDES BILD. GILT NUR BEI DIR, DIE WIRKUNG BLEIBT.",
+        "WIE EINE BLENDGRANATE BEI DIR AUSSIEHT.",
+        "WIE VOM WERFER: WEISS, MIT DEM BILD, DAS ER GEWÄHLT HAT.",
+        "NUR WEISS ODER NUR SCHWARZ: OHNE FREMDES BILD.",
+        "DIE WIRKUNG BLEIBT IMMER GLEICH.",
     ],
     "kamera_blick": [
-        "EXPERIMENTELL: DIE KAMERA SCHAUT DORTHIN VORAUS, WOHIN DU ZIELST.",
-        "EIN UNSICHTBARER PUNKT VOR DER WAFFE IST DIE BILDMITTE - DU SIEHST",
-        "MEHR VON DEM, WAS VOR DIR LIEGT. GEHÖRT ZUM KONTO.",
+        "NOCH EIN VERSUCH: DIE KAMERA SCHAUT DORTHIN VORAUS, WOHIN DU",
+        "ZIELST. DU SIEHST MEHR VON DEM, WAS VOR DIR LIEGT.",
+        "WIRD IM KONTO GESPEICHERT.",
     ],
     "blendung_ton": [
-        "WIE EINE BLENDGRANATE BEI DIR KLINGT. WIE VOM WERFER: SEIN EIGENER",
-        "TON (SPIELERKOSMETIK). NUR STANDARD: IMMER DER GEWÖHNLICHE KNALL.",
-        "GILT NUR BEI DIR. DAS BILD STELLST DU EINE ZEILE DARÜBER EIN.",
+        "WIE EINE BLENDGRANATE BEI DIR KLINGT.",
+        "WIE VOM WERFER: MIT DEM TON, DEN ER GEWÄHLT HAT.",
+        "NUR STANDARD: IMMER DER NORMALE KNALL.",
     ],
     "kamera_blick_weite": [
-        "WIE WEIT DER PUNKT VOR DER WAFFE LIEGT, WENN BLICK VORAUS AN IST.",
-        "WENIGER: DIE FIGUR BLEIBT NÄHER AN DER MITTE. GEHÖRT ZUM KONTO.",
+        "WIE WEIT DIE KAMERA VORAUSSCHAUT, WENN BLICK VORAUS AN IST.",
+        "WENIGER: DEINE FIGUR BLEIBT NÄHER AN DER BILDMITTE.",
     ],
     "menue_crt": [
-        "SCANLINIEN UND LEICHTES FLIMMERN IM HAUPTMENÜ,",
-        "WIE AUF EINEM ALTEN RÖHRENBILDSCHIRM. IM SPIEL NICHT.",
+        "BILDZEILEN UND LEICHTES FLIMMERN IM HAUPTMENÜ,",
+        "WIE AUF EINEM ALTEN RÖHRENFERNSEHER. IM SPIEL NICHT.",
     ],
     "intro": [
         "DIE KURZE STARTSEQUENZ VOR DEM HAUPTMENÜ.",
-        "ESC ÜBERSPRINGT SIE IMMER, AUCH WENN SIE AN IST.",
+        "MIT ESC KANNST DU SIE IMMER ÜBERSPRINGEN.",
     ],
-    "reset": ["SETZT ALLE WERTE DIESER SEITEN AUF DIE VORGABE ZURÜCK."],
-    "zurueck": ["ZURÜCK. GESPEICHERT IST SCHON ALLES."],
+    "reset": ["SETZT ALLE EINSTELLUNGEN AUF DIE VORGABE ZURÜCK."],
+    "zurueck": ["ZURÜCK. ALLES IST SCHON GESPEICHERT."],
     "zwischensequenzen": [
         "KURZE SZENEN VOR UND NACH DER RUNDE. JEDE LÄSST SICH ÜBERSPRINGEN.",
         "NUR NEUE: JEDE SZENE LÄUFT GENAU EINMAL. IM KINO SIND ALLE DA.",
@@ -556,19 +554,19 @@ HILFE = {
     "reiter_zugang": ["BLENDGRANATE, BILDWACKELN, KAMERA."],
     "reiter_netz": ["ONLINE-CODE UND LAN."],
     "online_lobby": [
-        "DEINE LOBBY BEKOMMT EINEN CODE AUS VIER ENGLISCHEN WÖRTERN. WER IHN",
-        "UNTER MITSPIELEN EINGIBT, KOMMT ÜBER DAS INTERNET HEREIN - OHNE",
-        "ROUTER- ODER FIREWALL-EINSTELLUNG (ÜBER CLOUDFLARE, TOOLS/CLOUDFLARED).",
+        "DEINE LOBBY BEKOMMT EINEN CODE AUS VIER ENGLISCHEN WÖRTERN.",
+        "WER IHN UNTER LOBBY BEITRETEN EINGIBT, KOMMT ÜBER DAS INTERNET",
+        "ZU DIR. AM ROUTER MUSST DU NICHTS EINSTELLEN.",
     ],
     "serverliste": [
-        "DEINE LOBBY STEHT FÜR ALLE IN DER SERVERLISTE (UNTER MITSPIELEN),",
-        "SOLANGE SIE EINEN ONLINE-CODE HAT UND DU ANGEMELDET BIST. WER SIE",
-        "DORT ANKLICKT, KOMMT HEREIN - FÜR FREUNDE ALLEIN: KENNWORT SETZEN.",
+        "ALLE SEHEN DEINE LOBBY IN DER LISTE UNTER LOBBY BEITRETEN UND",
+        "KÖNNEN MITSPIELEN. DAFÜR MUSST DU ANGEMELDET SEIN UND EINEN",
+        "ONLINE-CODE HABEN. NUR FÜR FREUNDE? DANN SETZ EIN KENNWORT.",
     ],
     "lan_offen": [
-        "DEINE LOBBY STEHT BEI ANDEREN IM SELBEN NETZ IN DER LISTE, UND DU",
-        "SIEHST DEREN LOBBYS. DAFÜR FRAGT WINDOWS BEIM ERSTEN MAL NACH",
-        "(FIREWALL). AUS: NUR ÜBER DEN CODE, DANN FRAGT NIEMAND.",
+        "WER IM SELBEN NETZ IST, SIEHT DEINE LOBBY, UND DU SIEHST SEINE.",
+        "BEIM ERSTEN MAL FRAGT WINDOWS, OB DAS SPIEL DAS DARF (FIREWALL).",
+        "AUS: MAN FINDET SICH NUR ÜBER DEN CODE.",
     ],
 }
 
@@ -694,7 +692,7 @@ class Einstellungen(Menue):
                         o["vignette"]),
             ui.Schalter(self._reihe(zx, zy, zw, 1), "MENÜ: RÖHRENBILD",
                         "menue_crt", o["menue_crt"]),
-            ui.Schalter(self._reihe(zx, zy, zw, 2), "BESTE QUALITÄT BEIM ZOOM",
+            ui.Schalter(self._reihe(zx, zy, zw, 2), "BESTE QUALITÄT",
                         "zoom_hochaufloesend", o["zoom_hochaufloesend"]),
         ]
 
@@ -960,9 +958,9 @@ class Steuerung(Menue):
         kasten_r = pygame.Rect(r.x + 26, r.bottom - 84, r.width - 52, 38)
         ui.kasten(ziel, kasten_r, (40, 31, 23), (10, 7, 6), 4)
         for i, z in enumerate((
-                "ZEILE WÄHLEN, DANN NEUE TASTE DRÜCKEN. EINE TASTE GEHÖRT NUR EINER AKTION.",
-                "MAUS LINKS SCHIESST, MAUS RECHTS ZIELT, DAS RAD ZOOMT - FEST VERDRAHTET.",
-                "PAUSE LÄSST SICH NICHT UMLEGEN, SONST SPERRT MAN SICH AUS.")):
+                "ZEILE WÄHLEN, DANN DIE NEUE TASTE DRÜCKEN. JEDE TASTE HAT NUR EINE AKTION.",
+                "IMMER GLEICH: MAUS LINKS SCHIESST, MAUS RECHTS ZIELT, DAS MAUSRAD ZOOMT.",
+                "PAUSE BLEIBT, WO SIE IST. SONST KÄMST DU NICHT MEHR INS MENÜ.")):
             SCHRIFT.zeichnen(ziel, z, kasten_r.x + 8, kasten_r.y + 6 + i * 10,
                              K.C_MUTED, 1)
 
@@ -994,8 +992,8 @@ MITWIRKENDE = [
     ("name", "ALFRED"),
     ("luft", ""),
     ("teil", "WELT"),
-    ("rolle", "KARTEN, EBENEN UND DER WEG DAZWISCHEN"),
-    ("rolle", "DREI ETAGEN, EIN ABGRUND, KEINE SACKGASSE"),
+    ("rolle", "KARTEN, EBENEN UND DIE WEGE DAZWISCHEN"),
+    ("rolle", "VOM STAUBTAL BIS ZUR HEERSTRASSE"),
     ("luft", ""),
     ("teil", "GESTALTUNG"),
     ("rolle", "ALLES IM CODE GEZEICHNET, 640 MAL 360"),
@@ -1022,7 +1020,7 @@ MITWIRKENDE = [
 ]
 
 STIL = {
-    "kopf":  (3, K.C_AMBER, 22),
+    "kopf":  (3, K.C_AMBER, 28),
     "teil":  (1, K.C_ORANGE, 14),
     "name":  (2, K.C_CREAM, 16),
     "rolle": (1, K.C_MUTED, 10),
@@ -1324,9 +1322,9 @@ class Anmeldung(Menue):
                     SCHRIFT.zeichnen(ziel, zeile[:46], r.centerx, y + 10 + i * 9,
                                      K.C_MUTED, 1, 1, "mitte")
         else:
-            SCHRIFT.zeichnen(ziel, "OHNE KONTO ZÄHLT ALLES TROTZDEM MIT",
+            SCHRIFT.zeichnen(ziel, "AUCH OHNE KONTO ZÄHLT ALLES MIT.",
                              r.centerx, y, K.C_MUTED_DK, 1, 1, "mitte")
-            SCHRIFT.zeichnen(ziel, "UND WANDERT BEIM ANMELDEN MIT HOCH",
+            SCHRIFT.zeichnen(ziel, "BEIM ANMELDEN KOMMT ES INS KONTO.",
                              r.centerx, y + 10, K.C_MUTED_DK, 1, 1, "mitte")
 
     def fusstext(self) -> str:
@@ -1378,7 +1376,7 @@ class Ausruestung(Menue):
         # darunter der Name zum Selbertippen.
         from .font import darstellbar
         self.elemente = [
-            ui.Wahl((bx, y, bw, 16), "SATZ", "satz",
+            ui.Wahl((bx, y, bw, 16), "LOADOUT", "satz",
                     [str(i) for i in range(len(konto.loadouts))],
                     max(0, min(len(konto.loadouts) - 1, konto.gewaehlt)),
                     {str(i): "%d - %s" % (i + 1, konto.loadouts[i]["name"])
@@ -1446,7 +1444,7 @@ class Ausruestung(Menue):
             aussehen.index(jetzt), {k: figuren.name_zeigen(k) for k in aussehen}))
         drittel = (bw - 8) // 3
         self.elemente += [
-            ui.Knopf((bx, r.bottom - 40, drittel, 20), "NEUER SATZ", "neu"),
+            ui.Knopf((bx, r.bottom - 40, drittel, 20), "NEU", "neu"),
             ui.Knopf((bx + drittel + 4, r.bottom - 40, drittel, 20), "LÖSCHEN", "loeschen"),
             ui.Knopf((bx + 2 * (drittel + 4), r.bottom - 40, drittel, 20), "FERTIG", "fertig"),
         ]
@@ -1704,7 +1702,7 @@ class Ausruestung(Menue):
         bei = [d["name"] for k, d in K.KLASSEN.items()
                if waffe in klassen_modul.waffen_von(k) or waffe in klassen_modul.wuerfe_von(k)]
         if bei:
-            y = self._zeilen(ziel, feld, y + 6, ["BEI DEN KLASSEN"], K.C_MUTED_DK)
+            y = self._zeilen(ziel, feld, y + 6, ["FÜR DIE KLASSEN"], K.C_MUTED_DK)
             self._zeilen(ziel, feld, y, [", ".join(bei)], K.C_MUTED)
 
     def _vorschau(self, ziel, waffe: str) -> None:
@@ -1734,7 +1732,7 @@ class Ausruestung(Menue):
             ziel.blit(klein, klein.get_rect(
                 center=(feld.centerx + (i * 2 - 1) * 34, feld.y + 112)))
         text = (K.FIGUREN[skin]["text"] if skin
-                else "DIE ALTE FIGUR, IN DEN FARBEN DER MANNSCHAFT")
+                else "DIE KLASSISCHE FIGUR IN DEN FARBEN DEINES TEAMS.")
         y = feld.y + 140
         for zeile in _umbrechen(text.upper(), feld.width - 12)[:5]:
             SCHRIFT.zeichnen(ziel, zeile, feld.centerx, y, K.C_MUTED, 1, 1, "mitte")

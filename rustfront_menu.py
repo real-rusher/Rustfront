@@ -47,7 +47,7 @@ SPIEL_TITEL = "DUSTFRONT"         # <- hier den Spielnamen ändern
 # Versionsnummer nach dem Schema in der README: MAJOR.MINOR.PATCH
 #   MINOR +1  etwas Neues kam dazu      PATCH +1  nur repariert oder justiert
 #   1.0.0     erstmals von vorn bis hinten spielbar
-VERSION = "0.34.225"
+VERSION = "0.34.226"
 PHASE = "PRE-ALPHA"        # PRE-ALPHA | ALPHA | BETA | RELEASE
 
 VW, VH = 480, 270                  # virtuelle Aufloesung (alles wird hochskaliert)
@@ -465,16 +465,16 @@ STEUERUNG = [
     ("BENUTZEN / RUFEN", ("nutzen",), ""),
     ("NACHLADEN", ("nachladen",), ""),
     ("MEDKIT", ("heilen",), ""),
-    ("BRECHEISEN", ("nahkampf",), ""),
+    ("NAHKAMPF", ("nahkampf",), ""),
     ("FEUERART", ("feuermodus",), ""),
     ("FÄHIGKEIT / WERKZEUG", ("faehigkeit",), ""),
     ("WERKZEUG WECHSELN", ("werkzeug",), ""),
-    ("INVENTAR", ("inventar",), ""),
+    ("INVENTAR / NACHSCHUB", ("inventar",), ""),
     ("SCHIESSEN", (), "MAUS LINKS"),
     ("ZIELEN", (), "MAUS RECHTS"),
     ("WAFFE WÄHLEN", (), "1 - 9"),
-    ("SICHTWEITE", (), "MAUSRAD"),
-    ("RUNDEN (MEHRSP.)", ("planen",), ""),
+    ("ZOOM", (), "MAUSRAD"),
+    ("RUNDE EINSTELLEN", ("planen",), ""),
     ("PAUSE", ("pause",), ""),
 ]
 
@@ -589,7 +589,9 @@ class Page:
 
     def card_rect(self, r) -> pygame.Rect:
         x = r.right + 10
-        return pygame.Rect(x, r.y, VW - 26 - x, r.height)
+        # Seit 0.34.226 mindestens so hoch, dass der Text hineinpasst: neben
+        # den drei Zeilen von MEHRSPIELER brach er mitten im Satz ab.
+        return pygame.Rect(x, r.y, VW - 26 - x, max(r.height, 146))
 
     def draw_card(self, c, r):
         box = self.card_rect(r)
@@ -678,63 +680,61 @@ class MainPage(Page):
     def build(self):
         self.items = [
             Action("EINZELSPIELER", lambda a: a.start_game("new_game"),
-                   info=("ALLEIN GEGEN WELLEN VON GEGNERN.",
-                         "JEDE WELLE WIRD HÄRTER. SAMMLE SCHROTT, HEILE DICH "
-                         "MIT MEDKITS UND HALTE SO LANGE DURCH, WIE DU KANNST.",
-                         "> GUT FÜR DEN ANFANG: HIER LERNST DU STEUERUNG UND "
+                   info=("ALLEIN GEGEN IMMER GRÖSSERE WELLEN.",
+                         "HEILE DICH MIT MEDKITS UND HALTE SO LANGE DURCH, WIE "
+                         "DU KANNST. FÜR JEDEN GEGNER GIBT ES SCHROTT, DAS SIND "
+                         "DEINE PUNKTE.",
+                         "> GUT FÜR DEN ANFANG: HIER ÜBST DU STEUERUNG UND "
                          "WAFFEN IN RUHE."),
                    accent=C_ORANGE),
             Action("MEHRSPIELER", lambda a: a.goto("multiplayer"),
-                   info=("MIT ANDEREN ÜBER DAS INTERNET ODER IM LAN.",
-                         "DU LANDEST ZUERST IN DER LOBBY: ARENA, SCHIESSSTAND "
-                         "UND ZOMBIE-GEHEGE. DORT TRÄGST DU DEINE KLASSE UND "
-                         "DEINE WAFFEN UND KANNST ALLES AUSPROBIEREN.",
-                         "> DER GASTGEBER STELLT DIE RUNDEN EIN UND STARTET SIE."),
+                   info=("MIT FREUNDEN ÜBER DAS INTERNET ODER IM SELBEN NETZ.",
+                         "DU STARTEST IN DER LOBBY MIT ARENA, SCHIESSSTAND UND "
+                         "ZOMBIE-GEHEGE. DORT PROBIERST DU KLASSEN UND WAFFEN "
+                         "AUS, BIS ES LOSGEHT.",
+                         "> DER GASTGEBER WÄHLT SPIELART UND KARTE UND STARTET "
+                         "DIE RUNDE."),
                    accent=C_ORANGE),
             Action("TESTMODUS", lambda a: a.start_game("testmodus"),
-                   info=("DIE SPIELWIESE.",
+                   info=("DEINE SPIELWIESE.",
                          "DU SCHWEBST ALS BEOBACHTER ÜBER DER KARTE UND "
                          "SETZT GEGNER, BOTS, WAFFEN, FAHRZEUGE UND FALLEN, "
-                         "WO DU WILLST. ALLE KLASSEN-FÄHIGKEITEN WIRKEN.",
-                         "> DER ZIFFERNBLOCK (ODER ANTIPPEN) SIND DIE WERKZEUGE. "
-                         "F2: SIEHT AUS WIE EINE NORMALE RUNDE."),
+                         "WOHIN DU WILLST.",
+                         "> GESTEUERT WIRD MIT DEM ZIFFERNBLOCK ODER PER "
+                         "ANTIPPEN. F2 ZEIGT DAS BILD WIE IN EINER RUNDE."),
                    accent=C_TEAL),
             Spacer(4),
             Action("AUSRÜSTUNG", lambda a: a.start_game("ausruestung"),
-                   titel="KLASSE & WAFFEN",
-                   info=("WÄHLE DEINE KLASSE, ZWEI WAFFEN, EINE WURFWAFFE "
-                         "UND DEIN AUSSEHEN.",
-                         "DIE KLASSE GIBT VORTEILE (LEBEN, TEMPO, NACHLADEN ...) "
-                         "UND EINE FÄHIGKEIT AUF TASTE C, ETWA EINE "
-                         "MUNITIONSKISTE ODER EIN GESCHÜTZ.",
+                   info=("DEINE KLASSE, DEINE WAFFEN, DEIN AUSSEHEN.",
+                         "JEDE KLASSE HAT EIGENE VORTEILE UND EINE FÄHIGKEIT "
+                         "AUF TASTE C, ETWA EINE MUNITIONSKISTE ODER EINE "
+                         "SELBSTSCHUSSANLAGE.",
                          "> IN DER LOBBY GILT EINE ÄNDERUNG SOFORT, IN EINER "
                          "RUNDE AB DEM NÄCHSTEN EINSTIEG.")),
             Action("KONTO", lambda a: a.start_game("konto"),
                    info=("ANMELDEN ODER EIN KONTO ANLEGEN.",
-                         "DAS KONTO ZÄHLT ABSCHÜSSE, SIEGE UND DEINE "
-                         "BESTENLISTE UND NIMMT AUSRÜSTUNG UND EINSTELLUNGEN "
-                         "AN JEDEN RECHNER MIT.",
-                         "> OHNE KONTO KANNST DU GENAUSO SPIELEN.")),
+                         "DAS KONTO MERKT SICH ABSCHÜSSE, SIEGE, AUSRÜSTUNG "
+                         "UND EINSTELLUNGEN - AN JEDEM RECHNER, AN DEM DU DICH "
+                         "ANMELDEST.",
+                         "> DU KANNST AUCH OHNE KONTO SPIELEN.")),
             Action("SHOP (DEMO)", lambda a: a.start_game("shop"),
                    titel="SHOP",
-                   info=("FIGUREN, LEUCHTSPUREN, KAPSELLACKE, TITEL.",
-                         "NUR AUSSEHEN: NICHTS DAVON MACHT DICH STÄRKER. "
-                         "DU KANNST DIR ALLES IN BEWEGUNG ANSEHEN.",
-                         "> EINE DEMO. ES GIBT KEIN ECHTES GELD UND KEINE "
-                         "BEZAHLUNG."),
+                   info=("FIGUREN, LEUCHTSPUREN, KAPSELLACKE UND TITEL.",
+                         "ALLES NUR FÜRS AUSSEHEN, NICHTS MACHT DICH STÄRKER. "
+                         "JEDES STÜCK KANNST DU DIR VORHER IN BEWEGUNG ANSEHEN.",
+                         "> NUR EINE DEMO: KEIN ECHTES GELD, KEINE BEZAHLUNG."),
                    accent=C_AMBER),
             Action("EINSTELLUNGEN", lambda a: a.start_game("einstellungen"),
-                   info=("BILD, TON, GRAFIK, TASTEN, BARRIEREFREIHEIT, NETZ.",
-                         "ALLES AN EINEM ORT - ES GILT IM MENÜ UND IM SPIEL "
-                         "GLEICHERMASSEN.",
-                         "> F11 SCHALTET JEDERZEIT ZWISCHEN FENSTER UND "
+                   info=("BILD, TON, GRAFIK, TASTEN, BARRIEREFREIHEIT UND NETZ.",
+                         "ALLES AN EINEM ORT. ES GILT IM MENÜ UND IM SPIEL.",
+                         "> F11 WECHSELT JEDERZEIT ZWISCHEN FENSTER UND "
                          "VOLLBILD.")),
             Spacer(4),
             Action("HILFE & KINO", lambda a: a.goto("extras"),
-                   info=("SO SPIELST DU: DIE TASTEN UND DIE ERSTEN SCHRITTE.",
-                         "KINO: ALLE ZWISCHENSEQUENZEN ZUM NACHSEHEN. DAZU, "
-                         "WER DAS SPIEL GEMACHT HAT.",
-                         "> NEU HIER? LIES ZUERST SO SPIELST DU.")),
+                   info=("TASTEN, ERSTE SCHRITTE UND DAS KINO.",
+                         "IM KINO KANNST DU ALLE ZWISCHENSEQUENZEN NOCH EINMAL "
+                         "ANSEHEN. HIER STEHT AUCH, WER DAS SPIEL GEMACHT HAT.",
+                         "> NEU HIER? FANG MIT \"SO SPIELST DU\" AN.")),
             Action("BEENDEN", lambda a: a.goto("quit"),
                    info=("DAS SPIEL SCHLIESSEN.",
                          "EINSTELLUNGEN UND AUSRÜSTUNG SIND SCHON GESPEICHERT.")),
@@ -743,25 +743,24 @@ class MainPage(Page):
 
 class MultiplayerPage(Page):
     key, tab = "multiplayer", "MEHRSPIELER"
-    px, py, pw = 26, 72, 196
+    px, py, pw = 26, 72, 224              # breiter als sonst: LOBBY ERSTELLEN
     karte = True
 
     def build(self):
         self.items = [
             Action("LOBBY ERSTELLEN", lambda a: a.start_game("mehrspieler"),
-                   info=("DU BIST GASTGEBER.",
+                   info=("DU BIST DER GASTGEBER.",
                          "DEINE LOBBY BEKOMMT EINEN CODE AUS VIER WÖRTERN. "
-                         "GIB IHN DEINEN FREUNDEN - DAMIT KOMMEN SIE ÜBER DAS "
-                         "INTERNET HEREIN, OHNE ROUTER-EINSTELLUNGEN.",
-                         "> IN DER LOBBY: P ODER ESC - RUNDE EINSTELLEN, "
-                         "DANN STARTEN."),
+                         "SCHICK IHN DEINEN FREUNDEN, DANN KOMMEN SIE ÜBER DAS "
+                         "INTERNET ZU DIR. AM ROUTER MUSST DU NICHTS EINSTELLEN.",
+                         "> IN DER LOBBY STELLST DU MIT P DIE RUNDE EIN UND "
+                         "STARTEST SIE."),
                    accent=C_ORANGE),
             Action("LOBBY BEITRETEN", lambda a: a.start_game("mehrspieler_beitreten"),
-                   info=("BEI JEMANDEM MITSPIELEN.",
-                         "ZEIGT DIE LOBBYS IN DEINEM NETZ. FÜR EINE LOBBY IM "
-                         "INTERNET GIBST DU DEN CODE EIN, DEN DIR DER "
-                         "GASTGEBER GESAGT HAT.",
-                         "> GASTGEBER UND GAST BRAUCHEN DIESELBE VERSION."),
+                   info=("SPIEL IN DER LOBBY VON JEMAND ANDEREM.",
+                         "OFFENE LOBBYS STEHEN IN DER LISTE. HAST DU EINEN CODE "
+                         "BEKOMMEN, GIBST DU IHN UNTEN EIN.",
+                         "> ALLE BRAUCHEN DIESELBE VERSION DES SPIELS."),
                    accent=C_ORANGE),
             Spacer(5),
             Action("ZURÜCK", lambda a: a.goto("main"),
@@ -780,13 +779,13 @@ class ExtrasPage(Page):
         self.items = [
             Action("SO SPIELST DU", lambda a: a.goto("controls"),
                    info=("DIE WICHTIGSTEN TASTEN UND DIE ERSTEN SCHRITTE.",
-                         "LIES DAS EINMAL, BEVOR DU DIE ERSTE RUNDE STARTEST."),
+                         "EINMAL LESEN, DANN KANN DIE ERSTE RUNDE KOMMEN."),
                    accent=C_TEAL),
             Action("KINO", lambda a: a.start_game("kino"),
                    info=("ALLE ZWISCHENSEQUENZEN ZUM NACHSEHEN.",
                          "DER VORSPANN, EINE SZENE JE SPIELART UND KARTE, SIEGE, "
                          "NIEDERLAGEN, PODESTE UND POSTKARTEN AUS DEM LAGER.",
-                         "> LÄSST DU DAS HAUPTMENÜ EINE WEILE IN RUHE, LAUFEN "
+                         "> PASSIERT IM HAUPTMENÜ EINE WEILE NICHTS, LAUFEN "
                          "DIE POSTKARTEN VON SELBST."),
                    accent=C_ORANGE),
             Action("MITWIRKENDE", lambda a: a.goto("credits"),
@@ -800,11 +799,11 @@ class ExtrasPage(Page):
 # Was "SO SPIELST DU" neben den Tasten erklaert. Kurz, und in der
 # Reihenfolge, in der man es beim ersten Spielen braucht.
 ERSTE_SCHRITTE = [
-    "MIT DER MAUS ZIELEN, LINKS SCHIESSEN.",
-    "1-9 WECHSELN DIE WAFFE. DAS BRECHEISEN IST IMMER DA.",
-    "DER DASH WEICHT AUS UND LÄDT SICH VON SELBST AUF.",
-    "AM BODEN HILFT DIR EIN MITSPIELER WIEDER AUF.",
-    "DIE FÄHIGKEIT DEINER KLASSE: MENÜ AUSRÜSTUNG.",
+    "ZIELE MIT DER MAUS UND SCHIESSE MIT LINKS.",
+    "MIT 1 BIS 9 WECHSELST DU DIE WAFFE. DER NAHKAMPF GEHT IMMER.",
+    "MIT DEM DASH WEICHST DU AUS. ER LÄDT SICH VON SELBST WIEDER AUF.",
+    "LIEGST DU AM BODEN, KANN DIR EIN MITSPIELER AUFHELFEN.",
+    "KLASSE UND WAFFEN WÄHLST DU UNTER AUSRÜSTUNG.",
 ]
 
 
@@ -842,7 +841,7 @@ class ControlsPage(Page):
                 FONT.zeichnen(c, zeile, x + 7, y, C_CREAM if n == 0 else C_MUTED, 1)
                 y += 9
             y += 3
-        FONT.zeichnen(c, "UMLEGEN: EINSTELLUNGEN, STEUERUNG",
+        FONT.zeichnen(c, "ÄNDERN: EINSTELLUNGEN > STEUERUNG",
                       x, r.bottom - 8, C_AMBER, 1)
 
 
@@ -868,15 +867,15 @@ class QuitPage(Page):
 
     def build(self):
         self.items = [
-            Action("WEITERSPIELEN", lambda a: a.goto("main"), "zurück ins menü."),
-            Action("ABSCHALTEN", lambda a: a.quit_now(),
-                   "beendet das spiel. einstellungen sind gespeichert.",
+            Action("ZURÜCK", lambda a: a.goto("main"), "ZURÜCK INS HAUPTMENÜ."),
+            Action("BEENDEN", lambda a: a.quit_now(),
+                   "SCHLIESST DAS SPIEL. ALLES IST GESPEICHERT.",
                    accent=C_RED),
         ]
 
     def draw(self, c):
         r = self.rect()
-        FONT.zeichnen(c, "WIRKLICH ABSCHALTEN?", r.x + 2, r.y - 20, C_RED, 2)
+        FONT.zeichnen(c, "WIRKLICH BEENDEN?", r.x + 2, r.y - 20, C_RED, 2)
         super().draw(c)
 
 

@@ -243,6 +243,10 @@ class Feld:
         der Endwert heisst in versus Hoechstdauer, sonst "und zwar bei"."""
         return self._name(d) if callable(self._name) else self._name
 
+    def hilfe_text(self, d) -> str:
+        """Was unten in der Tafel steht, solange die Zeile gewaehlt ist."""
+        return self.hilfe(d) if callable(self.hilfe) else self.hilfe
+
     def einzug(self, d) -> bool:
         """Eingerueckt, wenn die Zeile zur vorigen gehoert."""
         return bool(self._einzug(d) if callable(self._einzug) else self._einzug)
@@ -295,44 +299,48 @@ FELDER = (
     Feld("modus", "SPIELART", "RUNDE", K.MODUS_VORGABE, _modi,
          text=lambda v, d, u: K.MODI[v]["name"], rund=True,
          erlaubt=lambda v: v in K.MODI,
-         hilfe="WIE GESPIELT WIRD."),
+         hilfe=lambda d: K.MODI[d["modus"]]["hinweis"].upper()),
     Feld("karte", "KARTE", "RUNDE", _karte_vorgabe, _karten_passend,
          text=lambda v, d, u: (v or "TESTKARTE").upper(), rund=True,
          erlaubt=lambda v: v == K.LOBBY["karte"], gueltig=_karten,
-         hilfe="AUF WELCHER KARTE - NUR DIE, DIE FÜR DIESE SPIELART GEMACHT SIND."),
-    Feld("runden", "GESPIELTE RUNDEN", "RUNDE", K.VERSUS["runden"],
+         hilfe="ZUR WAHL STEHEN DIE KARTEN, DIE ZU DIESER SPIELART PASSEN."),
+    Feld("runden", "RUNDEN", "RUNDE", K.VERSUS["runden"],
          lambda d, u: range(K.VERSUS["runden_grenzen"][0],
                             K.VERSUS["runden_grenzen"][1] + 1),
          gilt=lambda d: _regeln(d)["runden"], zahl=True,
-         hilfe="BEI GLEICHSTAND KOMMT EINE RUNDE ALS MATCHPOINT DAZU."),
+         hilfe="BEI GLEICHSTAND ENTSCHEIDET EINE RUNDE MEHR."),
     Feld("ende_art", "RUNDE ENDET NACH", "RUNDE", "zeit",
          lambda d, u: K.ENDE_ARTEN,
          text=lambda v, d, u: "ZEIT" if v == "zeit" else (
              "PUNKTEN" if _regeln(d).get("ende_punkte") else "ABSCHÜSSEN"),
-         gilt=lambda d: not _endet_selbst(d), rund=True),
+         gilt=lambda d: not _endet_selbst(d), rund=True,
+         hilfe="WAS DIE RUNDE BEENDET."),
     Feld("ende_wert",
-         lambda d: "HÖCHSTDAUER" if _mit_notbremse(d) else "UND ZWAR BEI",
+         lambda d: "HÖCHSTDAUER" if _mit_notbremse(d) else "GRENZE",
          "RUNDE", _ende_vorgabe, _ende_werte,
          text=lambda v, d, u: ("%d MIN" % round(v / 60)
                                if d.get("ende_art") == "zeit" else "%d" % v),
          gilt=lambda d: not _endet_selbst(d) or _mit_notbremse(d), zahl=True,
-         einzug=lambda d: not _mit_notbremse(d)),
+         einzug=lambda d: not _mit_notbremse(d),
+         hilfe=lambda d: ("IST DAS ZIEL BIS DAHIN NICHT ERREICHT, IST SCHLUSS." if _mit_notbremse(d)
+                          else "NACH DIESER ZEIT IST SCHLUSS." if d.get("ende_art") == "zeit"
+                          else "WER DAS ZUERST ERREICHT, GEWINNT.")),
     Feld("huegel_zeit", "HALTEZEIT", "RUNDE", K.ZONE["haltezeit"],
          lambda d, u: K.ZONE["haltezeiten"],
          text=lambda v, d, u: "%d S" % v,
          gilt=lambda d: _regeln(d)["zone"], zahl=True,
-         hilfe="SO LANGE MUSS EINER DEN KREIS ALLEIN HALTEN."),
+         hilfe="SO LANGE MUSS EIN TEAM DEN KREIS ALLEIN HALTEN."),
     Feld("huegel_verfall", "FORTSCHRITT VERFÄLLT", "RUNDE",
          K.ZONE["verfall_an"], None, schalter=True, einzug=True,
          gilt=lambda d: _regeln(d)["zone"],
-         hilfe="SINKT DER STAND, WENN KEINER HÄLT?"),
+         hilfe="AN: DER FORTSCHRITT SINKT WIEDER, WENN KEINER DEN KREIS HÄLT."),
     # Seit 0.34.18: feindliche Spieler (und Bots) stehen auf der Minikarte.
     # Eine Regel des Gastgebers und keine Vorliebe jedes Einzelnen: wer es
     # fuer sich allein einschalten koennte, saehe, was die anderen nicht
     # sehen.
     Feld("gegner_karte", "GEGNER AUF DER MINIKARTE", "RUNDE", False, None,
          schalter=True, gilt=lambda d: _regeln(d)["beute"],
-         hilfe="FEINDLICHE SPIELER UND BOTS STEHEN ALS ROTE PUNKTE AUF DER MINIKARTE."),
+         hilfe="AN: GEGNER STEHEN ALS ROTE PUNKTE AUF DER MINIKARTE, SPIELER WIE BOTS."),
     # Seit 0.34.18: Bots fuellen auf (bots.py). Die Zahl ist, wie viele es
     # insgesamt sein sollen - mit Mannschaften gleichmaessig verteilt. Wer
     # dazukommt, verdraengt einen Bot.
@@ -340,15 +348,15 @@ FELDER = (
     # vielen da - wo Menschen fehlen, Bots. Die Regeln zu Bots gelten dort
     # nicht.
     # Seit 0.34.132 je Karte von 1 bis zu dem, was sie traegt (_seiten).
-    Feld("schlacht_seite", "JE SEITE", "RUNDE", lambda d: _seiten(d)[1],
+    Feld("schlacht_seite", "JE TEAM", "RUNDE", lambda d: _seiten(d)[1],
          lambda d, u: _seiten(d)[0], zahl=True,
          text=lambda v, d, u: ("%d KÄMPFER" % v) + (" (VIEL!)" if v >= K.SCHLACHT["seite_viel"] else ""),
          # Nicht in STELLUNG und UEBERFALL (seit 0.34.204): dort kommt BLAU in
          # Wellen oder als Kolonne, und ROT sind die Spieler mit VERBUENDETEN.
          gilt=lambda d: bool(_regeln(d).get("schlacht")) and not _regeln(d).get("stellung")
          and not _regeln(d).get("ueberfall"),
-         hilfe="SO VIELE STEHEN JE SEITE - FEHLENDE SPIELER WERDEN SOFORT MIT BOTS AUFGEFÜLLT. "
-               "WIE VIELE GEHEN, HÄNGT AN DER KARTE. AB 42 KANN DAS SPIEL LANGSAMER LAUFEN."),
+         hilfe="SO GROSS IST JEDES TEAM. BOTS ERSETZEN FEHLENDE SPIELER. "
+               "WIE VIELE GEHEN, HÄNGT VON DER KARTE AB. AB 42 KANN DAS SPIEL LANGSAMER LAUFEN."),
     # Seit 0.34.129 (gewuenscht): Fahrzeuge und Angriffe kommen in SCHLACHT in
     # Stufen, nach dem Spielverlauf statt nach festen Minuten (K.SCHLACHT
     # freischalten). AUS: alles sofort, wie vorher.
@@ -358,13 +366,13 @@ FELDER = (
                                "normal": "NORMAL", "langsam": "LANGSAM"}[v],
          # In UEBERFALL steht alles von Anfang an (schlacht.freischalt_stufe).
          gilt=lambda d: bool(_regeln(d).get("schlacht")) and not _regeln(d).get("ueberfall"), rund=True,
-         hilfe="SCHWERES KOMMT NACH UND NACH, JE NACH SPIELVERLAUF - AUCH AN DER BASIS. AUS: ALLES SOFORT."),
+         hilfe="PANZER, HELIS UND SCHWERE ANGRIFFE KOMMEN NACH UND NACH DAZU. AUS: ALLES SOFORT."),
     # Seit 0.34.130 (gewuenscht): Hoechstzahl gekaufter Fahrzeuge je Seite
     # (K.SCHLACHT hoechstens_je_seite) nur, wenn eingeschaltet - nur in der
     # erweiterten Ansicht, Vorgabe aus: jede Seite kann beliebig viele haben.
-    Feld("fahrzeug_grenze", "HÖCHSTENS JE SEITE", "RUNDE", False, None, schalter=True,
+    Feld("fahrzeug_grenze", "FAHRZEUGE BEGRENZEN", "RUNDE", False, None, schalter=True,
          gilt=lambda d: bool(_regeln(d).get("schlacht")),
-         hilfe="AN: VON TRAGSCHRAUBER, WERFER, PANZER ... KANN JEDE SEITE NUR WENIGE ZUGLEICH KAUFEN."),
+         hilfe="AN: VON PANZERN, HELIS UND WERFERN HAT JEDES TEAM NUR WENIGE GLEICHZEITIG."),
     # Seit 0.34.180 (gewuenscht): die Bot-Kameraden in STELLUNG abschaltbar.
     # Sonst kaemen sie immer (K.STELLUNG kameraden), auch wer zu zweit allein
     # verteidigen will.
@@ -374,7 +382,7 @@ FELDER = (
     # NACHSCHUB in PVP und PVPVE (seit 0.34.216, K.PVP_NACHSCHUB).
     Feld("pvp_nachschub", "NACHSCHUB", "RUNDE", False, None, schalter=True,
          gilt=lambda d: d.get("modus") in K.PVP_NACHSCHUB["modi"],
-         hilfe="AN: JEDER RUFT MIT TAB FAHRZEUGE, MECHS UND ABWÜRFE - PUNKTE GIBT ES FÜR ABSCHÜSSE."),
+         hilfe="AN: MIT TAB RUFT JEDER FAHRZEUGE, MECHS UND ABWÜRFE. PUNKTE GIBT ES FÜR ABSCHÜSSE."),
     Feld("pvp_punkte", "STARTPUNKTE", "RUNDE", K.PVP_NACHSCHUB["punkte_start"],
          lambda d, u: K.PVP_NACHSCHUB["punkte_wahl"],
          text=lambda v, d, u: "%d PUNKTE" % v, einzug=True,
@@ -382,23 +390,23 @@ FELDER = (
          hilfe="SO VIELE NACHSCHUBPUNKTE HAT JEDER ZU BEGINN DER RUNDE."),
     Feld("lauftempo", "LAUFTEMPO", "RUNDE", K.LAUFTEMPO["vorgabe"],
          lambda d, u: K.LAUFTEMPO["wahl"], text=lambda v, d, u: "%d %%" % v,
-         hilfe="SO SCHNELL LAUFEN ALLE FIGUREN - SPIELER UND BOTS. FAHRZEUGE BLEIBEN."),
+         hilfe="SO SCHNELL LAUFEN ALLE, SPIELER WIE BOTS. FAHRZEUGE BLEIBEN GLEICH."),
     Feld("kameraden", "KI-UNTERSTÜTZUNG", "RUNDE", True, None, schalter=True,
          gilt=lambda d: bool(_regeln(d).get("stellung")) or bool(_regeln(d).get("ueberfall")),
-         hilfe="AN: KI-VERBÜNDETE VERTEIDIGEN MIT. AUS: NUR DIE SPIELER."),
+         hilfe="AN: BOTS KÄMPFEN AUF EURER SEITE MIT. AUS: NUR DIE SPIELER."),
     # 0: AUTOMATISCH - wie bisher K.STELLUNG kameraden, weniger je weiterem
     # Spieler und nach der Schwierigkeit. Sonst genau so viele.
     Feld("kameraden_zahl", "VERBÜNDETE", "RUNDE", 0, lambda d, u: range(0, K.STELLUNG["kameraden_hoechstens"] + 1),
          text=lambda v, d, u: "AUTOMATISCH" if not v else "%d BOTS" % v, einzug=True,
          gilt=lambda d: (bool(_regeln(d).get("stellung")) or bool(_regeln(d).get("ueberfall")))
          and bool(d.get("kameraden", True)),
-         hilfe="WIE VIELE KI-VERBÜNDETE. AUTOMATISCH: WENIGER, JE MEHR SPIELER DA SIND."),
+         hilfe="WIE VIELE BOTS EUCH HELFEN. AUTOMATISCH: JE MEHR SPIELER, DESTO WENIGER."),
     # UEBERFALL (seit 0.34.195): wie oft jeder wieder einsteigt (an einer
     # Station) und mit wie vielen Nachschubpunkten er anfaengt.
     Feld("uf_leben", "WIEDEREINSTIEG", "RUNDE", K.UEBERFALL["leben"], lambda d, u: K.UEBERFALL["leben_wahl"],
          text=lambda v, d, u: "OHNE GRENZE" if not v else "%d MAL" % v,
          gilt=lambda d: bool(_regeln(d).get("ueberfall")),
-         hilfe="SO OFT STEIGT JEDER WIEDER EIN - NUR AN STATIONEN, NICHT WENN DIE KOLONNE NAH IST."),
+         hilfe="SO OFT STEIGT JEDER WIEDER EIN. DAS GEHT NUR AN STATIONEN, DENEN DIE KOLONNE NICHT NAH IST."),
     Feld("uf_punkte", "STARTPUNKTE", "RUNDE", K.UEBERFALL["punkte_start"], lambda d, u: K.UEBERFALL["punkte_wahl"],
          text=lambda v, d, u: "%d PUNKTE" % v,
          gilt=lambda d: bool(_regeln(d).get("ueberfall")),
@@ -410,7 +418,7 @@ FELDER = (
          lambda d, u: K.BOTS["auffuellen"],
          text=lambda v, d, u: "AUS" if not v else "%d SPIELER" % v,
          gilt=lambda d: _regeln(d)["beute"] and not _regeln(d).get("schlacht"),
-         hilfe="SCHWACHE BOTS FÜLLEN DIE RUNDE AUF - GLEICH VIELE JE MANNSCHAFT."),
+         hilfe="BOTS FÜLLEN DIE RUNDE BIS ZU DIESER ZAHL AUF, GLEICH VIELE JE TEAM."),
 ) + tuple(
     # Seit 0.34.26: Bots fest in eine Mannschaft, egal wie viele Menschen
     # dort sind (Team-Manager im Pausenmenue). Gemeldet: "Sie sollen auf
@@ -422,7 +430,7 @@ FELDER = (
          text=lambda v, d, u: "KEINE" if not v else str(v),
          gilt=lambda d: (_regeln(d)["beute"] and _regeln(d)["teams"]
                          and not _regeln(d).get("schlacht")),
-         hilfe="SO VIELE BOTS SPIELEN IMMER IN DIESER MANNSCHAFT MIT.")
+         hilfe="SO VIELE BOTS SPIELEN IMMER IN DIESEM TEAM MIT.")
     for _i, _n in enumerate(K.TEAMS["namen"])
 ) + (
     Feld("bots_dazu", "BOTS DAZU", "RUNDE", 0,
@@ -439,22 +447,22 @@ FELDER = (
          lambda d, u: K.GOAP["arten"],
          text=lambda v, d, u: v.upper(), rund=True,
          gilt=lambda d: _regeln(d)["beute"],
-         hilfe="KLASSISCH: FESTE REIHENFOLGE. GOAP: ZIELE UND PLÄNE (WESEN/BOTS.TXT)."),
+         hilfe="GOAP: DIE BOTS PLANEN SELBST UND ARBEITEN ZUSAMMEN. KLASSISCH: EINFACHE, FESTE REGELN."),
     # Seit 0.34.96: ob die Funksprueche der Bots ueber ihnen stehen. Bisher
     # fest aus (K.BOTS callouts); gesprochen wird so oder so.
     Feld("funk", "FUNKSPRÜCHE DER BOTS", "RUNDE", False, None, schalter=True,
          gilt=lambda d: _regeln(d)["beute"],
-         hilfe="WAS DIE BOTS FUNKEN, STEHT ALS UNTERTITEL ÜBER IHNEN - NUR FÜR DIE EIGENE MANNSCHAFT."),
+         hilfe="WAS DIE BOTS DEINES TEAMS FUNKEN, STEHT ALS UNTERTITEL ÜBER IHNEN."),
     # ── Die Gegner
     Feld("schwierigkeit", "SCHWIERIGKEIT", "GEGNER", K.SCHWIERIGKEIT_VORGABE,
          lambda d, u: K.SCHWIERIGKEIT,
          text=lambda v, d, u: K.SCHWIERIGKEIT[v]["name"] + _empfehlung(v, d, u),
          # Seit 0.34.179 auch in den neuen Spielarten (MODI stufen=True).
          gilt=lambda d: _regeln(d)["gegner"] or bool(_regeln(d).get("stufen")),
-         hilfe="WIE VIELE, WIE ZÄH UND WIE HART DIE GEGNER SIND - DAHINTER, WAS FÜR SO VIELE SPIELER PASST."),
+         hilfe="WIE VIELE GEGNER KOMMEN UND WIE STARK SIE SIND. DAHINTER STEHT, WAS FÜR EUCH PASST."),
     Feld("bosse", "BOSSE", "GEGNER", True, None, schalter=True,
          gilt=lambda d: _regeln(d)["gegner"],
-         hilfe="JEDE FÜNFTE WELLE EIN BOSS - ODER KEINER."),
+         hilfe="AN: IN JEDER FÜNFTEN WELLE KOMMT EIN BOSS."),
     # Seit 0.34.30: Zombies und Bosse mit der zielorientierten KI
     # (gegner_goap.py, docs/KI.md Schritt 3) - wie BOT-KI eine Regel neben
     # der klassischen.
@@ -462,58 +470,63 @@ FELDER = (
          lambda d, u: K.GOAP["arten"],
          text=lambda v, d, u: v.upper(), rund=True,
          gilt=lambda d: _regeln(d)["gegner"],
-         hilfe="KLASSISCH: WIE IMMER. GOAP: ZIELE UND PLÄNE (WESEN/ZOMBIES.TXT)."),
+         hilfe="GOAP: DIE GEGNER PLANEN SELBST. KLASSISCH: EINFACHE, FESTE REGELN."),
     # ── Die Ausruestung
     Feld("loadouts", "AUSRÜSTUNG", "AUSRÜSTUNG", K.GEFECHT["loadouts"],
          lambda d, u: K.GEFECHT["loadout_arten"],
          text=lambda v, d, u: {"alles": "JEDER HAT ALLES",
                                "eigenes": "EIGENES LOADOUT",
-                               "gleich": "EINES FÜR ALLE"}[v], rund=True),
+                               "gleich": "EINES FÜR ALLE"}[v], rund=True,
+         hilfe=lambda d: {"alles": "JEDER HAT JEDE WAFFE DABEI.",
+                          "gleich": "ALLE SPIELEN MIT DENSELBEN WAFFEN."}.get(
+             d.get("loadouts"), "JEDER SPIELT MIT DEM LOADOUT, DAS ER UNTER AUSRÜSTUNG GEWÄHLT HAT.")),
     Feld("loadout_nr", "LOADOUT", "AUSRÜSTUNG", 0, _loadout_nummern,
          text=_loadout_name, gilt=lambda d: d.get("loadouts") == "gleich",
          rund=True, einzug=True,
-         hilfe="EINES DEINER LOADOUTS - DAS TRAGEN ALLE."),
+         hilfe="DIESES LOADOUT TRAGEN ALLE. ZUR WAHL STEHEN DEINE EIGENEN."),
     # Seit 0.34.91: mit Loadouts spielt jeder eine Klasse (gewuenscht,
     # Vorgabe an). Wer ohne Klasse kommt, spielt K.KLASSE_PFLICHT_ERSATZ.
     Feld("klasse_pflicht", "KLASSE PFLICHT", "AUSRÜSTUNG",
          K.GEFECHT["klasse_pflicht"], None, schalter=True, einzug=True,
          gilt=lambda d: d.get("loadouts") in ("eigenes", "gleich"),
-         hilfe="JEDER SPIELT EINE KLASSE. WER OHNE KOMMT, SPIELT SCHÜTZE."),
+         hilfe="JEDER SPIELT EINE KLASSE. WER KEINE GEWÄHLT HAT, SPIELT SCHÜTZE."),
     # Seit 0.34.79: die Faehigkeit der Klasse (Taste C) auch im Gefecht.
     # Ohne Loadouts gibt es keine Klasse, also auch keine Faehigkeit.
     # Seit 0.34.85 auch in JEDER HAT ALLES: dort hat jeder jedes Werkzeug.
     Feld("faehigkeiten", "FÄHIGKEITEN / WERKZEUGE", "AUSRÜSTUNG",
          K.GEFECHT["faehigkeiten"], None, schalter=True, einzug=True,
-         hilfe="TASTE C: KISTEN, FALLEN, GESCHÜTZE, DROHNEN - JE KLASSE, BEI JEDER HAT ALLES ALLE (X WECHSELT)."),
+         hilfe="KISTEN, FALLEN, GESCHÜTZE UND DROHNEN AUF TASTE C. HAT JEDER ALLES, WECHSELT X DAS WERKZEUG."),
     Feld("knapp", "MUNITION KNAPP", "AUSRÜSTUNG", False, None, schalter=True,
-         hilfe="AUS: UNENDLICH MUNITION, DANN GIBT ES KEINE MUNITIONSKISTEN."),
+         hilfe="AN: MUNITION GEHT AUS UND LIEGT IN KISTEN AUF DER KARTE. AUS: UNENDLICH VIEL."),
     # Seit 0.34.157 (gewuenscht): wie viele Magazine man je Waffe hat.
     Feld("magazine", "MAGAZINE JE WAFFE", "AUSRÜSTUNG", K.MUNITION["magazine"],
          lambda d, u: range(1, K.MUNITION["magazine_hoechstens"] + 1), zahl=True, einzug=True,
          gilt=lambda d: bool(d.get("knapp")),
-         hilfe="SO VIELE MAGAZINE VORRAT JE WAFFE (3 WIE BISHER). WURFWAFFEN BLEIBEN."),
+         hilfe="SO VIELE MAGAZINE HAT JEDE WAFFE ALS VORRAT. WURFWAFFEN BLEIBEN GLEICH."),
     Feld("medkits", "MEDKITS BEIM EINSTIEG", "AUSRÜSTUNG",
          K.GEFECHT["start_medkits"],
          lambda d, u: range(0, K.GEFECHT["start_medkits_hoechstens"] + 1),
-         zahl=True),
+         zahl=True, hilfe="SO VIELE MEDKITS HAT JEDER BEI JEDEM EINSTIEG DABEI."),
     Feld("medkit_spawn", "MEDKITS AUF DER KARTE", "AUSRÜSTUNG",
-         K.GEFECHT["medkits_spawnen"], None, schalter=True),
+         K.GEFECHT["medkits_spawnen"], None, schalter=True,
+         hilfe="AN: AUF DER KARTE LIEGEN MEDKITS ZUM AUFSAMMELN."),
     Feld("rpg", "RAKETENWERFER", "AUSRÜSTUNG", K.GEFECHT["rpg"], None,
-         schalter=True),
+         schalter=True, hilfe="AN: HIN UND WIEDER LIEGT EIN RAKETENWERFER MIT EINEM SCHUSS AUF DER KARTE."),
     Feld("rpg_lenkung", "MIT ZIELERFASSUNG", "AUSRÜSTUNG",
          K.GEFECHT["rpg_lenkung"], None, schalter=True, einzug=True,
-         gilt=lambda d: bool(d.get("rpg"))),
+         gilt=lambda d: bool(d.get("rpg")),
+         hilfe="AN: DIE RAKETE FLIEGT DEM ERFASSTEN ZIEL HINTERHER."),
     Feld("mg_schub", "MG-RÜCKSTOSS SCHIEBT", "AUSRÜSTUNG", False, None,
          schalter=True,
-         hilfe="AUS: DAS MG MACHT NUR LANGSAM. AN: JEDER SCHUSS SCHIEBT ZURÜCK."),
+         hilfe="AN: JEDER MG-SCHUSS SCHIEBT DICH ZURÜCK. AUS: DAS MG MACHT NUR LANGSAMER."),
     # ── Der Einstieg
     Feld("schutz", "EINSTIEGSSCHUTZ", "EINSTIEG", K.GEFECHT["schutz_an"],
-         None, schalter=True),
+         None, schalter=True, hilfe="AN: NACH DEM EINSTIEG BIST DU KURZ UNVERWUNDBAR."),
     # ── Spielerkosmetik (spielerkosmetik.py). Steht in keinem Menue: der
     # Gastgeber entscheidet es beim Start - MIT oder OHNE KOSMETIK -, und
     # mit Kosmetik geht es erst, wenn alle alles geladen haben. Hier steht
     # es nur, damit die Entscheidung mit den Regeln zu den Gaesten kommt.
-    Feld("kosmetik", "SPIELERKOSMETIK", "AUSRÜSTUNG", False, None,
+    Feld("kosmetik", "KOSMETIK", "AUSRÜSTUNG", False, None,
          schalter=True, gilt=lambda d: False),
 )
 

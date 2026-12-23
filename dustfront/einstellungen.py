@@ -193,12 +193,12 @@ TASTEN_VORGABE = [
     ("ebenen",      "OBERE EBENEN",     ["q"]),
     ("ansicht_hoch", "EBENE DARÜBER",  ["page up"]),
     ("ansicht_runter", "EBENE DARUNTER", ["page down"]),
-    ("planen",      "RUNDEN EINSTELLEN", ["p"]),
+    ("planen",      "RUNDE EINSTELLEN", ["p"]),
     ("nachladen",   "NACHLADEN",        ["r"]),
     ("heilen",      "MEDKIT",           ["h"]),
     # Im Gefecht zeigt dieselbe Taste, solange sie gehalten wird, den
     # Punktestand (seit 0.34.92, anzeige.Anzeige.tafel_zeigen).
-    ("inventar",    "INVENTAR / PUNKTE", ["tab"]),
+    ("inventar",    "INVENTAR / NACHSCHUB", ["tab"]),
     ("waffe1",      "PLATZ 1",          ["1"]),
     ("waffe2",      "PLATZ 2",          ["2"]),
     ("waffe3",      "PLATZ 3",          ["3"]),
@@ -208,9 +208,9 @@ TASTEN_VORGABE = [
     ("waffe7",      "PLATZ 7",          ["7"]),
     ("waffe8",      "PLATZ 8",          ["8"]),
     ("waffe9",      "PLATZ 9",          ["9"]),
-    ("waffe10",     "PLATZ 0",          ["0"]),
+    ("waffe10",     "PLATZ 10",         ["0"]),
     ("feuermodus",  "FEUERART",         ["v"]),
-    ("nahkampf",    "NAHKAMPF / MESSER", ["f"]),
+    ("nahkampf",    "NAHKAMPF",         ["f"]),
     ("granate",     "GRANATE SOFORT",   ["g"]),
     ("faehigkeit",  "FÄHIGKEIT / WERKZEUG", ["c"]),
     # Seit 0.34.85: in JEDER HAT ALLES das naechste Werkzeug fuer C.

@@ -36,7 +36,7 @@ from . import plattform
 from . import regeln as R
 from . import ui
 from .font import SCHRIFT
-from .menues import Menue
+from .menues import Menue, _umbrechen
 
 
 def lobby_regeln() -> dict:
@@ -65,7 +65,7 @@ NAMEN = {"pvp": "PVP", "stand": "SCHIESSSTAND", "pve": "PVE"}
 HINWEISE = {"pvp": "ARENA: HIER TRIFFT JEDER JEDEN",
             "stand": "SCHIESSSTAND: DIE PUPPEN ZÄHLEN MIT",
             "pve": "GEHEGE: DIE ZOMBIES SIND ECHT",
-            "": "LOBBY: HIER TUT NIEMANDEM ETWAS WEH"}
+            "": "LOBBY: HIER TUT DIR NIEMAND ETWAS"}
 
 
 class LobbyTeil:
@@ -587,9 +587,9 @@ class LobbyTeil:
             SCHRIFT.zeichnen(ziel, vorn + R.kurz(self.plan[0], self._umfeld()),
                              mitte, 26, K.C_AMBER, 1, ausrichtung="mitte")
         taste = self._tastenname("planen")
-        text = ("[%s] RUNDEN EINSTELLEN UND STARTEN" % taste
+        text = ("[%s] RUNDE EINSTELLEN UND STARTEN" % taste
                 if self.ist_gastgeber
-                else "DER GASTGEBER STELLT EIN  [%s] ANSEHEN" % taste)
+                else "DER GASTGEBER STELLT DIE RUNDE EIN  [%s] ANSEHEN" % taste)
         SCHRIFT.zeichnen(ziel, text, mitte, 36, K.C_MUTED, 1,
                          ausrichtung="mitte")
         wo = self.bereich_von(self.ich) if self.ich is not None else ""
@@ -656,7 +656,7 @@ class Rundenplanung(Menue):
         super().__init__(app)
         self.unterzeile = ("DU STELLST DIE NÄCHSTEN RUNDEN EIN"
                            if gefecht.ist_gastgeber
-                           else "DER GASTGEBER STELLT EIN - DU SIEHST ZU")
+                           else "DER GASTGEBER STELLT DIE RUNDEN EIN")
 
     # ---- Aufbau --------------------------------------------------------
     @property
@@ -702,7 +702,7 @@ class Rundenplanung(Menue):
         self.elemente += [
             ui.Knopf((x, y, halb, 14), "+ RUNDE", "dazu",
                      gesperrt=not self.darf or voll),
-            ui.Knopf((x + halb + 4, y, halb, 14), "WEG", "weg",
+            ui.Knopf((x + halb + 4, y, halb, 14), "LÖSCHEN", "weg",
                      gesperrt=not self.darf or len(g.plan) <= 1),
             ui.Knopf((x, y + 18, halb, 14), "KOPIEREN", "kopieren",
                      gesperrt=not self.darf),
@@ -847,7 +847,7 @@ class Rundenplanung(Menue):
             "standard", gesperrt=not self.darf))
         # Seit 0.34.138: die eingestellte Runde als eigene Standardrunde.
         self.elemente.append(ui.Knopf(
-            (r.right - 16 - 96 - 104 - 84, oben, 80, 14), "ALS STANDARD",
+            (r.right - 16 - 96 - 104 - 84, oben, 80, 14), "MERKEN",
             "merken"))
         # Seit 0.34.26: der Team-Manager (Pausenmenue) auch von hier aus.
         if self.darf:
@@ -901,7 +901,7 @@ class Rundenplanung(Menue):
             self.sagen("RUNDE %d IST JETZT DIE STANDARDRUNDE" % (self.nr + 1))
         elif name == "merken":
             if g.plan_als_standard(self.nr):
-                self.sagen("RUNDE %d IST JETZT DEINE STANDARDRUNDE - JEDE NEUE LOBBY PLANT SIE"
+                self.sagen("RUNDE %d IST JETZT DEINE STANDARDRUNDE"
                            % (self.nr + 1))
         elif name.startswith("runde:"):
             self.nr = int(name.split(":")[1])
@@ -975,7 +975,7 @@ class Rundenplanung(Menue):
                 SCHRIFT.zeichnen(ziel, "^ MEHR", sr.right, sr.y - 10, K.C_MUTED, 1,
                                  ausrichtung="rechts")
             if self._oben + self._platz < self._gesamt:
-                SCHRIFT.zeichnen(ziel, "v MEHR (MAUSRAD, LEISTE, BILD AB)", sr.right, sr.bottom,
+                SCHRIFT.zeichnen(ziel, "v MEHR (MAUSRAD, LEISTE, BILD RUNTER)", sr.right, sr.bottom,
                                  K.C_MUTED, 1, ausrichtung="rechts")
             griff = self._leiste_griff()
             if griff is not None:
@@ -1003,38 +1003,42 @@ class Rundenplanung(Menue):
         hilfe = ""
         if el is not None and el.name.startswith("r:"):
             f = R.NACH_NAME.get(el.name[2:])
-            hilfe = f.hilfe if f is not None else ""
+            hilfe = f.hilfe_text(g.plan[self.nr]) if f is not None else ""
         elif el is not None and el.name == "start":
-            hilfe = ("STARTET RUNDE 1 - DANACH DIE NÄCHSTE IM PLAN"
-                     if len(g.plan) > 1 else "STARTET DIE RUNDE FÜR ALLE")
+            hilfe = ("STARTET RUNDE 1, DANACH KOMMT DIE NÄCHSTE IM PLAN."
+                     if len(g.plan) > 1 else "STARTET DIE RUNDE FÜR ALLE.")
         elif el is not None and el.name == "planen":
-            hilfe = "MEHRERE RUNDEN HINTEREINANDER, SCHLEIFE, KOPIEREN"
+            hilfe = "MEHRERE RUNDEN HINTEREINANDER PLANEN, KOPIEREN UND WIEDERHOLEN."
         elif el is not None and el.name == "ansicht":
-            hilfe = ("NUR DAS WICHTIGSTE ZEIGEN" if self.erweitert
-                     else "ALLE REGELN: MUNITION, MEDKITS, SCHUTZ, RAKETEN ...")
+            hilfe = ("NUR DAS WICHTIGSTE ZEIGEN." if self.erweitert
+                     else "ALLE REGELN ZEIGEN: MUNITION, MEDKITS, EINSTIEGSSCHUTZ, RAKETEN ...")
         elif el is not None and el.name == "teams":
-            hilfe = "BOTS JE MANNSCHAFT, AUFFÜLLEN, SPIELER EINTEILEN"
+            hilfe = "BOTS JE TEAM EINSTELLEN UND SPIELER EINTEILEN."
         elif el is not None and el.name == "standard":
             eigene = dict(self.app.opt["eigene_standardrunde"] or {})
             hilfe = "%s - %s" % (R.kurz(R.meine_standardrunde(eigene, g._umfeld()), g._umfeld()),
-                                 "DEINE GEMERKTE" if eigene else "FÜR DEN ANFANG DAS RICHTIGE")
+                                 "DEINE EIGENE" if eigene else "GUT FÜR DEN ANFANG")
         elif el is not None and el.name == "merken":
-            hilfe = "DIESE RUNDE ALS DEINE STANDARDRUNDE MERKEN - JEDE NEUE LOBBY PLANT SIE ZUERST"
+            hilfe = "MERKT SICH DIESE RUNDE. JEDE NEUE LOBBY FÄNGT DAMIT AN."
         elif el is not None and el.name == "start_mit":
-            hilfe = "BLENDGRANATEN KLINGEN UND AUSSEHEN WIE VOM WERFER GEMACHT"
+            hilfe = "BLENDGRANATEN MIT DEM TON UND DEM BILD, DAS DER WERFER GEWÄHLT HAT."
         elif el is not None and el.name == "start_ohne":
-            hilfe = "ALLE BLENDGRANATEN WIE IMMER"
+            hilfe = "ALLE BLENDGRANATEN SEHEN AUS UND KLINGEN WIE IMMER."
         if not self.darf:
-            hilfe = hilfe or "NUR DER GASTGEBER KANN HIER ETWAS ÄNDERN"
+            hilfe = hilfe or "NUR DER GASTGEBER KANN HIER ETWAS ÄNDERN."
         if hilfe:
-            SCHRIFT.zeichnen(ziel, hilfe, r.centerx, r.bottom - 34,
-                             K.C_MUTED, 1, ausrichtung="mitte")
+            # Seit 0.34.226 umgebrochen: lange Erklaerungen liefen links und
+            # rechts aus der Tafel.
+            zeilen = _umbrechen(hilfe, r.width - 40)[:2]
+            for i, zeile in enumerate(zeilen):
+                SCHRIFT.zeichnen(ziel, zeile, r.centerx, r.bottom - 34 - 2 * (len(zeilen) - 1) + i * 9,
+                                 K.C_MUTED, 1, ausrichtung="mitte")
         if not self.erweitert:
             # Was unter ERWEITERT verstellt ist, soll man auch in der
             # einfachen Ansicht erfahren.
             anders = R.verborgen_geaendert(g.plan[self.nr], g._umfeld())
             if anders:
-                text = "UNTER ERWEITERT VERSTELLT: " + ", ".join(
+                text = "UNTER ERWEITERT GEÄNDERT: " + ", ".join(
                     f.name(g.plan[self.nr]).strip() for f in anders[:3])
                 if len(anders) > 3:
                     text += " +%d" % (len(anders) - 3)
