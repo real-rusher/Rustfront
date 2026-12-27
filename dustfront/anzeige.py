@@ -121,7 +121,11 @@ class Anzeige:
         ich = g.ich
         if ich is not None:
             mitte, radius = self._karte_rund(ziel, ich)
-            if ich.am_boden:
+            if g.mit_ball:
+                # Im AUTOBALL gibt es nichts als den Wagen: nur der Boost.
+                self._boost(ziel, ich)
+                self._fahrhilfe(ziel)
+            elif ich.am_boden:
                 self._am_boden(ziel, ich)
             elif not ich.lebt and not g.vorbei:
                 self._gefallen(ziel, ich)
@@ -140,6 +144,8 @@ class Anzeige:
                     # Am Steuer oder als Schuetze: statt Hotbar und Text am
                     # Wagen die Konsole an den Raendern (seit 0.34.196).
                     self.konsole.zeichnen(ziel, g, wagen, platz, g.welt.zeit)
+                    if getattr(wagen, "mit_boost", False):
+                        self._boost(ziel, ich)      # BUGGY MIT BOOST im Testmodus
                 self._munition(ziel, ich)
                 self._fahrhilfe(ziel)
         if self.tafel_zeigen():
@@ -173,6 +179,8 @@ class Anzeige:
         deckung = max(0.0, min(1.0, rest / K.KONSOLE["hilfe_aus"]))
         wagen, _platz = self.konsole_wagen(g.ich)
         y = H - 20 if wagen is not None else HINWEIS_Y + 12
+        if g.mit_ball or getattr(wagen, "mit_boost", False):
+            y = H - 50                # ueber dem Boost
         breite = SCHRIFT.breite(text, 1) + 14
         # Rechts neben Karte und Faehigkeit (unten links), so mittig es geht.
         links = LINKS.right + 4
@@ -225,7 +233,10 @@ class Anzeige:
                     _text(ziel, "LAN: " + g.gastgeber.adresse, 10, y + 18,
                           K.C_MUTED_DK)
             return
-        if self._mit_uhr:
+        if g.mit_ball and g.ab_verlaengerung:
+            _text(ziel, "VERLÄNGERUNG", 10, y, K.C_RED, 2)
+            y += 18
+        elif self._mit_uhr:
             minuten, sekunden = divmod(int(max(0.0, g.rest)), 60)
             farbe = K.C_CREAM
             if g.rest <= 30 and not g.vorbei:
@@ -267,7 +278,9 @@ class Anzeige:
             if g.regeln["runden"] or g.regeln["zone"]:
                 self._mannschaften(ziel, mitte, y)
             else:
-                self._mannschaftsbalken(ziel, mitte, y)
+                y = self._mannschaftsbalken(ziel, mitte, y)
+                if g.mit_ball and g.tore_ziel > 0:
+                    _text(ziel, "BIS %d TORE" % g.tore_ziel, mitte, y, K.C_CREAM, 1, "mitte")
 
     def _mannschaftsbalken(self, ziel, mitte, y) -> int:
         """Zwei Farben in einem Balken, geteilt nach dem Stand - bei 0:0
@@ -444,6 +457,9 @@ class Anzeige:
         reihe = bestenliste.sortiert(
             [{"name": k.name, "abschuesse": k.abschuesse, "tode": k.tode,
               "mvp_punkte": self._mvp(k), "k": k} for k in g.kaempfer.values()])
+        if g.mit_ball:
+            # Im AUTOBALL zaehlen Tore, nicht Abschuesse.
+            reihe.sort(key=lambda e: -g.tore_von.get(e["k"].nummer, 0))
         breite = K.HUD["tafel_breite"]
         hoehe = 34 + len(reihe) * 10 + 6
         r = pygame.Rect((W - breite) // 2, max(34, (H - hoehe) // 2 - 20), breite, hoehe)
@@ -452,7 +468,7 @@ class Anzeige:
         _text(ziel, "%s - %s" % (K.MODI[g.modus]["name"], karte), r.centerx, r.y + 6,
               K.C_AMBER, 1, "mitte")
         _text(ziel, "NAME", r.x + 30, r.y + 20, K.C_MUTED_DK)
-        _text(ziel, "ABSCHÜSSE / TODE", r.right - 10, r.y + 20, K.C_MUTED_DK, 1, "rechts")
+        _text(ziel, "TORE" if g.mit_ball else "ABSCHÜSSE / TODE", r.right - 10, r.y + 20, K.C_MUTED_DK, 1, "rechts")
         for i, e in enumerate(reihe):
             wer = e["k"]
             y = r.y + 32 + i * 10
@@ -468,7 +484,9 @@ class Anzeige:
                 farbe = K.C_MUTED
             _text(ziel, "%d" % (i + 1), r.x + 22, y, farbe, 1, "rechts")
             _text(ziel, ui.kuerzen(wer.name, 160), r.x + 30, y, farbe)
-            _text(ziel, "%d / %d" % (e["abschuesse"], e["tode"]), r.right - 10, y,
+            stand = ("%d" % g.tore_von.get(wer.nummer, 0) if g.mit_ball
+                     else "%d / %d" % (e["abschuesse"], e["tode"]))
+            _text(ziel, stand, r.right - 10, y,
                   farbe, 1, "rechts")
 
     def _mvp(self, k) -> float:
@@ -821,6 +839,30 @@ class Anzeige:
         if kurz:
             # Die Betriebsart (MG, Revolver): was gleich passiert.
             _text(ziel, kurz, x + breite + 3, y, K.C_TEAL)
+
+    # ---- Unten Mitte im Autoball: der Boost ------------------------------
+    def _boost(self, ziel, ich) -> None:
+        """Ein breiter Balken unten in der Mitte, wo sonst die Hotbar steht.
+        Der eigene Wagen ist der, in dem man sitzt."""
+        g = self.g
+        wagen = None
+        for b in g.fahrzeuge:
+            if b.fahrer is ich or (getattr(ich, "im_fahrzeug", False)
+                                   and b.pos.distance_squared_to(ich.pos) < 4.0):
+                wagen = b
+                break
+        if wagen is None:
+            return
+        voll = K.AUTOBALL["boost_voll"]
+        anteil = max(0.0, min(1.0, wagen.boost_vorrat / voll))
+        r = pygame.Rect(W // 2 - 90, H - 34, 180, 24)
+        ui.kasten(ziel, r, K.C_AMBER if wagen.boostet else K.C_MUTED_DK, KASTEN, 4)
+        _text(ziel, "BOOST [%s]" % g.ab_boost_taste(), r.x + 6, r.y + 4,
+              K.C_AMBER if wagen.boostet else K.C_MUTED)
+        _text(ziel, "%d" % int(wagen.boost_vorrat), r.right - 6, r.y + 4,
+              K.C_CREAM, 1, "rechts")
+        farbe = (255, 170, 70) if anteil >= K.AUTOBALL["boost_mindest"] / voll else K.C_RED
+        _balken(ziel, (r.x + 6, r.y + 14, r.width - 12, 5), anteil, farbe)
 
     # ---- Unten Mitte: die Hotbar --------------------------------------
     def _hotbar(self, ziel, ich) -> None:

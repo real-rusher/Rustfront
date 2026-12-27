@@ -162,3 +162,4 @@ Seit 0.34.179 haben alle sechs die Regel SCHWIERIGKEIT (`stufen=True` in `K.MODI
 | MECHKÖNIG | spielbar seit 0.34.175 (mechkoenig.py, jede Karte, Tests, Testmodus). Bots holen sich den Mech seit 0.34.181; seit 0.34.195 fahren Bots im Wagen zum Mech und steigen dort um (`mk_umsteigen`) |
 | BEUTEZUG | spielbar seit 0.34.177 (beutezug.py, jede Karte, Tests, Testmodus) |
 | ÜBERFALL | spielbar seit 0.34.195 (ueberfall.py, kolonne.py, Karte HEERSTRASSE, Tests, Testmodus, fünf Szenen in test_verhalten.py). Offen: Video, Feinschliff der Balance nach echten Runden |
+| AUTOBALL | spielbar seit 0.34.231 (autoball.py, Karte ARENA, Tests, Testmodus). Offen: Bots in gewoehnlichen Runden, Vorhersage des eigenen Wagens beim Gast, echte Klaenge |

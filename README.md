@@ -6,7 +6,7 @@ Ausrüstung, Steuerung und Darstellung an.
 
 Geschrieben in Python mit pygame-ce. Schulprojekt, in Arbeit.
 
-**Aktuell: Version 0.34.230, PRE-ALPHA.** Was das heisst, steht weiter unten
+**Aktuell: Version 0.34.231, PRE-ALPHA.** Was das heisst, steht weiter unten
 unter [Versionsnummern](#versionsnummern).
 
 ## Mitwirkende
@@ -206,6 +206,7 @@ der alten weggenommen.
 | W A S D | Laufen, auch während eines Sturzes (dort mit 55 Prozent Tempo) |
 | Shift | Dash (drei Ladungen, laden nacheinander nach, je 2,7 s) |
 | Maus links | Schiessen oder schlagen |
+| Maus links im AUTOBALL | Boost |
 | Maus rechts | Einzielen (bei der Scharfschützenwaffe) |
 | Mausrad | Im Gefecht: Sichtweite (weiter weg oder näher; ausserhalb des normalen Bildes Nebel). Im Einzelspiel: Ansicht eine Ebene hoch oder runter |
 | Strg + Mausrad, Bild hoch / Bild runter | Ansicht eine Ebene hoch oder runter (Gefecht) |
@@ -310,7 +311,7 @@ müssen dieselbe Spielversion verwenden. Details zu Lobby, Protokoll,
 Spielarten und Versionsgeschichte stehen in
 [`docs/MEHRSPIELER.md`](docs/MEHRSPIELER.md).
 
-Mehrere Leute auf einer Karte, in sechs Spielarten. Nach der Runde steht
+Mehrere Leute auf einer Karte, in vielen Spielarten. Nach der Runde steht
 die Liste, und sie wandert in eine Bestenliste im Benutzerordner.
 
 **Alles im Einzelnen steht in
@@ -325,6 +326,7 @@ Feld, Versionsgeschichte und Regeln für gemeinsames Spielen.
 | **TEAM** | Zwei Mannschaften, Abschüsse zählen für die Mannschaft | nach Zeit oder 30 Teamabschüssen |
 | **VERSUS** | Zwei Mannschaften, ein Leben je Runde, Aufhelfen durch die eigenen Leute | nach drei Rundensiegen |
 | **HÜGEL** | Zwei Mannschaften, ein sichtbarer Kreis in der Kartenmitte | wenn eine Mannschaft den Kreis vollgeladen hat |
+| **AUTOBALL** | Rocket League von oben: jeder im eigenen Buggy, ein grosser Ball, zwei Tore (Karte ARENA) | nach 5 Toren oder 5 Minuten; Gleichstand: Verlängerung, das nächste Tor entscheidet |
 
 Die Einzelspieler-Systeme sind auch im Gefecht verfügbar: Waffen,
 mehrstufige Karten, Treppen und Stürze, Ziellinie, Streukegel,
@@ -430,6 +432,40 @@ einen Bot erledigt, bekommt den Abschuss aber wie jeden anderen.
 
 Ebenfalls neu als Regel: **GEGNER AUF DER MINIKARTE**. Dann stehen
 feindliche Spieler und Bots als rote Punkte darauf, für alle gleich.
+
+### AUTOBALL: Rocket League von oben
+
+Jeder sitzt in seinem **eigenen Buggy**, zwei Mannschaften, ein **grosser
+Ball** (88 Pixel, fast doppelt so lang wie ein Buggy) und links und rechts
+ein Tor. Gespielt wird auf der eigenen Karte **ARENA**, nur dort. Gefahren
+wird wie sonst auch (W/S, A/D, Shift als Handbremse zum Driften), dazu
+kommt der **Boost auf der linken Maustaste**: ein Raketenschub, der den
+Balken unten leert und sich von selbst langsam wieder füllt. Aussteigen
+gibt es nicht, geschossen wird nicht.
+
+Ein **Tor** zählt, wenn der Ball **ganz** im Tor liegt. Dann wird drei
+Sekunden gejubelt (wer getroffen hat, steht gross im Bild; ein Eigentor
+zählt für die andere Mannschaft, aber für keinen Schützen), danach stellt
+sich jeder an seinen Platz und es gibt einen **Anstoss mit Countdown**.
+Die Uhr steht dabei, wie im Vorbild. Wer zuerst die eingestellte Zahl
+Tore hat (Vorgabe 5, 0 = nur die Zeit), gewinnt; steht es nach der Zeit
+gleich, gibt es **Verlängerung**, und das nächste Tor entscheidet.
+
+Die Kamera schaut ein Stück zum Ball hin, ein Pfeil am Bildrand zeigt auf
+ihn, wenn er nicht im Bild ist, und auf der Minikarte ist er immer zu
+sehen.
+
+**Der Ball geht durch nichts hindurch** - auch nicht, wenn zwei Wagen
+mit Vollgas und Boost von beiden Seiten in ihn hineinfahren, ihn gegen
+die Wand oder in eine Ecke drücken. Er wird in Teilschritten von höchstens
+4 Pixeln bewegt, und alle Berührungen (Ball-Wand, Ball-Wagen, Wagen-Wagen)
+werden je Teilschritt mehrfach gelöst; klemmt er, weichen die Wagen,
+nicht der Ball. Geprüft in `tests/test_spiel.py`, auch mit sechs wild
+fahrenden Wagen: höchstens Bruchteile eines Pixels Überlappung. Alle
+Werte in `K.AUTOBALL`, die Physik in `dustfront/autoball.py`.
+
+Bots spielen in einer gewöhnlichen Runde nicht mit. Zum Zuschauen gibt es
+sie im Testmodus (MATCH: AUTOBALL).
 
 ### Gegner, die mit mehreren Spielern zurechtkommen
 
@@ -574,7 +610,8 @@ das Internet.
 eine Wurfwaffe statt der vollständigen Hotbar; ohne den Schalter hat jeder
 alles. Konten, Statistik und Loadouts stehen in
 [`docs/KONTO.md`](docs/KONTO.md).
-`--modus` ist `pvp`, `pve`, `pvpve`, `team`, `versus` oder `huegel`;
+`--modus` ist `pvp`, `pve`, `pvpve`, `team`, `versus`, `huegel`,
+`autoball` oder eine der anderen Spielarten;
 `--ende` ist `zeit` oder `abschuesse`, `--wert` die Sekunden
 beziehungsweise Abschüsse. Bei `versus` und `huegel` ist die Zeit nur die
 Notbremse - beide enden von selbst.
@@ -667,6 +704,7 @@ Das Spiel selbst liegt im Paket `dustfront/`:
 | `world.py` | Ebenen, Kacheln, Kollision, Sichtlinien, Treppen, Abgründe |
 | `entities.py` | Spieler, Gegner, Geschosse, Granaten, Aufsammler |
 | `fahrzeug.py` | Buggy, Panzer und Panzerwagen: Fahren, Anstossen, Rammen, Turm, Waffen, Kaputtgehen |
+| `autoball.py` | AUTOBALL: der Ball, die Stösse zwischen Ball, Wagen und Wänden, Tore und Anstoss |
 | `bots.py` | Die Bots: was sie sehen, wie sie zielen und laufen, das Auffüllen |
 | `bottaktik.py` | Funk und Taktik der Bots: flankieren, niederhalten, Feuerschutz, stürmen |
 | `goap.py` | Zielorientierte KI, der Kern: Ziele, Aktionen, Planer, Gehirn (docs/KI.md) |
@@ -919,6 +957,7 @@ Die Phase hängt nur davon ab, wie weit das Spiel ist, nicht von der Nummer.
 
 | Version | Was dazukam |
 | --- | --- |
+| 0.34.231 | **AUTOBALL: Rocket League von oben** (gewuenscht: "man soll mit den Autos quasi Rocket League in 2D spielen koennen"; gebaut als 0.34.17 auf dem Zweig `rocket-liga`, jetzt von Hand auf den aktuellen Stand uebertragen). Neue Spielart auf der eigenen Karte **ARENA**: jeder sitzt in seinem eigenen Buggy, zwei Teams, ein grosser Ball, zwei Tore. **Boost** auf der linken Maustaste (Balken unten), Anstoss mit Countdown, Torjubel mit Schuetze (Eigentore zaehlen fuer das andere Team), Uhr, die bei Tor und Anstoss steht, Ziel 5 Tore oder 5 Minuten (Regeln SPIELZEIT und TORE ZUM SIEG), bei Gleichstand Verlaengerung: das naechste Tor entscheidet. Ballkamera, Pfeil am Rand, Ball auf der Minikarte, Tore auf der Tafel (TAB), eigene Szene vor der Runde, vier neue Klaenge (Platzhalter). Der Ball geht durch nichts hindurch, auch nicht eingeklemmt zwischen zwei Wagen. **Neu gegenueber 0.34.17:** kein Ton mehr, wenn Wagen aneinanderstossen (seit 0.34.96 so gewollt); beim Gast gleitet der Ball zwischen den Meldungen wie die Wagen; der eigene Wagen wird im AUTOBALL nicht vorhergesagt (Boost und Stoesse schieben mit), er folgt dem Gastgeber. **Testmodus:** AUTOBALL-BALL und BUGGY MIT BOOST im Spawner, MATCH: AUTOBALL mit fahrenden Bots. Andere Spielarten unveraendert; die ARENA steht auch bei den offenen Spielarten zur Wahl (wie jede Karte seit 0.34.217), dort ohne Ball. **Netz/Gefecht: ja** - Spielart `autoball`, Regel `tore`, in der Weltmeldung `ball` und `ab`, Fahrzeugfelder 26/27 (Boostvorrat, Boost brennt). Gastgeber und Gast brauchen 0.34.231. **Karten: neu** `karten/arena.txt`. |
 | 0.34.230 | **Eigene Musik und das MUSIK-STUDIO** (gewuenscht: "eigene Musik hinzufuegen ... in einem neuen Programm sehen, wie das Ganze im Spiel genutzt wird, wie es in verschiedenen Situationen klingt und wie es wechselt"). **31 Situationen** in fuenf Gruppen (`K.MUSIK_LAGEN`): Menue (Hauptmenue, Einstellungen, Shop, Kino, Postkarten, Vorspann), Lobby/Rundenstart/Pause, die Grundstimmung im Gefecht (Erkunden, Spannung, Kampf, heftiger Kampf, im Fahrzeug, in der Luft), Ereignisse (Ueberfall, Schlussphase, Mech, letzte Welle, Durchbruch, Evakuierung, Boss, Letzter, Atomschlag, am Boden, ausgeschieden) und das Rundenende (Sieg, Niederlage, Unentschieden, Runde vorbei, Podest). Es gelten oft mehrere zugleich; es klingt die hoechste, die Musik hat - sonst die naechste darunter, sonst die eingebaute (`musiklagen.py`). **Neuer Spieler** (`musikspieler.py`): ganze Audiodateien je Situation, Ueberblenden gleich laut gefuehlt (sin/cos), Ein-/Ausblendzeit je Situation, Nachklingen im Gefecht, WO ES WAR (macht weiter, wo es aufhoerte), mehrere Stuecke der Reihe nach oder zufaellig mit Ueberblenden, EINMAL, Wechsel UEBERBLENDEN/NACHEINANDER/SOFORT, auf Wunsch nur auf den Takt (BPM eintragen), bei Funkbildern kurz leiser; laedt im Hintergrund. Klangfilter je Stueck (Bass, Hoehen, dumpf, Breite, Lautstaerke, Anfang/Ende) nur beim Abspielen, im Speicher - **die Dateien werden nie veraendert**. Sie liegen im Datenordner (`eigene_musik/<Situation>/`, Einstellungen in `musik.json`), ueberstehen also AKTUALISIEREN und DATEIEN_PRUEFEN und kommen nicht ins Repo (spaeter auch `assets/musik/`). **MUSIK-STUDIO** (`MUSIK_STUDIO.bat`/`.command`, `--musikstudio`): Dateien ins Fenster ziehen, Clip mit Spielgeraeuschen je Situation, Anzeige der klingenden Stuecke, Probe-Regler GESAMT/MUSIK/EFFEKTE, WECHSEL TESTEN, fertige ABLAEUFE (ganze Runde, kurze Gefechte, unterwegs, Menue-Rundgang). Testmodus: die Statuszeile zeigt die Musik-Situation. Tests nur mit erzeugten Pruefoenen (Abschnitt 0.34.230). **Netz/Gefecht/Karten: unveraendert** - die Musik spielt jeder fuer sich, gelesen wird nur, was Gastgeber und Gast ohnehin wissen. |
 | 0.34.229 | **Kartenszenen laufen bis zum Ende.** Vor einer Runde auf Flusstal, Kanalstadt und Heerstrasse schnitt der Start die letzte Sekunde der Szene ab: sie dauert 17 s, der Gastgeber wartete hoechstens 16 s. Jetzt wartet er bis zu 18,5 s (`K.SEQUENZ` `auftakt_hoechstens`); wer ueberspringt, wartet wie bisher nicht. Der Atomschlag steht in der Klang-Uebersicht. Tests auf den Stand von 0.34.228 gebracht. **Netz/Gefecht: ja, klein** - nur die Wartezeit beim Gastgeber, keine neue Meldung. Karten: unveraendert. |
 | 0.34.228 | **Atompilz und Zwischensequenzen ueberarbeitet** (gewuenscht). **Atomschlag:** ein dreidimensionaler Pilz aus rund 3000 Teilchen (`atompilz.py`), der waechst, von innen glueht, sich waelzt und verweht; das Bild rueckt zu ihm. Der rote Kreis ist groesser (700 statt 430) und gilt jetzt wirklich: drinnen ueberlebt niemand, draussen gibt es hoechstens 70 Schaden, bis 1000 abnehmend (vorher starb man noch weit dahinter). Jede Mauer im Kreis faellt. **Keine Ringe mehr:** die Druckwelle aus einem einzelnen Ring ist ueberall weg, Explosionen werfen Feuerball, Staub und Brocken; Boss-Angriffe und Artillerie kuendigen sich mit einer Flaeche an, die rot volllaeuft. **Alle 74 Szenen durchgesehen:** Raketen, Granaten, Flaschen und Flieger sieht man fliegen (`sequenz_flug.py`), das Siegerpodest ist aus Bloecken mit Seiten und Schatten (`podest_bild.py`), PUNKTLANDUNG, VORFAHRT und DAS MASKOTTCHEN sind neu. **Behoben:** nach einem Atomschlag sah jeder Gast bis zum Ende der Runde nur Weiss (seit 0.34.220) - beim Gast stand die Uhr der Welt, daran hingen auch Schneespuren, die nie verblassten; der Balken beim Uebernehmen eines Fahrzeugs fehlte beim Gast oder brach ab (seit 0.34.181). **Netz/Gefecht: ja - Gastgeber und Gast brauchen beide 0.34.228** |

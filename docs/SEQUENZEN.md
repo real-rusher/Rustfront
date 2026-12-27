@@ -1,6 +1,6 @@
 # DUSTFRONT - Zwischensequenzen (seit 0.34.225)
 
-74 kurze Szenen, alle mit den Figuren, Fahrzeugen und Karten des Spiels
+75 kurze Szenen, alle mit den Figuren, Fahrzeugen und Karten des Spiels
 gespielt, keine davon ist ein Video. Sie erzaehlen keine Geschichte (der
 Storymodus kommt spaeter und ist hier nicht angefangen), sie rahmen das, was
 man ohnehin tut.

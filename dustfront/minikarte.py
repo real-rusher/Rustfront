@@ -233,6 +233,13 @@ class Minikarte:
                 if getattr(b, "markiert_rest", 0.0) > 0.0 or (ich is not None and seite == ich.team):
                     self.werfer_zeichen(ziel, punkt(b.pos), m)
 
+        # AUTOBALL (seit 0.34.231): der Ball, gross und hell, obenauf.
+        ball = getattr(g, "ball", None)
+        if ball is not None and int(ball.ebene) == nr:
+            stelle = punkt(ball.pos)
+            pygame.draw.circle(ziel, FARBE_DUNKEL, stelle, n(4))
+            pygame.draw.circle(ziel, K.AUTOBALL["ball_farbe"], stelle, n(3))
+
         # Der Kreis noch einmal obenauf (seit 0.34.138): die Fahrzeugzeichen
         # sind groesser geworden und lagen sonst ueber dem Ziel der Runde.
         if g.regeln.get("zone") and zone_ebene >= 0:

@@ -1463,6 +1463,12 @@ class Renderer:
                 p = p - pygame.Vector2(0, hub)     # in die Luft (seit 0.34.138)
                 if hasattr(w, "bild_tempo"):
                     bild_v = w.bild_tempo()        # mit dem Steigen (seit 0.34.201)
+            eigen = getattr(w, "selbst_zeichnen", None)
+            if eigen is not None:
+                # Was sich selbst zeichnet statt eines Bildes - der Ball im
+                # AUTOBALL (seit 0.34.231): sein Muster rollt mit.
+                eigen(ziel, p)
+                continue
             if w.spur is not None and bild_v.length_squared() > 1:
                 r = bild_v.normalize()
                 pygame.draw.line(ziel, (128, 80, 30), p - r * 17, p - r * 5, 1)

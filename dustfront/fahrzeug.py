@@ -175,6 +175,18 @@ class Buggy(Wesen):
         self.wrack_rest = 0.0
         self.anteil = 1.0
         self._rauch_rest = 0.0
+        # Autoball (seit 0.34.231, autoball.py). `mit_boost`: dieser Wagen hat
+        # einen Raketenschub; `boost` ist die Taste, `boostet` ob er gerade
+        # brennt. `wagen_stoesse`: das Spielfeld loest Wagen an Wagen selbst,
+        # andere solche Wagen und ihre Fahrer sind dann kein Hindernis fuer
+        # `passt`. `besitzer`: die Spielernummer, wenn der Wagen jemandem gehoert.
+        self.mit_boost = False
+        self.boost = False
+        self.boostet = False
+        self.boost_vorrat = 0.0
+        self.wagen_stoesse = False
+        self.besitzer = None
+        self._boost_rest = 0.0
 
     # ---- Bild ---------------------------------------------------------
     @property
@@ -568,6 +580,13 @@ class Buggy(Wesen):
                         a.beruehrt(c, r) for c in self.kreise(p_, w_))):
                     return False
                 continue
+            if self.wagen_stoesse and (getattr(a, "wagen_stoesse", False)
+                                       or getattr(a, "im_fahrzeug", False)):
+                # Autoball: Wagen an Wagen rechnet das Spielfeld (autoball.py)
+                # mit Impuls, und ein Fahrer ist Teil seines Wagens. Als
+                # Hindernis hier hielten sie zwei Wagen, die sich beruehren,
+                # aneinander fest.
+                continue
             if isinstance(a, Buggy) and a is not self:
                 # Andere Wagen: Kreis an Kreis (seit 0.34.18 stehen sie im
                 # Raster, weil man sie treffen kann - vorher hielt nur der
@@ -646,6 +665,7 @@ class Buggy(Wesen):
             # Auch still: ueber die Kante gezogen oder geschoben, faellt er.
             self._kante_pruefen()
             return
+        self._boost_fuehren(dt, fahrer)
         self._physik(dt, self.gas if fahrer else 0.0,
                      self.lenk if fahrer else 0.0,
                      bool(self.handbremse) and fahrer)
@@ -683,9 +703,47 @@ class Buggy(Wesen):
         self._beiseite_schieben()
         self._staub(dt)
         self._spuren()
+        self._boost_flamme(dt)
         if fahrer:
             self._motor(dt)
         self._kante_pruefen()
+
+    # ---- Boost (Autoball, seit 0.34.231) ----------------------------------
+    def _boost_fuehren(self, dt: float, fahrer: bool) -> None:
+        """Brennt der Boost? Er braucht Vorrat; leer geht er aus und zuendet
+        erst wieder ab einem kleinen Rest - sonst flackerte er an der Null.
+        Ohne Druck laedt er langsam nach."""
+        if not self.mit_boost:
+            self.boostet = False
+            return
+        a = K.AUTOBALL
+        will = bool(self.boost) and fahrer
+        if will and (self.boostet or self.boost_vorrat >= a["boost_mindest"]):
+            if not self.boostet and self.welt is not None:
+                self.welt.klang("autoball_boost", 0.45, self.pos, self.ebene)
+            self.boostet = self.boost_vorrat > 0.0
+            self.boost_vorrat = max(0.0, self.boost_vorrat - a["boost_verbrauch"] * dt)
+        else:
+            self.boostet = False
+            self.boost_vorrat = min(a["boost_voll"],
+                                    self.boost_vorrat + a["boost_laden"] * dt)
+
+    def _boost_flamme(self, dt: float) -> None:
+        """Funken aus dem Auspuff, solange der Boost brennt - beim Gast
+        aus dem gemeldeten `boostet`."""
+        if not self.boostet or self.welt is None:
+            self._boost_rest = 0.0
+            return
+        self._boost_rest -= dt
+        if self._boost_rest > 0.0:
+            return
+        self._boost_rest = K.AUTOBALL["boost_takt"]
+        hinten = self.pos - self.vorn * 25
+        richtung = self.winkel + 180.0
+        wolke(self.welt, hinten, 3, 160, 0.28, (255, 196, 92), self.ebene, 2,
+              "funke", 30, richtung, 4.0)
+        wolke(self.welt, hinten, 2, 90, 0.35, (255, 120, 50), self.ebene, 2,
+              "funke", 50, richtung, 4.0)
 
     # ---- Ueber eine Kante: eine Ebene tiefer (seit 0.34.146) -----------------
     # Gewuenscht: "eine Animation, wenn ein Fahrzeug eine Ebene herunterfaellt".
@@ -932,7 +990,7 @@ class Buggy(Wesen):
     # Merkzelle fuer _physik (seit 0.34.75): (Eingaben als Bytes, Werte,
     # Ergebnis). Ein stehender Wagen rechnet jeden Schritt dasselbe.
     _physik_merk = None
-    _PHYSIK_FORM = struct.Struct("<8d?")
+    _PHYSIK_FORM = struct.Struct("<8d??")
 
     def _physik(self, dt: float, gas: float, lenk: float, handbremse: bool) -> None:
         """_physik_rechnen, gemerkt. Die Rechnung haengt nur von Tempo,
@@ -941,7 +999,7 @@ class Buggy(Wesen):
         kommt genau dasselbe heraus - ohne die ganze Rechnung."""
         g = self.geschw
         schluessel = self._PHYSIK_FORM.pack(g.x, g.y, self.gier, self.lenkwinkel, self.winkel,
-                                            dt, gas, lenk, bool(handbremse))
+                                            dt, gas, lenk, bool(handbremse), self.boostet)
         merk = self._physik_merk
         f = self.werte
         # Ob ein Bot faehrt, gehoert dazu (seit 0.34.157, rueck_motor).
@@ -1030,6 +1088,11 @@ class Buggy(Wesen):
             fx -= math.copysign(durch, antrieb) * 0.5     # was durchdreht, schiebt nicht
         if handbremse:
             fx -= math.copysign(min(f["handbremse_bremse"], abs(vx) / dt), vx)
+        if self.boostet:
+            # Ein Raketenschub nach vorn. Er greift nicht ueber die Reifen,
+            # steht darum nicht in `antrieb` und dreht nichts durch.
+            ab = K.AUTOBALL
+            fx += ab["boost_kraft"] * max(0.0, 1.0 - max(0.0, vx) / ab["boost_hoechst"])
 
         # Quer: Schraeglauf an beiden Achsen, Seitenkraft bis zur Grenze.
         a, b = f["achse_vorn"], f["achse_hinten"]
@@ -1210,6 +1273,7 @@ class Buggy(Wesen):
         Tempo und Rutschen."""
         self._staub(dt)
         self._spuren()
+        self._boost_flamme(dt)
         self.wrack_qualm(dt)
         if self.emp_rest > 0.0:
             self.emp_rest = max(0.0, self.emp_rest - dt)
@@ -1262,6 +1326,7 @@ class Buggy(Wesen):
         self.gas = self.lenk = 0.0
         self.gier = self.lenkwinkel = self.rutschen = 0.0
         self.handbremse = False
+        self.boost = self.boostet = False
         self._spur_letzte.clear()
         # Was vom vorigen Leben haengen blieb (seit 0.34.135): aufgegeben,
         # zuletzt gefahren von, Punkte schon gebucht.

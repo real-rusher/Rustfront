@@ -577,7 +577,7 @@ keine eigene Spalte.
 
 **Jede Spielart hat seit 0.34.207 ihre Art** (`K.MODUS_ART`): Seite gegen
 Seite ist PVP, auch wenn Bots die Reihen fuellen (TEAM, SCHLACHT,
-MECHKÖNIG, KONVOI, STURMLANDUNG); alle Menschen gegen Bots oder Zombies
+MECHKÖNIG, KONVOI, STURMLANDUNG, AUTOBALL); alle Menschen gegen Bots oder Zombies
 ist PVE (KOOP, STELLUNG, EVAKUIERUNG, ÜBERFALL); BEUTEZUG ist wie PVPVE
 keines von beiden. Runden dieser Spielarten von vor 0.34.207 haben nur
 `schuesse`/`treffer`; beim Rechnen zaehlen sie zu ihrer Art
