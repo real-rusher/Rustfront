@@ -436,6 +436,26 @@ pruef("Alle Hotbar-Plaetze passen in die Inventartafel",
 pruef("Die Waffenplaetze liegen ueber den zwei Hinweiszeilen",
       max(f.bottom for f in _inv.plaetze) <= 54 + 136 - 22 - 2,
       str(max(f.bottom for f in _inv.plaetze)))
+# Seit 0.34.233: mit C4 in der Hand stuerzte das Inventar ab (KeyError).
+from dustfront.inventar import ART_NAMEN as _ARTEN
+pruef("Jede Waffenart hat im Inventar einen Namen",
+      all(d["art"] in _ARTEN for d in K.WAFFEN.values()),
+      str(sorted({d["art"] for d in K.WAFFEN.values()} - set(_ARTEN))))
+_waffe_vorher = szene.held.waffe
+_inv_fehler = []
+app.schieben(szene)
+for _platz, _name in enumerate(szene.held.waffen):
+    szene.held.waffe_waehlen(_platz)
+    app.schieben(Inventar(app, szene))
+    try:
+        app.oben.zeichnen(app.flaeche, 0.0)
+    except Exception as _f:
+        _inv_fehler.append("%s: %r" % (_name, _f))
+    app.werfen()
+app.werfen()
+szene.held.waffe_waehlen(_waffe_vorher)
+pruef("Das Inventar geht mit jeder Waffe in der Hand auf, auch mit C4",
+      "c4" in szene.held.waffen and not _inv_fehler, ", ".join(_inv_fehler))
 
 import importlib
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
