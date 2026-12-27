@@ -333,7 +333,7 @@ def einschlag(welt, pos, ebene: int, code: float, person: bool = False) -> None:
     fx.brockenwurf(welt, r, x, y, 4, ebene, 10, 170.0, "erde", (1, 3), hoch=(0.5, 1.3), liegen=3.0)
     fx.funken(welt, r, x, y, 6, ebene, 14, 260.0, 0.35, farbe=(255, 210, 140), hoch=0.5)
     fx.rauch(welt, r, x, y, 3, ebene, "staub", laenge * 0.3, laenge * 0.9, 1.6, vz=20.0, zaeh=2.0)
-    welt.krater(pygame.Vector2(x, y), ebene, laenge * 0.5, int(abs(x) * 7 + abs(y) * 13))
+    welt.krater(pygame.Vector2(x, y), ebene, laenge * 0.5, fx.ort_saat((x, y)))
     # Die Kapsel selbst, bis sie aufgeht.
     steckt = K.ABSPRUNG["steckt"] if person else d["auf_nach"]
     f = fx.Fx("hk_zu" if person else "kapsel_zu", x, y, 0.0, ebene, steckt)

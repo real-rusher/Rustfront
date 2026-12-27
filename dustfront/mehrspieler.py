@@ -606,6 +606,23 @@ class KampfBeute(Aufsammler):
                 return
 
 
+class FremdesBild(Wesen):
+    """Was der Gast nur gemeldet bekommt, so wie render.wesen_zeichnen es
+    lesen will (seit 0.34.235, _fremde_wesen). Nur fuer ein Bild gebaut."""
+
+    f_vorlauf = 0.0
+    faehigkeit = None
+    obenauf = False
+
+    def __init__(self, x: float, y: float, ebene: int, bild: str, winkel: float = 0.0,
+                 schatten: float = 0.0, hoehe_3d: float = 0.0, blitz: bool = False) -> None:
+        super().__init__(pygame.Vector2(x, y), ebene)
+        self.bild, self.winkel = bild, winkel
+        self.schatten, self.radius = schatten > 0, schatten
+        self.hoehe_3d = hoehe_3d
+        self.blitz = 1.0 if blitz else 0.0
+
+
 class KampfGegner(Gegner):
     """Ein Gegner, der mit mehreren Spielern zurechtkommt.
 
@@ -1203,6 +1220,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         self._fremde_geraete: list[tuple] = []
         self._fremde_blitze: set = set()          # Kennungen, die gerade aufleuchten (seit 0.34.235)
         self._geraete_blitze: set = set()
+        self._schuss_mehr: dict = {}              # Kennung -> (Schatten, liegt obenauf), nur Granaten
         # Die Buggys der Karte (seit 0.34.9). Beim Gastgeber echte, beim
         # Gast Attrappen, die an die gemeldete Stelle gesetzt werden.
         self.fahrzeuge: list = []
@@ -4946,6 +4964,8 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             # Leben (seit 0.34.18): fuer den Balken und das Wrack.
             b.anteil = max(0.0, min(1.0, anteil))
             b.kaputt = b.anteil <= 0.0
+            # Die Konsole zeigt Punkte: bis 0.34.234 stand sie beim Gast immer auf voll.
+            b.leben = b.anteil * b.max_leben
             b.emp_rest = max(0.0, min(30.0, emp))
             if getattr(b, "rechteckig", False):
                 b.aufbau = aufbau
@@ -6985,6 +7005,9 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                     # Wie hoch sie im Bild steht (seit 0.34.192): die erfasste
                     # Rakete des Einwegwerfers steigt zum Heli hinauf.
                     flug[-1].append(round(hub, 1))
+                elif w.hoehe_bild <= 0:
+                    # Am Boden: ihr Schatten, und ob sie auf einem Wagen klebt (seit 0.34.235).
+                    flug[-1] += [0, w.radius if w.schatten else 0, 1 if getattr(w, "obenauf", False) else 0]
         # Die Kennung muss mit. Ohne sie kann der Gast eine Wolke, die er
         # schon hat, nicht von einer neuen unterscheiden - und baut sie
         # deshalb bei jedem Paket neu (siehe _welt_uebernehmen).
@@ -7016,7 +7039,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                   # Staub (seit 0.34.16).
                   round(b.rutschen, 2),
                   # Wie viel er noch aushaelt, 0 = Wrack (seit 0.34.18).
-                  round(b.leben_anteil, 2),
+                  round(b.leben_anteil, 3),
                   # Seit 0.34.59: welche Art, wohin Turm bzw. Ring zeigen,
                   # wie weit das Rohr zurueckgefahren ist, wie schnell er
                   # dreht (daraus laufen beim Gast die Ketten) und wie lange
@@ -7319,6 +7342,9 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             brennen.fremde_bild(self.welt, dt, self._fremde_brennen)
         for b in self.fahrzeuge:
             b.staub_gast(dt)
+        for k in self.kaempfer.values():
+            # Der Takt der Haende beim Aufhelfen (seit 0.34.235, vorher standen sie).
+            k.hilf_zeit = k.hilf_zeit + dt if k.hilft is not None else 0.0
         self._aufsetzen_erkennen()
         if self.gast.offen:
             self._kosmetik_schritt()
@@ -7816,6 +7842,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         """
         vorher = {e[6]: e for e in self._fremde_schuesse if len(e) > 6}
         raus = []
+        self._schuss_mehr = {}
         for e in eintraege:
             if not isinstance(e, (list, tuple)) or len(e) < 6:
                 continue
@@ -7828,6 +7855,8 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                 kennung = int(e[6]) if len(e) > 6 else 0
                 # Hoch zum Heli (seit 0.34.192): im Bild um so viel hoeher.
                 y -= max(0.0, min(2000.0, float(e[7]))) if len(e) > 7 else 0.0
+                if len(e) > 9:
+                    self._schuss_mehr[kennung] = (max(0.0, min(60.0, float(e[8]))), bool(e[9]))
             except (TypeError, ValueError):
                 continue
             alt = vorher.get(kennung) if kennung else None
@@ -9247,17 +9276,18 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             lambda f, i, e, d: self.fahrzeug_aufbauten_zeichnen(f, i, e, d, misch))
         self.renderer.fahrzeug_aufbau_einzeln = (
             lambda f, b, m: self.fahrzeug_aufbau_einzeln(f, b, m, misch))
+        self.renderer.fremde_wesen = (lambda i: self._fremde_wesen(i, misch)) if gast else None
         try:
             self.renderer.welt_zeichnen(
                 ziel, self.welt, self.kamera, misch,
                 self.blick_hoehe, blick=self.blick,
                 boden=self._kreis_zeichnen,
                 oben_aus=not self.obere_zeigen,
-                figuren=(lambda f, i, e: self._fremde_figuren(f, i, e, misch)) if gast else None,
                 luft=(lambda f, i, e: self._fremde_luft(f, i, e, misch)) if gast else None,
                 anzeige=(lambda f, i, e: self._fremde_anzeige(f, i, e, misch)) if gast else None)
         finally:
             self.renderer.fahrzeug_aufbauten = None
+            self.renderer.fremde_wesen = None
             self.renderer.fahrzeug_aufbau_einzeln = None
         if gast:
             self._fremde_fallende(ziel, misch)
@@ -9935,24 +9965,6 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             SCHRIFT.zeichnen(ziel, text, int(hinten.x), int(hinten.y) - 3,
                              farbe, 1, ausrichtung="mitte")
 
-    def _ankuendigung_zeichnen(self, ziel, p, daten, vorlauf) -> None:
-        """Was ein Boss gleich tut, bevor er es tut (beim Gast; beim
-        Gastgeber Maler.ankuendigung in render.py - dasselbe Bild).
-
-        Der Boden laeuft rot voll. Beim Stampfer hat die Flaeche die
-        Groesse des Schadens: man sieht also nicht nur **dass** etwas
-        kommt, sondern auch **wohin** es reicht, und kann entscheiden
-        statt zu raten.
-        """
-        f = daten.get("faehigkeit") or {}
-        gesamt = max(0.01, f.get("vorlauf", 0.5))
-        anteil = max(0.0, min(1.0, vorlauf / gesamt))
-        radius = float(f.get("radius", daten.get("radius", 12)) or 12)
-        if f.get("art") == "brut":
-            radius = daten.get("radius", 16) * 2.2
-        from . import effekte
-        effekte.warnflaeche(ziel, p, radius, 1.0 - anteil)
-
     # Was der Gast nur gemeldet bekommt: Gegner, Beute, Geschosse und
     # geworfene Granaten. Ohne das fliegt einem eine Granate ins Gesicht,
     # die man nie gesehen hat, und die Wellen sind unsichtbar. Gezeichnet
@@ -9966,55 +9978,40 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         # jeder Gegner die halbe Zeit, und eine Granate springt.
         return vx + (x - vx) * misch, vy + (y - vy) * misch
 
-    def _fremde_figuren(self, ziel, ebene_i: int, ecke, misch: float) -> None:
-        """Am Boden: Beute, Gegner samt Schatten, liegende Granaten."""
-        if ebene_i != self.blick:
-            return
+    def _fremde_wesen(self, ebene_i: int, misch: float) -> list:
+        """Am Boden: Beute, Geraete, Gegner und liegende Granaten - als Bilder
+        (FremdesBild), die render.wesen_zeichnen zwischen die Figuren einreiht.
+
+        Bis 0.34.234 malte der Gast sie hier selbst, nach allen Figuren: die
+        Sandsaecke lagen ueber dem, der davorstand, und Schatten, Aufleuchten
+        und die Ankuendigung der Bosse waren ein zweites Mal gebaut. Jetzt
+        geht alles denselben Weg wie beim Gastgeber."""
+        raus = []
         for (x, y, ebene, bild) in self._fremde_beute:
+            if ebene == ebene_i:
+                raus.append(FremdesBild(x, y, ebene, bild, schatten=KampfBeute.radius,
+                                        hoehe_3d=KampfBeute.hoehe_3d))
+        for (x, y, winkel, ebene, bild, _anteil, kennung, hoehe, schatten) in self._fremde_geraete:
+            if ebene == ebene_i and not bild.startswith("teil_drohne"):   # die fliegt oben (_drohnen_zeichnen)
+                raus.append(FremdesBild(x, y, ebene, bild, winkel, schatten=schatten, hoehe_3d=hoehe,
+                                        blitz=kennung in self._geraete_blitze))
+        for (x, y, winkel, ebene, art, _anteil, kennung, vorlauf, vx, vy) in self._fremde_gegner:
             if ebene != ebene_i:
                 continue
-            s = self.renderer.bilder.bild(bild)
-            sch = self.renderer.schatten(KampfBeute.radius)       # wie wesen_zeichnen (seit 0.34.235)
-            ziel.blit(sch, (x - ecke.x - sch.get_width() / 2 + 1, y - ecke.y - sch.get_height() / 2 + 3))
-            self.renderer.figur_zeichnen(
-                ziel, s, pygame.Vector2(x - ecke.x, y - ecke.y),
-                K.FIGUREN_3D["beute"], ebene_i)
-        for (x, y, winkel, ebene, bild, _anteil, kennung,
-             hoehe, schatten) in getattr(self, "_fremde_geraete", ()):
-            if ebene != ebene_i or bild.startswith("teil_drohne"):
-                continue                # die Drohne fliegt oben (_drohnen_zeichnen)
-            s = self.renderer.bilder.gedreht(bild, winkel)
-            if kennung in self._geraete_blitze:
-                s = self.renderer.aufgeleuchtet(s)
-            if schatten:
-                sch = self.renderer.schatten(schatten)       # wie wesen_zeichnen (seit 0.34.235)
-                ziel.blit(sch, (x - ecke.x - sch.get_width() / 2 + 1, y - ecke.y - sch.get_height() / 2 + 3))
-            self.renderer.figur_zeichnen(
-                ziel, s, pygame.Vector2(x - ecke.x, y - ecke.y), hoehe, ebene_i)
-        for (x, y, winkel, ebene, art, anteil, kennung, vorlauf,
-             vx, vy) in self._fremde_gegner:
-            if ebene != ebene_i:
-                continue
-            x, y = self._gemischt(x, y, vx, vy, misch)
             d = K.gegner_daten(art)
-            s = self.renderer.bilder.gedreht(d.get("bild", "gegner_laeufer"), winkel)
-            if kennung in self._fremde_blitze:
-                s = self.renderer.aufgeleuchtet(s)
-            p = pygame.Vector2(x - ecke.x, y - ecke.y)
-            sch = self.renderer.schatten(d.get("radius", 9))
-            ziel.blit(sch, (p.x - sch.get_width() / 2 + 1,
-                            p.y - sch.get_height() / 2 + 3))
-            if vorlauf > 0.0:
-                self._ankuendigung_zeichnen(ziel, p, d, vorlauf)
-            # Flach wie beim Gastgeber (seit 0.34.34 wieder ohne Hoehe).
-            ziel.blit(s, (p.x - s.get_width() / 2, p.y - s.get_height() / 2))
-        for (x, y, winkel, ebene, name, hoehe, _kn, vx, vy) in self._fremde_schuesse:
-            if hoehe > 0 or ebene != ebene_i or name.startswith(self._LUFT_BILDER):
+            w = FremdesBild(*self._gemischt(x, y, vx, vy, misch), ebene, d.get("bild", "gegner_laeufer"), winkel,
+                            schatten=d.get("radius", 9), blitz=kennung in self._fremde_blitze)
+            w.f_vorlauf, w.faehigkeit = vorlauf, d.get("faehigkeit")
+            raus.append(w)
+        for (x, y, winkel, ebene, name, hoehe, kennung, vx, vy) in self._fremde_schuesse:
+            if ebene != ebene_i or name.startswith(self._LUFT_BILDER):
                 continue
-            x, y = self._gemischt(x, y, vx, vy, misch)
-            s = self.renderer.bilder.gedreht(name, winkel)
-            ziel.blit(s, (x - ecke.x - s.get_width() / 2,
-                          y - ecke.y - s.get_height() / 2))
+            schatten, obenauf = self._schuss_mehr.get(kennung, (0.0, False))
+            w = FremdesBild(*self._gemischt(x, y, vx, vy, misch), ebene, name, winkel, schatten=schatten)
+            # Faellt sie eine Ebene tiefer, liegt hier nur ihr Schatten (_fremde_fallende).
+            w.flug, w.obenauf = hoehe, obenauf
+            raus.append(w)
+        return raus
 
     def _fremde_luft(self, ziel, ebene_i: int, ecke, misch: float) -> None:
         """In Laufhoehe: Geschosse und Raketen - nur, wo keine Mauer davor."""

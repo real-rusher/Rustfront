@@ -2536,7 +2536,8 @@ class Flugleiche:
             b = K.BLUT.get(self.blut, K.BLUT["mensch"])
             wolke(welt, self.pos, 10, 90, 0.5, b["spritzer"], self.ebene, 2, "blut",
                   80, richtung)
-            variante = int(abs(self.pos.x) * 7 + abs(self.pos.y) * 13) % 8
+            from .effekte import ort_saat
+            variante = ort_saat(self.pos) % 8
             welt.blutfleck(self.pos + pygame.Vector2(self.radius * 0.6, 0).rotate(richtung),
                            self.ebene, self.radius * 0.9, self.blut, variante)
 

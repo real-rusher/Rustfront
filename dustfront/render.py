@@ -1405,6 +1405,9 @@ class Renderer:
         # wird nicht noch einmal obendrauf gezeichnet.
         liste = [w for w in welt.wesen if w.ebene == index and w.lebt
                  and w.hoehe_bild <= 0 and not getattr(w, "im_fahrzeug", False)]
+        fremde = self.__dict__.get("fremde_wesen")
+        if fremde is not None:              # was der Gast nur gemeldet bekommt (mehrspieler._fremde_wesen)
+            liste += fremde(index)
         # Was auf etwas anderem liegt (C4 auf dem Buggy), zuletzt. Panzer und
         # Panzerwagen (seit 0.34.59, `schicht` 0) vor allem anderen: ihre
         # Wannen sind niedrig, und nach y sortiert lag alles, was noerdlich

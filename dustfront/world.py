@@ -494,7 +494,7 @@ class Welt:
               2 if radius >= 12 else 1, "blut", streuung=200.0, richtung=fall_winkel)
         # Die Form aus dem Ort statt aus dem Zufall: so liegt derselbe Fleck
         # beim Gast genauso da wie beim Gastgeber.
-        variante = int(abs(pos.x) * 7 + abs(pos.y) * 13) % 8
+        variante = effekte_modul.ort_saat(pos) % 8
         self.blutfleck(pos, ebene, radius * b["groesse"], blut, variante)
         self.klang("tod", t["laut_gross"] if radius >= 14 else t["laut"], pos, ebene)
 
@@ -663,7 +663,7 @@ class Welt:
             wolke(self, pos, 10, 220, 0.35, (122, 86, 46), ebene, 1, "staub",
                   reibung=2.0)
             self.aufschlagstaub(pos, ebene, 1.4)
-            self.krater(pos, ebene, radius * 0.25, int(abs(pos.x) * 7 + abs(pos.y) * 13))
+            self.krater(pos, ebene, radius * 0.25, effekte_modul.ort_saat(pos))
             self.ruckeln(5.0, "explosion", pos, ebene)
             self.klang("hammer_boden", 1.0, pos, ebene)
             return
@@ -680,7 +680,7 @@ class Welt:
             # Die EMP-Granate (seit 0.34.65): kein Feuer, kein Krater - Blitze,
             # die von der Mitte bis an den Rand zucken, so weit, wie Fahrzeuge
             # ausfallen (seit 0.34.228, vorher ein Kranz aus Funken).
-            saat = int(abs(pos.x) * 7 + abs(pos.y) * 13)
+            saat = effekte_modul.ort_saat(pos)
             for i in range(9):
                 winkel = i * 40.0 + saat % 40
                 ende = pos + pygame.Vector2(radius * (0.95 if i % 3 else 0.6), 0).rotate(winkel)
@@ -717,7 +717,7 @@ class Welt:
             # dasselbe sieht.
             from .entities import Feuerball
             f = K.FEUERBALL
-            saat = int(abs(pos.x) * 7 + abs(pos.y) * 13)
+            saat = effekte_modul.ort_saat(pos)
             self.feuerbaelle.append(Feuerball(pos, ebene, saat))
             wolke(self, pos, f["funken"], 420, 0.8, (255, 224, 164), ebene, 3, "funke")
             wolke(self, pos, 24, 200, 1.1, K.C_MUTED_DK, ebene, 2, "staub")

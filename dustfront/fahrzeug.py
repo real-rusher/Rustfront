@@ -309,11 +309,18 @@ class Buggy(Wesen):
             d["bt"] = team
         if self.blitz > 0:
             d["bl"] = 1
+        if self.max_leben != self.werte["leben"]:
+            d["lm"] = round(self.max_leben, 1)      # MECHKOENIG: seine Mechs halten mehr aus
         return d or 0
 
     def netz_mehr_setzen(self, d: dict) -> None:
         """Beim Gast: was netz_mehr gemeldet hat."""
         self.blitz = K.TREFFER["blitz"] if d.get("bl") else 0.0
+        try:
+            hoechstens = max(1.0, min(1e5, float(d.get("lm") or self.werte["leben"])))
+        except (TypeError, ValueError):
+            hoechstens = float(self.werte["leben"])
+        self.max_leben = hoechstens
         try:
             for n, stellen in self.NETZ_MEHR.items():
                 if n in self.__dict__:

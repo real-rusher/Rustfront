@@ -478,8 +478,15 @@ def zeichnen(ziel, liste, ebene: int, ecke, boden: bool) -> None:
 # Bausteine
 # ══════════════════════════════════════════════════════════════════
 
+def ort_saat(pos) -> int:
+    """Eine Zahl aus dem Ort, fuer Formen, die bei Gastgeber und Gast gleich
+    sein sollen. Auf Zehntel, wie der Ort in der Meldung steht: bis 0.34.234
+    rechnete der Gastgeber mit dem genauen, und Flecken lagen verdreht."""
+    return int(abs(round(pos[0], 1)) * 7 + abs(round(pos[1], 1)) * 13)
+
+
 def _rnd(pos, kennung: int) -> random.Random:
-    return random.Random(int(abs(pos[0]) * 7 + abs(pos[1]) * 13) * 31 + kennung)
+    return random.Random(ort_saat(pos) * 31 + kennung)
 
 
 def _neu(welt, f: Fx) -> Fx:
@@ -1054,7 +1061,7 @@ def rakete_einschlag(welt, pos, ebene: int, code: float) -> None:
     welt.brand_dekal(pygame.Vector2(x + vor[0] * 3 * g, y + vor[1] * 3 * g), ebene,
                      1 if g < 1.5 else 2, -richtung)
     if hasattr(welt, "krater"):
-        welt.krater(pygame.Vector2(x, y), ebene, 5.0 * g, int(abs(x) * 7 + abs(y) * 13))
+        welt.krater(pygame.Vector2(x, y), ebene, 5.0 * g, ort_saat((x, y)))
     welt.ruckeln(3.2 * g, "explosion", pygame.Vector2(x, y), ebene)
     welt.klang("einschlag", min(1.0, 0.55 + 0.25 * g), pygame.Vector2(x, y), ebene)
 

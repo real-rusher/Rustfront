@@ -86,7 +86,6 @@ def faelle(lang: bool) -> list:
 # Eintraege des Spawners, die am Testmodus haengen und die ein Gast nie sieht.
 # Klaenge, Effekte und Stand werden trotzdem verglichen, nur nicht das Bild.
 OHNE_BILD = {
-    "HIRTE": "Bewohner gibt es nur im Testmodus und in Zwischenszenen, und die spielt jeder bei sich ab",
     "WASSER": "malt Kacheln in die eigene Karte",
     "EROBERUNGSPUNKT": "schaltet die Front auf einer Karte ohne Front ein - echt in runde:schlacht",
     "STELLUNG: FEINDLANDUNG": "eine Landung ohne die Spielart STELLUNG - echt in runde:stellung",
@@ -158,6 +157,10 @@ def ding(name: str, saat: int, sek: float, bilder) -> dict:
         s.testmodus_angleichen()
         for i in range(int(sek)):
             s.laufen(1.0)
+            # Bewohner (Leute, Tiere) gibt es nur im Testmodus und in
+            # Zwischenszenen, und die spielt jeder bei sich ab.
+            if any(isinstance(w, T.Bewohner) for w in t.welt.wesen):
+                continue
             if i in (0, 2, int(sek) - 1) and not any(eintrag.name.startswith(n) for n in OHNE_BILD):
                 s.standbild("t%d" % i, bilder)
         return s.auswerten()
@@ -251,6 +254,8 @@ def rolle_einmal(name: str, saat: int, als_gast: bool, bilder):
             else:
                 r.app.eingabe.maus.update(480, 120)
             ich.leben = ich.max_leben
+            if n == 40 and getattr(ich, "fahrzeug", None) is not None:
+                ich.fahrzeug.leben *= 0.6         # die Konsole muss es beim Gast auch zeigen
             s.laufen(0.05)
             n += 1
             if als_gast and n in (60, 140, 200):
