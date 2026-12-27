@@ -8035,7 +8035,7 @@ ATOMSCHLAG = dict(vorlauf=12.0, radius=700.0, rand=1000.0, schaden=2500.0, fahrz
 #   Luftstreifen am Leitwerk.
 #   hoeren: so viele s vor dem Abwurf hoert man das Flugzeug kommen (man sieht
 #   es nie); flug_laut / fall_laut: Lautstaerken. Ueber 1: weiter zu hoeren.
-ATOMBOMBE = dict(fall=1.6, hoehe=640.0, anfangs=210.0, schwung=95.0, radius=21.0, nah=1.7,
+ATOMBOMBE = dict(fall=1.6, hoehe=640.0, anfangs=210.0, schwung=95.0, radius=17.0, nah=1.7,
                  neigung=(52.0, 9.0), dreht=0.42, blick=30.0, bilder=28, streifen=80.0,
                  hoeren=2.6, flug_laut=1.7, fall_laut=1.4)
 
