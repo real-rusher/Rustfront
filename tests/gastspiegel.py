@@ -38,6 +38,7 @@ from dustfront import config as K
 from dustfront import entities as ENT
 from dustfront import netz
 from dustfront import regeln as R
+from dustfront import schlaege
 from dustfront import world as W
 from dustfront.fahrzeug import Buggy
 from dustfront.mehrspieler import Gefecht, Kaempfer
@@ -77,6 +78,7 @@ ERLAUBT_GEFECHT: dict = {
     "_fremde_schuesse": "ebenso", "_fremde_geraete": "ebenso", "_fremde_blitze": "ebenso",
     "_geraete_blitze": "ebenso", "_schuss_mehr": "ebenso",
     "hinweis": "gilt nur dem, der ihn liest - prueft der Rollentausch und das Standbild (Texte)",
+    "blick": "die Ebene, auf die die eigene Kamera schaut", "blick_hoehe": "ebenso",
     "obere_zeigen": "eigene Einstellung", "_gruppe_zuletzt": "die eigene Waffenleiste",
     "_fahrhinweis_rest": "zaehlt fuer die eigene Figur", "_gast_halten_gesehen": "gibt es nur beim Gast",
     "_fb": "Funk an die eigene Figur (DU BIST DER LETZTE) oder eigene Uhr", "kv_laenge": "nur zum Rechnen beim Gastgeber",
@@ -131,6 +133,11 @@ class Hoerer:
 
 HILFSNAMEN = {"wolke", "append", "extend", "_dazu", "lichtblitz", "<listcomp>", "<genexpr>", "_neu", "_fx", "_aufschrift_melden", "aufschrift"}
 
+# Die Zeichenhelfer in effekte.py: wer sie ruft, zaehlt. Sonst laege der Rauch
+# einer brennenden Kiste (beide Seiten) mit dem einer Explosion in einem Topf.
+HILFSEFFEKTE = {"_teilchen_wolke", "rauch", "feuer", "blitz", "funken", "brockenwurf", "fetzen",
+                "staubstoss", "spritzer", "staubwand", "_teile"}
+
 
 # Was sich selbst beim Gastgeber meldet (dustfront/gastwirkung.py).
 # Diese Klaenge wuerfelt jede Seite fuer sich (world.schussknall): sie
@@ -169,7 +176,8 @@ def _stelle(tiefe: int = 2) -> str:
         name = f.f_code.co_name
         datei = os.path.basename(f.f_code.co_filename)[:-3]
         letzte = "%s.%s" % (datei, name)
-        if name not in HILFSNAMEN and datei != "gastspiegel":
+        if (name not in HILFSNAMEN and datei != "gastspiegel"
+                and not (datei == "effekte" and name in HILFSEFFEKTE)):
             if name == "explosion":
                 return "%s:%s" % (letzte, f.f_locals.get("art"))
             return letzte
@@ -413,6 +421,8 @@ class Spiegel(gastprobe.Probe):
         self._stand: dict = {}
         self._meldungen = 0
         self.erwartet = collections.Counter()        # Klaenge, die der Gast hoeren muesste
+        self.spaeter = collections.Counter()         # ... und was im Nachlauf noch dazukommt
+        self.nachlauf = False
         self.erwartet_laut: dict = {}
         self.doppelt = collections.Counter()         # was der Gast selbst spielt und dazu gemeldet bekommt
         self.ruck_soll = collections.Counter()       # Ruckeln je Anlass, wie es der Gast spueren muesste
@@ -494,7 +504,9 @@ class Spiegel(gastprobe.Probe):
         if k is None:
             return
         hoerbar = W.klang_wert(laut, pos, ebene or 0, k)
-        if hoerbar > 0.03:
+        if hoerbar > 0.03 and self.nachlauf:
+            self.spaeter[name] += 1
+        elif hoerbar > 0.03:
             self.erwartet[name] += 1
             szene.sp_klang_orte.setdefault(name, _stelle(3))
             self.erwartet_laut[name] = max(self.erwartet_laut.get(name, 0.0), hoerbar)
@@ -711,13 +723,13 @@ class Spiegel(gastprobe.Probe):
         return {"wirt": wt, "gast": gt, "flecken": flecken}
 
     ZUFALLSLISTEN = ("partikel", "effekte", "entladungen", "aufschriften", "feuerbaelle", "flugleichen",
-                     "lichtblitze", "muendungen", "flammen", "atompilze", "rauch", "feuer", "gas")
+                     "lichtblitze", "muendungen", "flammen", "rauch", "feuer", "gas")
 
     def _malen(self, s, wie):
         """Ein Bild der Szene `s`; mit `wie` aus den Augen des Gasts `wie`."""
         app = s.app
         alt = dict(s.__dict__)
-        welt_alt = {n: s.welt.__dict__.get(n) for n in self.ZUFALLSLISTEN}
+        welt_alt = {n: s.welt.__dict__.get(n) for n in self.ZUFALLSLISTEN + ("atompilze",)}
         maus = pygame.Vector2(app.eingabe.maus)
         gehalten = set(app.eingabe._gehalten)
         flaeche = pygame.Surface((K.GAME_W, K.GAME_H))
@@ -735,6 +747,9 @@ class Spiegel(gastprobe.Probe):
             for n in self.ZUFALLSLISTEN:
                 if n in s.welt.__dict__:
                     s.welt.__dict__[n] = []
+            # Der Pilz entscheidet mit ueber Zoom und Nebel (_pilz_im_blick):
+            # er bleibt stehen, und beide zeichnen denselben.
+            s.welt.atompilze = (wie or s).welt.atompilze
             s.spiegel = None
             s.hinweis = ""
             s._rauchspuren = None
@@ -757,6 +772,10 @@ class Spiegel(gastprobe.Probe):
                           "_funkbild", "_fb", "app"):
                     if n in g.__dict__:
                         s.__dict__[n] = g.__dict__[n]
+                # Reiner Schmuck (Zielmarke der Kapsel dreht, Kaesten pendeln)
+                # laeuft nach der Uhr jeder Seite: hier dieselbe.
+                s._zeit_jetzt = g._zeit_jetzt
+                s._kp_spuren = {n: list(v) for n, v in g.__dict__.get("_kp_spuren", {}).items()}
                 for n, v in g.kamera.__dict__.items():
                     s.kamera.__dict__[n] = pygame.Vector2(v) if isinstance(v, pygame.Vector2) else v
                 from dustfront.anzeige import Anzeige
@@ -785,7 +804,7 @@ class Spiegel(gastprobe.Probe):
                 # Der Atomschlag zaehlt auf jeder Seite weiter, sein Strahl kreist.
                 for a, b in zip(getattr(s, "atomschlaege", ()), getattr(g, "atomschlaege", ())):
                     phasen.append((a, {"alter": a.alter}))
-                    a.alter = b.alter
+                    a.alter = schlaege._alter(g, b)
                 k = s.ich
                 k_alt = (pygame.Vector2(k.pos), pygame.Vector2(k.vorher), k.winkel, k.ziel)
                 k.ziel = pygame.Vector2(g.ich.ziel)
@@ -833,7 +852,8 @@ class Spiegel(gastprobe.Probe):
             k.vorher.update(k_alt[1])
             k.winkel, k.ziel = k_alt[2], k_alt[3]
             for b, felder in phasen:
-                b.__dict__.update(felder)
+                for n, v in felder.items():      # der Atomschlag hat __slots__
+                    setattr(b, n, v)
             for x, winkel in ruhe:
                 x._winkel_gezeigt = winkel
             if wagen_alt is not None:
@@ -866,6 +886,11 @@ class Spiegel(gastprobe.Probe):
                     b[u] -= 1
                     zuviel.remove(u)
                     break
+        # Eine Ladung auf ihrem letzten Schritt: hier noch 99%, dort schon BEREIT.
+        for x, y in ((a, b), (b, a)):
+            if (x - y)["BEREIT"] and any((y - x)[z] for z in ("98%", "99%")):
+                x["BEREIT"] -= 1
+                y["99%" if (y - x)["99%"] else "98%"] -= 1
         for t in (a - b):
             if t.strip() and not self._text_erlaubt(t):
                 self.fund("text", "fehlt beim Gast: %s" % re.sub(r"\d+", "#", t), "%s | %s" % (name, t))
@@ -913,11 +938,15 @@ class Spiegel(gastprobe.Probe):
     # ---- Schluss ------------------------------------------------------------------
     def auswerten(self) -> dict:
         """Nach dem Lauf: Klaenge, Wirkungen, Flecken und Stand vergleichen."""
-        self.w.spiegel = None
-        # Was der Gastgeber ab jetzt noch macht, zaehlt nicht mehr.
+        # Was der Gastgeber ab jetzt noch macht, muss nicht mehr ankommen -
+        # es darf aber: seine Klaenge zaehlen getrennt (spaeter).
+        self.nachlauf = True
         merk = ("sp_wirkung", "sp_gemeldet", "sp_dekal", "sp_eintraege")
         stand = {n: collections.Counter(getattr(self.w, n)) for n in merk}
+        soll = (self.ruck_soll.copy(), self.doppelt.copy())
         self.laufen(0.6)                       # was noch unterwegs ist, ankommen lassen
+        self.ruck_soll, self.doppelt = soll
+        self.w.spiegel = None
         self.w.__dict__.update(stand)
         self._werte_vergleichen()
         gehoert = collections.Counter(n for n, _l, _t in self.gast.app.klaenge.liste)
@@ -927,7 +956,8 @@ class Spiegel(gastprobe.Probe):
             if not gehoert.get(name):
                 self.fund("klang", "fehlt beim Gast: %s" % name, "%d mal beim Gastgeber, bis %.2f laut (%s)" % (
                     n, self.erwartet_laut[name], self.w.sp_klang_orte.get(name)))
-            elif n >= 4 and name not in WUERFELKLANG and not 0.5 <= gehoert[name] / n <= 2.0:
+            elif n >= 4 and name not in WUERFELKLANG and not (
+                    0.5 * n <= gehoert[name] <= 2.0 * (n + self.spaeter[name])):
                 self.fund("klang", "Zahl weicht ab: %s" % name, "Gastgeber %d, Gast %d" % (n, gehoert[name]))
         gast_stellen = {s for (_l, s) in self.g.sp_wirkung}
         for (liste, stelle), n in self.w.sp_wirkung.items():

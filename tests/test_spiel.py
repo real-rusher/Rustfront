@@ -34045,6 +34045,14 @@ _k235.feuert = True
 _k235.will = pygame.Vector2(1, 0)
 _p235.w._wieder_einsteigen(_k235)
 pruef("Nach dem Wiedereinstieg ist der Finger vom Abzug", not _k235.feuert and _k235.will.length() == 0)
+from dustfront import ausruestung as _AU235
+from dustfront import brennen as _BR235
+_sack235 = _AU235.Sandsack(_k235.pos + pygame.Vector2(60, 60), 0, "neutral")
+_p235.w.welt.dazu(_sack235)
+_BR235.anzuenden(_sack235)
+_feuer235 = []
+_p235.laufen(0.6, lambda _: _feuer235.append(len(getattr(_p235.g, "_geraete_brennen", ()))))
+pruef("Ein brennender Sandsack brennt auch beim Gast", max(_feuer235) == 1, str(max(_feuer235)))
 _p235.verlassen()
 pruef("Flecken haben beim Gast dieselbe Form: die Saat haengt am gemeldeten Ort",
       all(_EF235.ort_saat((x_ + 0.04, y_ - 0.04)) == _EF235.ort_saat((x_, y_))

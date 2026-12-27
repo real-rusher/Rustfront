@@ -16,6 +16,7 @@ weiteres Zutun mitgeprueft. Drei Sorten:
     python tests/test_gastspiegel.py --nur rolle:wagen --bilder ORDNER
     python tests/test_gastspiegel.py --liste         nur die Faelle zeigen
 
+--nur nimmt mehrere Muster, mit Komma getrennt.
 Weitere Schalter: --saat N, --kerne N, --json DATEI (alle Funde).
 """
 
@@ -328,7 +329,12 @@ def main() -> int:
     a.add_argument("--bilder", default="")
     a.add_argument("--json", default="")
     o = a.parse_args()
-    alle = [f for f in faelle(o.lang) if o.nur in f]
+    muster = [m for m in o.nur.split(",") if m] or [""]
+    alle = [f for f in faelle(o.lang) if any(m in f for m in muster)]
+    if not alle:
+        # Kein Fall ist kein gruener Fall: sonst hiesse ein Tippfehler "keine".
+        print("FEHLER: kein Fall passt zu --nur %s" % o.nur)
+        return 1
     if o.liste:
         print("\n".join(alle))
         return 0

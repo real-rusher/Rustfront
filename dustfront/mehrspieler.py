@@ -7094,7 +7094,9 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                             w.kennung, round(getattr(w, "hoehe_3d", 0.0), 1),
                             # So gross ist sein Schatten, 0 = keiner (seit 0.34.235).
                             round(getattr(w, "schatten_radius", 0.0) or w.radius, 1) if w.schatten else 0,
-                            1 if w.blitz > 0 else 0])
+                            # 1 = leuchtet auf, 2 = brennt
+                            (1 if w.blitz > 0 else 0)
+                            + (2 if w.__dict__.get("brand_rest", 0.0) > 0.0 else 0)])
         # Gaswolken (seit 0.34.67): Ort, Ebene, Alter, Kennung.
         gas = [[round(g.pos.x, 1), round(g.pos.y, 1), g.ebene, round(g.alter, 1), g.kennung]
                for g in self.welt.gas if g.lebt]
@@ -7336,10 +7338,12 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         # Flammen standen, und fehlende Kacheln erbat er nur ein einziges Mal.
         self.welt.zeit += dt
         self.welt.effekte_schritt(dt)
-        # Flammen an brennenden Gegnern (seit 0.34.220): die kennt der Gast nur als Liste.
-        if self.__dict__.get("_fremde_brennen"):
+        # Flammen an brennenden Gegnern (seit 0.34.220) und Geraeten (seit
+        # 0.34.235: Sandsack, Drohne ...): die kennt der Gast nur als Liste.
+        brennen_da = self.__dict__.get("_fremde_brennen", []) + self.__dict__.get("_geraete_brennen", [])
+        if brennen_da:
             from . import brennen
-            brennen.fremde_bild(self.welt, dt, self._fremde_brennen)
+            brennen.fremde_bild(self.welt, dt, brennen_da)
         for b in self.fahrzeuge:
             b.staub_gast(dt)
         for k in self.kaempfer.values():
@@ -7913,6 +7917,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         Nur zum Zeichnen: Schaden, Kugeln und Fallen rechnet der Gastgeber."""
         raus = []
         self._geraete_blitze = set()
+        self._geraete_brennen = []
         for e in eintraege if isinstance(eintraege, list) else []:
             try:
                 x, y, winkel = float(e[0]), float(e[1]), float(e[2])
@@ -7920,12 +7925,15 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                 anteil, kennung = float(e[5]), int(e[6])
                 hoehe = float(e[7]) if len(e) > 7 else 0.0
                 schatten = max(0.0, min(60.0, float(e[8]))) if len(e) > 8 else 0.0
+                zeichen = int(e[9]) if len(e) > 9 else 0
             except (TypeError, ValueError, IndexError):
                 continue
             if bild not in K.BILD_MASS:
                 continue                # ein unbekanntes Bild waere rot
-            if len(e) > 9 and e[9]:
+            if zeichen & 1:
                 self._geraete_blitze.add(kennung)
+            if zeichen & 2:
+                self._geraete_brennen.append((x, y, ebene, schatten or 10.0))
             raus.append((x, y, winkel, ebene, bild, anteil, kennung, hoehe, schatten))
         self._fremde_geraete = raus
 
