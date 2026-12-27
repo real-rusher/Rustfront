@@ -37,6 +37,7 @@ import pygame
 from dustfront import config as K
 from dustfront import entities as ENT
 from dustfront import netz
+from dustfront import regeln as R
 from dustfront import world as W
 from dustfront.fahrzeug import Buggy
 from dustfront.mehrspieler import Gefecht, Kaempfer
@@ -50,9 +51,34 @@ import gastprobe
 # ══════════════════════════════════════════════════════════════════
 
 # Felder, die beim Zeichnen gelesen werden und beim Gast anders sein duerfen.
-ERLAUBT_FIGUR: dict = {}
-ERLAUBT_WAGEN: dict = {}
-ERLAUBT_GEFECHT: dict = {}
+# Ob das **Bild** trotzdem stimmt, prueft das Standbild.
+_SELBST = "jede Seite legt die Bilder zwischen zwei Meldungen selbst"
+ERLAUBT_FIGUR: dict = {
+    "fraktion": "nur fuer die Trefferabfrage; gezeichnet wird nur, ob es \"feind\" ist",
+    "vorher": _SELBST, "tempo": _SELBST,
+    "ziel": "der Gast kennt nur den Blickwinkel der anderen; seinen eigenen Zeiger hat er selbst",
+    "fahrzeug": "beim Gast steht der Fahrer am Wagen (fahrer_nummer)",
+    "mitfahrt": "beim Gast steht der Platz in der Meldung (im_fahrzeug, besetzt_mit)",
+    "_zeichen_fest": "nur fuer die Dauer eines Bildes gesetzt",
+}
+ERLAUBT_WAGEN: dict = {
+    "vorher": _SELBST, "tempo": _SELBST,
+    "geschw": "beim Gast aus zwei Meldungen gemessen, nur zum Weiterrollen",
+    "nur_bild": "genau das unterscheidet die Seiten", "leben": "beim Gast als Anteil",
+    "fahrer": "beim Gast als fahrer_nummer", "_mitfahrer": "beim Gast als besetzt_mit",
+    "_zeichen_fest": "nur fuer die Dauer eines Bildes gesetzt",
+}
+ERLAUBT_GEFECHT: dict = {
+    "ich": "jeder ist ein anderer", "_ziel_zuletzt": "der eigene Zeiger",
+    "_fremde_beute": "der Gastgeber zeichnet die Wesen selbst", "_fremde_gegner": "ebenso",
+    "_fremde_schuesse": "ebenso", "_fremde_geraete": "ebenso",
+    "_kamera_versatz": "jeder hat seine Kamera", "kamera": "jeder hat seine", "hud": "jeder hat seine",
+}
+# Was nur die eigene Figur betrifft: bei anderen Figuren braucht es der Gast nicht.
+NUR_ICH = {"magazin", "vorrat", "modi", "anlauf", "waffen", "waffe", "nachladen_rest"}
+# Laufende Uhren: um so viel darf der Gast daneben liegen (Leitung, Meldetakt).
+SPIELRAUM = {"_zeit": 5.0,     # beim Standbild laeuft nur der Gast weiter
+              "boost_vorrat": 1.1, "anteil": 0.012, "winkel": 0.2}
 ERLAUBT_KLANG: dict = {}
 ERLAUBT_WIRKUNG: dict = {}
 ERLAUBT_TEXT: dict = {}
@@ -205,9 +231,22 @@ class Mitschnitt:
         self._listen_wickeln()
         super().schritt(dt)
 
+    def zeichnen(self, *a, **kw) -> None:
+        """Was hier gelesen wird, muss beim Gast stimmen (siehe `Leser`)."""
+        sp = self.spiegel
+        if sp is not None and sp.lesen_an and self is sp.g:
+            with sp.leser:
+                super().zeichnen(*a, **kw)
+        else:
+            super().zeichnen(*a, **kw)
+
 
 class SpiegelGefecht(Mitschnitt, Gefecht):
-    pass
+    """Ein Gefecht, dem man wie im Testmodus etwas hinstellen kann."""
+    _waffe_geben = Testmodus._waffe_geben
+    klasse_geben = Testmodus.klasse_geben
+    fahrzeug_setzen = Testmodus.fahrzeug_setzen
+    _einsetzen = Testmodus._einsetzen
 
 
 class SpiegelTestmodus(Mitschnitt, Testmodus):
@@ -298,6 +337,7 @@ class Spiegel(gastprobe.Probe):
         self.name = name or "%s/%s" % (modus, karte)
         self.funde: dict = {}
         self.leser = Leser()
+        self.lesen_an = False
         self._stand: dict = {}
         self._meldungen = 0
         self.erwartet = collections.Counter()        # Klaenge, die der Gast hoeren muesste
@@ -374,7 +414,25 @@ class Spiegel(gastprobe.Probe):
 
     @staticmethod
     def _felder(ding) -> dict:
-        return {n: kurz(v) for n, v in ding.__dict__.items()}
+        d = {n: kurz(v) for n, v in ding.__dict__.items()}
+        if isinstance(ding, Buggy) and not ding.nur_bild:
+            # Was der Gastgeber beim Zeichnen vom Fahrer abliest, bekommt der
+            # Gast gemeldet: beides auf dieselbe Form bringen.
+            f = ding.fahrer
+            d["besetzt"] = f is not None
+            d["fahrer_nummer"] = f.nummer if f is not None else -1
+            if f is not None:
+                d["team"], d["skin"] = f.team, f.skin
+            d["besetzt_mit"] = len(ding.__dict__.get("_mitfahrer") or ())
+            d["anteil"] = ding.leben_anteil
+        if isinstance(ding, Gefecht) and ding.ist_gastgeber:
+            d["_gegner_rest"] = ding.gegner_rest
+            # Der Gast nimmt nur saubere Regeln an, so wie sie aus der Lobby kommen.
+            d["regelwerk"] = kurz(R.saeubern(dict(ding.regelwerk)))
+        if isinstance(ding, Gefecht):
+            # JE TEAM liest nur der Gastgeber (er stellt die Bots auf).
+            d["regelwerk"] = tuple(x for x in d.get("regelwerk", ()) if x[0] != "schlacht_seite")
+        return d
 
     def _stand_holen(self, s) -> dict:
         w = s.welt
@@ -422,7 +480,20 @@ class Spiegel(gastprobe.Probe):
                             continue
                         va = a[n] if n in a else kurz(getattr(type(ding_a), n, None))
                         vb = b[n] if n in b else kurz(getattr(type(ding_b), n, None))
-                        if not gleich(va, vb):
+                        if n not in a and not vb or n not in b and not va or va is None and vb == -1:
+                            continue            # nur auf einer Seite angelegt, und leer
+                        if n in ("magazin", "vorrat") and va and vb:
+                            # Der Gast behaelt die Zahlen abgelegter Waffen, zeigt sie aber nie.
+                            vb = tuple(x for x in vb if x[0] in dict(va))
+                        if art == "figur" and n in NUR_ICH and nr != self.g.meine_nummer:
+                            continue
+                        if n == "regelwerk":
+                            da, db = dict(va), dict(vb)
+                            for x in sorted(set(da) | set(db)):
+                                if not gleich(da.get(x), db.get(x)):
+                                    self.fund("stand", "regel %s" % x, "Gastgeber %r, Gast %r" % (da.get(x), db.get(x)))
+                            continue
+                        if not gleich(va, vb, SPIELRAUM.get(n, 0.11)):
                             self.fund("stand", "%s.%s" % (art, n), "%s %s: Gastgeber %r, Gast %r (gelesen %s, t=%s)"
                                       % (art, nr, va, vb, gelesen[n], uhr))
 
@@ -436,12 +507,9 @@ class Spiegel(gastprobe.Probe):
     def _bild_von(self, r):
         def bild(jetzt):
             r.zeichnen_an = r.bilder % self.ZEICHNEN_JEDE == 0
-            if r is self.gast and r.zeichnen_an and r.bilder % (self.ZEICHNEN_JEDE * 5) == 0 \
-                    and self.g.spiegel is not None:
-                with self.leser:
-                    r._echt_bild(jetzt)
-            else:
-                r._echt_bild(jetzt)
+            self.lesen_an = r is self.gast and r.zeichnen_an and r.bilder % (self.ZEICHNEN_JEDE * 5) == 0
+            r._echt_bild(jetzt)
+            self.lesen_an = False
         return bild
 
     # ---- Standbild ----------------------------------------------------------------
@@ -518,6 +586,7 @@ class Spiegel(gastprobe.Probe):
         held = s.welt.held
         ebenen = [(e, e.__dict__.get("_dekal_zaehler")) for e in s.welt.ebenen]
         del ebenen
+        wagen_alt = None
         try:
             for n in self.ZUFALLSLISTEN:
                 if n in s.welt.__dict__:
@@ -545,9 +614,13 @@ class Spiegel(gastprobe.Probe):
                     s.kamera.__dict__[n] = pygame.Vector2(v) if isinstance(v, pygame.Vector2) else v
                 from dustfront.anzeige import Anzeige
                 s.hud = Anzeige(s)
+                for n, v in g.hud.__dict__.items():
+                    if n not in ("g", "minikarte", "konsole"):
+                        s.hud.__dict__[n] = v
                 k = s.ich
                 k_alt = (pygame.Vector2(k.pos), pygame.Vector2(k.vorher), k.winkel, k.ziel)
                 k.ziel = pygame.Vector2(g.ich.ziel)
+                k.winkel = g.ich.winkel          # der eigene Blick geht ueber den Zeiger
             else:
                 # Der eigene Gast steht, wo ihn der Gastgeber meldet - die
                 # Vorhersage prueft ihr eigener Test (test_spiel, 303 ff.).
@@ -556,9 +629,17 @@ class Spiegel(gastprobe.Probe):
                 wk = self.w.kaempfer[s.meine_nummer]
                 k.pos.update(round(wk.pos.x, 1), round(wk.pos.y, 1))
                 k.vorher.update(k.pos)
-                k.winkel = wk.winkel
                 s.__dict__.pop("_vh_gezeigt", None)
-                s._seit_paket = 10.0
+                # Genau der Stand der letzten Meldung, nichts weitergerollt.
+                s.misch_roh = lambda alpha=0.0: 1.0
+                gw = s._gast_wagen()
+                ww = getattr(wk, "fahrzeug", None)
+                if gw is not None and ww is not None:
+                    wagen_alt = (gw, dict(gw.__dict__), pygame.Vector2(gw.pos), pygame.Vector2(gw.vorher))
+                    gw.vh_aktiv = False
+                    gw.pos.update(round(ww.pos.x, 1), round(ww.pos.y, 1))
+                    gw.vorher.update(gw.pos)
+                    gw.winkel = ww.winkel
             gastprobe._TEXTE.append(texte)
             try:
                 flaeche.fill(K.C_VOID)
@@ -569,6 +650,12 @@ class Spiegel(gastprobe.Probe):
             k.pos.update(k_alt[0])
             k.vorher.update(k_alt[1])
             k.winkel, k.ziel = k_alt[2], k_alt[3]
+            if wagen_alt is not None:
+                gw, felder, pos, vorher = wagen_alt
+                gw.__dict__.clear()
+                gw.__dict__.update(felder)
+                gw.pos.update(pos)
+                gw.vorher.update(vorher)
             s.__dict__.clear()
             s.__dict__.update(alt)
             for n, v in welt_alt.items():
@@ -604,7 +691,7 @@ class Spiegel(gastprobe.Probe):
         voll = pygame.mask.Mask((kachel, kachel), fill=True)
         for y in range(K.GAME_H // kachel):
             for x in range(K.GAME_W // kachel):
-                if maske.overlap_area(voll, (x * kachel, y * kachel)) >= 10:
+                if maske.overlap_area(voll, (x * kachel, y * kachel)) >= 16:
                     klein.set_at((x, y))
         return [pygame.Rect(r.x * kachel, r.y * kachel, r.w * kachel, r.h * kachel)
                 for r in klein.get_bounding_rects()]
