@@ -194,7 +194,10 @@ self.welt.neue = []
 ```
 
 Alles andere (Gegner, Beute, Geschosse, Granaten) zeichnet er aus den
-gemeldeten Punktlisten, ohne Wesen dafuer anzulegen (`_fremdes_zeichnen`).
+gemeldeten Punktlisten. Am Boden (Gegner, Beute, Geraete) geht das seit
+0.34.235 fuer die Dauer eines Bildes ueber `FremdesBild` (`_fremde_wesen`)
+durch dieselbe Zeichenfolge wie beim Gastgeber - vorher lag es immer ueber
+den Figuren.
 
 ---
 
@@ -2424,8 +2427,8 @@ hoert es.
 **Schritt 4 - Namen, Punkte, Bestenliste, Endtafel.** *Pruefbar:* Runde
 endet nach Zeit und nach Abschuessen.
 
-**Schritt 5 - Zeichnen beim Gast.** `_fremdes_zeichnen` fuer Beute,
-Gegner, Geschosse, Granaten. Zielhilfen und Ziellinie nicht vergessen -
+**Schritt 5 - Zeichnen beim Gast.** `_fremde_wesen` und `_fremde_luft` fuer
+Beute, Gegner, Geschosse, Granaten. Zielhilfen und Ziellinie nicht vergessen -
 `zeichnen()` muss **beide** rufen, und `_eigenes_zielen()` gehoert dazu
 (12.11). *Pruefbar:* der Gast sieht eine fliegende Granate, und seine
 Ziellinie folgt seiner Maus.
