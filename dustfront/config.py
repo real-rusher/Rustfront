@@ -933,10 +933,8 @@ KLANG_NAMEN = (
     "absturz",              # ein Fahrzeug schlaegt nach dem Sturz auf
     "werfer_explosion",     # der Werfer geht hoch (seit 0.34.120)
     "atomschlag",           # der Atomschlag (seit 0.34.228)
-    "atom_bomber",          # ein Stueck Triebwerk seines Bombers (seit 0.34.231)
-    "atom_ab",              # die Bombe klinkt aus
-    "atom_schirm",          # ihr Bremsschirm reisst auf
-    "atom_fall",            # sie kommt am Schirm herunter
+    "atom_flug",            # das Flugzeug kommt, man sieht es nie (seit 0.34.234)
+    "atom_fall",            # die Bombe faellt (seit 0.34.231)
     "werfer_start",         # eine Rakete des Werfers startet (seit 0.34.143)
     "werfer_anflug",        # sie heult herunter, kurz vor dem Einschlag
     "einschlag",            # Rakete oder Bombe schlaegt ein
@@ -8023,20 +8021,23 @@ ATOMSCHLAG = dict(vorlauf=12.0, radius=700.0, rand=1000.0, schaden=2500.0, fahrz
                   blitz=1.1, nach=2.0,
                   zaehlen_ab=9, gesperrt=("ueberfall",))
 
-# Der Bomber, der die Atombombe bringt (seit 0.34.231, atombomber.py;
-# gewuenscht: "wo man wirklich so eine richtig fette Atombombe fallen sieht").
-#   hoehe: so hoch (Bildpixel ueber seinem Schatten) fliegt er, von dort faellt
-#   die Bombe; tempo: px/s ueber Grund. Er wirft `fall` s vor der Explosion ab.
-#   frei: so lange faellt sie, bevor der Schirm aufgeht (`schirm_auf` s, bis er
-#   voll ist); zieht: Zeitmass, in dem sie den Schwung des Bombers verliert
-#   (so weit vor dem Ziel wirft er ab: tempo * zieht). schwere: px/s^2 im
-#   freien Fall. pendel: Ausschlag (px) und Zeit (s) einer Schwingung unter dem
-#   Schirm. zu_sehen: bis so weit vor und hinter dem Ziel gibt es ihn (Bild und
-#   Klang). brumm_takt / brumm_laut: alle so viele s ein Stueck Triebwerk an
-#   seinem Ort, so laut. spur: so lang (px) werden die Kondensstreifen.
-ATOMBOMBER = dict(hoehe=165.0, tempo=330.0, fall=5.0, frei=0.75, schirm_auf=0.45, zieht=0.8,
-                  schwere=95.0, pendel=(3.5, 1.7), zu_sehen=1900.0,
-                  brumm_takt=0.45, brumm_laut=1.0, spur=900.0)
+# Die fallende Atombombe (seit 0.34.234, atombombe.py; gewuenscht: "das
+# flugzeug soll man nicht sehen ... nur eine NEUE HOCHWERTIGE bombe ... schnell
+# runter fallen ... der abwurf soll erst kurz vor ende des countdowns").
+#   fall: so viele s vor der Explosion faellt sie; hoehe: von so weit oben
+#   (Bildpixel ueber ihrem Schatten, also ausserhalb des Bildes); anfangs: so
+#   schnell (px/s) ist sie dabei schon, der Rest ist Beschleunigung. schwung: so
+#   weit (px) neben dem Ziel faellt sie los. radius: halbe Dicke des Rumpfs am
+#   Boden (px), nah: so viel groesser ist sie ganz oben, naeher am Auge.
+#   neigung: Grad gegen die Senkrechte beim Abwurf und beim Aufschlag; dreht:
+#   Umdrehungen um ihre Achse im Fall; blick: so viele Grad von oben sieht man
+#   sie an; bilder: so viele Bilder hat der Fall; streifen: Laenge (px) der
+#   Luftstreifen am Leitwerk.
+#   hoeren: so viele s vor dem Abwurf hoert man das Flugzeug kommen (man sieht
+#   es nie); flug_laut / fall_laut: Lautstaerken. Ueber 1: weiter zu hoeren.
+ATOMBOMBE = dict(fall=1.6, hoehe=640.0, anfangs=210.0, schwung=95.0, radius=21.0, nah=1.7,
+                 neigung=(52.0, 9.0), dreht=0.42, blick=30.0, bilder=28, streifen=80.0,
+                 hoeren=2.6, flug_laut=1.7, fall_laut=1.4)
 
 # Die Warnung am Boden (seit 0.34.231, schlaege.py; gemeldet: "dieses Rote ...
 # zu simpel, zu low quality"). Statt einer roten Flaeche: ein Muster aus
@@ -8062,15 +8063,17 @@ ATOMWARNUNG = dict(zeichen_abstand=78.0, welle=(260.0, 0.35, 1.6), strahl=(0.18,
 #   `dauer`; fuss_steht/fuss_legt: der Staub am Boden legt sich frueher.
 #   ballen: wie viele Rauchballen je Teil (jeder aus Dutzenden Teilchen),
 #   koerner/asche: einzelne Teilchen dazu, nester: glimmende Stellen am Boden. grollt: so lange bebt es nach.
+#   fuss_hoehe / fuss_walze: so hoch (px) stehen die Huegel aus Staub, so dick
+#   ist die Walze an ihrem Rand; fuss_dreht: wie schnell sie sich ueberschlaegt;
+#   fuss_dunkel: Deckkraft des Schattens darunter, hoechstens (seit 0.34.234).
 #   schauen: so lange darf das Bild weiter hinaus (`zoom`, bis `zoom_weite` px
 #   vom Einschlag), damit man den Pilz auch von ausserhalb des Kreises sieht.
 ATOMPILZ = dict(je_radius=700.0, hoehe=318.0, ring=122.0, dick=92.0, stiel=56.0, kragen=74.0, fuss=300.0, flach=0.46,
                 steigt=2.1, waelzt=0.95, zieht=0.34, rollt=1.5, gluht=6.5, steht=11.0, dauer=17.0,
-                fuss_steht=4.0, fuss_legt=5.5, wind=(1.2, 2.6),
-                ballen=dict(kappe=520, kuppel=250, stiel=360, fuss=520), koerner=900, asche=420, nester=170,
+                fuss_steht=4.0, fuss_legt=5.5, fuss_hoehe=62.0, fuss_walze=27.0, fuss_dreht=1.5, fuss_dunkel=150,
+                wind=(1.2, 2.6),
+                ballen=dict(kappe=520, kuppel=250, stiel=360, fuss=580), koerner=900, asche=420, nester=170,
                 grollt=4.5, schauen=8.0, zoom=2.0, zoom_weite=1500.0,
-                # So lange gluehen die Risse im Kratergrund nach (s, seit 0.34.231).
-                risse=15.0,
                 # So weit (px) rueckt das Bild dabei zum Pilz hin, in der Hoehe zu seiner Kappe:
                 # genau so viel, dass man noch alles sieht, was man ohne Zoom auch saehe.
                 rueckt=(300.0, 180.0), rueckt_tempo=3.0)

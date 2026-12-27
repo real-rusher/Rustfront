@@ -542,82 +542,53 @@ def _atomschlag_ton(seed=0):
     )
 
 
-@platzhalter_klang("atom_bomber")
-def _atom_bomber_ton(seed=0):
-    """Ein Stueck Triebwerk des Atombombers (seit 0.34.231): schwerer und
-    tiefer als der Napalm-Bomber. Vier Turbinen, jede um ein paar Hertz
-    verstimmt - darum schwebt der Ton -, darunter ein Grollen, das man mehr
-    spuert, und das Fauchen der Strahlen. Alle `brumm_takt` s eines an seinem
-    Ort; ueberlappend ergeben sie den Ueberflug."""
-    dauer = 1.5
+@platzhalter_klang("atom_flug")
+def _atom_flug_ton(seed=0):
+    """Das Flugzeug, das die Atombombe bringt (seit 0.34.234): man sieht es nie,
+    man hoert es nur kommen. Vier schwere Sternmotoren hoch oben, jeder um ein
+    paar Hertz verstimmt - darum schwebt der Ton -, darunter das Grollen, das
+    man mehr spuert. Es schwillt bis zum Abwurf an, ist beim Fall ueber einem,
+    und der Ton sinkt, waehrend es abzieht. So lang wie K.ATOMBOMBE `hoeren` und
+    `fall` zusammen, dazu ein Ausklang unter der Explosion."""
+    B = K.ATOMBOMBE
+    da = float(B["hoeren"]) + 0.5 * float(B["fall"])          # dann ist es ueber einem
+    dauer = float(B["hoeren"]) + float(B["fall"]) + 0.8
     n = int(RATE * dauer)
     sin = math.sin
     tp = 2 * math.pi
-    huelle = [math.sin(math.pi * i / n) ** 2 for i in range(n)]
+    phasen = [0.0, 1.3, 2.9, 4.4]
+    grund = (61.0, 62.3, 63.9, 65.2)
+    grollen = _rauschen(dauer, 1.4, 150, 110, 0.0, seed + 411)
+    luft = _rauschen(dauer, 0.40, 900, 700, 0.0, seed + 412)
     ton = [0.0] * n
-    for f, phase0, laut in ((212.0, 0.0, 0.05), (215.5, 1.1, 0.05), (219.0, 2.3, 0.045), (222.5, 0.7, 0.045),
-                            (424.0, 0.4, 0.018), (438.0, 1.9, 0.014)):
-        w = tp * f / RATE
-        for i in range(n):
-            ton[i] += sin(w * i + phase0) * laut
-    grollen = _rauschen(dauer, 0.95, 120, 110, 0.0, seed + 411)
-    fauchen = _rauschen(dauer, 0.32, 1300, 1200, 0.0, seed + 412)
-    zischen = _rauschen(dauer, 0.10, 6000, 6000, 0.0, seed + 413, hp=True)
     for i in range(n):
         s = i / RATE
-        wogt = 0.85 + 0.15 * sin(tp * 0.9 * s + 0.4)
-        grollen[i] *= huelle[i] * wogt
-        fauchen[i] *= huelle[i]
-        zischen[i] *= huelle[i]
-        ton[i] *= huelle[i] * (0.8 + 0.2 * sin(tp * 2.7 * s))
-    return _mischen(ton, grollen, fauchen, zischen)
-
-
-@platzhalter_klang("atom_ab")
-def _atom_ab_ton(seed=0):
-    """Die Atombombe klinkt aus (seit 0.34.231): die Schlossbuegel schlagen
-    auf, Hydraulik zischt, die Last ist weg - ein tiefer Schlag im Rumpf."""
-    return _mischen(
-        _schlag(360, 210, 0.07, 0.55, 3.2),
-        [0.0] * int(RATE * 0.045) + _schlag(520, 300, 0.05, 0.4, 3.6),
-        _rauschen(0.5, 0.28, 5200, 2600, 1.6, seed + 421, hp=True),
-        [0.0] * int(RATE * 0.03) + _schlag(70, 40, 0.5, 0.9, 2.0),
-        [0.0] * int(RATE * 0.03) + _rauschen(0.6, 0.35, 420, 160, 1.6, seed + 422),
-    )
-
-
-@platzhalter_klang("atom_schirm")
-def _atom_schirm_ton(seed=0):
-    """Der Bremsschirm reisst auf (seit 0.34.231): ein anschwellendes Rauschen,
-    dann der Knall des Tuchs, das sich fuellt, und ein Flattern, das ausklingt."""
-    zug = _rauschen(0.32, 0.6, 600, 3600, 0.0, seed + 431)
-    n = len(zug)
-    for i in range(n):
-        zug[i] *= (i / n) ** 1.8
-    flattern = _rauschen(1.4, 0.45, 900, 500, 1.4, seed + 432)
-    tp = 2 * math.pi
-    for i in range(len(flattern)):
-        s = i / RATE
-        flattern[i] *= 0.55 + 0.45 * math.sin(tp * (14.0 - 5.0 * s) * s)
-    knall = int(RATE * 0.3)
-    return _mischen(
-        zug,
-        [0.0] * knall + _schlag(110, 55, 0.35, 1.0, 2.4),
-        [0.0] * knall + _rauschen(0.12, 0.8, 9000, 2500, 2.2, seed + 433),
-        [0.0] * knall + flattern,
-    )
+        weg = (s - da) / 1.5
+        # Laut, wenn es nah ist; der Anfang kommt aus der Stille.
+        nah = min(1.0, s / 0.7) * min(1.0, (dauer - s) / 0.8) / (1.0 + 0.55 * weg * weg)
+        # Beim Vorbeiflug sinkt der Ton.
+        zug = 1.0 - 0.075 * weg / math.sqrt(1.0 + weg * weg)
+        summe = 0.0
+        for k in range(4):
+            phasen[k] += tp * grund[k] * zug / RATE
+            p = phasen[k]
+            summe += sin(p) + 0.75 * sin(2.0 * p + k) + 0.5 * sin(3.0 * p) + 0.3 * sin(5.0 * p + 2 * k)
+        ton[i] = summe * 0.095 * nah
+        grollen[i] *= nah * (0.8 + 0.2 * sin(tp * 1.4 * s))
+        luft[i] *= nah
+    return _mischen(ton, grollen, luft)
 
 
 @platzhalter_klang("atom_fall")
 def _atom_fall_ton(seed=0):
-    """Die Bombe kommt herunter (seit 0.34.231, so lang wie K.ATOMBOMBER
-    `fall`): Wind an der Huelle, das Tuch, das im Luftstrom schlaegt, und
-    darunter ein tiefer Ton, der langsam faellt und lauter wird - bis zum
-    Augenblick des Blitzes, dann reisst alles ab."""
-    dauer = float(K.ATOMBOMBER["fall"])
+    """Die Bombe faellt (seit 0.34.231, neu 0.34.234: ohne Schirm, so lang wie
+    K.ATOMBOMBE `fall`): das Pfeifen, das tiefer wird, der Wind im Kasten des
+    Leitwerks und ein Tosen, das bis zum Aufschlag anschwillt - dann reisst
+    alles ab, und der Blitz ist da."""
+    dauer = float(K.ATOMBOMBE["fall"])
     n = int(RATE * dauer)
-    wind = _rauschen(dauer, 0.55, 700, 1600, 0.0, seed + 441)
-    tuch = _rauschen(dauer, 0.35, 380, 520, 0.0, seed + 442)
+    wind = _rauschen(dauer, 0.75, 900, 3400, 0.0, seed + 441)
+    tosen = _rauschen(dauer, 0.9, 200, 420, 0.0, seed + 442)
     tp = 2 * math.pi
     sin = math.sin
     ton = [0.0] * n
@@ -625,14 +596,12 @@ def _atom_fall_ton(seed=0):
     for i in range(n):
         p = i / n
         s = i / RATE
-        auf = min(1.0, s / 0.25)
-        lauter = auf * (0.35 + 0.65 * p ** 1.6)
-        wind[i] *= lauter * (0.85 + 0.15 * sin(tp * 0.6 * s))
-        tuch[i] *= lauter * (0.5 + 0.5 * sin(tp * 7.5 * s + 0.8 * sin(tp * 1.1 * s))) * (s > 0.75)
-        f = 62.0 - 18.0 * p
-        phase += tp * f / RATE
-        ton[i] = (sin(phase) + 0.3 * sin(2 * phase)) * 0.16 * lauter * p
-    return _mischen(wind, tuch, ton)
+        lauter = min(1.0, s / 0.12) * (0.18 + 0.82 * p ** 1.8)
+        wind[i] *= lauter * (0.75 + 0.25 * sin(tp * 23.0 * s))
+        tosen[i] *= lauter * p
+        phase += tp * (1650.0 - 950.0 * p ** 1.3 + 14.0 * sin(tp * 9.0 * s)) / RATE
+        ton[i] = (sin(phase) + 0.35 * sin(2.0 * phase) + 0.2 * sin(0.5 * phase)) * 0.20 * lauter
+    return _mischen(wind, tosen, ton)
 
 
 @platzhalter_klang("werfer_start")

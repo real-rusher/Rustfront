@@ -1451,9 +1451,9 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                    "buggy_motor", "krad_motor", "lkw_motor", "rotor",
                    # Napalm-Angriff (seit 0.34.101): das Flugzeug und die Einschlaege.
                    "jet", "napalm",
-                   # Der Bomber des Atomschlags (seit 0.34.231): nur der Gastgeber
-                   # rechnet, wann er wo ist und wann die Bombe faellt.
-                   "atom_bomber", "atom_ab", "atom_schirm", "atom_fall",
+                   # Das Flugzeug des Atomschlags und die Bombe im Fall (seit
+                   # 0.34.231, neu 0.34.234): nur der Gastgeber spielt sie aus.
+                   "atom_flug", "atom_fall",
                    # AUTOBALL (seit 0.34.232, autoball.py)
                    "autoball_stoss", "autoball_tor", "autoball_boost", "autoball_pfiff")
 
