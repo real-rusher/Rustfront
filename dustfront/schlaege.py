@@ -23,8 +23,9 @@ bots._gefahren_sammeln). Dann:
 * der Atompilz steigt auf (seit 0.34.228, atompilz.py), verbrannte Erde und
   ein Krater bleiben.
 
-Seit 0.34.231 bringt ein Bomber die Bombe (atombomber.py): man sieht sie am
-Schirm herunterkommen. Die Warnung am Boden ist keine rote Flaeche mehr,
+Seit 0.34.234 sieht man die Bombe fallen (atombombe.py): kurz vor dem Ende der
+Rueckzaehlung hoert man ein Flugzeug, dann stuerzt sie herunter und schlaegt mit
+der Null auf. Die Warnung am Boden ist seit 0.34.231 keine rote Flaeche mehr,
 sondern ein Feld aus Warnzeichen mit Wellen und einem umlaufenden Strahl; wer
 darin steht, sieht den Bildrand gluehen. Und fliegende Helis stuerzen ab.
 
@@ -41,7 +42,7 @@ import math
 
 import pygame
 
-from . import atombomber
+from . import atombombe
 from . import atompilz
 from . import config as K
 
@@ -99,7 +100,7 @@ def rufen(g, k, was: str, punkt) -> None:
         g.welt.klang("aufheben", 0.6, pygame.Vector2(punkt), 0)
     elif was == "atomschlag":
         g.atomschlaege.append(Atomschlag(punkt, k.team, von=k))
-        # Seit 0.34.231 kein Propellerton mehr: den Bomber hoert man, wenn er kommt.
+        # Kein Propellerton beim Kauf: das Flugzeug hoert man erst, wenn es kommt.
         g.welt.klang("erfasst", 0.8, pygame.Vector2(punkt), 0)
         g.ansagen("ATOMSCHLAG IN %d SEKUNDEN - RAUS AUS DEM ROTEN KREIS!" % int(K.ATOMSCHLAG["vorlauf"]),
                   3.0)
@@ -145,7 +146,7 @@ def schritt(g, dt: float) -> None:
         vorher = a.rest
         alt = a.alter
         a.alter += dt
-        _bomber_klaenge(g, a, alt)
+        _klaenge(g, a, alt)
         if not a.gezuendet:
             # Die Rueckzaehlung fuer alle, in ganzen Sekunden. Der Text erst ab
             # `zaehlen_ab`: sonst verdraengte er nach einer Sekunde die Ansage,
@@ -161,25 +162,15 @@ def schritt(g, dt: float) -> None:
             g.atomschlaege.remove(a)
 
 
-def _bomber_klaenge(g, a, alt: float) -> None:
-    """Was man vom Bomber hoert (seit 0.34.231): Stueck fuer Stueck sein
-    Triebwerk dort, wo er gerade ist, das Ausklinken, den Schirm, und wie die
-    Bombe herunterkommt. Beim Gastgeber; die Gaeste bekommen es gemeldet
+def _klaenge(g, a, alt: float) -> None:
+    """Was man vor dem Einschlag hoert (seit 0.34.234): erst kommt das Flugzeug,
+    dann faellt die Bombe. Beim Gastgeber; die Gaeste bekommen es gemeldet
     (Gefecht.NETZKLAENGE)."""
-    B = K.ATOMBOMBER
-    w = g.welt
-    b = atombomber.bomber(a, a.alter)
-    if b is not None and int(alt / B["brumm_takt"]) != int(a.alter / B["brumm_takt"]):
-        w.klang("atom_bomber", B["brumm_laut"], pygame.Vector2(b[0], b[1]), 0)
-    ab = atombomber.abwurf()
-    if alt < ab <= a.alter:
-        if b is not None:
-            w.klang("atom_ab", 0.9, pygame.Vector2(b[0], b[1]), 0)
-        w.klang("atom_fall", 1.0, pygame.Vector2(a.pos), 0)
-    if alt < ab + B["frei"] <= a.alter:
-        f = atombomber.bombe(a, a.alter)
-        if f is not None:
-            w.klang("atom_schirm", 0.9, pygame.Vector2(f[0], f[1]), 0)
+    B = K.ATOMBOMBE
+    ab = atombombe.abwurf()
+    for wann, name, laut in ((ab - B["hoeren"], "atom_flug", B["flug_laut"]), (ab, "atom_fall", B["fall_laut"])):
+        if alt < wann <= a.alter:
+            g.welt.klang(name, laut, pygame.Vector2(a.pos), 0)
 
 
 def zuenden(g, a) -> None:
@@ -281,7 +272,7 @@ def uebernehmen(g, eintraege) -> None:
             a.alter = alter
             a.gezuendet = alter >= K.ATOMSCHLAG["vorlauf"]
             # Zwischen zwei Meldungen laeuft die Zeit weiter (_alter): sonst
-            # ruckelten Bomber und Bombe im Takt des Netzes.
+            # ruckelte die Bombe im Takt des Netzes.
             a.empfangen = g._zeit_jetzt() if hasattr(g, "_zeit_jetzt") else None
             schlaege.append(a)
     g.heilfelder = felder
@@ -492,7 +483,7 @@ def _warnung_zeichnen(ziel, a, m, alter: float) -> None:
 
 def zeichnen(g, ziel) -> None:
     """Am Boden: gruen das Heilfeld, die Warnung des Atomschlags; darueber
-    Bomber und Bombe (seit 0.34.231)."""
+    die fallende Bombe (atombombe.py)."""
     felder = getattr(g, "heilfelder", ())
     schlaege = getattr(g, "atomschlaege", ())
     if not felder and not schlaege:
@@ -531,14 +522,15 @@ def zeichnen(g, ziel) -> None:
             continue
         # Die Bilder des Pilzes schon jetzt malen, je Bild ein wenig: sonst
         # stockte das Spiel genau im Augenblick der Explosion.
-        atompilz.vorbauen()
-        atombomber.vorbauen()
+        # Der Pilz zuerst, er ist schnell fertig; danach die Bombe.
+        if atompilz.vorbauen():
+            atombombe.vorbauen()
         alter = _alter(g, a)
         m = (int(a.pos.x - ecke.x), int(a.pos.y - ecke.y))
         _warnung_zeichnen(ziel, a, m, alter)
     for a in schlaege:
         if not a.gezuendet:
-            atombomber.zeichnen(ziel, a, _alter(g, a), ecke, zeit)
+            atombombe.zeichnen(ziel, a, _alter(g, a), ecke)
 
 
 def _rand_glut(groesse) -> pygame.Surface:

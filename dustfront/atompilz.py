@@ -50,6 +50,10 @@ _RAUCH = ((22, 16, 17), (37, 28, 27), (57, 43, 39), (82, 63, 55), (110, 86, 73),
           (168, 138, 115), (197, 166, 139), (226, 198, 168))
 _STAUB = ((74, 55, 38), (92, 70, 48), (110, 85, 59), (128, 100, 70), (146, 116, 82), (163, 131, 95),
           (180, 147, 108), (197, 164, 123), (214, 183, 141))
+# Der Staub am Fuss: wie _STAUB, aber mit tieferen Schatten (seit 0.34.234) -
+# _STAUB selbst faerbt den Kraterrand und bleibt, wie es ist.
+_FUSS = ((44, 32, 24), (63, 46, 33), (84, 63, 44), (106, 81, 57), (129, 102, 73), (153, 124, 92),
+         (177, 146, 110), (200, 168, 129), (222, 193, 152))
 # Glut von fast erloschen bis weiss.
 _GLUT = ((74, 22, 14), (128, 36, 16), (184, 60, 18), (228, 96, 26), (250, 146, 46), (255, 196, 88),
          (255, 230, 150), (255, 248, 214))
@@ -117,11 +121,20 @@ def _ballen(groesse: int, variante: int, licht: int, hitze: int, zerfall: int, s
     radius = _GROESSEN[groesse]
     m = radius + 5
     s = pygame.Surface((2 * m, 2 * m), pygame.SRCALPHA)
-    toene = _STAUB if staub else _RAUCH
+    toene = _FUSS if staub else _RAUCH
     weg = zerfall / float(ZERFALL)
     fuell = s.fill
     for x, y, k, hell, z in _gestalt(radius, variante):
-        if z < weg:
+        if staub:
+            # Der Staub am Fuss (seit 0.34.234): der Ballen schmilzt vom Rand
+            # her und bleibt dabei eine Kugel. Fiel er ueberall zugleich
+            # auseinander, lag ueber dem Boden ein flaches Sieb, durch das alles
+            # flimmerte, was sich darunter bewegte. Unten ist er dunkler: dort
+            # liegt er im eigenen Schatten.
+            if 0.86 * math.hypot(x, y) / radius + 0.22 * z > 1.08 - 0.94 * weg:
+                continue
+            hell = hell * 1.15 - 0.34 * max(0.0, (y + 0.35 * x) / radius) ** 1.5
+        elif z < weg:
             continue
         stufe = max(0, min(LICHTSTUFEN - 1, int(licht + hell * 5.2 - 0.6)))
         farbe = toene[stufe]
@@ -177,207 +190,80 @@ def vorbauen(sekunden: float = 0.004) -> bool:
 
 _BODEN: dict = {}
 _BODEN_BAU: dict = {}                    # Radius -> Bau, der gerade laeuft (vorbauen)
-_RISSE: dict = {}
-
-# Erde im Krater, vom Schatten ins Licht, und Glas am Grund (geschmolzener Sand).
-_KRATER_ERDE = ((13, 10, 9), (22, 17, 14), (33, 26, 21), (46, 36, 28), (61, 48, 37), (78, 62, 47),
-                (97, 78, 59), (118, 96, 73), (142, 117, 90))
-_KRATER_GLAS = ((11, 12, 11), (17, 19, 17), (24, 27, 23), (32, 36, 30), (42, 47, 38), (54, 60, 48),
-                (76, 82, 66), (132, 140, 118))
-_BAYER = ((0, 8, 2, 10), (12, 4, 14, 6), (3, 11, 1, 9), (15, 7, 13, 5))
-
-
-def _rauschfeld(r, groesse: int):
-    """Wertrauschen: ein Gitter aus Zufallszahlen, weich dazwischen - ruhige
-    Flecken statt Pixelrauschen."""
-    werte = [[r.random() for _ in range(groesse)] for _ in range(groesse)]
-
-    def wert(x: float, y: float) -> float:
-        x0, y0 = int(math.floor(x)), int(math.floor(y))
-        fx, fy = x - x0, y - y0
-        fx, fy = fx * fx * (3.0 - 2.0 * fx), fy * fy * (3.0 - 2.0 * fy)
-        x0, y0 = x0 % groesse, y0 % groesse
-        x1, y1 = (x0 + 1) % groesse, (y0 + 1) % groesse
-        a = werte[y0][x0] + (werte[y0][x1] - werte[y0][x0]) * fx
-        b = werte[y1][x0] + (werte[y1][x1] - werte[y1][x0]) * fx
-        return a + (b - a) * fy
-    return wert
-
-
-def _risse(radius: int) -> list:
-    """Die Risse im Kratergrund: Linien von nahe der Mitte nach aussen, mit
-    Abzweigen (in Bodenpixeln ab der Mitte). Der Boden malt sie dunkel, der
-    Pilz laesst sie eine Weile gluehen (_boden_malen)."""
-    raus = _RISSE.get(radius)
-    if raus is not None:
-        return raus
-    n = max(40, radius // 2)
-    kr = n * 0.24
-    r = random.Random(5151)
-    raus = []
-    for i in range(7):
-        w = 2 * math.pi * i / 7 + r.uniform(-0.3, 0.3)
-        d = kr * r.uniform(0.04, 0.1)
-        ende = kr * r.uniform(0.3, 0.6)
-        punkte = [(math.cos(w) * d, math.sin(w) * d)]
-        while d < ende:
-            d += r.uniform(3.0, 5.0)
-            w += r.uniform(-0.12, 0.12)
-            punkte.append((math.cos(w) * d, math.sin(w) * d))
-            if r.random() < 0.08 and d < ende * 0.8:
-                ast_w, ast_d = w + r.choice((-1, 1)) * r.uniform(0.4, 0.8), d
-                ast = [punkte[-1]]
-                for _ in range(r.randint(2, 4)):
-                    ast_d += r.uniform(3.0, 5.0)
-                    ast_w += r.uniform(-0.2, 0.2)
-                    ast.append((math.cos(ast_w) * ast_d, math.sin(ast_w) * ast_d))
-                raus.append(ast)
-        raus.append(punkte)
-    _RISSE[radius] = raus
-    return raus
 
 
 def _boden_bauen(radius: int):
-    """Baut den Boden, der nach dem Atomschlag bleibt, in kleinen Stuecken
-    (ein Erzeuger: vorbauen ruft ihn je Bild ein wenig weiter).
+    """Der verbrannte Boden: in der Mitte eine aufgeworfene Mulde, darum
+    schwarze Erde, nach aussen Streifen, die vom Einschlag weg zeigen. Klein
+    gemalt und hart vergroessert - so passen die Pixel zum Boden des Spiels.
 
-    Seit 0.34.231 neu (gemeldet: "Dieser Fleck, der noch bleibt, soll besser
-    aussehen"). Vorher eine schwarze Scheibe aus Pixelrauschen mit einem
-    hellen, krisseligen Ring. Jetzt:
-
-    * ein Krater mit Hoehe: eine Mulde, ein aufgeworfener Wall, ausgeworfene
-      Erde dahinter - jeder Punkt aus seiner Neigung und dem Licht von oben
-      links schattiert, im geordneten Raster (kein Rauschen),
-    * am Grund geschmolzener Sand als dunkelgruenes Glas, Risse darin,
-    * Brocken und Schollen auf dem Wall,
-    * darum verbrannte Erde: Russ in ruhigen Flecken, nach aussen weich
-      auslaufend, mit Strahlen, die vom Krater weg zeigen."""
+    Seit 0.34.234 wieder Punkt fuer Punkt der Boden von 0.34.228 bis 0.34.230
+    (gewuenscht: "wieder so wie in der version davor"); der schattierte Krater
+    aus 0.34.231 ist weg. Geblieben ist nur, dass er in kleinen Stuecken
+    entsteht (ein Erzeuger, vorbauen ruft ihn je Bild ein wenig weiter)."""
     n = max(40, radius // 2)
     r = random.Random(4711)
     k = pygame.Surface((2 * n, 2 * n), pygame.SRCALPHA)
-    flecken = _rauschfeld(r, 16)
-    rand_rauschen = _rauschfeld(r, 32)
-    # 1. Verbrannte Erde: grob gerechnet, weich vergroessert.
-    q = max(40, n // 2)
+    # Strahlen: verwehte Asche.
+    for lauf in range(230):
+        if lauf % 6 == 5:
+            yield
+        w = r.uniform(0, 2 * math.pi)
+        a, b = r.uniform(0.25, 0.6) * n, r.uniform(0.62, 0.99) * n
+        c, d = math.cos(w), math.sin(w)
+        ton = r.choice(((22, 16, 14), (34, 25, 20), (48, 35, 27)))
+        for i in range(int(a), int(b)):
+            if r.random() < 1.05 - (i - a) / max(1.0, b - a):
+                q = r.uniform(-1.4, 1.4)
+                k.fill(ton + (r.randint(70, 150),), (int(n + c * i - d * q), int(n + d * i + c * q), 1, 1))
+    # Verbrannte Erde: erst eine weiche Decke mit unruhigem Rand (winzig
+    # gemalt, weich vergroessert) ...
+    q = 44
     decke = pygame.Surface((2 * q, 2 * q), pygame.SRCALPHA)
+    phasen = [(r.uniform(0, 6), r.uniform(0.02, 0.09), z) for z in (2, 3, 5, 7, 11, 17)]
     for iy in range(2 * q):
         for ix in range(2 * q):
-            dx, dy = (ix + 0.5 - q) / q, (iy + 0.5 - q) / q
-            d = math.hypot(dx, dy)
-            if d >= 1.0:
-                continue
+            dx, dy = ix + 0.5 - q, iy + 0.5 - q
             w = math.atan2(dy, dx)
-            kante = 0.74 + 0.13 * rand_rauschen(w * 5.1 + 7.0, 3.0) + 0.08 * flecken(dx * 4 + 3, dy * 4 + 3)
-            if d >= kante:
-                continue
-            u = max(0.0, (d - 0.22) / max(0.05, kante - 0.22))
-            deck = 236.0 * (1.0 - u ** 1.5) * (0.80 + 0.20 * flecken(dx * 9.0, dy * 9.0))
-            farbe = _misch((13, 10, 9), (34, 26, 20), u ** 1.3)
-            decke.set_at((ix, iy), farbe + (int(max(0.0, min(255.0, deck))),))
-        if iy % 6 == 5:
+            d = math.hypot(dx, dy) / q / (0.8 + sum(h * math.sin(z * w + p) for p, h, z in phasen))
+            deck = 218 * max(0.0, 1.0 - d ** 2.2) * r.uniform(0.78, 1.0)
+            decke.set_at((ix, iy), (24, 18, 15, int(deck)))
+        if iy % 8 == 7:
             yield
     k.blit(pygame.transform.smoothscale(decke, (2 * n, 2 * n)), (0, 0))
-    yield
-    kr = n * 0.24                                         # Radius des Kraters
-    # 2. Strahlen: Russ und ausgeworfener Staub, vom Krater weg.
-    for i in range(170):
-        w = r.uniform(0, 2 * math.pi)
-        a, b = kr * r.uniform(1.15, 1.5), n * r.uniform(0.45, 0.97)
-        c, d = math.cos(w), math.sin(w)
-        hell = r.random() < 0.22
-        ton = (96, 78, 58) if hell else r.choice(((18, 14, 12), (28, 21, 17), (40, 30, 24)))
-        dick = r.choice((1, 1, 2))
-        for j in range(int(a), int(b), 2):
-            f = (j - a) / max(1.0, b - a)
-            deck = (90 if hell else 120) * (1.0 - f) ** 1.2
-            if deck < 8:
-                break
-            q_ = r.uniform(-0.8, 0.8) * (1.0 + 1.5 * f)
-            k.fill(ton + (int(deck),), (int(n + c * j - d * q_), int(n + d * j + c * q_), dick, 1))
-        if i % 20 == 19:
+    # ... darauf Koerner, dunkel und hell.
+    for lauf in range(int(n * n * 0.16)):
+        if lauf % 800 == 799:
             yield
-    # 3. Ein ruhiges Korn in der verbrannten Erde.
-    for i in range(int(n * n * 0.035)):
-        d = r.random() ** 0.7 * n * 0.86
+        d = r.random() ** 0.6 * n * 0.86
         w = r.uniform(0, 2 * math.pi)
-        if d < kr * 1.2:
-            continue
-        ton = r.choice(((14, 11, 10), (30, 23, 19), (64, 50, 38)))
-        k.fill(ton + (int(70 * (1.0 - (d / n) ** 2)),), (int(n + math.cos(w) * d), int(n + math.sin(w) * d), 1, 1))
-    yield
-    # 4. Der Krater, Punkt fuer Punkt.
+        ton = r.choice(((16, 12, 11), (24, 18, 15), (52, 40, 32), (12, 9, 8), (84, 66, 50)))
+        k.fill(ton + (int(190 * (1.0 - (d / n) ** 2)),),
+               (int(n + math.cos(w) * d), int(n + math.sin(w) * d), r.choice((1, 1, 2)), 1))
+    # Die Mulde: der Wall hell auf der Lichtseite, das Loch dunkel mit Glas darin.
+    mulde = n * 0.21
     p1, p2, p3 = r.uniform(0, 6), r.uniform(0, 6), r.uniform(0, 6)
-    tief, wall, wall_breite, auswurf = 0.32, 0.13, 0.17, 0.06
-    lx, ly, lz = _LICHT
-    lang = math.sqrt(lx * lx + ly * ly + lz * lz)
-    lx, ly, lz = lx / lang, ly / lang, lz / lang
-    weit = int(kr * 1.6) + 2
-    for py in range(-weit, weit):
-        for px in range(-weit, weit):
-            dx, dy = px + 0.5, py + 0.5
-            d = math.hypot(dx, dy)
-            w = math.atan2(dy, dx)
-            kr_w = kr * (1.0 + 0.07 * math.sin(3 * w + p1) + 0.045 * math.sin(5 * w + p2)
-                         + 0.03 * math.sin(11 * w + p3))
-            rho = d / kr_w
-            if rho > 1.55:
-                continue
-            # Hoehe (in Krater-Radien) und ihre Neigung nach aussen.
-            g = 0.0
-            if rho < 1.0:
-                g += 2.0 * tief * rho
-            e = math.exp(-((rho - 1.0) / wall_breite) ** 2)
-            g += wall * e * (-2.0 * (rho - 1.0) / (wall_breite * wall_breite))
-            if rho > 1.0:
-                g -= auswurf * math.exp(-(rho - 1.0) / 0.4) / 0.4
-            c, s_ = (dx / d, dy / d) if d > 0.01 else (0.0, 0.0)
-            nx, ny, nz = -g * c, -g * s_, 1.0
-            laenge = math.sqrt(nx * nx + ny * ny + nz * nz)
-            licht = max(0.0, (nx * lx + ny * ly + nz * lz) / laenge)
-            if rho < 1.0:
-                licht *= 0.72 + 0.28 * rho * rho             # tief unten kommt weniger Licht hin
-            fleck = flecken(px * 0.11 + 40.0, py * 0.11 + 40.0)
-            # Ein feines Korn, damit grosse Flaechen nicht glatt wirken.
-            korn = ((px * 73856093) ^ (py * 19349663)) % 1000 / 1000.0 - 0.5
-            raster = (_BAYER[py & 3][px & 3] + 0.5) / 16.0 - 0.5
-            glas = rho + raster * 0.08 < 0.30 + 0.12 * fleck      # gerasterter Uebergang
-            if glas:
-                reihe = _KRATER_GLAS
-                hell = licht * 0.82 + 0.10 * (fleck - 0.5)
-                if licht > 0.93 and fleck > 0.62 and (px * 7 + py * 13) % 5 == 0:
-                    hell = 1.0                                 # Glanz auf dem Glas
-            else:
-                reihe = _KRATER_ERDE
-                # Innen und auf dem Wall die Erde, wie sie ist; dahinter
-                # verbrannt und dunkler, damit der Wall sich abhebt.
-                hell = licht * (0.80 if rho < 1.08 else 0.80 - 0.30 * min(1.0, (rho - 1.08) / 0.3))
-                hell += 0.10 * (fleck - 0.5) + 0.06 * korn
-            i = int(hell * (len(reihe) - 1) + 0.5 + raster * 0.9)
-            farbe = reihe[max(0, min(len(reihe) - 1, i))]
-            deck = 255 if rho <= 1.25 else int(255 * ((1.55 - rho) / 0.30) ** 0.8)
-            k.set_at((n + px, n + py), farbe + (deck,))
-        if py % 3 == 2:
+
+    def uneben(w):
+        return 1.0 + 0.10 * math.sin(3 * w + p1) + 0.07 * math.sin(5 * w + p2) + 0.05 * math.sin(11 * w + p3)
+    for lauf in range(int(n * 34)):
+        if lauf % 600 == 599:
             yield
-    # 5. Die Risse im Grund: fein, halb deckend.
-    riss = pygame.Surface((2 * n, 2 * n), pygame.SRCALPHA)
-    for linie in _risse(radius):
-        pygame.draw.lines(riss, (10, 8, 7, 120), False, [(n + x, n + y) for x, y in linie], 1)
-    k.blit(riss, (0, 0))
-    yield
-    # 6. Brocken und Schollen auf dem Wall und dahinter.
-    for _ in range(300):
-        rho = 0.9 + r.expovariate(1.0 / 0.35)
-        if rho > 2.6:
-            continue
         w = r.uniform(0, 2 * math.pi)
-        d = kr * rho
-        x, y = int(n + math.cos(w) * d), int(n + math.sin(w) * d)
-        g_ = r.choice((1, 1, 2, 2, 3))
-        k.fill((10, 8, 7, 150), (x + 1, y + 1, g_, g_))           # Schatten unten rechts
-        k.fill(_KRATER_ERDE[r.choice((3, 4, 4, 5))] + (255,), (x, y, g_, g_))
-        k.fill(_KRATER_ERDE[7] + (255,), (x, y, 1, 1))            # Licht oben links
+        d = mulde * uneben(w) * r.gauss(1.0, 0.14)
+        x, y = math.cos(w) * d, math.sin(w) * d
+        hell = (-x * 0.6 - y * 0.8) / max(1.0, d) * (1.0 if d > mulde * uneben(w) else -1.0)
+        ton = _STAUB[max(0, min(6, int(2.4 + hell * 3.0 + r.uniform(-0.8, 0.8))))]
+        k.fill(_misch(ton, (30, 22, 18), 0.35) + (255,), (int(n + x), int(n + y), 2, 1))
+    for lauf in range(int(mulde * mulde * 1.6)):
+        if lauf % 800 == 799:
+            yield
+        w = r.uniform(0, 2 * math.pi)
+        d = r.random() ** 0.5 * mulde * 0.86 * uneben(w)
+        ton = r.choice(((18, 14, 13), (28, 21, 18), (40, 31, 25), (52, 62, 48)))
+        k.fill(ton + (255,), (int(n + math.cos(w) * d), int(n + math.sin(w) * d), 1, 1))
     s = _BODEN[radius] = pygame.transform.scale(k, (4 * n, 4 * n))
-    yield s
+    yield
 
 
 def _boden_weiter(radius: int, sekunden: float) -> bool:
@@ -455,7 +341,7 @@ class Atompilz:
     folgt aus seinem Alter."""
 
     __slots__ = ("x", "y", "ebene", "alter", "masse", "kappe", "kuppel", "stiel", "fuss", "koerner", "asche",
-                 "nester", "wind", "nachbeben")
+                 "nester", "wind", "nachbeben", "fuss_schatten")
 
     def __init__(self, pos, ebene: int, radius: float) -> None:
         P = K.ATOMPILZ
@@ -467,6 +353,7 @@ class Atompilz:
         r = random.Random(int(abs(pos[0]) * 7 + abs(pos[1]) * 13) * 31 + 23)
         self.wind = r.choice((-1.0, 1.0)) * r.uniform(*P["wind"])
         self.nachbeben = 0.0
+        self.fuss_schatten = []          # (x, y, Radius, Deckung) je Staubballen, aus ballen_liste
         z = P["ballen"]
         # Kappe: Winkel um die Achse, Winkel im Ring, Tiefe im Ring, Groesse,
         # Tempo, Gestalt, Zerfallszeit.
@@ -604,27 +491,49 @@ class Atompilz:
                     raus.append((weit * sp * flach + z * 0.32, x0 + drift * h * h + weit * cp,
                                  y0 + weit * sp * flach - z, b))
         # Der Fuss: Staub, der ueber den Boden davonrollt und liegen bleibt.
+        # Seit 0.34.234 mit Hoehe: vorn eine Walze, die sich ueberschlaegt
+        # (dieselbe Rechnung wie in der Kappe, nur flacher), dahinter Huegel. Was
+        # oben liegt, steht im Licht, was unten liegt, im Schatten der anderen.
+        self.fuss_schatten = werfen = []
         rollt = P["fuss"] * (0.3 * _an(t, 0.18) + 0.7 * _an(t, P["rollt"])) * m
         legt = max(0.0, (t - P["fuss_steht"]) / P["fuss_legt"])
         if legt < 1.0 and t > 0.05:
+            hoehe_ = P["fuss_hoehe"] * m * _an(t, 0.8)
+            walze = P["fuss_walze"] * m * _an(t, 0.9)
+            gerollt = P["fuss_dreht"] * _an(t, 2.2) * 2.2
             for phi, weit_, rad, lage, variante, los, tempo in self.fuss:
-                weit = (0.06 + 0.94 * weit_) * rollt * tempo
+                weg = max(0.0, min(1.0, legt * 1.7 - los * 0.7))
+                if weg >= 1.0:
+                    continue
                 w = phi + 0.03 * sin(t + los * 6.0)
                 cp, sp = cos(w), sin(w)
-                # Vorn quillt es auf, dahinter wird es flach.
-                bauch = 0.35 + 0.65 * weit_ * weit_
-                z = (2.0 + 40.0 * lage * bauch * _an(t, 0.8) * (1.0 - 0.6 * legt)) * m
-                hell = (cp * lx + sp * ly * 1.2) * bauch + lage * 0.7
+                sinkt = 1.0 - 0.75 * weg
+                if weit_ > 0.70:
+                    # Die Walze am Rand: oben nach aussen, unten zurueck.
+                    th = lage * 2.0 * math.pi - gerollt * tempo
+                    c, s = cos(th), sin(th)
+                    weit = (0.80 + 0.12 * tempo) * rollt + walze * c
+                    z = 3.0 * m + walze * 0.80 * (1.0 + s) * sinkt
+                    nx, ny, nz = cp * c, sp * c, s
+                    oben = 0.5 + 0.5 * s
+                else:
+                    # Dahinter Huegel: sie stehen fest und quellen langsam.
+                    weit = (0.06 + 1.16 * weit_) * rollt * (0.6 + 0.4 * tempo)
+                    huegel = 0.5 + 0.5 * sin(phi * 5.0 + weit_ * 9.0 + 0.35 * t)
+                    oben = lage * (0.45 + 0.55 * huegel)
+                    z = (2.0 * m + hoehe_ * oben) * sinkt
+                    nx, ny, nz = cp * 0.4, sp * 0.4, 0.35 + 0.65 * oben
+                hell = nx * lx + ny * ly * 1.2 + nz * lz
                 naehe = max(0.0, 1.0 - weit / (170.0 * m))
                 # Im Schatten der Kappe (rechts unten) ist er dunkler.
-                licht = 3.5 + hell * 2.3 - schatten * 0.5 * max(0.0, 1.0 - weit_ * 1.3)
-                stufe = int((legt * 1.7 - los * 0.7) * ZERFALL)
-                if stufe >= ZERFALL:
-                    continue
-                b = _ballen(_groesse_fuer(rad * (0.45 + 0.55 * _an(t, 0.9)) * (0.75 + 0.25 * bauch)), variante,
+                licht = 1.35 + hell * 2.5 + 1.55 * oben - schatten * 0.5 * max(0.0, 1.0 - weit_ * 1.3)
+                gross = rad * (0.45 + 0.55 * _an(t, 0.9)) * (0.80 + 0.22 * weit_) * (1.0 + 0.2 * weg)
+                b = _ballen(_groesse_fuer(gross), variante,
                             max(0, min(LICHTSTUFEN - 1, int(licht + 0.5))),
-                            max(0, min(HITZESTUFEN - 1, int(glut * naehe * 0.9 + 0.3))), max(0, stufe), True)
-                raus.append((weit * sp * 0.92 + z * 0.32, x0 + weit * cp, y0 + weit * sp * 0.92 - z, b))
+                            max(0, min(HITZESTUFEN - 1, int(glut * naehe * 0.9 + 0.3))), int(weg * ZERFALL), True)
+                x, y = x0 + weit * cp, y0 + weit * sp * 0.92
+                raus.append((weit * sp * 0.92 + z * 0.32, x, y - z, b))
+                werfen.append((x + z * 0.35 + 3.0, y + z * 0.16 + gross * 0.42, gross * (1.0 - 0.85 * weg), 1.0 - weg))
         raus.sort(key=_tiefe)
         return raus
 
@@ -645,9 +554,42 @@ class Atompilz:
             px, py = x - ex - n * 0.5, y - ey - n * 0.5
             if -n < px < breite and -n < py < hoehe:
                 an((b, (px, py)))
+        self._fuss_schatten_malen(ziel, ex, ey)
         _legen(ziel, blits)
         self._koerner_malen(ziel, ex, ey, g)
         self._schein_malen(ziel, ex, ey, g)
+
+    def _fuss_schatten_malen(self, ziel, ex, ey) -> None:
+        """Der Schatten, den der Staub auf den Boden wirft (seit 0.34.234), auch
+        auf alles, was sich dort bewegt: so sieht man, dass er darueber steht und
+        nicht als Bild auf dem Boden liegt. Klein gemalt, in Stufen vergroessert
+        - Hunderte grosse Schatten einzeln kosteten zu viel."""
+        if not self.fuss_schatten:
+            return
+        T = 4
+        breite, hoehe = ziel.get_size()
+        kb, kh = breite // T + 1, hoehe // T + 1
+        blits = []
+        x0, y0, x1, y1 = kb, kh, 0, 0
+        for x, y, r, deck in self.fuss_schatten:
+            b = _tupfer(int(r / T * 1.12 + 0.5), int(deck * 3.99))
+            w, h = b.get_size()
+            px, py = int((x - ex) / T - w / 2), int((y - ey) / T - h / 2)
+            if -w < px < kb and -h < py < kh:
+                blits.append((b, (px, py)))
+                x0, y0, x1, y1 = min(x0, px), min(y0, py), max(x1, px + w), max(y1, py + h)
+        rahmen = pygame.Rect(x0, y0, x1 - x0, y1 - y0).clip((0, 0, kb, kh))
+        if not blits or rahmen.w < 1 or rahmen.h < 1:
+            return
+        klein = _SCHEIN.get("fuss")
+        if klein is None or klein.get_size() != (kb, kh):
+            klein = _SCHEIN["fuss"] = pygame.Surface((kb, kh), pygame.SRCALPHA)
+        klein.fill((0, 0, 0, 0))
+        _legen(klein, blits)
+        # Viele uebereinander werden nicht schwaerzer als `fuss_dunkel`.
+        klein.fill((255, 255, 255, K.ATOMPILZ["fuss_dunkel"]), rahmen, pygame.BLEND_RGBA_MIN)
+        ziel.blit(pygame.transform.scale(klein.subsurface(rahmen), (rahmen.w * T, rahmen.h * T)),
+                  (rahmen.x * T, rahmen.y * T))
 
     def _boden_malen(self, ziel, ex, ey, g) -> None:
         """Der Schatten der Kappe, nach unten rechts versetzt."""
@@ -665,22 +607,6 @@ class Atompilz:
                     i = int(heiss - abs(dx) * 0.35)
                     if i >= 0:
                         fuell(_GLUT[min(6, i)], (int(px + dx), int(py + dy), k, k))
-        # Die Risse im Kratergrund gluehen nach und erkalten von aussen nach
-        # innen (seit 0.34.231, dieselben Linien wie im Boden: _risse).
-        if 0.2 < t < P["risse"]:
-            heiss = 1.0 - t / P["risse"]
-            radius = int(K.ATOMSCHLAG["radius"] * self.masse)
-            x0, y0 = self.x - ex, self.y - ey
-            for linie in _risse(radius):
-                for i in range(1, len(linie)):
-                    ax, ay = linie[i - 1]
-                    aussen = math.hypot(ax, ay) / max(1.0, radius * 0.12)
-                    stufe = int(6.5 * heiss - 2.2 * aussen + 0.6 * math.sin(t * 4.0 + i))
-                    if stufe < 0:
-                        continue
-                    bx, by = linie[i]
-                    pygame.draw.line(ziel, _GLUT[min(6, stufe)], (int(x0 + ax * 2), int(y0 + ay * 2)),
-                                     (int(x0 + bx * 2), int(y0 + by * 2)), 2)
         stark = _weich((self.alter - 1.2) / 1.6) * (1.0 - _weich(g["zerfall"] * 1.4))
         if stark <= 0.03:
             return
@@ -780,6 +706,21 @@ class Atompilz:
             return
         ziel.blit(pygame.transform.smoothscale(bild.subsurface(quelle).copy(), sicht.size), sicht.topleft,
                   special_flags=pygame.BLEND_RGB_ADD)
+
+
+def _tupfer(radius: int, deck: int) -> pygame.Surface:
+    """Ein kleiner weicher Schatten (Radius in Bildpunkten der kleinen Flaeche)."""
+    radius = max(1, radius)
+    s = _SCHEIN.get(("tupfer", radius, deck))
+    if s is None:
+        s = pygame.Surface((2 * radius + 1, 2 * radius + 1), pygame.SRCALPHA)
+        for y in range(2 * radius + 1):
+            for x in range(2 * radius + 1):
+                d = math.hypot(x - radius, (y - radius) * 1.25) / (radius + 0.5)
+                if d < 1.0:
+                    s.set_at((x, y), (16, 11, 9, int((28 + 34 * deck) * (1.0 - d * d))))
+        _SCHEIN[("tupfer", radius, deck)] = s
+    return s
 
 
 def _tiefe(eintrag) -> float:
