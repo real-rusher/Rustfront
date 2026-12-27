@@ -33604,8 +33604,11 @@ _pz231.ballen_liste()
 _sch231 = pygame.Surface((640, 360))
 _sch231.fill((200, 200, 200))
 _pz231._fuss_schatten_malen(_sch231, _ziel231.x - 320, _ziel231.y - 180)
+# Im Mittel ueber ein Feld: der Pilz wuerfelt aus seinem Ort, ein einzelner
+# Punkt laege mal in einer Luecke.
+_dunkel231 = pygame.transform.average_color(_sch231, pygame.Rect(200, 200, 240, 120))[0]
 pruef("Der Staub wirft einen Schatten auf den Boden, auch auf alles, was sich dort bewegt",
-      len(_pz231.fuss_schatten) > 300 and _sch231.get_at((320, 300))[0] < 150, str(_sch231.get_at((320, 300))))
+      len(_pz231.fuss_schatten) > 300 and _dunkel231 < 150, str(_dunkel231))
 
 
 def _staub231(zerfall_):
