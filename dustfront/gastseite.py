@@ -869,7 +869,9 @@ class WirtTeil:
                 b = schlange.popleft()
                 k._bew_aktuell = b
                 k._bew_schritte = 0
-                if not k.gehalten:
+                if not k.gehalten and not getattr(k, "im_fahrzeug", False):
+                    # Im Wagen lenkt die Eingabe den Wagen (unten), nicht die
+                    # Figur: die lief sonst auf der Stelle (seit 0.34.235).
                     k.will = pygame.Vector2(b.will)
                 k._bew_hb, k._bew_rl = b.hb, b.rl
                 if b.dash and k.fahrzeug is None:

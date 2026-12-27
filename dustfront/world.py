@@ -432,7 +432,7 @@ class Welt:
         # Brocken, Fetzen, Ringe - jedes mit Hoehe. Beim Gast aus derselben
         # Explosion.
         self.effekte: list = []
-        # Seit 0.34.234 (gastwirkung.py): wohin Funken, Staub, Huelsen und Blut
+        # Seit 0.34.235 (gastwirkung.py): wohin Funken, Staub, Huelsen und Blut
         # gemeldet werden (beim Gastgeber), und ob gerade etwas laeuft, das der
         # Gast selbst rechnet.
         self.kleinkram = None

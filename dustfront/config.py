@@ -985,7 +985,7 @@ KLANG_NAMEN = (
     "laden_gut",
 )
 
-# Was nur dem eigenen Leben gilt (seit 0.34.234): jeder hoert seinen eigenen.
+# Was nur dem eigenen Leben gilt (seit 0.34.235): jeder hoert seinen eigenen.
 # Alles andere meldet der Gastgeber (Gefecht._klang); was beide Seiten selbst
 # machen (Schritte der Mechs, Aufsetzen), traegt @beidseitig (gastwirkung.py).
 EIGENE_KLAENGE = ("herzschlag",)
@@ -1077,7 +1077,7 @@ NETZ = dict(
     unterwegs_hoechstens=10,
     auslassen_hoechstens=30,
     wirkung_hoechstens=400,
-    # Funken, Staub, Huelsen, Blut (seit 0.34.234, gastwirkung.py): so viele je
+    # Funken, Staub, Huelsen, Blut (seit 0.34.235, gastwirkung.py): so viele je
     # Weltmeldung, und nur, was ein Gast so nah (px) bei sich hat - das Bild
     # ist 640 x 360, dazu der Vorausblick zur Maus.
     kleinkram_hoechstens=24,

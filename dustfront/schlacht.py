@@ -857,7 +857,7 @@ class SchlachtTeil:
 
     def _punkte_melden(self, k, n: int, grund: str) -> None:
         """Fuer den Spieler selbst: wofuer es gerade Punkte gab (seit 0.34.138,
-        beim Gast seit 0.34.234)."""
+        beim Gast seit 0.34.235)."""
         self.hinweis_fuer(k, "+%d %s" % (n, grund), 2.0)
 
     def serie_punkte(self, k, art: str) -> None:
@@ -1244,7 +1244,7 @@ class SchlachtTeil:
         return {
             # Die Rueckzaehlung in halben Sekunden (seit 0.34.102): angezeigt
             # werden ganze, und jede Aenderung kostet Bandbreite. Aufgerundet
-            # (seit 0.34.234): sonst fehlte beim Gast das letzte ABWURF 1.
+            # (seit 0.34.235): sonst fehlte beim Gast das letzte ABWURF 1.
             "dz": [[round(z.pos.x), round(z.pos.y), z.team, math.ceil(z.rest * 2.0) / 2.0, z.art,
                     1 if z.einmalig else 0, 1 if z.fahrzeug is not None else 0, z.kennung]
                    for z in self.dropzonen],

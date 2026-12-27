@@ -74,7 +74,8 @@ ERLAUBT_WAGEN: dict = {
 ERLAUBT_GEFECHT: dict = {
     "ich": "jeder ist ein anderer", "_ziel_zuletzt": "der eigene Zeiger",
     "_fremde_beute": "der Gastgeber zeichnet die Wesen selbst", "_fremde_gegner": "ebenso",
-    "_fremde_schuesse": "ebenso", "_fremde_geraete": "ebenso",
+    "_fremde_schuesse": "ebenso", "_fremde_geraete": "ebenso", "_fremde_blitze": "ebenso",
+    "_geraete_blitze": "ebenso",
     "hinweis": "gilt nur dem, der ihn liest - prueft der Rollentausch und das Standbild (Texte)",
     "obere_zeigen": "eigene Einstellung", "_gruppe_zuletzt": "die eigene Waffenleiste",
     "_fahrhinweis_rest": "zaehlt fuer die eigene Figur", "_gast_halten_gesehen": "gibt es nur beim Gast",
@@ -131,6 +132,10 @@ HILFSNAMEN = {"wolke", "append", "extend", "_dazu", "lichtblitz", "<listcomp>", 
 
 
 # Was sich selbst beim Gastgeber meldet (dustfront/gastwirkung.py).
+# Diese Klaenge wuerfelt jede Seite fuer sich (world.schussknall): sie
+# muessen kommen, aber nicht gleich oft.
+WUERFELKLANG = {"flammenwerfer"}
+
 # Was der Gast an anderer Stelle selbst nachbaut: Stelle beim Gastgeber ->
 # Stelle beim Gast. Fehlt die beim Gast, ist es trotzdem ein Fund.
 GEGENSTUECK = {"entities._aufschlag": "mehrspieler._aufsetzen_erkennen"}
@@ -430,6 +435,9 @@ class Spiegel(gastprobe.Probe):
         self.testmodus_angleichen()
         self.beginnen()
 
+    VON_HAND = ("nachschub_an", "front_test", "kreise", "zone_mitte", "zone_ebene", "zone_name",
+                "_plan_gesetzt", "karte_kopf")
+
     def testmodus_angleichen(self) -> None:
         """Der Testmodus schaltet Wellen, Kreis, Front und Faehigkeiten von Hand
         zu - einen Gast gibt es dort im Spiel nie. Er bekommt die Schalter hier,
@@ -439,7 +447,7 @@ class Spiegel(gastprobe.Probe):
         w, g = self.w, self.g
         g.regeln = dict(w.regeln)
         g._faehigkeiten_fest = w._faehigkeiten_fest
-        for n in ("nachschub_an", "front_test", "kreise", "zone_mitte", "zone_ebene", "zone_name", "_plan_gesetzt", "karte_kopf"):
+        for n in self.VON_HAND:
             if n in w.__dict__:
                 g.__dict__[n] = w.__dict__[n]
 
@@ -516,8 +524,10 @@ class Spiegel(gastprobe.Probe):
             d["besetzt_mit"] = len(ding.__dict__.get("_mitfahrer") or ())
             d["anteil"] = ding.leben_anteil
         if isinstance(ding, Buggy):
-            if not any(ding.__dict__.get("takt", {}).values()):
-                d["takt"] = ()                 # {} oder {"kanone": 0}
+            if "takt" in d:                    # {} oder {"kanone": 0}; gemeldet auf Hundertstel
+                d["takt"] = tuple(sorted((n, round(v, 1)) for n, v in ding.takt.items() if v > 0.0))
+            if "bomben_fall" in d:             # auf ganze Pixel gemeldet
+                d["bomben_fall"] = tuple(tuple(int(x) for x in b) for b in ding.bomben_fall)
             if getattr(ding, "basis_team", None) not in (0, 1):
                 d["basis_team"] = -1
             if "einschlaege" in d:             # der Gast bekommt die ersten sechs Werte
@@ -586,6 +596,8 @@ class Spiegel(gastprobe.Probe):
                     for n in gelesen:
                         if n in erlaubt:
                             continue
+                        if self.test and art == "gefecht" and (n in self.VON_HAND or n == "regeln"):
+                            continue            # von Hand uebertragen, der Meldung voraus
                         if n not in a and n not in b:
                             continue
                         va = a[n] if n in a else kurz(getattr(type(ding_a), n, None))
@@ -606,6 +618,11 @@ class Spiegel(gastprobe.Probe):
                                 if not gleich(da.get(x), db.get(x)):
                                     self.fund("stand", "regel %s" % x, "Gastgeber %r, Gast %r" % (da.get(x), db.get(x)))
                             continue
+                        if n == "takt" and va is not None and vb is not None:
+                            # Eine abgelaufene Uhr fehlt auf der einen Seite schon.
+                            da, db = dict(va), dict(vb)
+                            if all(abs(da.get(x, 0.0) - db.get(x, 0.0)) <= 0.11 for x in set(da) | set(db)):
+                                continue
                         if not gleich(va, vb, SPIELRAUM.get(n, 0.11)):
                             self.fund("stand", "%s.%s" % (art, n), "%s %s: Gastgeber %r, Gast %r (gelesen %s, t=%s)"
                                       % (art, nr, va, vb, gelesen[n], uhr))
@@ -705,6 +722,7 @@ class Spiegel(gastprobe.Probe):
         del ebenen
         wagen_alt = None
         phasen: list = []
+        ruhe: list = []
         try:
             for n in self.ZUFALLSLISTEN:
                 if n in s.welt.__dict__:
@@ -776,18 +794,28 @@ class Spiegel(gastprobe.Probe):
                     gw.pos.update(round(ww.pos.x, 1), round(ww.pos.y, 1))
                     gw.vorher.update(gw.pos)
                     gw.winkel = ww.winkel
+            # Beide drehen die Figuren frisch: der Winkel "mit etwas Ruhe" und
+            # die gesparten Drehungen haengen an den Bildern davor.
+            for x in list(s.welt.wesen) + list(s.kaempfer.values()) + list(s.fahrzeuge):
+                if "_winkel_gezeigt" in x.__dict__:
+                    ruhe.append((x, x.__dict__.pop("_winkel_gezeigt")))
+            neu_je_bild = K.DREHEN["neu_je_bild"]
+            K.DREHEN["neu_je_bild"] = 10 ** 6
             gastprobe._TEXTE.append(texte)
             try:
                 flaeche.fill(K.C_VOID)
                 Gefecht.zeichnen(s, flaeche, 1.0)
             finally:
                 gastprobe._TEXTE.pop()
+                K.DREHEN["neu_je_bild"] = neu_je_bild
         finally:
             k.pos.update(k_alt[0])
             k.vorher.update(k_alt[1])
             k.winkel, k.ziel = k_alt[2], k_alt[3]
             for b, felder in phasen:
                 b.__dict__.update(felder)
+            for x, winkel in ruhe:
+                x._winkel_gezeigt = winkel
             if wagen_alt is not None:
                 gw, felder, pos, vorher = wagen_alt
                 gw.__dict__.clear()
@@ -839,28 +867,27 @@ class Spiegel(gastprobe.Probe):
         voll = pygame.mask.Mask((kachel, kachel), fill=True)
         for y in range(K.GAME_H // kachel):
             for x in range(K.GAME_W // kachel):
-                if maske.overlap_area(voll, (x * kachel, y * kachel)) >= 16:
+                if (maske.overlap_area(voll, (x * kachel, y * kachel)) >= 16
+                        and not Spiegel._nur_verrutscht(a, b, x * kachel, y * kachel, kachel, schwelle)):
                     klein.set_at((x, y))
-        flecken = [pygame.Rect(r.x * kachel, r.y * kachel, r.w * kachel, r.h * kachel)
-                   for r in klein.get_bounding_rects()]
-        return [f for f in flecken if not Spiegel._nur_verrutscht(a, b, f, maske, schwelle)]
+        return [pygame.Rect(r.x * kachel, r.y * kachel, r.w * kachel, r.h * kachel)
+                for r in klein.get_bounding_rects()]
 
     @staticmethod
-    def _nur_verrutscht(a, b, fleck, maske, schwelle: int) -> bool:
-        """Dasselbe Bild, nur um einen Pixel verschoben? Die Orte kommen auf
-        eine Zehntelstelle gerundet an, und beide runden dann auf ganze Pixel.
-        Was fehlt oder anders aussieht, passt auch verschoben nicht."""
-        r = fleck.inflate(8, 8).clip(pygame.Rect(1, 1, K.GAME_W - 2, K.GAME_H - 2))
-        vorher = maske.overlap_area(pygame.mask.Mask(r.size, fill=True), r.topleft)
-        teil = a.subsurface(r)
+    def _nur_verrutscht(a, b, x: int, y: int, kachel: int, schwelle: int) -> bool:
+        """Dieselbe Kachel, nur um einen Pixel verschoben? Die Orte kommen auf
+        eine Zehntelstelle gerundet an, und jedes Teil rundet fuer sich auf
+        ganze Pixel. Was fehlt oder anders aussieht, passt auch verschoben nicht."""
+        if not (0 < x < K.GAME_W - kachel and 0 < y < K.GAME_H - kachel):
+            return False
+        teil = a.subsurface((x, y, kachel, kachel))
         for dx in (-1, 0, 1):
             for dy in (-1, 0, 1):
-                if not dx and not dy:
-                    continue
-                m = pygame.mask.from_threshold(teil, (0, 0, 0), (schwelle, schwelle, schwelle, 255),
-                                               b.subsurface(r.move(dx, dy)))
-                if r.width * r.height - m.count() <= 0.3 * vorher:
-                    return True
+                if dx or dy:
+                    m = pygame.mask.from_threshold(teil, (0, 0, 0), (schwelle, schwelle, schwelle, 255),
+                                                   b.subsurface((x + dx, y + dy, kachel, kachel)))
+                    if kachel * kachel - m.count() < 16:
+                        return True
         return False
 
     # ---- Schluss ------------------------------------------------------------------
@@ -880,7 +907,7 @@ class Spiegel(gastprobe.Probe):
             if not gehoert.get(name):
                 self.fund("klang", "fehlt beim Gast: %s" % name, "%d mal beim Gastgeber, bis %.2f laut (%s)" % (
                     n, self.erwartet_laut[name], self.w.sp_klang_orte.get(name)))
-            elif n >= 4 and not 0.5 <= gehoert[name] / n <= 2.0:
+            elif n >= 4 and name not in WUERFELKLANG and not 0.5 <= gehoert[name] / n <= 2.0:
                 self.fund("klang", "Zahl weicht ab: %s" % name, "Gastgeber %d, Gast %d" % (n, gehoert[name]))
         gast_stellen = {s for (_l, s) in self.g.sp_wirkung}
         for (liste, stelle), n in self.w.sp_wirkung.items():

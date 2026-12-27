@@ -370,7 +370,7 @@ class AbsprungTeil:
         except (KeyError, TypeError, ValueError, IndexError):
             return
         if len(kp) > 4 and kp[4]:
-            huelle_an(k)                   # Schatten so gross wie beim Gastgeber (seit 0.34.234)
+            huelle_an(k)                   # Schatten so gross wie beim Gastgeber (seit 0.34.235)
         if "kapsel_winkel" not in k.__dict__:
             k.kapsel_winkel = random.Random(k.nummer).uniform(0.0, 360.0)
         try:

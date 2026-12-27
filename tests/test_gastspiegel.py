@@ -155,6 +155,7 @@ def ding(name: str, saat: int, sek: float, bilder) -> dict:
         s.laufen(0.6)
         s.gast.maus_auf(ort + pygame.Vector2(120, 0))
         t.spawnen(eintrag, ort + pygame.Vector2(120, -20), 0)
+        s.testmodus_angleichen()
         for i in range(int(sek)):
             s.laufen(1.0)
             if i in (0, 2, int(sek) - 1) and not any(eintrag.name.startswith(n) for n in OHNE_BILD):
@@ -189,7 +190,7 @@ def ablauf(sorte: str, was: str) -> tuple:
         p += _tippen(0.3, "nutzen", 0.2)
         p += [(1.2, "vor", True), (2.4, "rechts", True), (3.0, "rechts", False), (4.6, "vor", False)]
         p += _tippen(3.6, "feuer") + [(4.0, "feuer", True), (5.6, "feuer", False)]
-        p += [(5.8, "zweit", True), (6.8, "zweit", False)]
+        p += [(6.4, "zweit", True), (6.9, "zweit", False)]       # der Wagen steht dann
         p += _tippen(7.0, "faehigkeit") + _tippen(7.6, "werkzeug") + _tippen(8.2, "feuermodus")
         p += [(8.6, "zurueck", True), (9.4, "zurueck", False)] + _tippen(9.8, "dash", 0.4)
         p += _tippen(11.2, "nutzen", 0.2)
@@ -229,6 +230,8 @@ def rolle_einmal(name: str, saat: int, als_gast: bool, bilder):
             w.klasse_geben(ich, was)
         elif sorte == "wagen":
             w.fahrzeug_setzen(was, ort + pygame.Vector2(30, 0), 0, {"winkel": 90})
+        # Ob ein voller Treffer toetet, haengt sonst an 0.1 s Aufladung mehr.
+        du.max_leben = du.leben = 1000.0
         s.laufen(2.6)                    # der Name der neuen Waffe ist wieder weg
         s.beginnen()
         dauer, plan = ablauf(sorte, was)
@@ -266,18 +269,35 @@ def rolle_einmal(name: str, saat: int, als_gast: bool, bilder):
 
 
 def rolle(name: str, saat: int, sek: float, bilder) -> dict:
+    """Dasselbe einmal als Gastgeber und einmal als Gast. Was nur auf einer
+    Seite vorkam, muss sich mit zwei weiteren Zufaellen wiederholen: der Gast
+    handelt eine Leitungslaenge spaeter, und ob eine Kugel abprallt oder ein
+    Splitter trifft, ist dann ein anderer Wurf."""
+    funde, unterschiede = _rolle_vergleichen(name, saat, bilder)
+    for noch in (1, 2):
+        if not unterschiede:
+            break
+        weitere, wieder = _rolle_vergleichen(name, saat + 1000 * noch, None)
+        unterschiede = {f: v for f, v in unterschiede.items() if f in wieder}
+        for f, v in weitere.items():
+            funde.setdefault(f, v)
+    funde.update(unterschiede)
+    return funde
+
+
+def _rolle_vergleichen(name: str, saat: int, bilder) -> tuple:
     import gastspiegel as GS
     _f, wt, wk, ww = rolle_einmal(name, saat, False, None)
     funde, gt, gk, gw = rolle_einmal(name, saat, True, bilder)
-    funde = dict(funde)
+    unterschiede = {}
     for art, a, b, erlaubt in (("rolle-text", set(wt), set(gt), GS.ERLAUBT_TEXT),
                                ("rolle-klang", wk, gk, GS.ERLAUBT_KLANG),
                                ("rolle-wirkung", ww, gw, GS.ERLAUBT_WIRKUNG)):
         for richtung, x in (("fehlt beim Gast", a - b), ("nur beim Gast", b - a)):
             for t in sorted(x):
                 if t.strip() and not any(re.fullmatch(m, t) for m in erlaubt):
-                    funde[(art, "%s: %s" % (richtung, t))] = [1, name, 0.0]
-    return funde
+                    unterschiede[(art, "%s: %s" % (richtung, t))] = [1, name, 0.0]
+    return dict(funde), unterschiede
 
 
 def ein_fall(auftrag):

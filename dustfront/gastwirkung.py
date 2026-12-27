@@ -2,7 +2,7 @@
 DUSTFRONT - Was beim Gast ankommen muss, ohne dass jemand daran denkt
 =====================================================================
 
-Seit 0.34.234. Gewuenscht: "es kommen naemlich pro Version immer mehrere neue
+Seit 0.34.235. Gewuenscht: "es kommen naemlich pro Version immer mehrere neue
 [Fehler beim Gast], die ich erst nach Stunden Playtesting finde". Der Grund
 war immer derselbe: alles, was der Gast sehen, hoeren oder lesen soll, musste
 jemand von Hand in die Weltmeldung oder auf eine Liste schreiben. Wer es

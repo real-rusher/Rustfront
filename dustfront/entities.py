@@ -2085,7 +2085,7 @@ class Brandflaeche:
 
     def funkeln(self, dt: float, welt) -> None:
         """Qualm und Funken - beim Gastgeber im Schritt, beim Gast aus dem
-        Nachfuehren (seit 0.34.234, bis dahin stieg dort nichts auf).
+        Nachfuehren (seit 0.34.235, bis dahin stieg dort nichts auf).
 
         Funken steigen auf. Sie sind das, was ein Feuer von einem roten
         Fleck unterscheidet."""

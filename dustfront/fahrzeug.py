@@ -113,7 +113,7 @@ class Buggy(Wesen):
     # entities.C4Ladung). Er selbst nimmt keinen Schaden davon, wer drin
     # sitzt, schon.
     c4_haftet = True
-    # Seit 0.34.234: Felder, die Bild oder Anzeige lesen, mit ihren
+    # Seit 0.34.235: Felder, die Bild oder Anzeige lesen, mit ihren
     # Nachkommastellen. Der Gastgeber meldet jedes, das nicht 0 ist, der Gast
     # setzt sie wieder. Ein neues Feld nur hier eintragen - den Rest der
     # Meldung (Gefecht._weltmeldung) muss niemand anfassen.
