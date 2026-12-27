@@ -88,7 +88,8 @@ NUR_ICH = {"magazin", "vorrat", "modi", "anlauf", "waffen", "waffe", "nachladen_
 # Laufende Uhren: um so viel darf der Gast daneben liegen (Leitung, Meldetakt).
 SPIELRAUM = {"marken": 0.6, "einschlaege": 1.1, "hoehe": 1.1, "kanone_winkel": 1.1, "_uhr": 0.11,
              "_zeit": 5.0,     # beim Standbild laeuft nur der Gast weiter
-              "boost_vorrat": 1.1, "anteil": 0.012, "winkel": 0.2}
+              "boost_vorrat": 1.1, "anteil": 0.012, "winkel": 0.2,
+             "fortschritt": 0.12, "kopf": 25.0, "rohr_rel": 25.0, "hub": 12.0}      # laufen beim Gast nach
 ERLAUBT_KLANG: dict = {"herzschlag": "das eigene Leben: jeder hoert nur seinen"}
 ERLAUBT_WIRKUNG: dict = {}
 ERLAUBT_TEXT: dict = {}

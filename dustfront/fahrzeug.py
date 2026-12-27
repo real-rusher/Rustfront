@@ -2694,8 +2694,18 @@ class Aufbauwagen(Buggy):
         elif self.fortschritt > ziel:
             self.fortschritt = max(ziel, self.fortschritt - schritt)
 
-    def schritt(self, dt: float) -> None:
+    def staub_gast(self, dt: float) -> None:
+        """Beim Gast (seit 0.34.235): der Aufbau folgt der gemeldeten Phase. Bis
+        dahin rief das dort niemand - Mast, Stuetzen und Rohre blieben unten."""
+        super().staub_gast(dt)
+        self._aufbau_bild(dt)
+
+    def _aufbau_bild(self, dt: float) -> None:
+        """Was man am Aufbau sich bewegen sieht, aus Phase und Zielwerten."""
         self._fortschritt_nachziehen(dt)
+
+    def schritt(self, dt: float) -> None:
+        self._aufbau_bild(dt)
         # Aufgebaut oder noch beim Abbauen: er steht (seit 0.34.120 auch waehrend
         # des Einpackens - sonst fuhr er mit halb ausgefahrenem Mast los).
         if not (self.nur_bild or self.welt is None) and (self.phase in (1, 2) or self.fortschritt > 0.0):
@@ -2766,8 +2776,8 @@ class Funkwagen(Aufbauwagen):
         # als 3D-Modell darueber (art_funkmast.py), aus `fortschritt` und `kopf`.
         return "funkwagen_wrack" if self.kaputt else "funkwagen"
 
-    def schritt(self, dt: float) -> None:
-        super().schritt(dt)
+    def _aufbau_bild(self, dt: float) -> None:
+        super()._aufbau_bild(dt)
         dreh = float(self.werte["kopf_dreh"]) * dt
         if self.aufgebaut and self.fortschritt >= 1.0:
             self.kopf = (self.kopf + dreh) % 360.0
@@ -2919,6 +2929,14 @@ class Werfer(Aufbauwagen):
                 weit = getattr(self, "_weite", sa["weit"])
                 t = max(0.0, min(1.0, (d.length() - sa["nah"]) / max(1.0, weit - sa["nah"])))
                 self._hub_soll = self.werte["hub"][0] + (self.werte["hub"][1] - self.werte["hub"][0]) * t
+        self._rohre_drehen(dt, soll)
+
+    def staub_gast(self, dt: float) -> None:
+        super().staub_gast(dt)
+        if not self.kaputt:
+            self._rohre_drehen(dt, self._rohr_soll)
+
+    def _rohre_drehen(self, dt: float, soll: float) -> None:
         h = float(self.werte["hub_dreh"]) * dt
         self.hub += max(-h, min(h, self._hub_soll - self.hub))
         diff = (soll - self.rohr_rel + 180.0) % 360.0 - 180.0
