@@ -132,7 +132,7 @@ class Hoerer:
         pass
 
 
-HILFSNAMEN = {"wolke", "append", "extend", "_dazu", "lichtblitz", "<listcomp>", "<genexpr>", "_neu", "_fx", "_aufschrift_melden", "aufschrift"}
+HILFSNAMEN = {"wolke", "append", "extend", "_dazu", "lichtblitz", "<listcomp>", "<genexpr>", "_neu", "_fx", "aufschlagstaub", "_aufschrift_melden", "aufschrift"}
 
 # Die Zeichenhelfer in effekte.py: wer sie ruft, zaehlt. Sonst laege der Rauch
 # einer brennenden Kiste (beide Seiten) mit dem einer Explosion in einem Topf.
@@ -692,21 +692,41 @@ class Spiegel(gastprobe.Probe):
         self.wirt.naechstes = max(self.wirt.naechstes, self.uhr)
         self.g._uhr_versatz = None
 
-    def standbild(self, name: str = "", merken=None) -> dict:
-        """Dasselbe Bild von beiden Seiten; gibt Texte und Unterschiede."""
+    NOCHMAL = 0.15                 # Sekunden bis zum zweiten Blick
+
+    def standbild(self, name: str = "", merken=None) -> None:
+        """Dasselbe Bild von beiden Seiten. Was abweicht, wird gleich darauf
+        noch einmal angesehen: springt ein Blinken, eine Uhr oder ein Balken
+        nur einen Rechenschritt spaeter um, ist es dann weg und steht unter
+        "fluechtig" (wird gezeigt, zaehlt aber nicht als Fehler)."""
+        texte, flecken = self._blick(name, merken)
+        if not texte and not flecken:
+            return
+        self.laufen(self.NOCHMAL)
+        texte2, flecken2 = self._blick(name + "b", merken)
+        texte2 = {was for was, _b in texte2}
+        for was, beispiel in texte:
+            self.fund("text" if was in texte2 else "fluechtig", was, beispiel)
+        for f in flecken:
+            bleibt = any(f.inflate(48, 48).colliderect(f2) for f2 in flecken2)
+            self.fund("bild" if bleibt else "fluechtig", "%s bei %d,%d" % (
+                name, f.centerx // 64 * 64, f.centery // 60 * 60), "%s %s" % (tuple(f), self.name))
+
+    def _blick(self, name: str, merken) -> tuple:
+        """(Textunterschiede als [(was, Beispiel)], Rechtecke im Bild)."""
         if not self.einfrieren():
             self.auftauen()
-            return {}
+            return [], []
         w, g = self.w, self.g
         nr = g.meine_nummer
         k = w.kaempfer.get(nr)
         if k is None or g.ich is None:
             self.auftauen()
-            return {}
+            return [], []
         gb, gt = self._malen(g, None)
         wb, wt = self._malen(w, g)
         self.auftauen()
-        self._texte_vergleichen(name, wt, gt)
+        texte = self._texte_vergleichen(name, wt, gt)
         flecken = self._bilder_vergleichen(wb, gb)
         if merken and (flecken or merken == "immer"):
             merken_als = os.path.join(merken if merken != "immer" else ".", re.sub(r"\W+", "_", self.name + "_" + name))
@@ -717,14 +737,19 @@ class Spiegel(gastprobe.Probe):
                 pygame.draw.rect(blatt, (255, 0, 255), f, 1)
                 pygame.draw.rect(blatt, (255, 0, 255), f.move(K.GAME_W, 0), 1)
             pygame.image.save(blatt, merken_als + ".png")
-        for f in flecken:
-            if f.width * f.height >= 24 * 24 and min(f.size) > 8:
-                self.fund("bild", "%s bei %d,%d" % (name, f.centerx // 64 * 64, f.centery // 60 * 60),
-                          "%s %s" % (tuple(f), self.name))
-        return {"wirt": wt, "gast": gt, "flecken": flecken}
+        return texte, [f for f in flecken if f.width * f.height >= 24 * 24 and min(f.size) > 8]
 
     ZUFALLSLISTEN = ("partikel", "effekte", "entladungen", "aufschriften", "feuerbaelle", "flugleichen",
                      "lichtblitze", "muendungen", "flammen", "rauch", "feuer", "gas")
+
+    @staticmethod
+    def _zur_uhr(welt, uhr, fn, *a):
+        """`fn` rufen, waehrend die Uhr der Welt auf `uhr` steht."""
+        alt, welt.zeit = welt.zeit, uhr
+        try:
+            return fn(*a)
+        finally:
+            welt.zeit = alt
 
     def _malen(self, s, wie):
         """Ein Bild der Szene `s`; mit `wie` aus den Augen des Gasts `wie`."""
@@ -784,8 +809,10 @@ class Spiegel(gastprobe.Probe):
                 for n, v in g.hud.__dict__.items():
                     if n not in ("g", "minikarte", "konsole"):
                         s.hud.__dict__[n] = v
-                if "_waffe_seit" in s.hud.__dict__:       # nach der Uhr der eigenen Welt
-                    s.hud._waffe_seit += s.welt.zeit - g.welt.zeit
+                # Das Magazin am Zeiger blinkt und zeigt den Waffennamen nach der
+                # Uhr der Welt: hier dieselbe.
+                s.hud._munition = (lambda flaeche_, ich_, _h=s.hud, _w=s.welt, _u=g.welt.zeit:
+                                   self._zur_uhr(_w, _u, type(_h)._munition, _h, flaeche_, ich_))
                 # Die Konsole im Wagen schiebt sich herein: so weit wie beim Gast.
                 gk, sk = g.hud.__dict__.get("konsole"), s.hud.__dict__.get("konsole")
                 gw, ww = g._gast_wagen(), getattr(s.ich, "fahrzeug", None)
@@ -878,7 +905,8 @@ class Spiegel(gastprobe.Probe):
             assert s.__class__ is klasse
         return flaeche, texte
 
-    def _texte_vergleichen(self, name, wt, gt) -> None:
+    def _texte_vergleichen(self, name, wt, gt) -> list:
+        raus = []
         a, b = collections.Counter(wt), collections.Counter(gt)
         # Laufende Uhren springen auf jeder Seite einen Augenblick frueher um.
         fehlt, zuviel = list((a - b).elements()), list((b - a).elements())
@@ -897,10 +925,11 @@ class Spiegel(gastprobe.Probe):
                 y["99%" if (y - x)["99%"] else "98%"] -= 1
         for t in (a - b):
             if t.strip() and not self._text_erlaubt(t):
-                self.fund("text", "fehlt beim Gast: %s" % re.sub(r"\d+", "#", t), "%s | %s" % (name, t))
+                raus.append(("fehlt beim Gast: %s" % re.sub(r"\d+", "#", t), "%s | %s" % (name, t)))
         for t in (b - a):
             if t.strip() and not self._text_erlaubt(t):
-                self.fund("text", "nur beim Gast: %s" % re.sub(r"\d+", "#", t), "%s | %s" % (name, t))
+                raus.append(("nur beim Gast: %s" % re.sub(r"\d+", "#", t), "%s | %s" % (name, t)))
+        return raus
 
     @staticmethod
     def _text_erlaubt(t: str) -> bool:

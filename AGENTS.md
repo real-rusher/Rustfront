@@ -109,6 +109,12 @@ kommt aus den Tabellen des Spiels: Neues ist von selbst dabei.
 * Ein einzelner Bildfund, der mit einer anderen `--saat` verschwindet, ist
   meist Rundung an einer Grenze (Orte kommen auf Zehntel an). Trotzdem das
   Bild ansehen: so fiel auch der falsche Balken der Panzerung auf.
+* "Nur einen Augenblick lang" ist kein Fehler: der Test sieht Bild und Texte
+  0.15 s spaeter noch einmal an, und Blinken oder eine Uhr, die einen Schritt
+  spaeter umspringt, ist dann weg. Steht dieselbe Stelle dort immer wieder,
+  hinsehen.
+* `ich.fahrzeug` ist beim Gast immer leer: `_mein_wagen()` und `faehrt(k)`
+  nehmen. Daran klebte das Zielfernrohr des Jagdpanzers am eigenen Panzer.
 * Neue Effekte und Klaenge gehen von selbst an die Gaeste, wenn sie ueber
   `wolke`, `huelse_werfen`, `Welt.klang`, `Welt.aufschrift` ... laufen. Was
   beide Seiten selbst rechnen, bekommt `@beidseitig` (`gastwirkung.py`).

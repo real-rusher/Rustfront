@@ -180,7 +180,7 @@ def ablauf(sorte: str, was: str) -> tuple:
         for t in (0.3, 0.8, 1.3):
             p += _tippen(t, "feuer")
         p += [(1.9, "feuer", True), (3.4, "feuer", False)]
-        p += [(3.7, "zweit", True), (4.1, "feuer", True), (4.4, "feuer", False), (4.7, "zweit", False)]
+        p += [(3.7, "zweit", True), (4.1, "feuer", True), (4.4, "feuer", False), (4.9, "zweit", False)]
         p += _tippen(5.0, "feuermodus") + _tippen(5.4, "feuer", 0.5) + _tippen(6.2, "nachladen")
         p += _tippen(9.2, "waffe_zuletzt") + _tippen(9.8, "nahkampf") + _tippen(10.4, "waffe_zuletzt")
         return 11.5, p
@@ -240,6 +240,8 @@ def rolle_einmal(name: str, saat: int, als_gast: bool, bilder):
         s.beginnen()
         dauer, plan = ablauf(sorte, was)
         plan = sorted(plan)
+        # 6.6: zweite Taste im Wagen (Zielfernrohr des Jagdpanzers).
+        blicke = [1.1, 3.3, 4.6, 6.0, 6.6, 7.3, 8.5, 9.9, 11.0]
         texte: dict = {}
         beginn = s.uhr
         n = 0
@@ -259,9 +261,8 @@ def rolle_einmal(name: str, saat: int, als_gast: bool, bilder):
                 ich.fahrzeug.leben *= 0.6         # die Konsole muss es beim Gast auch zeigen
             s.laufen(0.05)
             n += 1
-            # Nicht 140: da ist die Kanone des Jagdpanzers auf den Schritt genau geladen.
-            if als_gast and n in (20, 60, 85, 110, 132, 155, 180, 200):
-                s.standbild("n%d" % n, bilder)
+            if als_gast and blicke and s.uhr - beginn >= blicke[0]:
+                s.standbild("s%d" % round(blicke.pop(0) * 10), bilder)
         for t, m in r.alle_texte.items():
             t = _norm(t, "BESUCH" if als_gast else "WIRT")
             texte[t] = texte.get(t, 0) + m
@@ -346,8 +347,13 @@ def main() -> int:
                   o.bilder or None) for s in saaten for f in alle]
     beginn = time.time()
     gesamt: dict = {}
+    fluechtig = 0
     with multiprocessing.get_context("spawn").Pool(min(o.kerne, len(auftraege) or 1), maxtasksperchild=25) as pool:
         for name, saat, funde, dauer in pool.imap_unordered(ein_fall, auftraege):
+            for f in [f for f in funde if f[0] == "fluechtig"]:
+                funde.remove(f)
+                fluechtig += 1
+                print("      nur einen Augenblick lang: %s (%s, Saat %d) %s" % (f[1], name, saat, f[3]))
             print("%s  %s (Saat %d, %.1f s)%s" % ("FAIL" if funde else "  ok", name, saat, dauer,
                                                   "   %d Funde" % len(funde) if funde else ""), flush=True)
             for art, was, n, beispiel, uhr in funde:
@@ -356,6 +362,8 @@ def main() -> int:
     for (art, was), wo in sorted(gesamt.items(), key=lambda x: (x[0][0], -len(x[1]))):
         print("%-14s %3d x  %s\n%20s %s, Saat %d, %s: %s" % (art, len(wo), was, "", wo[0][0], wo[0][1], wo[0][4],
                                                             wo[0][3][:300].replace("\n", " / ")))
+    if fluechtig:
+        print("%d Unterschiede nur einen Augenblick lang (Blinken, Uhren): kein Fehler" % fluechtig)
     if o.json:
         with open(o.json, "w", encoding="utf-8") as f:
             json.dump([[a_, w_, x] for (a_, w_), x in sorted(gesamt.items())], f, ensure_ascii=False, indent=1)
