@@ -184,7 +184,7 @@ class Minikarte:
         for k in g.kaempfer.values():
             if k is ich or not k.lebt or k.fraktion == ich.fraktion:
                 continue
-            if getattr(k, "am_boden", False) or getattr(k, "fahrzeug", None) is not None:
+            if getattr(k, "am_boden", False) or g.faehrt(k):
                 continue            # Liegende nicht (seit 0.34.138); Fahrer zeigt ihr Wagen
             if alle_feinde or (markiert is not None and markiert(k)):
                 if int(k.ebene) != nr or getattr(k, "raus", False):
@@ -197,7 +197,7 @@ class Minikarte:
                 continue
             if int(k.ebene) != nr or k.fraktion != ich.fraktion:
                 continue
-            if getattr(k, "fahrzeug", None) is not None:
+            if g.faehrt(k):
                 continue            # wer faehrt, steht als sein Wagen auf der Karte
             farbe = self._seitenfarbe(k, FARBE_FREUND)
             if getattr(k, "am_boden", False):
@@ -467,7 +467,7 @@ class Minikarte:
         farbe = self._blass(FARBE_BUGGY) if andere_ebene else FARBE_BUGGY
         pygame.draw.polygon(ziel, farbe, ecken)
         pygame.draw.polygon(ziel, FARBE_DUNKEL, ecken, max(1, int(round(mass * 0.8))))
-        fahrer = getattr(b, "fahrer", None)
+        fahrer = self._fahrer_von(g, b)
         ich = g.ich
         if (getattr(ich, "im_fahrzeug", False) and ich.ebene == b.ebene
                 and ich.pos.distance_squared_to(b.pos) < 4.0):

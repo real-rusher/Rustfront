@@ -983,6 +983,12 @@ KLANG_NAMEN = (
     "laden_gut",
 )
 
+# Was nur dem eigenen Leben gilt (seit 0.34.235): jeder hoert seinen eigenen.
+# Alles andere meldet der Gastgeber (Gefecht._klang); was beide Seiten selbst
+# machen (Schritte der Mechs, Aufsetzen), traegt @beidseitig (gastwirkung.py).
+EIGENE_KLAENGE = ("herzschlag",)
+NETZKLAENGE = tuple(n for n in KLANG_NAMEN if n not in EIGENE_KLAENGE)
+
 # Einige Aufnahmen sind absichtlich in Unterordnern nach Art sortiert.
 # Der Spielcode fragt weiter nach einem lesbaren Ereignisnamen.
 KLANG_ORDNER = {
@@ -1069,6 +1075,11 @@ NETZ = dict(
     unterwegs_hoechstens=10,
     auslassen_hoechstens=30,
     wirkung_hoechstens=400,
+    # Funken, Staub, Huelsen, Blut (seit 0.34.235, gastwirkung.py): so viele je
+    # Weltmeldung, und nur, was ein Gast so nah (px) bei sich hat - das Bild
+    # ist 640 x 360, dazu der Vorausblick zur Maus.
+    kleinkram_hoechstens=24,
+    kleinkram_weite=560.0,
     # Was der Gast selbst rechnet (gastseite.py, seit 0.34.103).
     # Puffer: Weltmeldungen nach der Uhr des Gastgebers abspielen, um
     # takt + puffer_schwankung x gemessene Schwankung verzoegert (zwischen puffer_mindest

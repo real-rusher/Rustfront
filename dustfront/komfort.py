@@ -222,6 +222,9 @@ class KomfortTeil:
             treffer = pygame.Vector2(w.pos)
         if art != "ort":
             ort = treffer
+        # Auf ganze Pixel, wie es der Gast gemeldet bekommt (seit 0.34.235):
+        # sonst stand das Zeichen dort um einen Pixel daneben.
+        ort = pygame.Vector2(round(ort.x), round(ort.y))
         self.marken = andere + (dict(von=k.nummer, team=k.team, fraktion=k.fraktion, pos=ort, ebene=ebene,
                                      art=art, name=name[:16], rest=M["dauer"]),)
         self._marke_klang(k.nummer)

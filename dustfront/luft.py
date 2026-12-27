@@ -148,11 +148,14 @@ class LuftTeil:
             return
         maus = self.app.zu_spiel(pygame.mouse.get_pos())
         welt_maus = self.kamera.zu_welt(maus)
-        flak = bool(getattr(getattr(ich, "fahrzeug", None), "flak", False))
+        # Der eigene Wagen ueber `_mein_wagen` (seit 0.34.235): `ich.fahrzeug` ist
+        # beim Gast immer leer, sein Flakwagen bekam deshalb keine Klammer.
+        mein = self._mein_wagen()
+        flak = bool(getattr(mein, "flak", False))
         kandidaten = []
         for b in getattr(self, "fahrzeuge", ()):
             if getattr(b, "ist_heli", False) and getattr(b, "luft", False) and not b.kaputt:
-                if b is getattr(ich, "fahrzeug", None) or fahrzeug_modul.seite_von(b) == ich.fraktion:
+                if b is mein or fahrzeug_modul.seite_von(b) == ich.fraktion:
                     continue
                 kandidaten.append((pygame.Vector2(b.pos.x, b.pos.y - b.hoehe), b.werte["luft_radius"], b))
         for w in self.welt.wesen:

@@ -252,7 +252,7 @@ def _zerstoeren(w, p, radius: float) -> None:
 def meldung(g) -> list:
     raus = [[0, round(f.pos.x), round(f.pos.y), f.team, round(f.alter, 1)]
             for f in getattr(g, "heilfelder", ())]
-    raus += [[1, round(a.pos.x), round(a.pos.y), a.team, round(a.alter, 1)]
+    raus += [[1, round(a.pos.x), round(a.pos.y), a.team, round(a.alter, 2)]
              for a in getattr(g, "atomschlaege", ())]
     return raus
 

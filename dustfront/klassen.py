@@ -254,18 +254,14 @@ def faehigkeit_nutzen(gefecht, k) -> str:
         # Am Zeiger, quer davor (seit 0.34.201, ausruestung.stacheldraht_platz).
         platz = ausruestung.stacheldraht_platz(gefecht.welt, k.pos, k.ebene, getattr(k, "ziel", None), k.winkel)
         if platz is None:
-            if k is getattr(gefecht, "ich", None):
-                gefecht.hinweis = "STACHELDRAHT: KEIN PLATZ"
-            return ""
+            return "STACHELDRAHT: KEIN PLATZ"
         vorn, winkel = platz
     if art == "stolperdraht":
         # Wie der Stacheldraht am Zeiger, quer davor (seit 0.34.202): so sieht
         # man, wohin der Draht kommt, und er liegt quer zum Weg der Gegner.
         platz = ausruestung.stolperdraht_platz(gefecht.welt, k.pos, k.ebene, getattr(k, "ziel", None), k.winkel)
         if platz is None:
-            if k is getattr(gefecht, "ich", None):
-                gefecht.hinweis = "STOLPERDRAHT: KEIN PLATZ"
-            return ""
+            return "STOLPERDRAHT: KEIN PLATZ"
         vorn, winkel = platz
     if art == "kraehenfuesse":
         gefecht.welt.naegel.append(Nagelfeld(vorn, k.ebene, von=k))

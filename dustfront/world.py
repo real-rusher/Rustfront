@@ -28,6 +28,7 @@ import pygame
 from . import config as K
 from . import effekte as effekte_modul
 from . import brennen as brennen_modul
+from .gastwirkung import beidseitig
 
 # Zeichen -> Kachel. Alles, was hier nicht steht, wird zu Boden.
 ZEICHEN = {
@@ -431,6 +432,11 @@ class Welt:
         # Brocken, Fetzen, Ringe - jedes mit Hoehe. Beim Gast aus derselben
         # Explosion.
         self.effekte: list = []
+        # Seit 0.34.235 (gastwirkung.py): wohin Funken, Staub, Huelsen und Blut
+        # gemeldet werden (beim Gastgeber), und ob gerade etwas laeuft, das der
+        # Gast selbst rechnet.
+        self.kleinkram = None
+        self.beidseitig = False
         self.atompilze: list = []         # seit 0.34.228 (atompilz.py)
         # Kurze helle Blitze bei Explosionen (seit 0.34.64): [Ort, Ebene,
         # Radius, Rest, Dauer]. Beim Gast aus derselben Explosion.
@@ -488,7 +494,7 @@ class Welt:
               2 if radius >= 12 else 1, "blut", streuung=200.0, richtung=fall_winkel)
         # Die Form aus dem Ort statt aus dem Zufall: so liegt derselbe Fleck
         # beim Gast genauso da wie beim Gastgeber.
-        variante = int(abs(pos.x) * 7 + abs(pos.y) * 13) % 8
+        variante = effekte_modul.ort_saat(pos) % 8
         self.blutfleck(pos, ebene, radius * b["groesse"], blut, variante)
         self.klang("tod", t["laut_gross"] if radius >= 14 else t["laut"], pos, ebene)
 
@@ -657,7 +663,7 @@ class Welt:
             wolke(self, pos, 10, 220, 0.35, (122, 86, 46), ebene, 1, "staub",
                   reibung=2.0)
             self.aufschlagstaub(pos, ebene, 1.4)
-            self.krater(pos, ebene, radius * 0.25, int(abs(pos.x) * 7 + abs(pos.y) * 13))
+            self.krater(pos, ebene, radius * 0.25, effekte_modul.ort_saat(pos))
             self.ruckeln(5.0, "explosion", pos, ebene)
             self.klang("hammer_boden", 1.0, pos, ebene)
             return
@@ -674,7 +680,7 @@ class Welt:
             # Die EMP-Granate (seit 0.34.65): kein Feuer, kein Krater - Blitze,
             # die von der Mitte bis an den Rand zucken, so weit, wie Fahrzeuge
             # ausfallen (seit 0.34.228, vorher ein Kranz aus Funken).
-            saat = int(abs(pos.x) * 7 + abs(pos.y) * 13)
+            saat = effekte_modul.ort_saat(pos)
             for i in range(9):
                 winkel = i * 40.0 + saat % 40
                 ende = pos + pygame.Vector2(radius * (0.95 if i % 3 else 0.6), 0).rotate(winkel)
@@ -711,7 +717,7 @@ class Welt:
             # dasselbe sieht.
             from .entities import Feuerball
             f = K.FEUERBALL
-            saat = int(abs(pos.x) * 7 + abs(pos.y) * 13)
+            saat = effekte_modul.ort_saat(pos)
             self.feuerbaelle.append(Feuerball(pos, ebene, saat))
             wolke(self, pos, f["funken"], 420, 0.8, (255, 224, 164), ebene, 3, "funke")
             wolke(self, pos, 24, 200, 1.1, K.C_MUTED_DK, ebene, 2, "staub")
@@ -840,8 +846,9 @@ class Welt:
             self.flammen = [b for b in self.flammen if jetzt - b[6] < b[8]]
 
     def schussknall(self, pos, winkel: float, ebene: int, waffe: str,
-                    quelle=None) -> None:
-        """Muendungsblitz, Funken und Knall eines Schusses.
+                    quelle=None, art_klang: str = "") -> None:
+        """Muendungsblitz, Funken und Knall eines Schusses. `art_klang`: beim
+        Gast, der die Quelle nicht kennt, welcher LMG-Klang (salve, stumm).
 
         Auch das sah ein Gast bisher nicht: der Gastgeber schickt die
         Geschosse, aber nicht das, was am Lauf passiert. Es blitzte
@@ -877,15 +884,8 @@ class Welt:
                   300, winkel + 180)
         self.ruckeln(daten.get("kamera", 1.0), "schuss", pos, ebene, quelle)
         if waffe == "lmg":
-            klang = ("lmg_salve" if getattr(quelle, "modus", "dauer") == "salve"
-                     else "lmg_dauer")
-            # Die Salvenaufnahme ist schon eine ganze Salve (rund eine
-            # Sekunde). Je Geschoss abgespielt lagen drei davon fast
-            # gleichzeitig uebereinander - also nur beim ersten Schuss.
-            # Der erste ist der, nach dem noch alle uebrigen ausstehen.
-            salve = K.WAFFEN["lmg"]["modus_daten"]["salve"].get("salve", 1)
-            if (klang == "lmg_salve"
-                    and getattr(quelle, "salve_rest", salve - 1) < salve - 1):
+            klang = {"salve": "lmg_salve", "stumm": None}.get(art_klang) if art_klang else self.lmg_klang(quelle)
+            if klang is None:
                 return
         else:
             # Eine Waffe aus dem Waffenpaket (seit 0.34.62) sagt selbst, wie
@@ -893,6 +893,19 @@ class Welt:
             klang = daten.get("klang") or (
                 "schuss_schrot" if waffe == "schrot" else "schuss_" + waffe)
         self.klang(klang, K.AUDIO["schuss"], pos, ebene)
+
+    @staticmethod
+    def lmg_klang(quelle):
+        """Der Klang dieses LMG-Schusses, None fuer keinen.
+
+        Die Salvenaufnahme ist schon eine ganze Salve (rund eine Sekunde). Je
+        Geschoss abgespielt lagen drei davon fast gleichzeitig uebereinander -
+        also nur beim ersten Schuss: der, nach dem noch alle uebrigen
+        ausstehen."""
+        if getattr(quelle, "modus", "dauer") != "salve":
+            return "lmg_dauer"
+        salve = K.WAFFEN["lmg"]["modus_daten"]["salve"].get("salve", 1)
+        return None if getattr(quelle, "salve_rest", salve - 1) < salve - 1 else "lmg_salve"
 
     def raketenstart(self, pos, winkel: float, ebene: int, quelle=None,
                      ziel=None) -> None:
@@ -936,6 +949,8 @@ class Welt:
     def aufschlagstaub(self, pos, ebene: int, wucht: float = 1.0) -> None:
         """Staub, den ein Aufschlag flach ueber den Boden treibt (seit
         0.34.228; vorher ein Ring aus Kloetzen)."""
+        if self.kleinkram is not None:
+            self.kleinkram("b", pos, ebene, round(float(wucht), 2))
         weite = K.STURZ["staub_weite"] * max(0.15, float(wucht))
         effekte_modul.staubstoss(self, effekte_modul._rnd(pos, 41), pos[0], pos[1], int(ebene), weite, 0.55)
 
@@ -949,6 +964,7 @@ class Welt:
         self.aufschriften.append([pygame.Vector2(pos), int(ebene), str(text),
                                   tuple(farbe), K.BEUTE_ZEIGEN["dauer"]])
 
+    @beidseitig          # der Gast erkennt es an der Beuteliste (_aufgehoben_erkennen)
     def beute_genommen(self, pos, ebene: int, art: str, nummer: int = -1) -> None:
         """Jemand hat etwas aufgehoben: Funken, Aufschrift, Ton.
 
@@ -956,6 +972,11 @@ class Welt:
         aussieht - und damit der Mehrspieler sie sich abgreifen und an
         seine Gaeste weitergeben kann, die ja nichts selbst rechnen.
         """
+        self.beute_zeigen(pos, ebene, art)
+
+    def beute_zeigen(self, pos, ebene: int, art: str) -> None:
+        """Funken, Aufschrift und Ton allein. Direkt gerufen geht es als Wirkung
+        an die Gaeste - fuer Beute, die sie nie in der Liste hatten."""
         from .entities import wolke
         b = K.BEUTE_ZEIGEN
         text, farbe = K.BEUTE_TEXTE.get(art, ("AUFGENOMMEN", K.C_CREAM))
@@ -1046,6 +1067,8 @@ class Welt:
         if self.feuer and not self._rechnet:
             for b in self.feuer:
                 b.schritt(dt, None)
+                if b.lebt:
+                    b.funkeln(dt, self)
         if self.naegel and not self._rechnet:
             for n in self.naegel:
                 n.schritt(dt, None)

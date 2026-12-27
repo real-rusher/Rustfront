@@ -170,7 +170,9 @@ class Leitung:
             self._ausgelassen_folge += 1
             self.ausgelassen += 1
             if wirkung:
-                self._wirkung_rest.extend(wirkung)
+                # Funken und Staub nicht nachtragen (seit 0.34.235): sie waeren
+                # vorbei und verdraengten die Explosionen.
+                self._wirkung_rest.extend(e for e in wirkung if e[0] != "p")
                 del self._wirkung_rest[:-n["wirkung_hoechstens"]]
             return None
         self._ausgelassen_folge = 0

@@ -146,7 +146,7 @@ def einschlag(welt, pos, ebene: int, code: float) -> None:
     fx.brockenwurf(welt, r, x, y, 4, ebene, 16, 210.0, "erde", (1, 3), hoch=(0.5, 1.4), liegen=4.0)
     fx.funken(welt, r, x, y, 6, ebene, 20, 300.0, 0.4, farbe=(255, 210, 140), hoch=0.5)
     fx.rauch(welt, r, x, y, 3, ebene, "staub", R * 0.5, R * 1.6, 1.8, vz=20.0, zaeh=2.0)
-    welt.krater(pygame.Vector2(x, y), ebene, R * 1.05, int(abs(x) * 7 + abs(y) * 13))
+    welt.krater(pygame.Vector2(x, y), ebene, R * 1.05, fx.ort_saat((x, y)))
     # Dampf zischt aus den Fugen zwischen den Luken, bis die Bolzen knallen.
     for i in range(6):
         w = pygame.Vector2(1, 0).rotate(60.0 * i)

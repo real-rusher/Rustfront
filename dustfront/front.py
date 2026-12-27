@@ -45,6 +45,7 @@ from collections import deque
 import pygame
 
 from . import config as K
+from .gastwirkung import beidseitig
 
 F = K.FRONT
 
@@ -415,7 +416,7 @@ class FrontTeil:
     def _punkt_wechsel(self, p, vorher: int) -> None:
         """Ein Punkt hat den Besitzer gewechselt: Klang und Meldung."""
         if p.besitzer >= 0:
-            self.welt.klang("aufheben", 0.9, p.pos, 0)
+            self._punkt_klang(p)
             # Punkte fuer die, die ihn genommen haben (seit 0.34.138).
             if hasattr(self, "schlacht_punkte"):
                 r2 = F["radius"] ** 2
@@ -431,6 +432,12 @@ class FrontTeil:
             self.__dict__.setdefault("_front_meldungen", []).append(
                 (self.welt.zeit, "%s VERLIERT %s" % (K.TEAMS["namen"][vorher], p.name), vorher))
         del self.__dict__["_front_meldungen"][:-4]
+
+    @beidseitig
+    def _punkt_klang(self, p) -> None:
+        """Den Wechsel erkennt der Gast selbst (front_uebernehmen); bis
+        0.34.234 kam der Klang dazu noch gemeldet, er hoerte ihn doppelt."""
+        self.welt.klang("aufheben", 0.9, p.pos, 0)
 
     def umkaempft(self, p, team: int) -> bool:
         """Steht ein Gegner von `team` nahe am Punkt?"""

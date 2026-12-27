@@ -82,9 +82,10 @@ python tests/test_verhalten.py  # ganze Szenen: was die Bots tun (seit 0.34.52; 
 python tests/test_menues.py
 python -m dustfront --kontoseite && python tests/test_konto.py
 python tests/test_pruefung.py   # Syntax aller Dateien, Karten, Aufzuege
+python tests/test_gastspiegel.py  # Gastgeber und Gast nebeneinander (seit 0.34.235); vor einer Veroeffentlichung mit --lang
 ```
 
-Alle fuenf muessen mit `FEHLER: keine` enden. Fehler, die nur beim Gast
+Alle sechs muessen mit `FEHLER: keine` enden. Fehler, die nur beim Gast
 auftreten, stellt `tests/gastprobe.py` nach (seit 0.34.181): Gastgeber und
 Gast mit eigener Tastatur, eigenem Bildtakt und Ping - so wie im Spiel. Fuer neues Verhalten einen
 Test in `tests/test_spiel.py` ergaenzen, im Stil der vorhandenen
@@ -92,3 +93,30 @@ Test in `tests/test_spiel.py` ergaenzen, im Stil der vorhandenen
 ganzen Szene tun soll, gehoert in `tests/test_verhalten.py` (mehrere
 Seeds, `tm._bot_rnd.seed(n)`). Tests nie abschalten oder abschwaechen,
 damit sie gruen werden.
+
+### Der Gastspiegel (Pflicht, seit 0.34.235)
+
+`tests/test_gastspiegel.py` spielt jede Spielart, jede Waffe, jede Klasse,
+jedes Fahrzeug und jeden Eintrag des Spawners einmal mit Gastgeber und Gast
+und vergleicht Stand, Bild, Texte, Klaenge, Effekte und Kamera. Die Liste
+kommt aus den Tabellen des Spiels: Neues ist von selbst dabei.
+
+* Ein Fund ist ein Fehler im Spiel, bis das Gegenteil gezeigt ist. In die
+  Listen `ERLAUBT_*` (`tests/gastspiegel.py`) darf nur, was der Gast
+  nachweislich nicht sieht oder anders bekommt - immer mit Begruendung.
+* Einen Fall allein: `--nur rolle:wagen:werfer --bilder ordner` (links das
+  Bild des Gastgebers aus den Augen des Gasts, rechts das des Gasts).
+* Ein einzelner Bildfund, der mit einer anderen `--saat` verschwindet, ist
+  meist Rundung an einer Grenze (Orte kommen auf Zehntel an). Trotzdem das
+  Bild ansehen: so fiel auch der falsche Balken der Panzerung auf.
+* "Nur einen Augenblick lang" ist kein Fehler: der Test sieht Bild und Texte
+  0.15 s spaeter noch einmal an, und Blinken oder eine Uhr, die einen Schritt
+  spaeter umspringt, ist dann weg. Steht dieselbe Stelle dort immer wieder,
+  hinsehen.
+* `ich.fahrzeug` ist beim Gast immer leer: `_mein_wagen()` und `faehrt(k)`
+  nehmen. Daran klebte das Zielfernrohr des Jagdpanzers am eigenen Panzer.
+* Neue Effekte und Klaenge gehen von selbst an die Gaeste, wenn sie ueber
+  `wolke`, `huelse_werfen`, `Welt.klang`, `Welt.aufschrift` ... laufen. Was
+  beide Seiten selbst rechnen, bekommt `@beidseitig` (`gastwirkung.py`).
+* Hinweise fuer einen Spieler gehen ueber `hinweis_fuer(k, text)`, nie ueber
+  `self.hinweis = ...` in Code, den nur der Gastgeber ausfuehrt.

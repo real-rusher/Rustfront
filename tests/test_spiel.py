@@ -34004,6 +34004,119 @@ pruef("Match-Test AUTOBALL: Bots beider Teams fahren und spielen den Ball, der B
       "%.0f px, %d Wagen, %d Bots, %s" % (_weg232, len(_mt232.fahrzeuge), len(_mt232._bots()), _mt232.teampunkte))
 _mt232.verlassen()
 
+# ── 0.34.235: der Gast sieht und hoert dasselbe wie der Gastgeber ─────────
+# Alles andere sucht tests/test_gastspiegel.py; hier stehen die Fehler, die er
+# beim ersten Lauf fand und die man im Spiel am staerksten merkte.
+print("Gast wie Gastgeber (0.34.235):")
+import gastprobe as _GP235
+from dustfront import effekte as _EF235
+from dustfront import mehrspieler as _M235
+pruef("Jeder Klang des Spiels geht an die Gaeste, ausser dem eigenen Herzschlag",
+      set(K.KLANG_NAMEN) - set(K.NETZKLAENGE) == set(K.EIGENE_KLAENGE))
+_p235 = _GP235.Probe(app, "team", karte="staubtal", seed=5, regeln={"bots": 0})
+_p235.laufen(0.5)
+_k235 = _p235.wirt_von()
+from dustfront import fahrzeug as _FZ235
+_fw235 = _FZ235.neu("funkwagen", _k235.pos + pygame.Vector2(120, 0), 0, 0.0)
+_we235 = _FZ235.neu("werfer", _k235.pos + pygame.Vector2(-160, 0), 0, 0.0)
+for _b235 in (_fw235, _we235):
+    _p235.w.fahrzeuge.append(_b235)
+    _p235.w.welt.dazu(_b235)
+_fw235.phase = _we235.phase = 2
+_fw235.leben = _fw235.max_leben * 0.5
+_p235.laufen(1.5)
+_gfw235 = next(b_ for b_ in _p235.g.fahrzeuge if b_.art == "funkwagen")
+_gwe235 = next(b_ for b_ in _p235.g.fahrzeuge if b_.art == "werfer")
+pruef("Beim Gast faehrt der Mast des Funkwagens aus",
+      _fw235.fortschritt > 0.2 and abs(_gfw235.fortschritt - _fw235.fortschritt) < 0.15,
+      "%.2f / %.2f" % (_gfw235.fortschritt, _fw235.fortschritt))
+pruef("... und der Werfer richtet sich auf",
+      _we235.fortschritt > 0.2 and abs(_gwe235.fortschritt - _we235.fortschritt) < 0.15,
+      "%.2f / %.2f" % (_gwe235.fortschritt, _we235.fortschritt))
+pruef("Die Konsole des Gasts bekommt die Punkte des Wagens, nicht immer die vollen",
+      abs(_gfw235.leben - _fw235.leben) < 2.0, "%.0f / %.0f" % (_gfw235.leben, _fw235.leben))
+_k235.unverwundbar = 0.0
+_blitz235 = []
+_k235.schaden(5.0)
+_p235.laufen(0.3, lambda _: _blitz235.append(_p235.g.ich.blitz))
+pruef("Wer getroffen wird, leuchtet auch beim Gast auf - und hoert wieder auf",
+      max(_blitz235) > 0 and _p235.g.ich.blitz <= 0)
+_p235.gast.taste("rechts", True)
+_p235.laufen(0.3)
+_will235 = pygame.Vector2(_p235.g.ich.will)
+_p235.gast.taste("rechts", False)
+_p235.laufen(0.3)
+pruef("Der Streukegel des Gasts weiss, dass er laeuft, und dass er wieder steht",
+      _will235.x > 0.9 and _p235.g.ich.will.length() == 0, "%s" % _will235)
+_k235.feuert = True
+_k235.will = pygame.Vector2(1, 0)
+_p235.w._wieder_einsteigen(_k235)
+pruef("Nach dem Wiedereinstieg ist der Finger vom Abzug", not _k235.feuert and _k235.will.length() == 0)
+from dustfront import ausruestung as _AU235
+from dustfront import brennen as _BR235
+_sack235 = _AU235.Sandsack(_k235.pos + pygame.Vector2(60, 60), 0, "neutral")
+_p235.w.welt.dazu(_sack235)
+_BR235.anzuenden(_sack235)
+_feuer235 = []
+_p235.laufen(0.6, lambda _: _feuer235.append(len(getattr(_p235.g, "_geraete_brennen", ()))))
+pruef("Ein brennender Sandsack brennt auch beim Gast", max(_feuer235) == 1, str(max(_feuer235)))
+from dustfront.mehrspieler import KampfBeute as _KB235
+_beute235 = len(_p235.g.welt.aufschriften)
+_neu235 = _KB235(pygame.Vector2(_k235.pos), "medkit", _k235.ebene, _p235.w.kaempfer)
+_p235.w.welt.dazu(_neu235)
+_k235.leben, _k235.medkits = 40.0, 0
+_schild235 = []
+_p235.laufen(0.5, lambda _: _schild235.append(any(a_[2] == K.BEUTE_TEXTE["medkit"][0] for a_ in _p235.g.welt.aufschriften)))
+pruef("Auch sofort aufgehobene Beute meldet sich beim Gast", any(_schild235) and not _neu235.lebt)
+# `ich.fahrzeug` ist beim Gast leer: was am eigenen Wagen haengt, fragt anders.
+_jp235 = _FZ235.neu("jagdpanzer", pygame.Vector2(_k235.pos), 0, 0.0)
+_p235.w.fahrzeuge.append(_jp235)
+_p235.w.welt.dazu(_jp235)
+_p235.w._einsteigen(_k235, _jp235)
+_p235.laufen(0.6)
+_gast235 = _p235.g
+_eingabe235 = _gast235.app.eingabe
+_strahl235, _maus235 = _gast235.welt.strahl, _eingabe235.ziel_welt
+_gast235.welt.strahl = lambda von, richtung, weit, ebene: von + richtung * weit      # keine Mauer im Weg
+_eingabe235.ziel_welt = lambda kamera, pos: pos + pygame.Vector2(0, -300)
+_alle235, _gast235.fahrzeuge = _gast235.fahrzeuge, [_gast235._mein_wagen()]
+_ende235 = _gast235.scope_ende().distance_to(_gast235.ich.pos)
+_gast235.fahrzeuge = _alle235
+_gast235.welt.strahl, _eingabe235.ziel_welt = _strahl235, _maus235
+pruef("Das Zielfernrohr des Jagdpanzers reicht beim Gast bis zum Zeiger, nicht nur bis an den eigenen Wagen",
+      _ende235 > 290, "%.0f" % _ende235)
+pruef("Gastgeber und Gast wissen beide, wer am Steuer sitzt",
+      _p235.w.faehrt(_k235) and _gast235.faehrt(_gast235.ich)
+      and not any(_gast235.faehrt(k_) for k_ in _gast235.kaempfer.values() if k_ is not _gast235.ich))
+_p235.verlassen()
+pruef("Flecken haben beim Gast dieselbe Form: die Saat haengt am gemeldeten Ort",
+      all(_EF235.ort_saat((x_ + 0.04, y_ - 0.04)) == _EF235.ort_saat((x_, y_))
+          for x_, y_ in ((100.3, 200.7), (7408.1, 1136.9), (33.2, 9000.5))))
+# Truemmer: ein Stueck ohne einen deckenden Pixel beendete unter Windows das
+# ganze Spiel (pygame.transform.average_color mit leerem Rechteck).
+_mittel235, _quelle235 = pygame.transform.average_color, _EF235._quelle
+_leer235 = []
+
+
+def _streng235(flaeche, rand=None, **kw):
+    if rand is not None and not (rand.width and rand.height):
+        _leer235.append(tuple(rand))
+        return (0, 0, 0, 0)
+    return _mittel235(flaeche, rand, **kw) if rand is not None else _mittel235(flaeche, **kw)
+
+
+pygame.transform.average_color = _streng235
+_EF235._quelle = lambda name_: pygame.Surface((32, 32), pygame.SRCALPHA)
+_stueck235 = _EF235.stueck("leeres_bild_235", 1, 5, 1.0, 0)
+pygame.transform.average_color, _EF235._quelle = _mittel235, _quelle235
+pruef("Ein Truemmerstueck ganz ohne Farbe fragt nicht nach dem Mittel eines leeren Rechtecks",
+      _stueck235 is not None and not _leer235, str(_leer235))
+pruef("Truemmer sehen auf jedem Rechner gleich aus (kein hash(), das je Prozess streut)",
+      _EF235.namenssaat("kiste") == 8940)
+_fb235 = _M235.FremdesBild(10, 20, 0, "sandsack", 30.0, schatten=12.0, blitz=True)
+pruef("Was der Gast gemeldet bekommt, laeuft durch dieselbe Zeichenfolge (FremdesBild)",
+      _fb235.schatten and _fb235.radius == 12.0 and _fb235.blitz > 0 and _fb235.lebt and _fb235.hoehe_bild <= 0)
+
 print()
 print("FEHLER:", fails or "keine")
 pygame.quit()

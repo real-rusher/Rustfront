@@ -224,7 +224,7 @@ class FrontKarteTeil:
         ich.einstieg_wahl = kennung
         if not self.ist_gastgeber and getattr(self, "gast", None) is not None:
             self.gast.senden({"t": "einstieg", "wahl": kennung})
-        self.welt.klang("aufheben", 0.4)
+        self.klang_hier("aufheben", 0.4)
 
     @staticmethod
     def _einstieg_zeile(i: int) -> pygame.Rect:

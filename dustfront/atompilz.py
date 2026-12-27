@@ -350,7 +350,8 @@ class Atompilz:
         # Die Zahlen in K.ATOMPILZ gelten fuer den Wirkkreis von heute; ein
         # anderer Radius macht den ganzen Pilz groesser oder kleiner.
         self.masse = m = max(0.3, float(radius) / float(P["je_radius"]))
-        r = random.Random(int(abs(pos[0]) * 7 + abs(pos[1]) * 13) * 31 + 23)
+        from .effekte import ort_saat
+        r = random.Random(ort_saat(pos) * 31 + 23)
         self.wind = r.choice((-1.0, 1.0)) * r.uniform(*P["wind"])
         self.nachbeben = 0.0
         self.fuss_schatten = []          # (x, y, Radius, Deckung) je Staubballen, aus ballen_liste

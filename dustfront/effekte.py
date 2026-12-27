@@ -43,6 +43,7 @@ from __future__ import annotations
 
 import math
 import random
+import zlib
 
 import pygame
 
@@ -478,8 +479,15 @@ def zeichnen(ziel, liste, ebene: int, ecke, boden: bool) -> None:
 # Bausteine
 # ══════════════════════════════════════════════════════════════════
 
+def ort_saat(pos) -> int:
+    """Eine Zahl aus dem Ort, fuer Formen, die bei Gastgeber und Gast gleich
+    sein sollen. Auf Zehntel, wie der Ort in der Meldung steht: bis 0.34.234
+    rechnete der Gastgeber mit dem genauen, und Flecken lagen verdreht."""
+    return int(abs(round(pos[0], 1)) * 7 + abs(round(pos[1], 1)) * 13)
+
+
 def _rnd(pos, kennung: int) -> random.Random:
-    return random.Random(int(abs(pos[0]) * 7 + abs(pos[1]) * 13) * 31 + kennung)
+    return random.Random(ort_saat(pos) * 31 + kennung)
 
 
 def _neu(welt, f: Fx) -> Fx:
@@ -642,6 +650,8 @@ def staubstoss(welt, r, x, y, ebene, weite, dauer=0.7, palette="staub", anzahl=0
 def spritzer(welt, r, x, y, ebene, weite, anzahl, hoch=70.0) -> None:
     """Wasser spritzt (seit 0.34.228, vorher Wellenringe): Tropfen im Bogen,
     dazwischen ein paar Flecken Schaum, die auf dem Wasser auseinandertreiben."""
+    if welt.kleinkram is not None:
+        welt.kleinkram("s", (x, y), ebene, round(weite, 1), int(anzahl), round(hoch, 1))
     for i in range(anzahl):
         w = r.uniform(0.0, 2.0 * math.pi)
         c, s = math.cos(w), math.sin(w)
@@ -1052,7 +1062,7 @@ def rakete_einschlag(welt, pos, ebene: int, code: float) -> None:
     welt.brand_dekal(pygame.Vector2(x + vor[0] * 3 * g, y + vor[1] * 3 * g), ebene,
                      1 if g < 1.5 else 2, -richtung)
     if hasattr(welt, "krater"):
-        welt.krater(pygame.Vector2(x, y), ebene, 5.0 * g, int(abs(x) * 7 + abs(y) * 13))
+        welt.krater(pygame.Vector2(x, y), ebene, 5.0 * g, ort_saat((x, y)))
     welt.ruckeln(3.2 * g, "explosion", pygame.Vector2(x, y), ebene)
     welt.klang("einschlag", min(1.0, 0.55 + 0.25 * g), pygame.Vector2(x, y), ebene)
 
@@ -1482,6 +1492,13 @@ def _quelle(name: str):
         return None
 
 
+def namenssaat(name: str) -> int:
+    """Eine Zahl aus einem Namen, auf jedem Rechner dieselbe. `hash(name)`
+    streut je Prozess: die Truemmer sahen beim Gast anders aus als beim
+    Gastgeber (bis 0.34.234)."""
+    return zlib.crc32(name.encode("utf-8")) % 100003
+
+
 def stueck(name: str, variante: int, groesse: int, lang: float, winkel: int):
     """Ein Bruchstueck aus dem Kachelbild `name`: ein unregelmaessiges
     Vieleck, oben links eine Lichtkante, unten rechts eine Schattenkante im
@@ -1500,7 +1517,7 @@ def stueck(name: str, variante: int, groesse: int, lang: float, winkel: int):
             quelle = _quelle(name)
         if quelle is None:
             return None
-        r = random.Random(hash(name) % 100003 * 13 + variante * 31 + groesse * 7)
+        r = random.Random(namenssaat(name) * 13 + variante * 31 + groesse * 7)
         qb, qh = quelle.get_size()
         n = int(groesse * 2 * max(1.0, lang)) + 4
         # Eine Stelle mit Farbe (beim runden Fass nicht die leeren Ecken).
@@ -1521,11 +1538,16 @@ def stueck(name: str, variante: int, groesse: int, lang: float, winkel: int):
         maske = pygame.Surface((n, n), pygame.SRCALPHA)
         pygame.draw.polygon(maske, (255, 255, 255, 255), ecken)
         flach.blit(maske, (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
+        rand = flach.get_bounding_rect()
         try:
             # Nur die deckenden Pixel (die leeren drumherum zoegen es ins Schwarze).
-            mittel = pygame.transform.average_color(flach, flach.get_bounding_rect(), consider_alpha=True)
+            # Ist gar keiner da, nicht fragen: mit einem leeren Rechteck teilt
+            # pygame-ce unter Windows durch null, und das ganze Spiel ist ohne
+            # Meldung weg (bis 0.34.234, gefunden vom Gastspiegel).
+            mittel = (pygame.transform.average_color(flach, rand, consider_alpha=True)
+                      if rand.width and rand.height else (0, 0, 0, 0))
         except TypeError:                   # sehr altes pygame: ohne
-            mittel = pygame.transform.average_color(flach, flach.get_bounding_rect())
+            mittel = pygame.transform.average_color(flach, rand)
         if mittel[3] < 20:
             mittel = (128, 116, 100, 255)
         dunkel = tuple(int(c * 0.55) for c in mittel[:3])
@@ -1655,6 +1677,8 @@ def anschlag(welt, pos, ebene: int, mat: str, richtung: float, schaden: float) -
     reingraben"): kleine Stuecke der Kachel und Staub zurueck zum Schuetzen,
     je mehr Schaden, desto mehr; sie fallen nah und bleiben liegen. Nichts
     davon aendert die Kachel."""
+    if welt.kleinkram is not None:
+        welt.kleinkram("a", pos, ebene, mat, round(richtung), round(schaden, 1))
     _pal, staub, _klang, _n, _nst, lang, _f = _BRUCH[mat]
     r = _rnd(pos, 29)
     x, y = pos[0], pos[1]
