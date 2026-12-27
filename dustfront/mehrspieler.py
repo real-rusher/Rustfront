@@ -1674,7 +1674,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                             dw = float(e[7][2])
                         except (TypeError, ValueError, IndexError):
                             k = None
-                        if k is not None and getattr(k, "fahrzeug", None) is None:
+                        if k is not None and not self.faehrt(k):
                             self.welt.muendungen[-1][5] = (k, lokal, dw)
             elif art == "n":
                 try:
@@ -4872,6 +4872,14 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         if self.ist_gastgeber:
             return getattr(k, "mitfahrt", None) is not None
         return not any(getattr(b, "fahrer_nummer", -1) == k.nummer for b in self.fahrzeuge)
+
+    def faehrt(self, k) -> bool:
+        """Sitzt `k` am Steuer? Bei Gastgeber und Gast gleich (seit 0.34.235):
+        `k.fahrzeug` kennt nur der Gastgeber."""
+        if getattr(k, "fahrzeug", None) is not None:
+            return True
+        return (not self.ist_gastgeber and bool(getattr(k, "im_fahrzeug", False))
+                and not self._ist_mitfahrer(k))
 
     def _darf_aufsitzen(self, b) -> bool:
         """Kann ich auf diesen Wagen aufsitzen (Hinweis [E] AUFSITZEN)?"""
@@ -9575,6 +9583,10 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         """Wohin der Blick durchs Zielfernrohr reicht: bis zum Mauszeiger,
         aber nicht durch Mauern oder Fahrzeuge."""
         ich = self.ich
+        # Beim Gast steht der eigene Wagen nicht an der Figur (ich.fahrzeug ist
+        # leer): bis 0.34.234 versperrte er ihm selbst den Blick, und die Linse
+        # des Jagdpanzers klebte am Panzer.
+        mein = self._mein_wagen()
         # Der eigene Mauspunkt (beim Gast ist ich.ziel eine Netzrunde alt).
         weg = self.app.eingabe.ziel_welt(self.kamera, ich.pos) - ich.pos
         weit = weg.length()
@@ -9587,7 +9599,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         for i in range(1, n + 1):
             p = ich.pos + richtung * (i * schritt)
             for b in self.fahrzeuge:
-                if b.ebene == ich.ebene and b is not ich.fahrzeug and not b.kaputt \
+                if b.ebene == ich.ebene and b is not mein and not b.kaputt \
                         and b.beruehrt(p, 2.0):
                     return p
         return ende

@@ -34068,6 +34068,26 @@ _k235.leben, _k235.medkits = 40.0, 0
 _schild235 = []
 _p235.laufen(0.5, lambda _: _schild235.append(any(a_[2] == K.BEUTE_TEXTE["medkit"][0] for a_ in _p235.g.welt.aufschriften)))
 pruef("Auch sofort aufgehobene Beute meldet sich beim Gast", any(_schild235) and not _neu235.lebt)
+# `ich.fahrzeug` ist beim Gast leer: was am eigenen Wagen haengt, fragt anders.
+_jp235 = _FZ235.neu("jagdpanzer", pygame.Vector2(_k235.pos), 0, 0.0)
+_p235.w.fahrzeuge.append(_jp235)
+_p235.w.welt.dazu(_jp235)
+_p235.w._einsteigen(_k235, _jp235)
+_p235.laufen(0.6)
+_gast235 = _p235.g
+_eingabe235 = _gast235.app.eingabe
+_strahl235, _maus235 = _gast235.welt.strahl, _eingabe235.ziel_welt
+_gast235.welt.strahl = lambda von, richtung, weit, ebene: von + richtung * weit      # keine Mauer im Weg
+_eingabe235.ziel_welt = lambda kamera, pos: pos + pygame.Vector2(0, -300)
+_alle235, _gast235.fahrzeuge = _gast235.fahrzeuge, [_gast235._mein_wagen()]
+_ende235 = _gast235.scope_ende().distance_to(_gast235.ich.pos)
+_gast235.fahrzeuge = _alle235
+_gast235.welt.strahl, _eingabe235.ziel_welt = _strahl235, _maus235
+pruef("Das Zielfernrohr des Jagdpanzers reicht beim Gast bis zum Zeiger, nicht nur bis an den eigenen Wagen",
+      _ende235 > 290, "%.0f" % _ende235)
+pruef("Gastgeber und Gast wissen beide, wer am Steuer sitzt",
+      _p235.w.faehrt(_k235) and _gast235.faehrt(_gast235.ich)
+      and not any(_gast235.faehrt(k_) for k_ in _gast235.kaempfer.values() if k_ is not _gast235.ich))
 _p235.verlassen()
 pruef("Flecken haben beim Gast dieselbe Form: die Saat haengt am gemeldeten Ort",
       all(_EF235.ort_saat((x_ + 0.04, y_ - 0.04)) == _EF235.ort_saat((x_, y_))

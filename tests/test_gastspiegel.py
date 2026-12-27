@@ -260,7 +260,7 @@ def rolle_einmal(name: str, saat: int, als_gast: bool, bilder):
             s.laufen(0.05)
             n += 1
             # Nicht 140: da ist die Kanone des Jagdpanzers auf den Schritt genau geladen.
-            if als_gast and n in (60, 132, 200):
+            if als_gast and n in (20, 60, 85, 110, 132, 155, 180, 200):
                 s.standbild("n%d" % n, bilder)
         for t, m in r.alle_texte.items():
             t = _norm(t, "BESUCH" if als_gast else "WIRT")
