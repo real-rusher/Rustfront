@@ -444,7 +444,7 @@ class Drohne(Ausruestung):
 
     technik = True
     schiebt = False
-    # Ihr Schatten kommt aus render.hoch_oben_zeichnen. Bis 0.34.233 malte der
+    # Ihr Schatten kommt aus render.hoch_oben_zeichnen. Bis 0.34.234 malte der
     # Gastgeber darunter noch einen zweiten, wie unter einer Figur am Boden.
     schatten = False
 

@@ -33432,79 +33432,105 @@ else:
     print("  (kein Mischer - Musikspieler nicht geprueft)")
 shutil.rmtree(str(_tmp230), ignore_errors=True)
 
-# ── 0.34.231: Der Atomschlag kommt mit einem Bomber, neuer Krater, Helis stuerzen ab ──
-print("\n-- 0.34.231: Bomber und Bombe am Schirm, Warnfeld, Krater, Helis stuerzen ab (Testmodus)")
-# Gewuenscht: "einen komplett neuen Ueberflug, wo man wirklich so eine richtig
-# fette Atombombe fallen sieht", "Dieser Fleck, der noch bleibt, soll besser
-# aussehen", "Die soll Helis auch zerstoeren", "dieses Rote ... zu simpel".
-from dustfront import atombomber as _AB231, schlaege as _SL231, atompilz as _AP231, audio as _AU231
+# ── 0.34.231 / 0.34.234: Der Atomschlag - die Bombe faellt, Warnfeld, Boden, Helis stuerzen ab ──
+print("\n-- 0.34.234: Die Atombombe faellt, Flugzeug nur zu hoeren, Warnfeld, Boden, Staub, Helis (Testmodus)")
+# Gewuenscht (0.34.234): "das flugzeug soll man nicht sehen, es soll nur eine
+# NEUE HOCHWERTIGE bombe ... 3d, mit dem design der ersten echten atombomben
+# schnell runter fallen wobei man kurz vor dem abwurf anfaengt den flug zu
+# hoeren. der abwurf soll erst kurz vor ende des countdowns passieren".
+from dustfront import atombombe as _AB231, schlaege as _SL231, atompilz as _AP231, audio as _AU231
 from dustfront.mehrspieler import Gefecht as _G231
 _tm231 = _TM87.Testmodus(app, karte="staubtal_offen")
 _ziel231 = pygame.Vector2(_tm231.ich.pos)
 _a231 = _SL231.Atomschlag(_ziel231, 0)
-_b231 = _SL231.Atomschlag(_ziel231, 1)
-pruef("Der Bomber kommt von der Seite des Rufers (BLAU von rechts, ORANGE von links)",
-      _AB231.richtung(_a231) == 1.0 and _AB231.richtung(_b231) == -1.0)
 _ab231 = _AB231.abwurf()
-_fall231 = [_AB231.bombe(_a231, _ab231 + t_) for t_ in [i_ * 0.05 for i_ in range(int(K.ATOMBOMBER["fall"] / 0.05))]]
-_bom231 = _AB231.bomber(_a231, _ab231)
-pruef("... er klinkt die Bombe dort aus, wo er gerade ist, in seiner Hoehe",
-      _bom231 is not None and abs(_fall231[0][0] - _bom231[0]) < 1.0 and abs(_fall231[0][2] - _bom231[2]) < 1.0,
-      "%s %s" % (_bom231, _fall231[0][:3]))
-_ende231 = _AB231.bombe(_a231, K.ATOMSCHLAG["vorlauf"] - 0.001)
+_vor231 = K.ATOMSCHLAG["vorlauf"]
+pruef("Die Bombe faellt erst kurz vor dem Ende der Rueckzaehlung, vorher gibt es sie nicht",
+      1.0 <= _vor231 - _ab231 <= 2.5 and _AB231.bombe(_a231, _ab231 - 0.01) is None
+      and _AB231.bombe(_a231, _ab231 + 0.01) is not None and _AB231.bombe(_a231, _vor231) is None,
+      "%.1f s" % (_vor231 - _ab231))
+_schritte231 = int(K.ATOMBOMBE["fall"] / 0.05)
+_hoch231 = [_AB231.bombe(_a231, _ab231 + 0.001 + i_ * 0.05)[2] for i_ in range(_schritte231)]
+_weg231 = [a_ - b_ for a_, b_ in zip(_hoch231, _hoch231[1:])]
+pruef("... sie wird im Fall immer schneller und ist beim Aufschlag wirklich schnell",
+      all(b_ > a_ > 0.0 for a_, b_ in zip(_weg231, _weg231[1:])) and _weg231[-1] / 0.05 > 450.0,
+      "%.0f px/s" % (_weg231[-1] / 0.05))
+pruef("... losgelassen wird sie weit ausserhalb des Bildes", _hoch231[0] > K.GAME_H * 1.5, "%.0f" % _hoch231[0])
+_ende231 = _AB231.bombe(_a231, _vor231 - 0.001)
 pruef("... und sie kommt genau auf dem Ziel unten an, wenn es zuendet",
-      abs(_ende231[0] - _ziel231.x) < 2.0 and _ende231[2] < 2.0 and _AB231.bombe(_a231, K.ATOMSCHLAG["vorlauf"]) is None,
+      abs(_ende231[0] - _ziel231.x) < 2.0 and _ende231[2] < 2.0,
       "%.1f %.1f" % (_ende231[0] - _ziel231.x, _ende231[2]))
-pruef("... sie faellt immer nur nach unten, erst ohne, dann am vollen Schirm",
-      all(b_[2] <= a_[2] + 1e-6 for a_, b_ in zip(_fall231, _fall231[1:]))
-      and _AB231.bombe(_a231, _ab231 + K.ATOMBOMBER["frei"] * 0.5)[3] == 0.0
-      and _AB231.bombe(_a231, _ab231 + K.ATOMBOMBER["frei"] + K.ATOMBOMBER["schirm_auf"] + 0.1)[3] == 1.0)
-pruef("... vor dem Ziel ist der Bomber noch nicht da, nach `zu_sehen` wieder weg",
-      _AB231.bomber(_a231, 0.0) is None and _AB231.bomber(_a231, _ab231 + 30.0) is None)
-_bb231 = _AB231.bombe_bild()
-_farben231 = len(set(tuple(_bb231.get_at((x_, y_))) for x_ in range(_bb231.get_width())
-                     for y_ in range(_bb231.get_height()) if _bb231.get_at((x_, y_))[3] > 0))
-pruef("Die Bombe ist gross und Punkt fuer Punkt schattiert (viele Toene), mit Schirm und Bomber",
-      _bb231.get_height() >= 56 and _farben231 >= 20 and _AB231.schirm_bild(64, 26).get_width() >= 60
-      and _AB231.bomber_bild(True).get_width() >= 100, "%d Toene" % _farben231)
+# Die Bilder: in Stuecken gebaut, jedes ein Koerper in anderer Lage.
+_AB231._BILDER.clear()
+_AB231._BAU.clear()
+_stueck231 = 1
+while not _AB231.vorbauen(0.004):
+    _stueck231 += 1
+pruef("Die Bilder des Falls entstehen in vielen kleinen Stuecken, alle vor dem Abwurf",
+      len(_AB231._BILDER) == K.ATOMBOMBE["bilder"] and 20 <= _stueck231 < _ab231 * 60, str(_stueck231))
+
+
+def _toene231(bild_):
+    return set(tuple(bild_.get_at((x_, y_))) for x_ in range(bild_.get_width()) for y_ in range(bild_.get_height())
+               if bild_.get_at((x_, y_))[3] > 0)
+
+
+_oben231, _unten231 = _AB231.bombe_bild(0.0)[0], _AB231.bombe_bild(0.999)[0]
+_ro231, _ru231 = _oben231.get_bounding_rect(), _unten231.get_bounding_rect()
+pruef("... Punkt fuer Punkt schattiert: gelber Anstrich, Dichtlack, Stahl, vom Schatten bis zum Glanz",
+      len(_toene231(_unten231)) >= 25, "%d Toene" % len(_toene231(_unten231)))
+pruef("... oben (naeher am Auge) ist sie groesser als unten, und unten immer noch fett",
+      _ro231.h > _ru231.h * 1.2 and _ru231.h >= 60 and _ru231.w >= 36, "%s %s" % (_ro231.size, _ru231.size))
+
+
+def _gelb231(bild_, links_):
+    r_ = bild_.get_bounding_rect()
+    xs_ = range(r_.x, r_.x + r_.w // 3) if links_ else range(r_.right - r_.w // 3, r_.right)
+    w_ = [sum(bild_.get_at((x_, y_))[:3]) for x_ in xs_ for y_ in range(r_.centery, r_.bottom)
+          if bild_.get_at((x_, y_))[3] > 0]
+    return sum(w_) / max(1, len(w_))
+
+
+pruef("... das Licht kommt von links: dort ist der Rumpf heller als rechts",
+      _gelb231(_unten231, True) > _gelb231(_unten231, False) * 1.15,
+      "%.0f %.0f" % (_gelb231(_unten231, True), _gelb231(_unten231, False)))
 
 
 def _bild231(alter_):
     b_ = pygame.Surface((640, 360))
     b_.fill((60, 50, 40))
-    ecke_ = pygame.Vector2(_ziel231.x - 320, _ziel231.y - 180)
-    _AB231.zeichnen(b_, _a231, alter_, ecke_, 1.0)
+    _AB231.zeichnen(b_, _a231, alter_, pygame.Vector2(_ziel231.x - 320, _ziel231.y - 180))
     return b_
 
 
-_leer231 = pygame.transform.average_color(_bild231(0.5))
-pruef("... vor dem Anflug ist nichts zu sehen, beim Abwurf Bomber und Bombe, am Schirm die Bombe ueber dem Ziel",
-      _leer231[:3] == (60, 50, 40)
-      and pygame.transform.average_color(_bild231(_ab231 + 0.2))[:3] != (60, 50, 40)
-      and pygame.transform.average_color(_bild231(_ab231 + 3.5), pygame.Rect(270, 60, 100, 120))[:3] != (60, 50, 40),
-      str(_leer231))
-# Die Klaenge: Triebwerk Stueck fuer Stueck, Ausklinken, Schirm, Fall.
+pruef("Vor dem Abwurf ist nichts zu sehen - auch kein Flugzeug -, dann faellt die Bombe ins Bild",
+      all(pygame.transform.average_color(_bild231(_ab231 - t_))[:3] == (60, 50, 40) for t_ in (0.05, 1.0, 2.5, 5.0))
+      and len(_toene231(_bild231(_vor231 - 0.15))) >= 25)
+# Die Klaenge: erst das Flugzeug, dann der Fall - je einmal, in dieser Folge.
 _gehoert231 = []
 _echt_klang231 = _tm231.welt.klang
-_tm231.welt.klang = lambda n_, *a_, **k_: _gehoert231.append(n_)
 _c231 = _SL231.Atomschlag(_ziel231, 0)
+_tm231.welt.klang = lambda n_, *a_, **k_: _gehoert231.append((n_, _c231.alter))
 _tm231.atomschlaege = [_c231]
 _echt_zuenden231 = _SL231.zuenden
 _SL231.zuenden = lambda g_, a_: None
 try:
-    for _ in range(int((K.ATOMSCHLAG["vorlauf"] - 0.2) / 0.05)):
+    for _ in range(int((_vor231 - 0.2) / 0.05)):
         _SL231.schritt(_tm231, 0.05)
 finally:
     _SL231.zuenden = _echt_zuenden231
     _tm231.welt.klang = _echt_klang231
     _tm231.atomschlaege = []
-pruef("Man hoert den Bomber kommen (viele Stuecke), das Ausklinken, den Schirm und den Fall - je einmal",
-      _gehoert231.count("atom_bomber") >= 8 and all(_gehoert231.count(n_) == 1 for n_ in ("atom_ab", "atom_schirm", "atom_fall")),
-      str({n_: _gehoert231.count(n_) for n_ in set(_gehoert231)}))
-pruef("... die vier Klaenge gibt es, sie werden vorgebaut und gehen an die Gaeste",
+_atom231 = [(n_, t_) for n_, t_ in _gehoert231 if n_.startswith("atom_")]
+pruef("Kurz vor dem Abwurf hoert man das Flugzeug kommen, beim Abwurf den Fall - je einmal",
+      [n_ for n_, _t in _atom231] == ["atom_flug", "atom_fall"]
+      and 1.0 <= _ab231 - _atom231[0][1] <= 4.0 and abs(_atom231[1][1] - _ab231) < 0.1, str(_atom231))
+pruef("... beide Klaenge gibt es, sie werden vorgebaut und gehen an die Gaeste; Schirm und Ausklinken sind weg",
       all(n_ in _AU231._PLATZHALTER and n_ in K.KLANG_NAMEN and n_ in _G231.NETZKLAENGE
-          for n_ in ("atom_bomber", "atom_ab", "atom_schirm", "atom_fall")))
-# Beim Gast laeuft die Zeit zwischen zwei Meldungen weiter (sonst ruckelt der Bomber).
+          for n_ in ("atom_flug", "atom_fall"))
+      and not any(n_ in _AU231._PLATZHALTER or n_ in K.KLANG_NAMEN or n_ in _G231.NETZKLAENGE
+                  for n_ in ("atom_bomber", "atom_ab", "atom_schirm")))
+# Beim Gast laeuft die Zeit zwischen zwei Meldungen weiter (sonst ruckelt die Bombe).
 _d231 = _SL231.Atomschlag(_ziel231, 0)
 _d231.alter = 5.0
 _d231.empfangen = _tm231._zeit_jetzt() - 0.25 if hasattr(_tm231, "_zeit_jetzt") else None
@@ -33544,7 +33570,7 @@ pruef("Wer im Kreis steht, sieht den Bildrand gluehen (die Mitte bleibt frei); w
       _drin231[0] > 40 and _drin231[1] == 0 and _draussen231 == (0, 0), "%s %s" % (_drin231, _draussen231))
 _fehler231 = []
 try:
-    for _t231 in (1.0, 6.0, _ab231 + 0.3, _ab231 + 2.0, 11.9):
+    for _t231 in (1.0, 6.0, _ab231 + 0.1, _ab231 + 1.0, _vor231 - 0.1):
         _w231.alter = _t231
         _tm231.zeichnen(app.flaeche, 1.0)
 except Exception as e_:                                 # noqa: BLE001
@@ -33552,37 +33578,54 @@ except Exception as e_:                                 # noqa: BLE001
 _tm231.atomschlaege = []
 pruef("... das ganze Bild zeichnet sich in jeder Phase ohne Fehler", not _fehler231, str(_fehler231))
 
-# Der Krater: in Stuecken gebaut, mit Hoehe (Licht von oben links), Glas am Grund.
+# Der Boden, der bleibt: seit 0.34.234 wieder der von 0.34.228 bis 0.34.230
+# (gewuenscht: "wieder so wie in der version davor"), Punkt fuer Punkt. Die Farben
+# (je Feld im Mittel) stammen aus dem Code von 0.34.230.
 _AP231._BODEN.clear()
 _AP231._BODEN_BAU.clear()
 _r231 = int(K.ATOMSCHLAG["radius"])
-_stuecke231 = 0
-while not _AP231._boden_weiter(_r231, 0.002):
-    _stuecke231 += 1
-_kb231 = _AP231._BODEN[_r231]
-_km231 = _kb231.get_width() // 2
-_kr231 = int(max(40, _r231 // 2) * 0.24 * 2)          # Kraterradius in Bodenpixeln
+_teile231 = sum(1 for _ in _AP231._boden_bauen(_r231))
+_kb231 = _AP231._brandboden(_r231)
+_k231 = _kb231.get_width() // 8
+_felder231 = [tuple(pygame.transform.average_color(_kb231, pygame.Rect(x_ * _k231, y_ * _k231, _k231, _k231)))
+              for y_ in (1, 3, 4, 6) for x_ in (1, 3, 4, 6)]
+_soll231 = [(24, 18, 15, 4), (25, 19, 15, 70), (25, 19, 15, 85), (24, 18, 15, 11), (25, 19, 15, 102), (46, 37,
+             28, 217), (48, 38, 28, 224), (25, 19, 15, 83), (25, 19, 15, 92), (45, 35, 27, 220), (48, 38, 29,
+             224), (25, 19, 15, 58), (24, 18, 15, 5), (25, 19, 15, 67), (25, 19, 15, 68), (24, 18, 15, 12)]
+pruef("Der Boden nach dem Atomschlag ist wieder der von 0.34.230",
+      all(abs(a_ - b_) <= 3 for f_, g_ in zip(_felder231, _soll231) for a_, b_ in zip(f_, g_)), str(_felder231))
+pruef("... er entsteht in vielen kleinen Stuecken (kein Stocken beim Zuenden)", _teile231 >= 40, str(_teile231))
+
+# Der Staub am Fuss des Pilzes: ein Koerper mit Hoehe und Schatten (seit 0.34.234;
+# gemeldet: "sieht nicht gut aus wenn etwas darunter am boden sich bewegt").
+_pz231 = _AP231.Atompilz(_ziel231, 0, float(_r231))
+_pz231.alter = 3.0
+_pz231.ballen_liste()
+_sch231 = pygame.Surface((640, 360))
+_sch231.fill((200, 200, 200))
+_pz231._fuss_schatten_malen(_sch231, _ziel231.x - 320, _ziel231.y - 180)
+# Im Mittel ueber ein Feld: der Pilz wuerfelt aus seinem Ort, ein einzelner
+# Punkt laege mal in einer Luecke.
+_dunkel231 = pygame.transform.average_color(_sch231, pygame.Rect(200, 200, 240, 120))[0]
+pruef("Der Staub wirft einen Schatten auf den Boden, auch auf alles, was sich dort bewegt",
+      len(_pz231.fuss_schatten) > 300 and _dunkel231 < 150, str(_dunkel231))
 
 
-def _hell231(dx_, dy_):
-    s_ = [_kb231.get_at((_km231 + dx_ + i_, _km231 + dy_ + j_)) for i_ in range(-6, 7, 2) for j_ in range(-6, 7, 2)]
-    return sum(p_[0] + p_[1] + p_[2] for p_ in s_) / len(s_)
+def _staub231(zerfall_):
+    b_ = _AP231._ballen(9, 1, 5, 0, zerfall_, True)
+    m_ = b_.get_width() // 2
+    r_ = _AP231._GROESSEN[9]
+    kern_ = [b_.get_at((m_ + x_, m_ + y_))[3] > 0 for x_ in range(-r_ // 4, r_ // 4) for y_ in range(-r_ // 4, r_ // 4)]
+    rand_ = [b_.get_at((int(m_ + math.cos(w_ / 20.0) * r_ * 0.75), int(m_ + math.sin(w_ / 20.0) * r_ * 0.75)))[3] > 0
+             for w_ in range(125)]
+    return sum(kern_) / len(kern_), sum(rand_) / len(rand_)
 
 
-_wall_licht231 = _hell231(-int(_kr231 * 0.78), -int(_kr231 * 0.78))     # Aussenhang oben links
-_wall_schatten231 = _hell231(int(_kr231 * 0.78), int(_kr231 * 0.78))    # Aussenhang unten rechts
-_innen_schatten231 = _hell231(-int(_kr231 * 0.5), -int(_kr231 * 0.5))   # Innenhang oben links
-_innen_licht231 = _hell231(int(_kr231 * 0.5), int(_kr231 * 0.5))        # Innenhang unten rechts
-_g231 = _kb231.get_at((_km231, _km231))
-pruef("Der Krater entsteht in vielen kleinen Stuecken (kein Stocken beim Zuenden)", _stuecke231 >= 20, str(_stuecke231))
-pruef("... er hat Hoehe: aussen am Wall ist die Lichtseite oben links, innen unten rechts",
-      _wall_licht231 > _wall_schatten231 + 30 and _innen_licht231 > _innen_schatten231 + 30,
-      "Wall %.0f/%.0f, innen %.0f/%.0f" % (_wall_licht231, _wall_schatten231, _innen_licht231, _innen_schatten231))
-pruef("... am Grund dunkles Glas (gruenlich), ganz aussen laeuft er durchsichtig aus",
-      _g231[3] == 255 and _g231[1] >= _g231[0] and sum(_g231[:3]) < 200 and _kb231.get_at((3, 3))[3] == 0
-      and _kb231.get_at((_km231, 4))[3] == 0, "%s" % (tuple(_g231),))
-pruef("... die Risse im Grund gluehen eine Weile nach und erkalten dann",
-      len(_AP231._risse(_r231)) >= 6 and K.ATOMPILZ["risse"] > 5.0)
+pruef("... ein Ballen Staub vergeht vom Rand her und bleibt innen dicht (vorher ein flaches Sieb)",
+      _staub231(0)[1] > 0.6 and _staub231(3)[0] > 0.9 and _staub231(3)[1] < 0.3, "%s %s" % (_staub231(0), _staub231(3)))
+_pz231.alter = K.ATOMPILZ["fuss_steht"] + K.ATOMPILZ["fuss_legt"] + 0.1
+_pz231.ballen_liste()
+pruef("... liegt der Staub, ist auch sein Schatten weg", not _pz231.fuss_schatten)
 
 # Helis: wer im Kreis fliegt, stuerzt ab; ein Wagen mit Kameraden des Rufers bleibt auch nicht heil.
 _kh231 = _tm231.fahrzeug_setzen("kampfheli", _ziel231 + pygame.Vector2(160, -60), 0, {"winkel": 0})

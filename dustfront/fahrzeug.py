@@ -4384,7 +4384,7 @@ class _WeitererMech(Schreiter):
     def netz_extra(self):
         """Je Magazin der Rest (0 bis 999), zu einer Zahl.
 
-        Bis 0.34.233 hoechstens 99: der Gast las beim Glutstampfer 99 statt
+        Bis 0.34.234 hoechstens 99: der Gast las beim Glutstampfer 99 statt
         200."""
         wert = 0
         for m in self._magazine():
