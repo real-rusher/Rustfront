@@ -33049,6 +33049,389 @@ _szene228("s_huhn", _huhn228)
 pruef("DAS MASKOTTCHEN: der Panzer faehrt, aber im Turm ist nie eine Person zu sehen",
       (True, True) in _koepfe228 and all(o_ for o_, _f in _koepfe228), str(_koepfe228))
 
+print("\n-- 0.34.230: Eigene Musik je Situation (musiklagen, musikspieler, MUSIK-STUDIO)")
+# Nur mit selbst erzeugten Pruefoenen, in einem Wegwerf-Ordner: der echte
+# Datenordner und fremde Musik bleiben unberuehrt.
+import array as _arr230
+import hashlib as _hl230
+import math as _m230
+import tempfile as _tf230
+import wave as _wv230
+from pathlib import Path as _P230
+from dustfront import audio as _AU230, musik as _mu230, musiklagen as _ML230, musikspieler as _MS230
+from dustfront import sequenz as _SQ230
+import aktualisieren as _AK230
+
+_SQ230.laden()
+_kenn230 = [l_["kennung"] for l_ in K.MUSIK_LAGEN]
+pruef("Musik: mehr als 30 Situationen, jede Kennung einmal, jede in einer Gruppe",
+      len(_kenn230) >= 30 and len(set(_kenn230)) == len(_kenn230)
+      and all(l_["gruppe"] in dict(K.MUSIK_GRUPPEN) for l_ in K.MUSIK_LAGEN), str(len(_kenn230)))
+pruef("... jeder Vorschau-Clip ist eine Szene, die es gibt",
+      all(v_ in _SQ230.SZENEN for l_ in K.MUSIK_LAGEN for v_ in l_["vorschau"]),
+      str([v_ for l_ in K.MUSIK_LAGEN for v_ in l_["vorschau"] if v_ not in _SQ230.SZENEN]))
+pruef("... die Ablaeufe des Studios nennen nur Situationen, die es gibt",
+      all(t_ in _ML230.LAGEN for _n, f_ in K.MUSIK_ABLAEUFE for l_, _d in f_ for t_ in l_.split("+")))
+pruef("Rang: ein Ereignis geht vor der Grundstimmung, das Rundenende vor allem im Gefecht",
+      _ML230.rang("boss") > _ML230.rang("heftig") > _ML230.rang("kampf") > _ML230.rang("erkunden")
+      and _ML230.rang("sieg") > _ML230.rang("tot") > _ML230.rang("atomschlag"))
+pruef("Hat die hoechste Lage keine Musik, klingt die naechste darunter, die welche hat",
+      _ML230.hoechste({"boss", "kampf", "erkunden"}, {"kampf", "erkunden"}) == "kampf"
+      and _ML230.hoechste({"boss"}, set()) == "" and _ML230.hoechste({"boss", "kampf"}) == "boss")
+pruef("Studio: KAMPF bringt SPANNUNG und ERKUNDEN mit (wie im Spiel)",
+      _ML230.beispiel_lagen("kampf") == {"erkunden", "spannung", "kampf"}
+      and "kampf" in _ML230.beispiel_lagen("boss") and _ML230.beispiel_lagen("sieg") == {"sieg"})
+
+# -- Erkennung im Gefecht
+_tm230 = _TM87.Testmodus(app, karte="staubtal")
+_la230 = _ML230.gefecht_lagen(_tm230)
+pruef("Gefecht in Ruhe: ERKUNDEN", "erkunden" in _la230 and "kampf" not in _la230, str(sorted(_la230)))
+_tm230.musik_staerke = lambda: 0.9
+_la230 = _ML230.gefecht_lagen(_tm230)
+pruef("... viel los: SPANNUNG, KAMPF und HEFTIGER KAMPF zugleich",
+      {"spannung", "kampf", "heftig"} <= _la230, str(sorted(_la230)))
+_tm230.musik_staerke = lambda: 0.0
+_ML230.funk_merken(_tm230, "durchbruch")
+_ML230.funk_merken(_tm230, "heli_da")
+_ML230.funk_merken(_tm230, "koloss")              # kein Ereignis fuer die Musik
+_la230 = _ML230.gefecht_lagen(_tm230)
+pruef("Ein Funkbild meldet sein Ereignis (DURCHBRUCH, EVAKUIERUNG), auch wenn Funkbilder aus sind",
+      {"durchbruch", "evakuierung"} <= _la230, str(sorted(_la230)))
+_tm230._musik_funk["durchbruch"] -= K.MUSIK_EIGEN["ereignis_dauer"]["durchbruch"] + 1.0
+pruef("... und vergisst es nach seiner Dauer", "durchbruch" not in _ML230.gefecht_lagen(_tm230))
+_tm230._musik_funk = {}
+_tm230.funkbild_moeglich = False
+_tm230.funkbild("letzte_welle")
+pruef("sequenz_teil.funkbild merkt sich den Anlass vor allem anderen",
+      "letzte_welle" in _ML230.gefecht_lagen(_tm230))
+del _tm230.funkbild_moeglich
+_tm230._musik_funk = {}
+_tm230.atomschlaege.append(object())
+pruef("Ein Atomschlag ist angesagt: ATOMSCHLAG", "atomschlag" in _ML230.gefecht_lagen(_tm230))
+_tm230.atomschlaege.pop()
+_tm230.ich.lebt = False
+pruef("Ausgeschieden: AUSGESCHIEDEN", "tot" in _ML230.gefecht_lagen(_tm230))
+_tm230.ich.lebt = True
+_tm230.vorbei = True
+_tm230._ich_gewonnen = lambda: True
+_teams230 = _tm230.regeln["teams"]
+_tm230.regeln["teams"] = True
+_tm230.sieger_team = 0
+_s230 = _ML230.gefecht_lagen(_tm230)
+_tm230._ich_gewonnen = lambda: False
+_n230 = _ML230.gefecht_lagen(_tm230)
+_tm230.sieger_team = -1
+_u230 = _ML230.gefecht_lagen(_tm230)
+pruef("Runde aus: SIEG, NIEDERLAGE, UNENTSCHIEDEN - und nichts aus dem Gefecht mehr",
+      _s230 == {"sieg"} and _n230 == {"niederlage"} and _u230 == {"unentschieden"}, "%s %s %s" % (_s230, _n230, _u230))
+_tm230.vorbei = False
+_tm230.regeln["teams"] = _teams230
+del _tm230._ich_gewonnen
+pruef("In der Lobby: LOBBY", _ML230.gefecht_lagen(type("Lobby230", (), {"in_lobby": True})()) == {"lobby"})
+del _tm230.musik_staerke
+
+
+class Pause:                                    # nur der Name zaehlt
+    pass
+
+
+class KinoSeite:
+    pass
+
+
+pruef("Ohne Szene: HAUPTMENUE; KINO-Seite: KINO", _ML230.aus_stapel([]) == {"hauptmenue"}
+      and _ML230.aus_stapel([KinoSeite()]) == {"kino"})
+pruef("Esc im Gefecht: PAUSENMENUE ueber dem, was im Gefecht gilt",
+      {"pause", "erkunden"} <= _ML230.aus_stapel([_tm230, Pause()]))
+pruef("Testmodus zeigt die Musik-Situation an", _ML230.anzeige(_tm230).startswith("MUSIK ERKUNDEN"),
+      _ML230.anzeige(_tm230))
+pruef("Ein kaputtes Gefecht stoert die Erkennung nicht",
+      _ML230._lagen_von(type("Kaputt", (), {"kaempfer": [], "welt": None, "musik_staerke": lambda s_: 1 / 0,
+                                              "ich": None})()) >= {"erkunden"})
+
+# -- Bibliothek: kopieren, nie veraendern
+_tmp230 = _P230(_tf230.mkdtemp(prefix="dustfront_musik230_"))
+
+
+def _ton230(pfad_, freq_, sek_, rate_=44100):
+    with _wv230.open(str(pfad_), "wb") as w_:
+        w_.setnchannels(2)
+        w_.setsampwidth(2)
+        w_.setframerate(rate_)
+        a_ = _arr230.array("h")
+        for i_ in range(int(rate_ * sek_)):
+            v_ = int(5000 * _m230.sin(2 * _m230.pi * freq_ * i_ / rate_))
+            a_.append(v_)
+            a_.append(v_)
+        w_.writeframes(a_.tobytes())
+
+
+def _summe230(pfad_):
+    return _hl230.sha256(_P230(pfad_).read_bytes()).hexdigest()
+
+
+_quelle230 = _tmp230 / "von_aussen"
+_quelle230.mkdir()
+for _n230, _f230, _d230 in (("ruhig.wav", 220, 3.0), ("kampf eins.wav", 330, 6.0), ("kampf zwei.wav", 440, 6.0),
+                            ("boss.wav", 550, 2.0), ("sieg.wav", 660, 1.0)):
+    _ton230(_quelle230 / _n230, _f230, _d230)
+(_quelle230 / "notiz.txt").write_text("keine Musik")
+_vorher230 = {p_.name: _summe230(p_) for p_ in _quelle230.iterdir()}
+_bib230 = _MS230.Bibliothek(eigen=_tmp230 / "eigene_musik", repo=_tmp230 / "repo")
+_ok230 = [_bib230.hinzufuegen("erkunden", _quelle230 / "ruhig.wav"),
+          _bib230.hinzufuegen("kampf", _quelle230 / "kampf eins.wav"),
+          _bib230.hinzufuegen("kampf", _quelle230 / "kampf zwei.wav"),
+          _bib230.hinzufuegen("boss", _quelle230 / "boss.wav"),
+          _bib230.hinzufuegen("sieg", _quelle230 / "sieg.wav")]
+pruef("Musik hinzufuegen kopiert die Datei in den Ordner der Situation",
+      all(o_ for o_, _t in _ok230) and [s_.name for s_ in _bib230.stuecke("kampf")] == ["kampf eins.wav", "kampf zwei.wav"]
+      and _summe230(_tmp230 / "eigene_musik" / "kampf" / "kampf eins.wav") == _vorher230["kampf eins.wav"],
+      str(_ok230))
+_txt230 = _bib230.hinzufuegen("kampf", _quelle230 / "notiz.txt")
+pruef("... was das Spiel nicht abspielen kann, wird nicht kopiert", not _txt230[0] and len(_bib230.stuecke("kampf")) == 2,
+      _txt230[1])
+_doppelt230 = _bib230.hinzufuegen("kampf", _quelle230 / "kampf eins.wav")
+pruef("... dieselbe Datei nochmal ueberschreibt nichts, sondern legt eine zweite an",
+      _doppelt230[0] and len(_bib230.stuecke("kampf")) == 3, _doppelt230[1])
+_weg230 = _bib230.entfernen(_bib230.stuecke("kampf")[1])
+pruef("... ENTFERNEN loescht nicht, die Kopie liegt danach in _entfernt",
+      _weg230[0] and len(_bib230.stuecke("kampf")) == 2
+      and any((_tmp230 / "eigene_musik" / "_entfernt" / "kampf").iterdir()), _weg230[1])
+pruef("Endungen: MP3, OGG, WAV, FLAC, OPUS und AIFF gehen immer",
+      all(e_ in _MS230.endungen() for e_ in (".mp3", ".ogg", ".wav", ".flac", ".opus", ".aiff")))
+pruef("Die eigene Musik liegt nicht im Spielordner, sondern im Datenordner (oder im geschuetzten daten/)",
+      "daten/" in _AK230.GESCHUETZT and K.MUSIK_EIGEN["repo_ordner"].startswith("assets/")
+      and "assets/" in _AK230.EIGENE)
+
+# -- Filter: nur beim Abspielen
+if _MS230.filter_moeglich():
+    import numpy as _np230
+    _t230 = _np230.arange(44100) / 44100.0
+
+    def _roh230(f_):
+        x_ = (0.3 * _np230.sin(2 * _np230.pi * f_ * _t230)).astype(_np230.float32)
+        return (_np230.stack([x_, x_], 1) * 32767).astype(_np230.int16).tobytes()
+
+    def _pegel230(r_):
+        x_ = _np230.frombuffer(r_, _np230.int16).astype(_np230.float32)[8000:-8000]
+        return float(_np230.sqrt(_np230.mean(x_ * x_)))
+
+    _tief230, _mitte230 = _roh230(60), _roh230(1000)
+    pruef("BASS +9 dB: 60 Hz deutlich lauter, 1 kHz bleibt",
+          _pegel230(_MS230.filtern(_tief230, 44100, 2, bass=9)) > 2.2 * _pegel230(_tief230)
+          and abs(_pegel230(_MS230.filtern(_mitte230, 44100, 2, bass=9)) / _pegel230(_mitte230) - 1) < 0.05)
+    pruef("DUMPF nimmt die Hoehen weg", _pegel230(_MS230.filtern(_roh230(8000), 44100, 2, dumpf=60)) < 0.2 * _pegel230(_roh230(8000)))
+    pruef("Ohne Filter bleibt jede Probe, wie sie war", _MS230.filtern(_mitte230, 44100, 2) == _mitte230)
+    pruef("Zu laut gefiltert: alles wird leiser, nichts kratzt",
+          int(_np230.abs(_np230.frombuffer(_MS230.filtern(_roh230(60), 44100, 2, bass=12, laut_db=6), _np230.int16)).max()) <= 32767 * 0.996)
+else:
+    print("  (ohne numpy - Klangfilter nicht geprueft)")
+_echt_np230 = _MS230._np
+_MS230._np = None
+pruef("Ohne numpy spielt die Musik trotzdem (ohne Klangfilter)",
+      not _MS230.filter_moeglich() and _MS230.filtern(b"\x01\x00\x02\x00", 44100, 2, bass=6) == b"\x01\x00\x02\x00")
+_MS230._np = _echt_np230
+
+# -- Der Spieler: Ueberblenden, Nachklingen, Ersatz, Einmal, Probe, Funk
+_kl230 = _AU230.Klaenge.geteilt(None)
+if _kl230.ok:
+    class _Uhr230:
+        t = 0.0
+
+        def __call__(self):
+            return self.t
+
+    _uhr230 = _Uhr230()
+
+    class _Kanal230:
+        """Wie ein Mischerkanal, nur mit der Uhr des Tests."""
+
+        def __init__(self):
+            self.klang, self.ende, self.danach, self.laut = None, 0.0, None, 0.0
+
+        def _weiter(self):
+            if self.klang is not None and _uhr230.t >= self.ende:
+                if self.danach is not None:
+                    self.klang, self.danach = self.danach, None
+                    self.ende += self.klang.get_length()
+                else:
+                    self.klang = None
+
+        def play(self, k_):
+            self.klang, self.ende, self.danach = k_, _uhr230.t + k_.get_length(), None
+
+        def queue(self, k_):
+            self.danach = k_
+
+        def get_queue(self):
+            self._weiter()
+            return self.danach
+
+        def get_busy(self):
+            self._weiter()
+            return self.klang is not None
+
+        def set_volume(self, v_):
+            self.laut = v_
+
+        def stop(self):
+            self.klang = self.danach = None
+
+    _kan230 = {}
+    _sp230 = _MS230.MusikSpieler(_bib230, kanal_von=lambda n_: _kan230.setdefault(n_, _Kanal230()), uhr=_uhr230,
+                                 lader=_MS230.Lader(_bib230, sofort=True))
+    _sp230.laut = 1.0
+
+    def _lauf230(lagen_, sek_, funk_=False):
+        _sp230.lagen, _sp230.funk = set(lagen_), funk_
+        for _ in range(int(round(sek_ / 0.02))):
+            _uhr230.t += 0.02
+            _sp230.schritt()
+
+    def _stimmen230():
+        return {(s_.lage, s_.stueck.name): round(s_.hoerbar(), 3) for s_ in _sp230.stimmen}
+
+    for _l230 in ("erkunden", "kampf"):
+        _bib230.lage_setzen(_l230, "ein", 2.0)
+        _bib230.lage_setzen(_l230, "aus", 2.0)
+    _lauf230({"erkunden"}, 3.0)
+    pruef("Spieler: ERKUNDEN klingt, die eingebaute Musik weicht", _sp230.lage == "erkunden"
+          and _stimmen230() == {("erkunden", "ruhig.wav"): 1.0} and _sp230.fueller == 0.0, str(_stimmen230()))
+    _lauf230({"kampf", "erkunden"}, 1.0)
+    _st230 = list(_stimmen230().values())
+    pruef("Ueberblenden gleich laut gefuehlt: mitten im Wechsel ergeben beide zusammen die volle Leistung",
+          len(_st230) == 2 and abs(sum(v_ * v_ for v_ in _st230) - 1.0) < 0.02, str(_stimmen230()))
+    _lauf230({"kampf", "erkunden"}, 1.5)
+    _erst230 = [k_ for k_, v_ in _stimmen230().items() if v_ > 0.0]
+    pruef("... danach klingt nur noch KAMPF", _sp230.lage == "kampf" and len(_erst230) == 1 and _erst230[0][0] == "kampf",
+          str(_stimmen230()))
+    _lauf230({"kampf", "erkunden"}, 2.4)
+    _st230 = _stimmen230()
+    pruef("Zwei Stuecke in einer Situation: das zweite blendet ueber, bevor das erste endet",
+          len(_st230) == 2 and all(l_ == "kampf" for l_, _n in _st230) and abs(sum(v_ * v_ for v_ in _st230.values()) - 1.0) < 0.03,
+          str(_st230))
+    _lauf230({"erkunden"}, 5.0)
+    pruef("KAMPF klingt nach, wenn der Kampf vorbei ist (NACHKLINGEN)", _sp230.lage == "kampf", _sp230.lage)
+    _lauf230({"erkunden"}, 8.0)
+    pruef("... und nach dem Nachklingen geht es zu ERKUNDEN zurueck", _sp230.lage == "erkunden", _sp230.lage)
+    _lauf230({"erkunden"}, 3.0)
+    _pos230 = [s_.position(_uhr230.t) for s_ in _sp230.stimmen if s_.lage == "erkunden"]
+    pruef("... WO ES WAR: ERKUNDEN macht dort weiter, wo es aufgehoert hat (nicht von vorn)",
+          _pos230 and _pos230[0] > 0.5, str(_pos230))
+    _lauf230({"letzter", "boss", "kampf", "erkunden"}, 4.0)
+    pruef("LETZTER hat keine Musik: dann BOSS (der hoechste mit Musik)", _sp230.lage == "boss", _sp230.lage)
+    _lauf230({"letzter", "boss", "kampf", "erkunden"}, 0.5, funk_=True)
+    _bs230 = [s_ for s_ in _sp230.stimmen if s_.lage == "boss"][0]
+    pruef("Ein Funkspruch macht die Musik leiser - und danach wieder lauter",
+          abs(_kan230[_bs230.nr].laut - K.MUSIK_EIGEN["funk_leiser"]) < 0.02, "%.2f" % _kan230[_bs230.nr].laut)
+    _lauf230({"letzter", "boss", "kampf", "erkunden"}, 1.0)
+    pruef("... wieder voll", abs(_kan230[_bs230.nr].laut - 1.0) < 0.02, "%.2f" % _kan230[_bs230.nr].laut)
+    _bib230.lage_setzen("sieg", "wiedergabe", "einmal")
+    _lauf230({"sieg"}, 0.6)
+    _war230 = _sp230.lage
+    _lauf230({"sieg"}, 6.0)
+    pruef("EINMAL: SIEG spielt einmal durch, danach ist Ruhe (und die eingebaute Musik fuellt)",
+          _war230 == "sieg" and _sp230.lage == "" and not any(v_ > 0 for v_ in _stimmen230().values())
+          and _sp230.fueller == 1.0, "%s -> %s %s %.2f" % (_war230, _sp230.lage, _stimmen230(), _sp230.fueller))
+    _bib230.lage_setzen("kampf", "wechsel", "nacheinander")
+    _lauf230({"erkunden"}, 13.0)                    # bis KAMPF nicht mehr nachklingt
+    _lauf230({"kampf", "erkunden"}, 1.0)
+    _st230 = _stimmen230()
+    pruef("NACHEINANDER: erst blendet die alte aus, dann kommt die neue", _st230.get(("erkunden", "ruhig.wav"), 0) > 0.3
+          and all(v_ == 0.0 for (l_, _n), v_ in _st230.items() if l_ == "kampf"), str(_st230))
+    _lauf230({"kampf", "erkunden"}, 3.0)
+    pruef("... und dann ist sie da", _sp230.lage == "kampf" and max(_stimmen230().values()) > 0.9, str(_stimmen230()))
+    _bib230.lage_setzen("kampf", "wechsel", "blenden")
+    _sp230.probe = _bib230.stuecke("boss")[0]
+    _lauf230({"kampf", "erkunden"}, 1.0)
+    pruef("Studio: ANHOEREN spielt nur dieses eine Stueck", _sp230.lage == "_probe"
+          and max(_stimmen230().items(), key=lambda kv_: kv_[1])[0] == ("_probe", "boss.wav"), str(_stimmen230()))
+    _sp230.probe = None
+    _lauf230({"kampf", "erkunden"}, 3.0)
+    pruef("... danach geht es weiter, wo das Spiel ist", _sp230.lage == "kampf", _sp230.lage)
+    _bib230.werte["an"] = False
+    _lauf230({"kampf", "erkunden"}, 3.0)
+    pruef("EIGENE MUSIK AUS: nur noch die eingebaute", _sp230.lage == "" and _sp230.fueller == 1.0)
+    _bib230.werte["an"] = True
+    if _MS230.filter_moeglich():
+        _k230 = _bib230.stuecke("kampf")[0]
+        _a230 = _sp230.lader.holen(_k230)
+        _bib230.stueck_setzen(_k230, "bass", 6.0)
+        _b230 = _sp230.lader.holen(_k230)
+        _bib230.original.add(_k230.schluessel)
+        _c230 = _sp230.lader.holen(_k230)
+        _bib230.original.clear()
+        pruef("Klangfilter je Stueck: eine neue Fassung im Speicher; ORIGINAL HOEREN ist wieder die alte",
+              _a230 is not None and _b230 is not None and _a230.roh != _b230.roh and _c230.roh == _a230.roh)
+    _json230 = json.loads((_tmp230 / "eigene_musik" / "musik.json").read_text(encoding="utf-8")) \
+        if (_tmp230 / "eigene_musik" / "musik.json").is_file() else {}
+    pruef("Einstellungen stehen daneben in musik.json", _json230.get("lagen", {}).get("sieg", {}).get("wiedergabe") == "einmal")
+    _sp230.anhalten()
+    pruef("Die Dateien sind nach allem Laden, Filtern und Abspielen genau dieselben",
+          {p_.name: _summe230(p_) for p_ in _quelle230.iterdir()} == _vorher230
+          and all(_summe230(p_) == _vorher230[p_.name] for p_ in (_tmp230 / "eigene_musik").rglob("*.wav")
+                  if p_.name in _vorher230))
+    _defekt230 = _tmp230 / "eigene_musik" / "tot" / "kaputt.mp3"
+    _defekt230.parent.mkdir(parents=True, exist_ok=True)
+    _defekt230.write_bytes(b"keine musik")
+    _bib230.neu_einlesen()
+    pruef("Eine kaputte Datei meldet sich, statt das Spiel anzuhalten",
+          _sp230.lader.holen(_bib230.stuecke("tot")[0]) is None and _sp230.lader.fehler(_bib230.stuecke("tot")[0]) != "")
+    pruef("Die Klaenge nehmen keinen Kanal der Musik (auch nicht die der eigenen Stuecke)",
+          _AU230._effekt_kanaele().start == _mu230.RESERVIERT == len(_mu230.EBENEN) + K.MUSIK_EIGEN["kanaele"])
+
+    # -- Das MUSIK-STUDIO
+    from dustfront import musikstudio as _ST230
+    _alt230 = _MS230.SPIELER
+    _MS230.SPIELER = _MS230.MusikSpieler(_bib230, kanal_von=lambda n_: _kan230.setdefault(100 + n_, _Kanal230()),
+                                         uhr=_uhr230, lader=_MS230.Lader(_bib230, sofort=True))
+    _studio230 = _ST230.MusikStudio(app)
+    app.schieben(_studio230)
+    pruef("Studio: beginnt im HAUPTMENUE und sagt der Musik, was gilt",
+          _studio230.musik_lagen() == {"hauptmenue"} and _ML230.aus_stapel(app.stapel) == {"hauptmenue"})
+    _studio230.gruppe_waehlen("ereignis")
+    _studio230.lage_waehlen("boss")
+    pruef("... eine Situation anklicken: die Musik ist jetzt dort (mit dem, was darunter liegt)",
+          _studio230.musik_lagen() == {"boss", "kampf", "spannung", "erkunden"})
+    _studio230.ereignis(pygame.event.Event(pygame.DROPFILE, file=str(_quelle230 / "ruhig.wav")))
+    pruef("... eine Datei ins Fenster ziehen: sie gehoert jetzt zur gewaehlten Situation",
+          [s_.name for s_ in _bib230.stuecke("boss")] == ["boss.wav", "ruhig.wav"], _studio230.meldung)
+    _opt230 = (app.opt["ton_gesamt"], app.opt["ton_musik"])
+    _studio230.probe["musik"] = 50
+    _studio230.probe["gesamt"] = 80
+    pruef("... die Probe-Regler gelten fuer die Musik, ohne die Einstellungen anzufassen",
+          abs(_studio230.musik_laut() - 0.4) < 1e-6 and (app.opt["ton_gesamt"], app.opt["ton_musik"]) == _opt230)
+    _fehler230 = []
+    for _r230 in ("stuecke", "klang", "uebergang"):
+        _studio230.reiter = _r230
+        _studio230.aufbauen()
+        try:
+            for _i230 in range(3):
+                _studio230.schritt(0.05)
+                app.flaeche.fill((0, 0, 0))
+                _studio230.zeichnen(app.flaeche, 1.0)
+        except Exception as e_:                         # noqa: BLE001
+            _fehler230.append("%s: %r" % (_r230, e_))
+    _studio230.gruppe_waehlen("ablauf")
+    _studio230.ausloesen(_ST230.ui.Element((0, 0, 0, 0), "ablauf"))
+    try:
+        for _i230 in range(5):
+            _studio230.schritt(0.5)
+            _studio230.zeichnen(app.flaeche, 1.0)
+    except Exception as e_:                             # noqa: BLE001
+        _fehler230.append("ablauf: %r" % e_)
+    pruef("... alle drei Reiter und ein ABLAUF laufen und zeichnen ohne Fehler", not _fehler230, str(_fehler230))
+    pruef("... der ABLAUF schaltet die Situationen durch", _studio230.ablauf is not None
+          and _studio230.musik_lagen() == {"lobby"}, str(_studio230.musik_lagen()))
+    app.werfen()
+    pruef("... beim Verlassen keine Probe mehr und die Effekte wie eingestellt",
+          _MS230.SPIELER.probe is None and abs(app.klaenge.effekte - app.opt["ton_effekte"] / 100.0) < 1e-6)
+    _MS230.SPIELER.anhalten()
+    _MS230.SPIELER = _alt230
+else:
+    print("  (kein Mischer - Musikspieler nicht geprueft)")
+shutil.rmtree(str(_tmp230), ignore_errors=True)
+
 print()
 print("FEHLER:", fails or "keine")
 pygame.quit()

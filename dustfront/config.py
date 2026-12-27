@@ -8999,6 +8999,153 @@ WELLE_WACHSTUM = 0.22         # plus 22 Prozent Gegner je Welle nach der Liste
 
 
 # ══════════════════════════════════════════════════════════════════
+# Eigene Musik (seit 0.34.230, musiklagen.py, musikspieler.py, musikstudio.py)
+# ══════════════════════════════════════════════════════════════════
+#
+# Gewuenscht: eigene Stuecke je Situation hineinlegen und im MUSIK-STUDIO
+# hoeren, wie sie im Spiel wirken. Jede Situation ("Lage") hat einen Rang:
+# von allen, die gerade gelten und Musik haben, spielt die mit dem hoechsten.
+# Hat eine keine Stuecke, spielt einfach die naechste darunter - so reicht
+# es, nur fuer ein paar Lagen Musik zu haben.
+#
+# Felder: kennung, titel, gruppe, wann (fuer das Studio), rang, und die
+# Vorgaben zum Ueberblenden (im Studio je Lage einstellbar):
+#   ein / aus   so lange blendet sie ein und aus (s)
+#   halten      so lange gilt sie noch, nachdem ihr Anlass vorbei ist (s) -
+#               damit ein einzelner Schuss nicht die Musik hin- und herwirft
+#   beginn      "vorn": jedes Mal von vorn; "weiter": wo sie zuletzt war
+#   vorschau    Szenen (sequenz*.py), die das Studio als Clip zeigt
+MUSIK_GRUPPEN = (
+    ("menue", "MENÜ"),
+    ("runde", "LOBBY & START"),
+    ("gefecht", "IM GEFECHT"),
+    ("ereignis", "EREIGNISSE"),
+    ("ende", "RUNDENENDE"),
+)
+
+
+def _lage(kennung, titel, gruppe, wann, rang, ein=2.0, aus=2.5, halten=0.0, beginn="vorn", vorschau=()):
+    return dict(kennung=kennung, titel=titel, gruppe=gruppe, wann=wann, rang=rang,
+                ein=ein, aus=aus, halten=halten, beginn=beginn, vorschau=tuple(vorschau))
+
+
+MUSIK_LAGEN = (
+    # ── Menue ──
+    _lage("hauptmenue", "HAUPTMENÜ", "menue", "Im Hauptmenü des Spiels.", 5,
+          beginn="weiter", vorschau=("pk_sterne", "pk_warten")),
+    _lage("einstellungen", "EINSTELLUNGEN", "menue", "Einstellungen, Ausrüstung und Konto, aus dem Hauptmenü.", 10,
+          ein=1.5, aus=1.5, beginn="weiter", vorschau=("pk_warten",)),
+    _lage("shop", "SHOP", "menue", "Im Demo-Shop.", 11, ein=1.5, aus=1.5, beginn="weiter",
+          vorschau=("pk_haendler",)),
+    _lage("kino", "KINO", "menue", "Auf der KINO-Seite, wo man die Zwischensequenzen ansieht.", 12,
+          vorschau=("pk_konzert",)),
+    _lage("leerlauf", "POSTKARTEN", "menue", "Postkarten aus dem Lager - laufen, wenn im Hauptmenü 75 s nichts passiert.", 13,
+          ein=3.0, aus=2.0, vorschau=("pk_angeln", "pk_schafe", "pk_fussball")),
+    _lage("vorspann", "VORSPANN", "menue", "Der Vorspann beim allerersten Start.", 14, ein=1.0,
+          vorschau=("vorspann",)),
+    # ── Lobby und Start ──
+    _lage("lobby", "LOBBY", "runde", "In der Lobby, bevor die Runde beginnt (Leute warten, Regeln werden gewählt).", 15,
+          beginn="weiter", vorschau=("o_lager", "pk_warten")),
+    _lage("auftakt", "RUNDENSTART", "runde", "Die Szene direkt vor der Runde (Flug über die Karte, Spielart).", 60,
+          ein=1.0, aus=2.0, vorschau=("k_flusstal", "m_team", "k_staubtal")),
+    _lage("pause", "PAUSENMENÜ", "runde", "Esc im Gefecht: das Pausenmenü liegt über dem Spiel.", 99,
+          ein=0.8, aus=0.8, beginn="weiter", vorschau=("pk_warten",)),
+    # ── Im Gefecht: die Grundstimmung, je nachdem wie viel los ist ──
+    _lage("erkunden", "ERKUNDEN", "gefecht", "Im Gefecht, aber gerade ist nichts los: laufen, suchen, warten.", 20,
+          ein=3.0, aus=3.0, beginn="weiter", vorschau=("k_offen", "o_lager")),
+    _lage("spannung", "SPANNUNG", "gefecht", "Feinde sind in der Nähe, aber noch wird kaum geschossen.", 25,
+          ein=2.0, aus=3.0, halten=6.0, beginn="weiter", vorschau=("pk_nachtwache", "m_versus")),
+    _lage("fahrzeug", "IM FAHRZEUG", "gefecht", "Du sitzt in einem Wagen, Panzer oder Mech (am Boden).", 30,
+          ein=2.0, aus=2.0, halten=3.0, beginn="weiter", vorschau=("e_kolonne", "o_furt")),
+    _lage("luft", "IN DER LUFT", "gefecht", "Du fliegst: Kampfheli oder Tragschrauber.", 35,
+          ein=2.0, aus=2.0, halten=3.0, beginn="weiter", vorschau=("e_heli",)),
+    _lage("kampf", "KAMPF", "gefecht", "Es wird geschossen: du schießt oder wirst getroffen.", 40,
+          ein=1.0, aus=3.0, halten=10.0, beginn="weiter", vorschau=("m_team", "m_pvpve")),
+    _lage("heftig", "HEFTIGER KAMPF", "gefecht", "Sehr viel los: viele Feinde ganz nah, Dauerfeuer, viel Schaden.", 45,
+          ein=0.8, aus=3.0, halten=8.0, beginn="weiter", vorschau=("m_schlacht", "e_artillerie")),
+    # ── Ereignisse ──
+    _lage("kolonne", "ÜBERFALL", "ereignis", "Spielart ÜBERFALL: die Kolonne rollt (ersetzt ERKUNDEN, solange sie fährt).", 22,
+          ein=2.0, aus=3.0, vorschau=("m_ueberfall",)),
+    _lage("schlussphase", "SCHLUSSPHASE", "ereignis", "Die letzten 30 Sekunden einer Runde auf Zeit.", 64,
+          ein=1.5, aus=2.0, vorschau=("m_huegel",)),
+    _lage("mech", "MECH GELANDET", "ereignis", "Ein Mech ist gelandet - wer zuerst drinsitzt, hat ihn.", 66,
+          ein=0.8, aus=2.5, vorschau=("e_mech", "m_mechkoenig")),
+    _lage("letzte_welle", "LETZTE WELLE", "ereignis", "Die letzte Welle der Runde ist angekündigt.", 68,
+          ein=1.0, aus=3.0, vorschau=("e_welle",)),
+    _lage("durchbruch", "DURCHBRUCH", "ereignis", "STELLUNG: Feinde sind ins Lager eingedrungen.", 70,
+          ein=0.6, aus=3.0, vorschau=("m_stellung",)),
+    _lage("evakuierung", "EVAKUIERUNG", "ereignis", "Der Tragschrauber ist gerufen oder steht bereit - alle zur Landezone.", 72,
+          ein=1.0, aus=3.0, vorschau=("m_evakuierung",)),
+    _lage("boss", "BOSS", "ereignis", "Ein Boss ist im Spiel (Koloss, Mutter, Brandstifter).", 75,
+          ein=1.0, aus=3.0, halten=4.0, vorschau=("e_koloss", "e_mutter", "e_brandstifter")),
+    _lage("letzter", "LETZTER, DER STEHT", "ereignis", "Alle aus deinem Team liegen oder sind weg - nur du stehst noch.", 80,
+          ein=1.5, aus=3.0, halten=3.0, vorschau=("e_letzter",)),
+    _lage("atomschlag", "ATOMSCHLAG", "ereignis", "Ein Atomschlag ist angekündigt: 12 s bis zum Blitz.", 85,
+          ein=0.5, aus=2.0, halten=2.0, vorschau=("e_atom",)),
+    _lage("am_boden", "AM BODEN", "ereignis", "Du liegst am Boden und wartest, dass dir jemand aufhilft.", 88,
+          ein=1.0, aus=1.5, vorschau=("e_letzter",)),
+    _lage("tot", "AUSGESCHIEDEN", "ereignis", "Du bist raus und wartest auf den Wiedereinstieg oder schaust zu.", 90,
+          ein=1.5, aus=2.0, vorschau=("n_horde",)),
+    # ── Rundenende ──
+    _lage("sieg", "SIEG", "ende", "Die Runde ist aus, und du (oder dein Team) hast gewonnen.", 95,
+          ein=0.5, aus=3.0, vorschau=("s_salut", "s_parade", "s_tanz")),
+    _lage("niederlage", "NIEDERLAGE", "ende", "Die Runde ist aus, und du (oder dein Team) hast verloren.", 95,
+          ein=0.5, aus=3.0, vorschau=("n_rueckzug", "n_panne", "n_regen")),
+    _lage("unentschieden", "UNENTSCHIEDEN", "ende", "Die Runde ist aus, und kein Team liegt vorn.", 95,
+          ein=0.5, aus=3.0, vorschau=("u_muenze", "u_feuer")),
+    _lage("rundenende", "RUNDE VORBEI", "ende", "Jeder gegen jeden: die Runde ist aus, gewonnen hat ein anderer.", 95,
+          ein=0.5, aus=3.0, vorschau=("p_marsch",)),
+    _lage("podest", "SIEGERPODEST", "ende", "Die besten drei auf dem Podest (nach längeren Runden).", 96,
+          ein=0.8, aus=3.0, vorschau=("p_marsch", "p_kapseln", "p_panzer")),
+)
+
+MUSIK_EIGEN = dict(
+    ordner="eigene_musik",       # im Datenordner (pfade.py): uebersteht Aktualisieren und Pruefen
+    repo_ordner="assets/musik",  # spaeter, wenn sie ins Repo darf: dieselben Unterordner
+    einstellungen="musik.json",  # im eigenen Ordner: Regler je Lage und je Stueck
+    # Was das Spiel ohne Umweg abspielt; der Rest geht nur mit ffmpeg (das
+    # beim Abspielen in den Speicher dekodiert, die Datei bleibt, wie sie ist).
+    direkt=(".mp3", ".ogg", ".oga", ".wav", ".flac", ".opus", ".aif", ".aiff"),
+    mit_ffmpeg=(".m4a", ".aac", ".wma", ".webm", ".mka", ".mp4", ".ac3", ".amr", ".3gp"),
+    kanaele=4,                   # so viele Stuecke koennen zugleich klingen (Ueberblenden)
+    takt=0.02,                   # so oft regelt der Faden die Lautstaerke (s)
+    speicher_mb=700,             # so viel duerfen fertig geladene Stuecke belegen
+    # Grundstimmung aus Gefecht.musik_staerke (0 ruhig .. 1 heftig).
+    spannung_ab=0.2, kampf_ab=0.45, heftig_ab=0.8,
+    schluss_s=30.0,              # SCHLUSSPHASE: so viele Sekunden vor Rundenende
+    # So lange gilt ein Ereignis, nachdem seine Ansage kam (s); None: bis zum Rundenende.
+    ereignis_dauer=dict(letzte_welle=None, kolonne=None, durchbruch=25.0, evakuierung=40.0, mech=15.0),
+    funk_leiser=0.6,             # Musik bei Funkbild und Ansage auf diesen Anteil (1: gar nicht)
+    funk_blende=0.4,             # so schnell geht sie dafuer runter und wieder hoch (s)
+    fueller_blende=2.0,          # so schnell weicht die eingebaute Musik der eigenen (s)
+    filter_taps=4097,            # Laenge der Klangfilter (mehr: genauer im Bass, langsamer)
+    vorgabe_stueck=dict(laut=0.0, bass=0.0, hoehen=0.0, dumpf=0, breite=100, beginn=0.0, ende=0.0),
+    vorgabe_lage=dict(laut=100, wechsel="blenden", wiedergabe="schleife", reihe="nacheinander", takt=0),
+)
+
+MUSIK_STUDIO = dict(
+    hin_her_s=8.0,               # WECHSEL TESTEN: so lange jede Seite (s)
+)
+
+# Fertige Ablaeufe fuers Studio: (Lagen, die gelten, mit "+" verbunden; Sekunden).
+# Zuerst die Lage, nach der der Clip ausgesucht wird.
+MUSIK_ABLAEUFE = (
+    ("GANZE RUNDE - SIEG", (("lobby", 8), ("auftakt", 7), ("erkunden", 10), ("spannung+erkunden", 7),
+                            ("kampf+erkunden", 10), ("erkunden", 7), ("heftig+kampf+erkunden", 8),
+                            ("boss+heftig+erkunden", 12), ("letzter+kampf+erkunden", 8), ("sieg", 12),
+                            ("podest", 10))),
+    ("GANZE RUNDE - NIEDERLAGE", (("lobby", 6), ("auftakt", 7), ("erkunden", 8), ("kampf+erkunden", 8),
+                                  ("atomschlag+kampf+erkunden", 10), ("am_boden+erkunden", 7),
+                                  ("tot+erkunden", 7), ("niederlage", 12))),
+    ("HIN UND HER (KURZE GEFECHTE)", (("erkunden", 7), ("kampf+erkunden", 3), ("erkunden", 4),
+                                      ("kampf+erkunden", 3), ("erkunden", 14))),
+    ("UNTERWEGS", (("erkunden", 6), ("fahrzeug+erkunden", 10), ("kampf+fahrzeug+erkunden", 7),
+                   ("luft+erkunden", 10), ("erkunden", 6))),
+    ("MENÜ-RUNDGANG", (("vorspann", 10), ("hauptmenue", 10), ("einstellungen", 6), ("shop", 6),
+                       ("hauptmenue", 6), ("leerlauf", 12))),
+)
+
+# ══════════════════════════════════════════════════════════════════
 # Version
 # ══════════════════════════════════════════════════════════════════
 #

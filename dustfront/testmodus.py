@@ -66,6 +66,7 @@ from . import ui
 from .anzeige import Anzeige
 from . import art_figuren as figuren
 from . import laden
+from . import musiklagen
 from .entities import Granate, Nagelfeld, Rakete, Wesen, tod_zeigen
 from . import ausruestung as ausruestung_modul
 from . import fahrzeug as fahrzeug_modul
@@ -3457,6 +3458,8 @@ class Testmodus(Gefecht):
              else ("STEUERE %s" % self.ich.name), K.C_CREAM),
             ("BOTS %d  GEGNER %d  WESEN %d" % (bots, gegner, len(self.welt.wesen)),
              K.C_MUTED),
+            # Seit 0.34.230: welche Situation die eigene Musik gerade sieht.
+            (musiklagen.anzeige(self), K.C_MUTED),
         ]
         # Als Beobachter oben rechts, wo sonst nichts steht; mit Figur
         # links unter der Minikarte (rechts oben steht dann die Rangliste).

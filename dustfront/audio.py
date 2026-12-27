@@ -1546,9 +1546,10 @@ def alle_anhalten() -> None:
 
 
 def _effekt_kanaele() -> range:
-    """Die Kanaele fuer Klaenge: alle nach denen der Spielmusik (musik.py)."""
-    from .musik import EBENEN
-    return range(len(EBENEN), pygame.mixer.get_num_channels())
+    """Die Kanaele fuer Klaenge: alle nach denen der Spielmusik (musik.py,
+    seit 0.34.230 auch die der eigenen Stuecke)."""
+    from .musik import RESERVIERT
+    return range(RESERVIERT, pygame.mixer.get_num_channels())
 
 
 class Klaenge:

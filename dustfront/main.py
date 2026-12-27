@@ -19,6 +19,8 @@ DUSTFRONT - Einstieg
                                        gleich eine (seit 0.34.225)
     python -m dustfront --kosmetik     Vorschaubilder fuer Kisten und Skins
     python -m dustfront --kontoseite   KONTO.html neu erzeugen
+    python -m dustfront --musikstudio  eigene Musik je Situation hineinlegen
+                                       und hoeren (seit 0.34.230)
 
 Bilder werden, falls vorhanden, aus dem Ordner `assets` neben dem Paket
 geladen, Klaenge aus `assets/sfx`. Fehlt etwas, zeichnet und rechnet sich das
@@ -678,6 +680,9 @@ def aus_argumenten(argumente: list[str]) -> int:
         return 0
     if "--konto" in argumente:
         return konten(argumente, wert)
+    if "--musikstudio" in argumente:
+        from . import musikstudio
+        return musikstudio.starten()
     if "--kino" in argumente:
         # Alle Zwischensequenzen, oder gleich eine: --kino s_salut
         from . import sequenz

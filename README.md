@@ -6,7 +6,7 @@ Ausrüstung, Steuerung und Darstellung an.
 
 Geschrieben in Python mit pygame-ce. Schulprojekt, in Arbeit.
 
-**Aktuell: Version 0.34.229, PRE-ALPHA.** Was das heisst, steht weiter unten
+**Aktuell: Version 0.34.230, PRE-ALPHA.** Was das heisst, steht weiter unten
 unter [Versionsnummern](#versionsnummern).
 
 ## Mitwirkende
@@ -55,6 +55,7 @@ alles Weitere folgt mit der Kampagne, Schritt für Schritt.
 | Das ganze Spiel, mit Menü und Intro | `DUSTFRONT.bat` | `DUSTFRONT.command` |
 | Das Spiel auf den neuesten Stand bringen | `AKTUALISIEREN.bat` | `AKTUALISIEREN.command` |
 | Spieldateien prüfen und reparieren (wie bei Steam) | `DATEIEN_PRUEFEN.bat` | `DATEIEN_PRUEFEN.command` |
+| Eigene Musik je Situation hineinlegen und anhören | `MUSIK_STUDIO.bat` | `MUSIK_STUDIO.command` |
 
 Die Datei sucht sich Python selbst, installiert pygame-ce beim ersten Mal
 nach und startet dann. Geht etwas schief, bleibt das Fenster offen und sagt
@@ -93,6 +94,25 @@ neuesten - ist deine Version älter, bietet es AKTUALISIEREN an. Spielstand,
 `daten/` und selbst hinzugefügte Dateien fasst es nicht an; geänderte
 Bilder in `assets/` nennt es nur (zurücksetzen mit `--mit-assets`). Von
 Hand: `python dateien_pruefen.py` (`--nur-pruefen`, `--ja`).
+
+**Eigene Musik:** `MUSIK_STUDIO` öffnet ein eigenes Fenster. Links die
+Situationen (Hauptmenü, Lobby, Erkunden, Kampf, Boss, Atomschlag, Sieg ...
+31 Stück), in der Mitte, was dazugehört: die Stücke (Dateien einfach ins
+Fenster ziehen), ihr Klang (Bass, Höhen, dumpf, Breite, Lautstärke, Anfang
+und Ende) und der Übergang (Ein-/Ausblenden, Nachklingen, Wechselart).
+Rechts läuft ein kurzer Clip der Situation mit den Geräuschen des Spiels,
+man sieht, welche Stücke gerade wie laut klingen, und probiert die Regler
+GESAMT, MUSIK und EFFEKTE aus. Ein Klick auf eine Situation ist, als wäre
+das Spiel jetzt dort - die Musik blendet um wie im Spiel; ABLÄUFE spielen
+eine ganze Runde durch. Die Dateien werden nur **kopiert, nie verändert**:
+Filter wirken nur beim Abspielen. Sie liegen im Datenordner (Unterordner
+`eigene_musik`, Knopf ORDNER ÖFFNEN), nicht im Spielordner -
+AKTUALISIEREN und DATEIEN_PRUEFEN lassen sie in Ruhe, und ins Repo kommen
+sie so nicht. Formate: MP3, OGG, WAV, FLAC, OPUS, AIFF; mit ffmpeg auch M4A,
+AAC, WMA, WEBM und mehr. Für die Klangfilter braucht es numpy (MUSIK_STUDIO
+installiert es beim ersten Start). Wo noch keine eigene Musik liegt, spielt
+die eingebaute. Mehr in `docs/MUSIK.md`. Von Hand:
+`python -m dustfront --musikstudio`.
 
 **iPhone und iPad:** derselbe Code als App, mit Touch-Steuerung und
 Crossplay mit Windows und Mac. Gebaut wird sie auf einem Mac mit Xcode:
@@ -628,6 +648,7 @@ Aussen liegt das Menü, innen das Spiel. Das Spiel läuft auch allein (`python -
 | `aktualisieren.py` | Das Aktualisieren selbst (nur Python, ohne pygame; laeuft auch, wenn das Spiel kaputt ist) |
 | `DATEIEN_PRUEFEN.bat`, `DATEIEN_PRUEFEN.command` | Prueft jede Spieldatei gegen GitHub und holt fehlende oder beschaedigte neu, Windows bzw. macOS und Linux |
 | `dateien_pruefen.py` | Das Pruefen selbst (nur Python, braucht `aktualisieren.py` daneben) |
+| `MUSIK_STUDIO.bat`, `MUSIK_STUDIO.command` | Startet das MUSIK-STUDIO (eigene Musik je Situation), installiert numpy fuer die Klangfilter nach |
 | `SPIELTEST.command` | Direkt ins Spiel, macOS und Linux |
 | `werkzeug_aufnahme.py` | Nimmt Gefechte aus dem Testmodus als Video auf (braucht ffmpeg) |
 | `ios/bauen.sh` | Baut auf dem Mac die App für iPhone und iPad (Anleitung `ios/LIESMICH.md`) |
@@ -653,6 +674,8 @@ Das Spiel selbst liegt im Paket `dustfront/`:
 | `bot_goap.py` | Die Bots mit zielorientierter KI (Regel BOT-KI: GOAP) |
 | `gegner_goap.py` | Zombies und Bosse mit zielorientierter KI (Regel GEGNER-KI: GOAP) |
 | `sequenz*.py`, `kinoseite.py` | Zwischensequenzen, Funkbilder und die Seite KINO (docs/SEQUENZEN.md) |
+| `musik.py` | Die eingebaute Spielmusik (vier Ebenen, erzeugt sich selbst) |
+| `musiklagen.py`, `musikspieler.py`, `musikstudio.py` | Eigene Musik: in welcher Situation man ist, Abspielen mit Ueberblenden und Filtern, das MUSIK-STUDIO (docs/MUSIK.md) |
 | `testmodus.py` | Der Testmodus: Beobachter, Ziffernblock, Spawner, Gottmodi (docs/TESTMODUS.md) |
 | `render.py` | Kamera, Tiefenwirkung, Schatten, Ziellinie, HUD |
 | `play.py` | Die Spielregel: Wellen, Tod, Neustart |
@@ -896,6 +919,7 @@ Die Phase hängt nur davon ab, wie weit das Spiel ist, nicht von der Nummer.
 
 | Version | Was dazukam |
 | --- | --- |
+| 0.34.230 | **Eigene Musik und das MUSIK-STUDIO** (gewuenscht: "eigene Musik hinzufuegen ... in einem neuen Programm sehen, wie das Ganze im Spiel genutzt wird, wie es in verschiedenen Situationen klingt und wie es wechselt"). **31 Situationen** in fuenf Gruppen (`K.MUSIK_LAGEN`): Menue (Hauptmenue, Einstellungen, Shop, Kino, Postkarten, Vorspann), Lobby/Rundenstart/Pause, die Grundstimmung im Gefecht (Erkunden, Spannung, Kampf, heftiger Kampf, im Fahrzeug, in der Luft), Ereignisse (Ueberfall, Schlussphase, Mech, letzte Welle, Durchbruch, Evakuierung, Boss, Letzter, Atomschlag, am Boden, ausgeschieden) und das Rundenende (Sieg, Niederlage, Unentschieden, Runde vorbei, Podest). Es gelten oft mehrere zugleich; es klingt die hoechste, die Musik hat - sonst die naechste darunter, sonst die eingebaute (`musiklagen.py`). **Neuer Spieler** (`musikspieler.py`): ganze Audiodateien je Situation, Ueberblenden gleich laut gefuehlt (sin/cos), Ein-/Ausblendzeit je Situation, Nachklingen im Gefecht, WO ES WAR (macht weiter, wo es aufhoerte), mehrere Stuecke der Reihe nach oder zufaellig mit Ueberblenden, EINMAL, Wechsel UEBERBLENDEN/NACHEINANDER/SOFORT, auf Wunsch nur auf den Takt (BPM eintragen), bei Funkbildern kurz leiser; laedt im Hintergrund. Klangfilter je Stueck (Bass, Hoehen, dumpf, Breite, Lautstaerke, Anfang/Ende) nur beim Abspielen, im Speicher - **die Dateien werden nie veraendert**. Sie liegen im Datenordner (`eigene_musik/<Situation>/`, Einstellungen in `musik.json`), ueberstehen also AKTUALISIEREN und DATEIEN_PRUEFEN und kommen nicht ins Repo (spaeter auch `assets/musik/`). **MUSIK-STUDIO** (`MUSIK_STUDIO.bat`/`.command`, `--musikstudio`): Dateien ins Fenster ziehen, Clip mit Spielgeraeuschen je Situation, Anzeige der klingenden Stuecke, Probe-Regler GESAMT/MUSIK/EFFEKTE, WECHSEL TESTEN, fertige ABLAEUFE (ganze Runde, kurze Gefechte, unterwegs, Menue-Rundgang). Testmodus: die Statuszeile zeigt die Musik-Situation. Tests nur mit erzeugten Pruefoenen (Abschnitt 0.34.230). **Netz/Gefecht/Karten: unveraendert** - die Musik spielt jeder fuer sich, gelesen wird nur, was Gastgeber und Gast ohnehin wissen. |
 | 0.34.229 | **Kartenszenen laufen bis zum Ende.** Vor einer Runde auf Flusstal, Kanalstadt und Heerstrasse schnitt der Start die letzte Sekunde der Szene ab: sie dauert 17 s, der Gastgeber wartete hoechstens 16 s. Jetzt wartet er bis zu 18,5 s (`K.SEQUENZ` `auftakt_hoechstens`); wer ueberspringt, wartet wie bisher nicht. Der Atomschlag steht in der Klang-Uebersicht. Tests auf den Stand von 0.34.228 gebracht. **Netz/Gefecht: ja, klein** - nur die Wartezeit beim Gastgeber, keine neue Meldung. Karten: unveraendert. |
 | 0.34.228 | **Atompilz und Zwischensequenzen ueberarbeitet** (gewuenscht). **Atomschlag:** ein dreidimensionaler Pilz aus rund 3000 Teilchen (`atompilz.py`), der waechst, von innen glueht, sich waelzt und verweht; das Bild rueckt zu ihm. Der rote Kreis ist groesser (700 statt 430) und gilt jetzt wirklich: drinnen ueberlebt niemand, draussen gibt es hoechstens 70 Schaden, bis 1000 abnehmend (vorher starb man noch weit dahinter). Jede Mauer im Kreis faellt. **Keine Ringe mehr:** die Druckwelle aus einem einzelnen Ring ist ueberall weg, Explosionen werfen Feuerball, Staub und Brocken; Boss-Angriffe und Artillerie kuendigen sich mit einer Flaeche an, die rot volllaeuft. **Alle 74 Szenen durchgesehen:** Raketen, Granaten, Flaschen und Flieger sieht man fliegen (`sequenz_flug.py`), das Siegerpodest ist aus Bloecken mit Seiten und Schatten (`podest_bild.py`), PUNKTLANDUNG, VORFAHRT und DAS MASKOTTCHEN sind neu. **Behoben:** nach einem Atomschlag sah jeder Gast bis zum Ende der Runde nur Weiss (seit 0.34.220) - beim Gast stand die Uhr der Welt, daran hingen auch Schneespuren, die nie verblassten; der Balken beim Uebernehmen eines Fahrzeugs fehlte beim Gast oder brach ab (seit 0.34.181). **Netz/Gefecht: ja - Gastgeber und Gast brauchen beide 0.34.228** |
 | 0.34.227 | **Komfort.** **Zeichen fuers Team:** Klick aufs Mausrad oder B markiert einen Ort, einen Gegner oder ein Fahrzeug - 12 s lang im Bild, am Bildrand und auf der Minikarte, nur fuers eigene Team; ein Gegner hinter einer Wand wird nicht verraten. **Wer war das?** Nach dem Tod und am Boden steht unten, wer es war, womit, wie weit weg und wie viel Leben er noch hat, dazu einer von 27 Tipps (passend zur Spielart, mit der belegten Taste). **Fadenkreuz** (Reiter GRAFIK): fuenf Formen, sechs Farben, drei Groessen, mit Vorschau auf Sand, Schnee und bei Nacht. **Leertaste:** zurueck zur letzten Waffe. **F12:** Bildschirmfoto. **F3 oder Reiter SPIEL:** Bildrate und Ping; reisst die Leitung ab, steht das nach 2 s von selbst da. **Nachfragen:** mitten in der Runde fuehrt erst der zweite Druck hinaus, und ZURUECKSETZEN fragt nach und gilt nur noch fuer die Seite, die man sieht - bisher loeschte es auch Gekauftes, Aussehen und Namen. **Fenster:** die Maus bleibt im Vollbild beim Spielen im Fenster (Reiter VIDEO), TON IM HINTERGRUND laesst sich ausschalten, der Einzelspieler haelt an, wenn man das Fenster wechselt. **LOBBY BEITRETEN:** der Code aus der Zwischenablage steht schon im Feld, sonst der letzte (12 h). Jede **Karte** erklaert sich in der Rundentafel. **Fehler behoben:** wer seit 0.34.224 etwas aus dem Shop trug, sah fuer andere so aus, als ziele er ununterbrochen (`zi` war in der Weltmeldung doppelt vergeben); bei einem falschen Online-Code stand manchmal nur VERBINDUNG VERLOREN statt des Grunds. **Texte:** SO SPIELST DU nennt die neuen Tasten, LEERTASTE heisst nicht mehr LEER, das Team heisst auch im Shop ROT (dort stand ORANGE); berichtigt: im HÜGEL gehoert der Kreis dem Team mit *mehr* Leuten darin, nicht nur dem, das allein darin steht. Netz: ja - Gastgeber und Gast brauchen beide 0.34.227 |

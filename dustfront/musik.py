@@ -51,6 +51,9 @@ from . import config as K
 # liegt im Datenordner noch die alte und wird geladen.
 FASSUNG = 2
 EBENEN = ("flaeche", "melodie", "bass", "trommel")
+# Seit 0.34.230 gehoeren der Musik auch die Kanaele der eigenen Stuecke
+# (musikspieler.py) - direkt nach den Ebenen. Die Klaenge nehmen erst die danach.
+RESERVIERT = len(EBENEN) + int(K.MUSIK_EIGEN["kanaele"])
 
 # So lange bleibt es still, nachdem jemand alle Kanaele angehalten hat.
 PAUSE = 0.6
@@ -251,6 +254,9 @@ class Musik:
 
     def __init__(self) -> None:
         self.laut = 0.6             # Regler MUSIK mal GESAMT
+        # Wie viel von dieser Musik klingt (seit 0.34.230): 1 ohne eigene
+        # Stuecke; mit ihnen fuellt sie nur noch die Luecken (musikspieler.fueller).
+        self.anteil = 1.0
         self.stimmung = "menue"
         self.staerke = 0.0          # 0 ruhig bis 1 heftig (nur im Gefecht)
         self._jetzt = {name: 0.0 for name in EBENEN}
@@ -267,11 +273,26 @@ class Musik:
         if not pygame.mixer.get_init():
             return
         self._halt = False
+        # Die ersten Kanaele gehoeren der Musik; die Klaenge suchen sich die
+        # anderen (Sound.play nimmt keinen reservierten). Gleich hier, nicht
+        # erst im Faden: die eigenen Stuecke (seit 0.34.230) warten nicht, bis
+        # die eingebaute Musik gebaut ist.
+        try:
+            pygame.mixer.set_reserved(RESERVIERT)
+        except pygame.error:
+            return
+        from . import musikspieler
+        eigen = musikspieler.spieler()
+        eigen.basis = len(EBENEN)
+        eigen.starten()
         self._faden = threading.Thread(target=self._lauf, name="musik", daemon=True)
         self._faden.start()
 
     def anhalten(self) -> None:
         """Vor dem Beenden: der Faden darf den Mischer nicht mehr anfassen."""
+        from . import musikspieler
+        if musikspieler.SPIELER is not None:
+            musikspieler.SPIELER.anhalten()
         self._halt = True
         if self._faden is not None and self.bereit:
             self._faden.join(0.5)
@@ -288,9 +309,7 @@ class Musik:
             self._klaenge = {name: _laden_oder_bauen(name, rate, kanaele) for name in EBENEN}
             if self._halt:
                 return
-            # Die ersten Kanaele gehoeren der Musik; die Klaenge suchen sich
-            # die anderen (Sound.play nimmt keinen reservierten).
-            pygame.mixer.set_reserved(len(EBENEN))
+            pygame.mixer.set_reserved(RESERVIERT)
             self._kanaele = {name: pygame.mixer.Channel(i) for i, name in enumerate(EBENEN)}
             self._anstimmen()
             self.bereit = True
@@ -336,9 +355,12 @@ class Musik:
         else:
             s = max(0.0, min(1.0, self.staerke))
             soll = m[1] + (m[2] - m[1]) * s
-        return soll * self.laut
+        return soll * self.laut * self.anteil
 
     def _regeln(self, dt: float) -> None:
+        from . import musikspieler
+        if musikspieler.SPIELER is not None:
+            self.anteil = musikspieler.SPIELER.fueller
         for name, k in self._kanaele.items():
             soll = self.ziel(name)
             jetzt = self._jetzt[name]
@@ -359,6 +381,13 @@ def _lautstaerke(opt) -> None:
         MUSIK.laut = opt["ton_gesamt"] / 100.0 * opt["ton_musik"] / 100.0
     except (KeyError, TypeError):
         pass
+    _eigen_laut(MUSIK.laut)
+
+
+def _eigen_laut(laut: float) -> None:
+    from . import musikspieler
+    if musikspieler.SPIELER is not None:
+        musikspieler.SPIELER.laut = laut
 
 
 def im_hauptmenue(opt) -> None:
@@ -366,6 +395,10 @@ def im_hauptmenue(opt) -> None:
     die ruhige Fassung, mit der Lautstaerke aus den Optionen."""
     _lautstaerke(opt)
     MUSIK.stimmung = "menue"
+    from . import musikspieler
+    eigen = musikspieler.spieler()
+    eigen.lagen = {"hauptmenue"}
+    eigen.funk = False
     MUSIK.starten()
 
 
@@ -375,8 +408,21 @@ def aus_app(app) -> None:
     _lautstaerke(getattr(app, "opt", None))
     if getattr(app, "stumm", False):
         MUSIK.laut = 0.0               # Fenster im Hintergrund (seit 0.34.227)
+        _eigen_laut(0.0)
     stapel = getattr(app, "stapel", None)
+    # Die eigene Musik (seit 0.34.230): welche Lagen gelten, und ob gerade
+    # ein Funkbild laeuft (dann ein wenig leiser).
+    from . import musiklagen, musikspieler
+    eigen = musikspieler.spieler()
+    eigen.lagen = musiklagen.aus_stapel(stapel)
+    eigen.funk = musiklagen.funk_laeuft(stapel)
     oben = stapel[-1] if stapel else None
+    probe = getattr(oben, "musik_laut", None)
+    if callable(probe) and not getattr(app, "stumm", False):
+        # Das MUSIK-STUDIO probiert eigene Regler aus, ohne die Einstellungen
+        # des Spiels anzufassen.
+        MUSIK.laut = probe()
+        _eigen_laut(MUSIK.laut)
     fn = getattr(oben, "musik_staerke", None)
     if callable(fn):
         wert = fn()

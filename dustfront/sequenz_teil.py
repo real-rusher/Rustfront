@@ -405,6 +405,9 @@ class SequenzTeil:
     # ── Funkbilder ──────────────────────────────────────────────────
     def funkbild(self, kennung: str, zeile: str = "") -> None:
         """Ein Funkbild zeigen; laeuft schon eines, wartet es (hoechstens zwei)."""
+        # Die eigene Musik merkt sich den Anlass auch, wenn Funkbilder aus sind.
+        from . import musiklagen
+        musiklagen.funk_merken(self, kennung)
         if kennung not in FUNKBILDER or not self.funkbild_moeglich:
             return
         try:
