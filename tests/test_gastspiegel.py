@@ -86,6 +86,7 @@ def faelle(lang: bool) -> list:
 # Eintraege des Spawners, die am Testmodus haengen und die ein Gast nie sieht.
 # Klaenge, Effekte und Stand werden trotzdem verglichen, nur nicht das Bild.
 OHNE_BILD = {
+    "HIRTE": "Bewohner gibt es nur im Testmodus und in Zwischenszenen, und die spielt jeder bei sich ab",
     "WASSER": "malt Kacheln in die eigene Karte",
     "EROBERUNGSPUNKT": "schaltet die Front auf einer Karte ohne Front ein - echt in runde:schlacht",
     "STELLUNG: FEINDLANDUNG": "eine Landung ohne die Spielart STELLUNG - echt in runde:stellung",

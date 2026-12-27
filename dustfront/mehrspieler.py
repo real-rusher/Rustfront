@@ -1201,6 +1201,8 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         self._fremde_beute: list[tuple] = []
         self._fremde_gegner: list[tuple] = []
         self._fremde_geraete: list[tuple] = []
+        self._fremde_blitze: set = set()          # Kennungen, die gerade aufleuchten (seit 0.34.234)
+        self._geraete_blitze: set = set()
         # Die Buggys der Karte (seit 0.34.9). Beim Gastgeber echte, beim
         # Gast Attrappen, die an die gemeldete Stelle gesetzt werden.
         self.fahrzeuge: list = []
@@ -4324,6 +4326,9 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         Bug-MG des Panzers. Geschossen wird mit dem Fahrzeug, nicht mit
         der eigenen Waffe."""
         b = k.fahrzeug
+        # Der letzte Schritt zu Fuss darf nicht stehen bleiben: sonst laeuft
+        # die Figur am Steuer weiter auf der Stelle und staubt (seit 0.34.234).
+        k.will = pygame.Vector2()
         gl = ein.get("gl")
         if k.ist_bot and isinstance(gl, (list, tuple)) and len(gl) == 2:
             # Ein Bot lenkt selbst (seit 0.34.84, bots._lenken): wenden statt
@@ -6878,6 +6883,8 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                 spieler[-1]["ku"] = uhren
             if getattr(k, "faehigkeit_wahl", 0):
                 spieler[-1]["fw"] = k.faehigkeit_wahl      # was X gewaehlt hat (seit 0.34.234)
+            if k.blitz > 0:
+                spieler[-1]["bl"] = 1                      # leuchtet nach einem Treffer auf (seit 0.34.234)
             if getattr(k, "schild", False):
                 spieler[-1]["sc"] = 1                      # auch der Bot mit Schild (seit 0.34.234)
             hinweis = self._hinweis_eintrag(k)
@@ -6930,7 +6937,8 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                                round(max(0.0, w.leben) / w.max_leben, 2),
                                w.kennung, round(w.f_vorlauf, 2),
                                # Brennt er (seit 0.34.220)? Fuer die Flammen beim Gast.
-                               1 if w.__dict__.get("brand_rest", 0.0) > 0.0 else 0])
+                               1 if w.__dict__.get("brand_rest", 0.0) > 0.0 else 0,
+                               1 if w.blitz > 0 else 0])
                 continue
             if isinstance(w, KampfBeute):
                 beute.append([round(w.pos.x, 1), round(w.pos.y, 1),
@@ -7058,7 +7066,8 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                             round(max(0.0, w.leben) / max(0.01, w.max_leben), 2),
                             w.kennung, round(getattr(w, "hoehe_3d", 0.0), 1),
                             # So gross ist sein Schatten, 0 = keiner (seit 0.34.234).
-                            round(getattr(w, "schatten_radius", 0.0) or w.radius, 1) if w.schatten else 0])
+                            round(getattr(w, "schatten_radius", 0.0) or w.radius, 1) if w.schatten else 0,
+                            1 if w.blitz > 0 else 0])
         # Gaswolken (seit 0.34.67): Ort, Ebene, Alter, Kennung.
         gas = [[round(g.pos.x, 1), round(g.pos.y, 1), g.ebene, round(g.alter, 1), g.kennung]
                for g in self.welt.gas if g.lebt]
@@ -7632,6 +7641,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                 if kl != getattr(k, "klasse", ""):
                     k.klasse = kl
             k.schild = bool(eintrag.get("sc", 0))
+            k.blitz = K.TREFFER["blitz"] if eintrag.get("bl") else 0.0
             uhren = eintrag.get("ku")
             try:
                 k.nahkampf_rest, k.unverwundbar, k.anlauf, k.ruf_sperre = (
@@ -7757,6 +7767,8 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         raus = []
         # Brennende Gegner (seit 0.34.220): nur fuer die Flammen im Bild.
         self._fremde_brennen = []
+        # Wer gerade getroffen wurde, leuchtet auf (seit 0.34.234).
+        self._fremde_blitze = set()
         for e in eintraege:
             if not isinstance(e, (list, tuple)) or len(e) < 6:
                 continue
@@ -7771,6 +7783,8 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                 vorlauf = float(e[7]) if len(e) > 7 else 0.0
                 if len(e) > 8 and e[8]:
                     self._fremde_brennen.append((x, y, ebene, 12.0))
+                if len(e) > 9 and e[9]:
+                    self._fremde_blitze.add(kennung)
             except (TypeError, ValueError):
                 continue
             alt = vorher.get(kennung) if kennung else None
@@ -7865,6 +7879,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         """Was die Faehigkeiten hingelegt haben, beim Gast (seit 0.34.79).
         Nur zum Zeichnen: Schaden, Kugeln und Fallen rechnet der Gastgeber."""
         raus = []
+        self._geraete_blitze = set()
         for e in eintraege if isinstance(eintraege, list) else []:
             try:
                 x, y, winkel = float(e[0]), float(e[1]), float(e[2])
@@ -7876,6 +7891,8 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                 continue
             if bild not in K.BILD_MASS:
                 continue                # ein unbekanntes Bild waere rot
+            if len(e) > 9 and e[9]:
+                self._geraete_blitze.add(kennung)
             raus.append((x, y, winkel, ebene, bild, anteil, kennung, hoehe, schatten))
         self._fremde_geraete = raus
 
@@ -9958,23 +9975,27 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             self.renderer.figur_zeichnen(
                 ziel, s, pygame.Vector2(x - ecke.x, y - ecke.y),
                 K.FIGUREN_3D["beute"], ebene_i)
-        for (x, y, winkel, ebene, bild, _anteil, _kn,
+        for (x, y, winkel, ebene, bild, _anteil, kennung,
              hoehe, schatten) in getattr(self, "_fremde_geraete", ()):
             if ebene != ebene_i or bild.startswith("teil_drohne"):
                 continue                # die Drohne fliegt oben (_drohnen_zeichnen)
             s = self.renderer.bilder.gedreht(bild, winkel)
+            if kennung in self._geraete_blitze:
+                s = self.renderer.aufgeleuchtet(s)
             if schatten:
                 sch = self.renderer.schatten(schatten)       # wie wesen_zeichnen (seit 0.34.234)
                 ziel.blit(sch, (x - ecke.x - sch.get_width() / 2 + 1, y - ecke.y - sch.get_height() / 2 + 3))
             self.renderer.figur_zeichnen(
                 ziel, s, pygame.Vector2(x - ecke.x, y - ecke.y), hoehe, ebene_i)
-        for (x, y, winkel, ebene, art, anteil, _kn, vorlauf,
+        for (x, y, winkel, ebene, art, anteil, kennung, vorlauf,
              vx, vy) in self._fremde_gegner:
             if ebene != ebene_i:
                 continue
             x, y = self._gemischt(x, y, vx, vy, misch)
             d = K.gegner_daten(art)
             s = self.renderer.bilder.gedreht(d.get("bild", "gegner_laeufer"), winkel)
+            if kennung in self._fremde_blitze:
+                s = self.renderer.aufgeleuchtet(s)
             p = pygame.Vector2(x - ecke.x, y - ecke.y)
             sch = self.renderer.schatten(d.get("radius", 9))
             ziel.blit(sch, (p.x - sch.get_width() / 2 + 1,

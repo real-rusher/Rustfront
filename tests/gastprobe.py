@@ -238,6 +238,9 @@ class Probe:
             d = dict(R.vorgabe(), modus=modus, karte=karte, bots=0)
             d.update(regeln or {})
             self.wirt.szene._regeln_setzen(R.saeubern(d))
+            # Der Gast hat das Willkommen schon gelesen, im Spiel wechseln die
+            # Regeln nur mit einer neuen Runde: hier von Hand hinueber.
+            self.gast.szene._regeln_setzen(R.saeubern(d))
         for _ in range(40):
             self.wirt.szene.schritt(K.NETZ["takt"])
             self.gast.szene.schritt(K.NETZ["takt"])

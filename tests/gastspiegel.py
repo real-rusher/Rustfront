@@ -131,6 +131,10 @@ HILFSNAMEN = {"wolke", "append", "extend", "_dazu", "lichtblitz", "<listcomp>", 
 
 
 # Was sich selbst beim Gastgeber meldet (dustfront/gastwirkung.py).
+# Was der Gast an anderer Stelle selbst nachbaut: Stelle beim Gastgeber ->
+# Stelle beim Gast. Fehlt die beim Gast, ist es trotzdem ein Fund.
+GEGENSTUECK = {"entities._aufschlag": "mehrspieler._aufsetzen_erkennen"}
+
 MELDER = {"wolke", "aufschlagstaub", "huelse_werfen", "schneespur", "anschlag", "spritzer"}
 
 
@@ -837,8 +841,27 @@ class Spiegel(gastprobe.Probe):
             for x in range(K.GAME_W // kachel):
                 if maske.overlap_area(voll, (x * kachel, y * kachel)) >= 16:
                     klein.set_at((x, y))
-        return [pygame.Rect(r.x * kachel, r.y * kachel, r.w * kachel, r.h * kachel)
-                for r in klein.get_bounding_rects()]
+        flecken = [pygame.Rect(r.x * kachel, r.y * kachel, r.w * kachel, r.h * kachel)
+                   for r in klein.get_bounding_rects()]
+        return [f for f in flecken if not Spiegel._nur_verrutscht(a, b, f, maske, schwelle)]
+
+    @staticmethod
+    def _nur_verrutscht(a, b, fleck, maske, schwelle: int) -> bool:
+        """Dasselbe Bild, nur um einen Pixel verschoben? Die Orte kommen auf
+        eine Zehntelstelle gerundet an, und beide runden dann auf ganze Pixel.
+        Was fehlt oder anders aussieht, passt auch verschoben nicht."""
+        r = fleck.inflate(8, 8).clip(pygame.Rect(1, 1, K.GAME_W - 2, K.GAME_H - 2))
+        vorher = maske.overlap_area(pygame.mask.Mask(r.size, fill=True), r.topleft)
+        teil = a.subsurface(r)
+        for dx in (-1, 0, 1):
+            for dy in (-1, 0, 1):
+                if not dx and not dy:
+                    continue
+                m = pygame.mask.from_threshold(teil, (0, 0, 0), (schwelle, schwelle, schwelle, 255),
+                                               b.subsurface(r.move(dx, dy)))
+                if r.width * r.height - m.count() <= 0.3 * vorher:
+                    return True
+        return False
 
     # ---- Schluss ------------------------------------------------------------------
     def auswerten(self) -> dict:
@@ -861,7 +884,7 @@ class Spiegel(gastprobe.Probe):
                 self.fund("klang", "Zahl weicht ab: %s" % name, "Gastgeber %d, Gast %d" % (n, gehoert[name]))
         gast_stellen = {s for (_l, s) in self.g.sp_wirkung}
         for (liste, stelle), n in self.w.sp_wirkung.items():
-            if stelle in ERLAUBT_WIRKUNG or stelle in gast_stellen:
+            if stelle in ERLAUBT_WIRKUNG or stelle in gast_stellen or GEGENSTUECK.get(stelle) in gast_stellen:
                 continue
             self.fund("wirkung", "fehlt beim Gast: %s" % stelle, "%s, %d mal" % (liste, n))
         # Was der Gastgeber meldet und der Gast ausserdem selbst macht, ist dort

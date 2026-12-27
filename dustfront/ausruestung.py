@@ -346,8 +346,7 @@ class Kanister(Ausruestung):
                 schaden_an(ziel, k["schaden"] * (1.0 - 0.6 * min(1.0, weit / r)), None, von,
                            "feuer", self.pos)
         w.feuer.append(Brandflaeche(self.pos, self.ebene, radius=r, von=von))
-        w.explosion(self.pos, self.ebene, r, "feuer")
-        w.lichtblitz(self.pos, self.ebene, r)
+        w.explosion(self.pos, self.ebene, r, "feuer")     # samt Lichtblitz
 
 
 class Geschuetz(Ausruestung):
@@ -445,6 +444,9 @@ class Drohne(Ausruestung):
 
     technik = True
     schiebt = False
+    # Ihr Schatten kommt aus render.hoch_oben_zeichnen. Bis 0.34.233 malte der
+    # Gastgeber darunter noch einen zweiten, wie unter einer Figur am Boden.
+    schatten = False
 
     def __init__(self, pos, ebene: int, fraktion: str, winkel: float = 0.0) -> None:
         super().__init__(pos, ebene, fraktion, "drohne")

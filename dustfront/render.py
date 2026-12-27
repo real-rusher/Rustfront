@@ -1494,8 +1494,7 @@ class Renderer:
             if dunkel is not None:
                 s = self.dunkel(s, dunkel)
             elif w.blitz > 0:
-                s = s.copy()
-                s.fill((210, 210, 210), special_flags=pygame.BLEND_RGB_ADD)
+                s = self.aufgeleuchtet(s)
             self.figur_zeichnen(ziel, s, p, getattr(w, "hoehe_3d", 0.0), index,
                                 roh, dunkel)
             if getattr(w, "schild", False) and w.lebt and not getattr(w, "am_boden", False):
@@ -1557,6 +1556,13 @@ class Renderer:
             k = kopf.copy()
             k.fill((210, 210, 210), special_flags=pygame.BLEND_RGB_ADD)
         ziel.blit(k, (int(p.x) - kr, int(p.y) - kr))
+
+    @staticmethod
+    def aufgeleuchtet(s):
+        """Das Bild eines Getroffenen: fuer einen Augenblick fast weiss."""
+        s = s.copy()
+        s.fill((210, 210, 210), special_flags=pygame.BLEND_RGB_ADD)
+        return s
 
     def hoch_oben_zeichnen(self, ziel, bild: str, p, winkel: float) -> None:
         """Was hoch ueber allem fliegt (seit 0.34.96, die Drohne): ein

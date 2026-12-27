@@ -307,10 +307,13 @@ class Buggy(Wesen):
         team = getattr(self, "basis_team", None)
         if team in (0, 1):
             d["bt"] = team
+        if self.blitz > 0:
+            d["bl"] = 1
         return d or 0
 
     def netz_mehr_setzen(self, d: dict) -> None:
         """Beim Gast: was netz_mehr gemeldet hat."""
+        self.blitz = K.TREFFER["blitz"] if d.get("bl") else 0.0
         try:
             for n, stellen in self.NETZ_MEHR.items():
                 if n in self.__dict__:
@@ -3341,7 +3344,7 @@ class Tragschrauber(Buggy):
         laedt = (round(max(0.0, self._bomben_rest), 1)
                  if self.bomben < int(self.werte["bomben"]) else 0.0)
         return [int(self.luft), int(self.hoehe), self.bomben,
-                [[round(b[0], 1), int(b[1]), int(b[2]), int(b[3]) if len(b) > 3 else 0]
+                [[round(b[0], 2), int(b[1]), int(b[2]), int(b[3]) if len(b) > 3 else 0]
                  for b in self.bomben_fall[:4]], laedt,
                 # Seit 0.34.147: in welcher Ebene er fliegt, und ob er gerade zu
                 # tief an eine Tafel stiess (fuer die Anzeige beim Fahrer).
@@ -4379,10 +4382,13 @@ class _WeitererMech(Schreiter):
         return g
 
     def netz_extra(self):
-        """Je Magazin der Rest (0 bis 99), zu einer Zahl."""
+        """Je Magazin der Rest (0 bis 999), zu einer Zahl.
+
+        Bis 0.34.233 hoechstens 99: der Gast las beim Glutstampfer 99 statt
+        200."""
         wert = 0
         for m in self._magazine():
-            wert = wert * 100 + max(0, min(99, m.rest))
+            wert = wert * 1000 + max(0, min(999, m.rest))
         return wert
 
     def netz_extra_setzen(self, wert) -> None:
@@ -4391,8 +4397,8 @@ class _WeitererMech(Schreiter):
         except (TypeError, ValueError):
             return
         for m in reversed(self._magazine()):
-            m.rest = wert % 100
-            wert //= 100
+            m.rest = wert % 1000
+            wert //= 1000
 
     def zuruecksetzen(self) -> None:
         super().zuruecksetzen()
