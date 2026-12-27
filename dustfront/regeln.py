@@ -53,6 +53,11 @@ def _karten(d, u):
         liste = list(world.karten_liste())
     # Die Lobby ist kein Schauplatz fuer eine Runde - sie ist der Ort
     # dazwischen. Gueltig ist sie trotzdem (siehe `erlaubt`).
+    # AUTOBALL (seit 0.34.232) geht nur auf seiner eigenen Karte: Tore und
+    # Anstossplaetze stehen nur dort. Offene Spielarten bieten die ARENA wie
+    # jede andere Karte an (0.34.217).
+    if _regeln(d).get("ball") and K.AUTOBALL["karte"] in liste:
+        return [K.AUTOBALL["karte"]]
     return [""] + [k for k in liste if k != K.LOBBY["karte"]]
 
 
@@ -87,6 +92,8 @@ def _karten_passend(d, u):
 def _eigene_karte(d) -> str:
     """Die Karte, fuer die eine Spielart gebaut ist (leer: keine bestimmte)."""
     r = _regeln(d)
+    if r.get("ball"):
+        return K.AUTOBALL["karte"]         # die Arena (seit 0.34.232)
     if r.get("ueberfall"):
         return K.UEBERFALL["karte"]        # die Heerstrasse (seit 0.34.195)
     if r.get("stellung"):
@@ -194,7 +201,12 @@ def _mit_notbremse(d):
     gute Runde abpfeift, waere eine Strafe fuers Gutsein.
     """
     r = _regeln(d)
-    return r["zone"] or r["runden"]
+    return r["zone"] or r["runden"] or r.get("ball", False)
+
+
+def _ohne_ball(d):
+    """Ausruestung gibt es im Autoball nicht - man sitzt im Wagen."""
+    return not _regeln(d).get("ball", False)
 
 
 class Feld:
@@ -283,6 +295,8 @@ def _ende_vorgabe(d):
     Als Hoechstdauer (versus, huegel) zehn Minuten - so stand es im
     Startskript, und fuenf reichen fuer fuenf Versusrunden nicht.
     """
+    if _regeln(d).get("ball"):
+        return int(K.AUTOBALL["dauer"])
     if _mit_notbremse(d):
         return 600
     if d.get("ende_art", "zeit") == "zeit":
@@ -317,15 +331,22 @@ FELDER = (
          gilt=lambda d: not _endet_selbst(d), rund=True,
          hilfe="WAS DIE RUNDE BEENDET."),
     Feld("ende_wert",
-         lambda d: "HÖCHSTDAUER" if _mit_notbremse(d) else "GRENZE",
+         lambda d: ("SPIELZEIT" if not _ohne_ball(d)
+                    else "HÖCHSTDAUER" if _mit_notbremse(d) else "GRENZE"),
          "RUNDE", _ende_vorgabe, _ende_werte,
          text=lambda v, d, u: ("%d MIN" % round(v / 60)
                                if d.get("ende_art") == "zeit" else "%d" % v),
          gilt=lambda d: not _endet_selbst(d) or _mit_notbremse(d), zahl=True,
          einzug=lambda d: not _mit_notbremse(d),
-         hilfe=lambda d: ("IST DAS ZIEL BIS DAHIN NICHT ERREICHT, IST SCHLUSS." if _mit_notbremse(d)
+         hilfe=lambda d: ("BEI GLEICHSTAND GIBT ES VERLÄNGERUNG, DAS NÄCHSTE TOR ENTSCHEIDET." if not _ohne_ball(d)
+                          else "IST DAS ZIEL BIS DAHIN NICHT ERREICHT, IST SCHLUSS." if _mit_notbremse(d)
                           else "NACH DIESER ZEIT IST SCHLUSS." if d.get("ende_art") == "zeit"
                           else "WER DAS ZUERST ERREICHT, GEWINNT.")),
+    Feld("tore", "TORE ZUM SIEG", "RUNDE", K.AUTOBALL["tore"],
+         lambda d, u: K.AUTOBALL["tore_werte"],
+         text=lambda v, d, u: "NUR ZEIT" if not v else "%d" % v,
+         gilt=lambda d: not _ohne_ball(d), zahl=True,
+         hilfe="WER SO VIELE TORE HAT, GEWINNT SOFORT."),
     Feld("huegel_zeit", "HALTEZEIT", "RUNDE", K.ZONE["haltezeit"],
          lambda d, u: K.ZONE["haltezeiten"],
          text=lambda v, d, u: "%d S" % v,
@@ -391,6 +412,7 @@ FELDER = (
          hilfe="SO VIELE NACHSCHUBPUNKTE HAT JEDER ZU BEGINN DER RUNDE."),
     Feld("lauftempo", "LAUFTEMPO", "RUNDE", K.LAUFTEMPO["vorgabe"],
          lambda d, u: K.LAUFTEMPO["wahl"], text=lambda v, d, u: "%d %%" % v,
+         gilt=_ohne_ball,
          hilfe="SO SCHNELL LAUFEN ALLE, SPIELER WIE BOTS. FAHRZEUGE BLEIBEN GLEICH."),
     Feld("kameraden", "KI-UNTERSTÜTZUNG", "RUNDE", True, None, schalter=True,
          gilt=lambda d: bool(_regeln(d).get("stellung")) or bool(_regeln(d).get("ueberfall")),
@@ -477,52 +499,53 @@ FELDER = (
          lambda d, u: K.GEFECHT["loadout_arten"],
          text=lambda v, d, u: {"alles": "JEDER HAT ALLES",
                                "eigenes": "EIGENES LOADOUT",
-                               "gleich": "EINES FÜR ALLE"}[v], rund=True,
+                               "gleich": "EINES FÜR ALLE"}[v], rund=True, gilt=_ohne_ball,
          hilfe=lambda d: {"alles": "JEDER HAT JEDE WAFFE DABEI.",
                           "gleich": "ALLE SPIELEN MIT DENSELBEN WAFFEN."}.get(
              d.get("loadouts"), "JEDER SPIELT MIT DEM LOADOUT, DAS ER UNTER AUSRÜSTUNG GEWÄHLT HAT.")),
     Feld("loadout_nr", "LOADOUT", "AUSRÜSTUNG", 0, _loadout_nummern,
-         text=_loadout_name, gilt=lambda d: d.get("loadouts") == "gleich",
+         text=_loadout_name,
+         gilt=lambda d: _ohne_ball(d) and d.get("loadouts") == "gleich",
          rund=True, einzug=True,
          hilfe="DIESES LOADOUT TRAGEN ALLE. ZUR WAHL STEHEN DEINE EIGENEN."),
     # Seit 0.34.91: mit Loadouts spielt jeder eine Klasse (gewuenscht,
     # Vorgabe an). Wer ohne Klasse kommt, spielt K.KLASSE_PFLICHT_ERSATZ.
     Feld("klasse_pflicht", "KLASSE PFLICHT", "AUSRÜSTUNG",
          K.GEFECHT["klasse_pflicht"], None, schalter=True, einzug=True,
-         gilt=lambda d: d.get("loadouts") in ("eigenes", "gleich"),
+         gilt=lambda d: _ohne_ball(d) and d.get("loadouts") in ("eigenes", "gleich"),
          hilfe="JEDER SPIELT EINE KLASSE. WER KEINE GEWÄHLT HAT, SPIELT SCHÜTZE."),
     # Seit 0.34.79: die Faehigkeit der Klasse (Taste C) auch im Gefecht.
     # Ohne Loadouts gibt es keine Klasse, also auch keine Faehigkeit.
     # Seit 0.34.85 auch in JEDER HAT ALLES: dort hat jeder jedes Werkzeug.
     Feld("faehigkeiten", "FÄHIGKEITEN / WERKZEUGE", "AUSRÜSTUNG",
-         K.GEFECHT["faehigkeiten"], None, schalter=True, einzug=True,
+         K.GEFECHT["faehigkeiten"], None, schalter=True, einzug=True, gilt=_ohne_ball,
          hilfe="KISTEN, FALLEN, GESCHÜTZE UND DROHNEN AUF TASTE C. HAT JEDER ALLES, WECHSELT X DAS WERKZEUG."),
-    Feld("knapp", "MUNITION KNAPP", "AUSRÜSTUNG", False, None, schalter=True,
+    Feld("knapp", "MUNITION KNAPP", "AUSRÜSTUNG", False, None, schalter=True, gilt=_ohne_ball,
          hilfe="AN: MUNITION GEHT AUS UND LIEGT IN KISTEN AUF DER KARTE. AUS: UNENDLICH VIEL."),
     # Seit 0.34.157 (gewuenscht): wie viele Magazine man je Waffe hat.
     Feld("magazine", "MAGAZINE JE WAFFE", "AUSRÜSTUNG", K.MUNITION["magazine"],
          lambda d, u: range(1, K.MUNITION["magazine_hoechstens"] + 1), zahl=True, einzug=True,
-         gilt=lambda d: bool(d.get("knapp")),
+         gilt=lambda d: _ohne_ball(d) and bool(d.get("knapp")),
          hilfe="SO VIELE MAGAZINE HAT JEDE WAFFE ALS VORRAT. WURFWAFFEN BLEIBEN GLEICH."),
     Feld("medkits", "MEDKITS BEIM EINSTIEG", "AUSRÜSTUNG",
          K.GEFECHT["start_medkits"],
          lambda d, u: range(0, K.GEFECHT["start_medkits_hoechstens"] + 1),
-         zahl=True, hilfe="SO VIELE MEDKITS HAT JEDER BEI JEDEM EINSTIEG DABEI."),
+         zahl=True, gilt=_ohne_ball, hilfe="SO VIELE MEDKITS HAT JEDER BEI JEDEM EINSTIEG DABEI."),
     Feld("medkit_spawn", "MEDKITS AUF DER KARTE", "AUSRÜSTUNG",
-         K.GEFECHT["medkits_spawnen"], None, schalter=True,
+         K.GEFECHT["medkits_spawnen"], None, schalter=True, gilt=_ohne_ball,
          hilfe="AN: AUF DER KARTE LIEGEN MEDKITS ZUM AUFSAMMELN."),
     Feld("rpg", "RAKETENWERFER", "AUSRÜSTUNG", K.GEFECHT["rpg"], None,
-         schalter=True, hilfe="AN: HIN UND WIEDER LIEGT EIN RAKETENWERFER MIT EINEM SCHUSS AUF DER KARTE."),
+         schalter=True, gilt=_ohne_ball, hilfe="AN: HIN UND WIEDER LIEGT EIN RAKETENWERFER MIT EINEM SCHUSS AUF DER KARTE."),
     Feld("rpg_lenkung", "MIT ZIELERFASSUNG", "AUSRÜSTUNG",
          K.GEFECHT["rpg_lenkung"], None, schalter=True, einzug=True,
-         gilt=lambda d: bool(d.get("rpg")),
+         gilt=lambda d: _ohne_ball(d) and bool(d.get("rpg")),
          hilfe="AN: DIE RAKETE FLIEGT DEM ERFASSTEN ZIEL HINTERHER."),
     Feld("mg_schub", "MG-RÜCKSTOSS SCHIEBT", "AUSRÜSTUNG", False, None,
-         schalter=True,
+         schalter=True, gilt=_ohne_ball,
          hilfe="AN: JEDER MG-SCHUSS SCHIEBT DICH ZURÜCK. AUS: DAS MG MACHT NUR LANGSAMER."),
     # ── Der Einstieg
     Feld("schutz", "EINSTIEGSSCHUTZ", "EINSTIEG", K.GEFECHT["schutz_an"],
-         None, schalter=True, hilfe="AN: NACH DEM EINSTIEG BIST DU KURZ UNVERWUNDBAR."),
+         None, schalter=True, gilt=_ohne_ball, hilfe="AN: NACH DEM EINSTIEG BIST DU KURZ UNVERWUNDBAR."),
     # ── Spielerkosmetik (spielerkosmetik.py). Steht in keinem Menue: der
     # Gastgeber entscheidet es beim Start - MIT oder OHNE KOSMETIK -, und
     # mit Kosmetik geht es erst, wenn alle alles geladen haben. Hier steht
@@ -539,7 +562,7 @@ NACH_NAME = {f.schluessel: f for f in FELDER}
 # Karte, Dauer und Ausruestung sehen und nicht sechzehn Zeilen. Alles
 # andere steht unter ERWEITERT und behaelt dort seinen Wert, auch wenn
 # es gerade nicht zu sehen ist.
-EINFACH = ("modus", "karte", "runden", "ende_art", "ende_wert", "bots", "kameraden", "kameraden_zahl",
+EINFACH = ("modus", "karte", "runden", "ende_art", "ende_wert", "tore", "bots", "kameraden", "kameraden_zahl",
            "uf_leben", "uf_punkte",
            "schlacht_seite", "freischalten",
            "huegel_zeit", "schwierigkeit", "loadouts", "loadout_nr",
@@ -754,6 +777,10 @@ def kurz(d: dict, umfeld=None) -> str:
     r = _regeln(d)
     if r["runden"]:
         teile.append("%d RUNDEN" % d["runden"])
+    elif r.get("ball"):
+        teile.append(anzeige(d, "ende_wert", umfeld))
+        if d.get("tore"):
+            teile.append("%d TORE" % d["tore"])
     elif r["zone"]:
         teile.append("%d S" % d["huegel_zeit"])
     elif not _endet_selbst(d):

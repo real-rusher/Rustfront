@@ -739,10 +739,13 @@ class WirtTeil:
         Fahrt wird gepuffert, auch wenn der Puffer fuer Figuren aus ist. Dann
         faehrt der Wagen beim Gastgeber jede Eingabe genau so lange wie beim
         Gast, und dessen Vorhersage muss kaum nachziehen. Die Verzoegerung,
-        die das kostet, spuert der Fahrer nicht - er sieht seine Vorhersage."""
+        die das kostet, spuert der Fahrer nicht - er sieht seine Vorhersage.
+        Im AUTOBALL gibt es die nicht (Gefecht._fahrer_zustand), also auch
+        keinen Puffer: dort wuerde er die Verzoegerung spueren."""
         b = k.fahrzeug
         return (K.NETZ["wagen_puffer"] and K.NETZ["wagen_vorhersage"] and b is not None
-                and b.fahrer is k and not k.ist_bot and b.art not in K.NETZ["wagen_ohne_vorhersage"])
+                and b.fahrer is k and not k.ist_bot and b.art not in K.NETZ["wagen_ohne_vorhersage"]
+                and not b.wagen_stoesse)
 
     @classmethod
     def _bewegung_puffern_moeglich(cls, k) -> bool:

@@ -80,7 +80,7 @@ setzt, steht sofort da.
 | FIGUREN | Bot, Fahrer mit / ohne Fahrzeug, Schildträger, Spieler (steht), Spieler (ich) | Anzahl, Streuung, Team (ROT, BLAU, FREI), Waffe (auch fuer Spieler, seit 0.34.62), Leben, Aussehen (ZUFALL, STANDARD oder ein Skin; bei Spieler (ich) als Vorgabe EIGENES); beim Bot HIRN (KLASSISCH / GOAP, docs/KI.md) |
 | GEGNER, BOSSE | jede Art aus `K.GEGNER` und `K.BOSSE` | Anzahl, Streuung, Leben, KI an/aus, HIRN (KLASSISCH / GOAP) |
 | ZIELE | die Zielpuppe | Anzahl, Streuung |
-| OBJEKTE | Buggy, Panzer, Panzerwagen, Nagelfeld, Hotzone hier, Hotzone aus | Anzahl, Streuung, Richtung |
+| OBJEKTE | Buggy, Autoball-Ball, Buggy mit Boost, Panzer, Panzerwagen, Nagelfeld, Hotzone hier, Hotzone aus | Anzahl, Streuung, Richtung |
 | BEUTE | Medkit, Munitionskiste, Raketenwerfer | Anzahl, Streuung |
 | WURF | Granate, Rauch, Molotow, Blendgranate, Haftladung, EMP-Granate, Gasgranate, Kuller, Knaller, Schneeball | Anzahl, Streuung, Zuender (liegt / sofort) |
 | NPC | Haendler, Aerztin, Wissenschaftler, Fluechtling, Pilger, Schmuggler, Hirte, Ueberlebende | Anzahl, Streuung, Richtung; bei der Ueberlebenden das Stirnband |
@@ -129,6 +129,7 @@ Testmodus). Diese Seite bekommt dazu eine Zeile:
 
 | Seit | Was im Testmodus dazukam |
 | --- | --- |
+| 0.34.232 | Spawner OBJEKTE: **AUTOBALL-BALL** (der grosse Ball, ohne Tore - jeder Buggy stoesst ihn; ein zweiter Klick holt ihn hierher) und **BUGGY MIT BOOST** (Anzahl, Streuung, Richtung; mit SPIELER, ICH einsteigen, linke Maustaste schiebt). Testmenue: **MATCH: AUTOBALL** laesst zwei Teams Bots in der ARENA gegeneinander spielen. Pruefungen im Abschnitt "Autoball" in `tests/test_spiel.py`. |
 | 0.34.231 | Keine neuen Eintraege. Spawner NACHSCHUB > **ATOMSCHLAG** zeigt den neuen Ablauf: Bomber mit Kondensstreifen, die Bombe am Schirm, das neue Warnfeld (als Beobachter im Kreis glueht der Bildrand), den neuen Krater. Fuer den Absturz: NACHSCHUB > **ABWURF: KAMPFHELI** mit Bots fliegen lassen und den ATOMSCHLAG daneben setzen - der Heli stuerzt ab. Pruefungen: Abschnitt 0.34.231 in `tests/test_spiel.py`. |
 | 0.34.230 | Die Statuszeile (oben rechts als Beobachter, sonst unter der Minikarte) zeigt **MUSIK** und die Situation, die die eigene Musik gerade sieht (KAMPF, BOSS, ATOMSCHLAG ...), dahinter, was davon wirklich klingt, wenn es eine andere ist. Ausprobieren und hoeren geht im MUSIK-STUDIO (`--musikstudio`). Pruefungen: Abschnitt 0.34.230 in `tests/test_spiel.py`. |
 | 0.34.228 | Keine neuen Eintraege. Spawner NACHSCHUB > **ATOMSCHLAG** zeigt den neuen Pilz, den groesseren Kreis und die fallenden Mauern; **LEEREN** nimmt auch Pilz und Krater weg. Boss mit KI: vor dem Angriff laeuft der Boden rot voll. |

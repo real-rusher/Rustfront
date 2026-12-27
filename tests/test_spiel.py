@@ -33604,6 +33604,363 @@ for _ in range(int(3.0 / K.FIXED_DT)):
 pruef("... unten schlaegt das Wrack auf", _kh231.kaputt and not _kh231.stuerzt and _kh231.hoehe == 0.0)
 _tm231.verlassen()
 
+# ── 0.34.232: Autoball - Rocket League von oben ──────────────────────
+# Gemeldet: "auch wenn zwei Autos an den extrem grossen Ball von zwei
+# verschiedenen Seiten ranfahren, soll er nicht irgendwie durch die
+# durchgehen". Darum zuerst das Spielfeld allein, unter Last.
+print("\n-- Autoball")
+from dustfront import regeln as _R232
+from dustfront import world as _W232
+from dustfront.fahrzeug import Buggy as _Buggy232
+from dustfront.autoball import (Ball as _Ball232, Spielfeld as _Feld232,
+                                ball_an_wagen as _bw232, wand_beruehrung as _wand232,
+                                wagen_an_wagen as _ww232, wagen_kasten as _kasten232)
+
+_d232 = _R232.vorgabe(modus="autoball")
+pruef("Autoball spielt auf seiner eigenen Karte ARENA", _d232["karte"] == "arena",
+      _d232["karte"])
+pruef("... und die ARENA steht sonst nur bei den offenen Spielarten zur Wahl (0.34.217)",
+      all(("arena" in _R232.NACH_NAME["karte"].werte(_R232.vorgabe(modus=m_))) == bool(K.MODI[m_].get("alle_karten"))
+          for m_ in K.MODI if m_ != "autoball" and not K.MODI[m_].get("lobby")))
+pruef("Autoball: 5 Minuten, bis 5 Tore, keine Ausruestung im Menue",
+      _d232["ende_wert"] == K.AUTOBALL["dauer"] and _d232["tore"] == K.AUTOBALL["tore"]
+      and not any(f_.gruppe in ("AUSRÜSTUNG", "EINSTIEG") for f_ in _R232.sichtbar(_d232)),
+      str([f_.schluessel for f_ in _R232.sichtbar(_d232)]))
+
+_welt232, _ = _W232.karte_lesen("arena")
+
+
+class _Fahrer232:
+    def __init__(self, n, t):
+        self.nummer, self.team = n, t
+
+
+def _feld232(ball_xy, wagen_def):
+    _welt232.wesen, _welt232.neue = [], []
+    ball = _Ball232(pygame.Vector2(ball_xy), 0)
+    _welt232.dazu(ball)
+    wagen = []
+    for i_, (x_, y_, w_) in enumerate(wagen_def):
+        b_ = _Buggy232(pygame.Vector2(x_, y_), 0, w_)
+        b_.mit_boost = b_.wagen_stoesse = True
+        b_.fahrer = _Fahrer232(i_, i_ % 2)
+        _welt232.dazu(b_)
+        wagen.append(b_)
+    _welt232.schritt(1e-6)
+    return ball, wagen
+
+
+def _im_wagen232(p, b):
+    hl_, hb_ = K.AUTOBALL["wagen_halb"]
+    m_, v_, q_ = _kasten232(b)
+    r_ = p - m_
+    return abs(r_.dot(v_)) < hl_ and abs(r_.dot(q_)) < hb_
+
+
+def _lauf232(ball, wagen, sekunden, steuer):
+    """Faehrt `sekunden` lang; `steuer(i, wagen)` setzt die Eingaben.
+    Gibt die schlimmsten Werte zurueck: Ueberlappung Ball-Wagen,
+    Ball-Wand, Wagen-Wagen, wie oft die Ballmitte in einem Wagen lag und
+    ob ein Wagen je in einer Wand stand."""
+    feld = _Feld232(_welt232)
+    schlimm = {"ball_wagen": 0.0, "ball_wand": 0.0, "wagen_wagen": 0.0,
+               "mitte_drin": 0, "wagen_in_wand": False}
+    for i_ in range(int(sekunden / K.FIXED_DT)):
+        steuer(i_, wagen)
+        _welt232.schritt(K.FIXED_DT)
+        feld.schritt(ball, wagen, K.FIXED_DT)
+        for b_ in wagen:
+            k_ = _bw232(ball.pos, ball.radius, b_)
+            if k_:
+                schlimm["ball_wagen"] = max(schlimm["ball_wagen"], k_[1])
+            if _im_wagen232(ball.pos, b_):
+                schlimm["mitte_drin"] += 1
+            if not b_.passt(b_.pos):
+                schlimm["wagen_in_wand"] = True
+        k_ = _wand232(_welt232, ball.pos, ball.radius, 0)
+        if k_:
+            schlimm["ball_wand"] = max(schlimm["ball_wand"], k_[1])
+        for a_ in range(len(wagen)):
+            for c_ in range(a_ + 1, len(wagen)):
+                k_ = _ww232(wagen[a_], wagen[c_])
+                if k_:
+                    schlimm["wagen_wagen"] = max(schlimm["wagen_wagen"], k_[1])
+    return schlimm
+
+
+def _vollgas232(i_, wagen):
+    for b_ in wagen:
+        b_.gas, b_.lenk, b_.boost, b_.boost_vorrat = 1.0, 0.0, True, 100.0
+
+
+def _dicht232(s, grenze=1.0):
+    return (s["ball_wagen"] < grenze and s["ball_wand"] < grenze
+            and s["mitte_drin"] == 0 and not s["wagen_in_wand"])
+
+
+# Der gemeldete Fall: zwei Wagen frontal von beiden Seiten, Vollgas und Boost.
+_ball232, _wg232 = _feld232((912, 496), [(712, 496, 0.0), (1112, 496, 180.0)])
+_s232 = _lauf232(_ball232, _wg232, 6.0, _vollgas232)
+pruef("Zwei Wagen von beiden Seiten mit Vollgas und Boost: der Ball geht nicht durch",
+      _dicht232(_s232) and _wg232[0].pos.x < _ball232.pos.x < _wg232[1].pos.x, str(_s232))
+# Dasselbe, aber der Ball haelt still - beide druecken ihn sechs Sekunden
+# lang zusammen (ein Ball, der nie ausweichen darf, ist der schwerste Fall).
+
+
+def _klemmen232(i_, wagen):
+    _vollgas232(i_, wagen)
+    _ball232.geschw.y = 0.0
+    _ball232.pos.y = 496.0
+
+
+_ball232, _wg232 = _feld232((912, 496), [(712, 496, 0.0), (1112, 496, 180.0)])
+_s232 = _lauf232(_ball232, _wg232, 6.0, _klemmen232)
+pruef("... auch eingeklemmt und dauernd gedrueckt: keine Ueberlappung, Ball bleibt zwischen ihnen",
+      _dicht232(_s232) and _wg232[0].pos.x < _ball232.pos.x < _wg232[1].pos.x,
+      "%s, Wagen bei %.0f und %.0f, Ball %.0f" % (_s232, _wg232[0].pos.x,
+                                               _wg232[1].pos.x, _ball232.pos.x))
+_ball232, _wg232 = _feld232((912, 32 + 46), [(912, 300, -90.0)])
+_s232 = _lauf232(_ball232, _wg232, 4.0, _vollgas232)
+pruef("Ein Wagen drueckt den Ball gegen die Wand: weder Ball noch Wagen gehen hinein",
+      _dicht232(_s232), str(_s232))
+_ball232, _wg232 = _feld232((252, 92), [(402, 92, 180.0), (252, 242, -90.0)])
+_s232 = _lauf232(_ball232, _wg232, 4.0, _vollgas232)
+pruef("Zwei Wagen druecken ihn in die Ecke: nichts geht hindurch", _dicht232(_s232), str(_s232))
+_ball232, _wg232 = _feld232((912, 496), [(712, 496, 0.0), (1112, 496, 180.0),
+                                      (912, 296, 90.0), (912, 696, -90.0)])
+_s232 = _lauf232(_ball232, _wg232, 5.0, _vollgas232)
+pruef("Vier Wagen von allen Seiten: nichts geht hindurch", _dicht232(_s232), str(_s232))
+
+# Zufall: sechs Wagen, die wild fahren und immer wieder auf den Ball zu.
+_rnd232 = random.Random(79)
+_def232 = []
+while len(_def232) < 6:
+    _x232, _y232 = _rnd232.uniform(260, 1560), _rnd232.uniform(90, 900)
+    if (all(math.hypot(_x232 - a_, _y232 - b_) > 70 for a_, b_, _ in _def232)
+            and math.hypot(_x232 - 912, _y232 - 496) > 120):
+        _def232.append((_x232, _y232, _rnd232.uniform(-180, 180)))
+_ball232, _wg232 = _feld232((912, 496), _def232)
+_plan232 = []
+
+
+def _wild232(i_, wagen):
+    if i_ % 40 == 0:
+        _plan232[:] = [(_rnd232.choice([1, 1, 1, 0, -1]), _rnd232.choice([-1, 0, 0, 1]),
+                       _rnd232.random() < 0.4, _rnd232.random() < 0.1) for _ in wagen]
+    for b_, (g_, l_, bo_, hb_) in zip(wagen, _plan232):
+        zum_ = _ball232.pos - b_.pos
+        d_ = (math.degrees(math.atan2(zum_.y, zum_.x)) - b_.winkel + 180) % 360 - 180
+        b_.gas = g_
+        b_.lenk = l_ if _rnd232.random() < 0.3 else (1 if d_ > 10 else -1 if d_ < -10 else 0)
+        b_.boost, b_.handbremse, b_.boost_vorrat = bo_, hb_, 100.0
+
+
+_s232 = _lauf232(_ball232, _wg232, 25.0, _wild232)
+pruef("25 s mit sechs wild fahrenden Wagen: der Ball geht nie durch einen Wagen oder eine Wand",
+      _dicht232(_s232) and _s232["wagen_wagen"] < 2.0, str(_s232))
+_ball232, _wg232 = _feld232((600, 496), [(900, 496, 90.0)])
+_ball232.geschw.update(K.AUTOBALL["ball_hoechst"], 0)
+_s232 = _lauf232(_ball232, _wg232, 1.0, lambda i_, w_: None)
+pruef("Mit Hoechsttempo gegen einen stehenden Wagen: er prallt ab, statt durchzugehen",
+      _dicht232(_s232) and _ball232.pos.x < _wg232[0].pos.x and _ball232.geschw.x <= 0,
+      "Ball %.0f, Wagen %.0f" % (_ball232.pos.x, _wg232[0].pos.x))
+_ball232, _wg232 = _feld232((500, 384), [])
+_ball232.geschw.from_polar((K.AUTOBALL["ball_hoechst"], 200))
+_s232 = _lauf232(_ball232, [], 1.5, lambda i_, w_: None)
+pruef("Mit Hoechsttempo an den Torpfosten: er springt ab", _s232["ball_wand"] < 1.0, str(_s232))
+_ball232, _wg232 = _feld232((912, 496), [(612, 496, 0.0)])
+_s232 = _lauf232(_ball232, _wg232, 2.0, _vollgas232)
+pruef("Ein Stoss mit Vollgas schiesst den Ball schneller weg, als der Wagen faehrt",
+      _ball232.geschw.length() > 250 or _ball232.pos.x > 1300,
+      "Ball %.0f px/s bei x %.0f" % (_ball232.geschw.length(), _ball232.pos.x))
+
+# Im Gefecht: Wagen fuer jeden, Anstoss, Tor, Eigentor, Ende, Verlaengerung.
+# Gastgeber und Gast laufen immer zusammen: liest der Gast nicht mit, laeuft
+# seine Leitung voll, und der Gastgeber wirft ihn hinaus.
+def _beide232(sekunden, w_, g_):
+    for _ in range(max(1, int(round(sekunden / K.NETZ["takt"])))):
+        w_.schritt(K.NETZ["takt"])
+        g_.schritt(K.NETZ["takt"])
+
+
+w232, g232 = gefechtspaar("autoball", regeln={"tore": 2})
+pruef("Autoball: jeder sitzt in seinem eigenen Wagen, auch der Gast",
+      len(w232.fahrzeuge) == 2 and all(k_.im_fahrzeug for k_ in w232.kaempfer.values())
+      and len({id(k_.fahrzeug) for k_ in w232.kaempfer.values()}) == 2)
+pruef("Der Gast sieht Ball und beide Wagen",
+      g232.ball is not None and len(g232.fahrzeuge) == 2 and g232.modus == "autoball")
+g232.kamera.zoom = 1.5
+pruef("Weit herausgezoomt liegt im Autoball kein Nebel ueber Ball und Wagen",
+      g232.sicht_welt() is None)
+g232.kamera.zoom = 1.0
+pruef("Zum Anstoss steht alles still (Countdown)", w232.ab_anstoss > 0.0)
+_k232 = w232.kaempfer[g232.meine_nummer]
+_b232 = _k232.fahrzeug
+_p232 = pygame.Vector2(_b232.pos)
+w232._anwenden(_k232, {"will": [0, -1], "ziel": [0, 0], "knoepfe": []})
+_beide232(0.25, w232, g232)
+pruef("... auch mit Gas faehrt waehrend des Countdowns niemand los",
+      _b232.pos.distance_to(_p232) < 0.5)
+_beide232(K.AUTOBALL["anstoss"], w232, g232)
+w232._anwenden(_k232, {"will": [0, -1], "ziel": [0, 0], "knoepfe": ["nutzen"],
+                     "feuert": True})
+pruef("Im Autoball steigt E nicht aus", _k232.fahrzeug is _b232)
+pruef("Die Feuertaste ist der Boost", _b232.boost is True)
+_vorrat232 = _b232.boost_vorrat
+for _ in range(30):
+    w232._anwenden(_k232, {"will": [0, -1], "ziel": [0, 0], "knoepfe": [], "feuert": True})
+    w232.schritt(K.FIXED_DT)
+pruef("... er brennt und verbraucht Vorrat", _b232.boostet and _b232.boost_vorrat < _vorrat232,
+      "%.1f -> %.1f" % (_vorrat232, _b232.boost_vorrat))
+# Ein Tor ins rechte Tor (BLAU verteidigt es) durch den Gastgeber (ROT).
+_ich232 = w232.kaempfer[0]
+w232.ball.beruehrt_von(_ich232.nummer, _ich232.team)
+w232.ball.pos.update(1500, 496)
+w232.ball.geschw.update(700, 0)
+_beide232(1.0, w232, g232)
+pruef("Tor: der Ball ganz im Tor zaehlt fuer die andere Mannschaft",
+      w232.teampunkte == [1, 0] and w232.tore_von.get(0) == 1, str(w232.teampunkte))
+pruef("... der Gast sieht den Stand und den Schuetzen",
+      g232.teampunkte == [1, 0] and g232.ab_schuetze == "WIRT" and g232.tore_von.get(0) == 1,
+      "%s %r" % (g232.teampunkte, g232.ab_schuetze))
+_beide232(K.AUTOBALL["tor_pause"], w232, g232)
+pruef("Nach dem Jubel: neuer Anstoss, Ball in der Mitte",
+      w232.ab_anstoss > 0 and w232.ball.pos.distance_to(w232._ab_mitte()) < 1.0)
+_beide232(K.AUTOBALL["anstoss"] + 0.3, w232, g232)
+# Eigentor des Gasts (BLAU) in sein eigenes Tor: zaehlt fuer ROT, ohne Schuetzen.
+w232.ball.beruehrt_von(_k232.nummer, _k232.team)
+w232.ball.pos.update(1500, 496)
+w232.ball.geschw.update(700, 0)
+_beide232(1.0, w232, g232)
+pruef("Ein Eigentor zaehlt fuer die andere Mannschaft, aber fuer keinen Schuetzen",
+      w232.teampunkte == [2, 0] and w232.ab_schuetze == "" and not w232.tore_von.get(_k232.nummer),
+      "%s %r" % (w232.teampunkte, w232.ab_schuetze))
+_beide232(K.AUTOBALL["tor_pause"] + 0.3, w232, g232)
+pruef("Bei der eingestellten Torzahl ist das Spiel aus, bei beiden",
+      w232.vorbei and g232.vorbei and w232.sieger_team == 0 and g232.sieger_team == 0)
+_flaeche232 = pygame.Surface((K.GAME_W, K.GAME_H))
+g232.zeichnen(_flaeche232, 0.5)
+w232.verlassen(); g232.verlassen()
+
+w232, g232 = gefechtspaar("autoball")
+_beide232(K.AUTOBALL["anstoss"] + 0.2, w232, g232)
+w232.rest = 0.05
+_beide232(0.2, w232, g232)
+pruef("Gleichstand nach der Zeit: Verlaengerung statt Ende, mit neuem Anstoss",
+      w232.ab_verlaengerung and not w232.vorbei and w232.ab_anstoss > 0)
+_beide232(K.AUTOBALL["anstoss"] + 0.2, w232, g232)
+w232.ball.pos.update(330, 496)
+w232.ball.geschw.update(-700, 0)
+_beide232(K.AUTOBALL["tor_pause"] + 1.0, w232, g232)
+pruef("... und das naechste Tor entscheidet", w232.vorbei and w232.sieger_team == 1
+      and g232.vorbei and g232.sieger_team == 1,
+      "%s, Sieger %d" % (w232.teampunkte, w232.sieger_team))
+w232.verlassen(); g232.verlassen()
+
+# Was seit 0.34.17 dazukam und mit dem Boost zusammenpassen muss.
+_bv232 = _Buggy232(pygame.Vector2(912, 496), 0, 0.0)
+_bv232.welt = _welt232
+_bv232._physik(K.FIXED_DT, 1.0, 0.0, False)
+_ohne232 = pygame.Vector2(_bv232.geschw)
+_bv232.geschw.update(0, 0)
+_bv232.gier = _bv232.lenkwinkel = 0.0
+_bv232.boostet = True
+_bv232._physik(K.FIXED_DT, 1.0, 0.0, False)
+pruef("Der gemerkte Fahrschritt (0.34.75) haelt Schritt mit und ohne Boost auseinander",
+      _bv232.geschw.x > _ohne232.x + 1.0, "%s / %s" % (_ohne232, _bv232.geschw))
+_w232, _wg232 = _feld232((300, 800), [(900, 496, 0.0), (980, 496, 180.0)])
+for b_ in _wg232:
+    b_.wagen_stoesse = False
+_lauf232(_w232, _wg232, 2.0, _vollgas232)
+pruef("Gewoehnliche Wagen halten einander weiter auf (0.34.18), das Spielfeld stoesst sie nicht",
+      _wg232[0].pos.x < _wg232[1].pos.x - 30.0, "%.0f / %.0f" % (_wg232[0].pos.x, _wg232[1].pos.x))
+
+# Ein echter Gast: eigene Tastatur, eigener Bildtakt, Ping (gastprobe.py).
+import gastprobe as _GP232
+_p232 = _GP232.Probe(app, "autoball", karte="arena", ping=0.08, schwank=0.02, seed=231)
+_p232.laufen(0.5)
+_g232, _k232 = _p232.g, _p232.wirt_von(_p232.gast.ich)
+pruef("Gast mit eigener Tastatur: sein Wagen gilt als fest, nichts wird vorhergesagt oder gepuffert",
+      _p232.w._fahrer_zustand(_k232)[-1] == 1 and not _p232.w._am_steuer_gepuffert(_k232))
+_p232.laufen(K.AUTOBALL["anstoss"])
+_ort232, _voll232 = pygame.Vector2(_k232.pos), _k232.fahrzeug.boost_vorrat
+_p232.gast.taste("vor", True)
+_p232.gast.taste("feuer", True)
+_brennt232 = False
+for _ in range(8):
+    _p232.laufen(0.05)
+    _brennt232 = _brennt232 or any(b_.boostet for b_ in _g232.fahrzeuge)
+_p232.gast.taste("feuer", False)
+pruef("... W und Maustaste: er faehrt los, und der Boost brennt auch in seinem Bild",
+      _k232.pos.distance_to(_ort232) > 15.0 and _brennt232 and _k232.fahrzeug.boost_vorrat < _voll232,
+      "%.0f px, Vorrat %.0f -> %.0f" % (_k232.pos.distance_to(_ort232), _voll232, _k232.fahrzeug.boost_vorrat))
+_p232.laufen(1.2)
+_p232.gast.taste("vor", False)
+_p232.laufen(0.4)
+pruef("... der Ball bewegt sich beim Gast wie beim Gastgeber",
+      _p232.w.ball.zuletzt[0] == _k232.nummer and _g232.ball.pos.distance_to(_p232.w.ball.pos) < 60.0,
+      "%s / %s" % (_g232.ball.pos, _p232.w.ball.pos))
+pruef("... und unten steht der Boost statt der Hotbar",
+      any(str(t_).startswith("BOOST [") for t_ in _p232.gast.texte)
+      and any(str(t_).startswith("BIS %d TORE" % K.AUTOBALL["tore"]) for t_ in _p232.gast.texte))
+pruef("... keine Abschuesse, keine Tode", all(k_.abschuesse == 0 and k_.tode == 0 for k_ in _p232.w.kaempfer.values()))
+_p232.verlassen()
+
+# Aus der Lobby heraus, wie im Spiel, und danach eine gewoehnliche Runde.
+wl232, gl232 = lobbypaar(modus="team", karte="staubtal")
+wl232.plan_verstellen(0, "modus", "autoball")
+pruef("Lobby: AUTOBALL stellt die ARENA ein", wl232.plan[0]["karte"] == "arena", str(wl232.plan[0]["karte"]))
+wl232.plan_starten(0)
+for _ in range(int(8.0 / K.NETZ["takt"])):
+    wl232.schritt(K.NETZ["takt"])
+    gl232.schritt(K.NETZ["takt"])
+    if not wl232.in_lobby and wl232.ball is not None and gl232.ball is not None:
+        break
+pruef("... und die Runde startet von dort mit Ball und einem Wagen fuer jeden, auch beim Gast",
+      wl232.modus == "autoball" and gl232.ball is not None and len(gl232.fahrzeuge) == 2
+      and all(k_.im_fahrzeug for k_ in wl232.kaempfer.values()), "%s, %s" % (wl232.modus, gl232.ball))
+wl232.verlassen(); gl232.verlassen()
+
+w232, g232 = gefechtspaar("team")
+pruef("In anderen Spielarten steht nichts vom Ball in der Weltmeldung, und keiner hat Boost",
+      w232.ball is None and w232._ab_meldung() == {} and g232.ball is None
+      and not any(b_.mit_boost for b_ in w232.fahrzeuge))
+w232.verlassen(); g232.verlassen()
+
+# Testmodus: der Ball und der Buggy mit Boost aus dem Spawner, und das Match.
+from dustfront import testmodus as _TM232
+_tm232 = _TM232.Testmodus(app, karte="staubtal_offen")
+_namen232 = {e_.name: e_ for e_ in _tm232.eintraege}
+pruef("Testmodus: AUTOBALL-BALL und BUGGY MIT BOOST stehen im Spawner",
+      {"AUTOBALL-BALL", "BUGGY MIT BOOST"} <= set(_namen232))
+_ort232 = pygame.Vector2(_tm232._geist.pos)
+_ball232 = _tm232.ab_ball_setzen(_ort232, 0)
+_wagen232 = _tm232.boost_buggy_setzen(_ort232 + pygame.Vector2(-130, 0), 0, {"winkel": 0})
+_wagen232.geschw.update(260, 0)
+for _ in range(int(1.0 / K.FIXED_DT)):
+    _tm232.schritt(K.FIXED_DT)
+pruef("... der Wagen stoesst den Ball, ohne Tore und ohne Spielart",
+      _ball232.pos.distance_to(_ort232) > 20.0 and not _tm232.mit_ball and _tm232.teampunkte == [0, 0],
+      "%.0f px" % _ball232.pos.distance_to(_ort232))
+app.flaeche.fill(K.C_VOID)
+_tm232.zeichnen(app.flaeche, 0.5)
+_ball232.lebt = False
+_tm232.schritt(K.FIXED_DT)
+pruef("... weggeraeumt ist er weg", _tm232.ball is None)
+_tm232.verlassen()
+_mt232 = _TM232.Testmodus(app, karte=_TM232.match_karte("autoball"), zustand={"match": "autoball"})
+_weg232, _alt232 = 0.0, pygame.Vector2(_mt232.ball.pos)
+for _ in range(int(25.0 / K.FIXED_DT)):
+    _mt232.schritt(K.FIXED_DT)
+    if _mt232.ball.pos.distance_to(_alt232) < 100.0:
+        _weg232 += _mt232.ball.pos.distance_to(_alt232)
+    _alt232.update(_mt232.ball.pos)
+pruef("Match-Test AUTOBALL: Bots beider Teams fahren und spielen den Ball, der Beobachter hat keinen Wagen",
+      _mt232.karte == "arena" and _weg232 > 400.0 and len(_mt232.fahrzeuge) == len(_mt232._bots())
+      and {k_.team for k_ in _mt232._bots()} == {0, 1} and _mt232._geist.fahrzeug is None,
+      "%.0f px, %d Wagen, %d Bots, %s" % (_weg232, len(_mt232.fahrzeuge), len(_mt232._bots()), _mt232.teampunkte))
+_mt232.verlassen()
+
 print()
 print("FEHLER:", fails or "keine")
 pygame.quit()

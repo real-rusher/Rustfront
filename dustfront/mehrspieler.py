@@ -75,6 +75,7 @@ from .mechkoenig import MechkoenigTeil
 from .konvoi import KonvoiTeil
 from .beutezug import BeutezugTeil
 from .sturmlandung import SturmlandungTeil
+from .autoball import AutoballTeil
 from .absprung import AbsprungTeil, im_absprung
 from .truppenkapsel import TruppenkapselTeil
 from .front_karte import FrontKarteTeil, WerferKarteTeil
@@ -948,7 +949,7 @@ def _version_kleiner(a: str, b: str) -> bool:
 
 
 class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTeil, UeberfallTeil, EvakuierungTeil, MechkoenigTeil, KonvoiTeil, BeutezugTeil,
-              SturmlandungTeil, AbsprungTeil, TruppenkapselTeil,
+              SturmlandungTeil, AutoballTeil, AbsprungTeil, TruppenkapselTeil,
               FrontTeil, FrontKarteTeil,
               WerferKarteTeil, LuftTeil, GastTeil, WirtTeil, SequenzTeil, KomfortTeil):
     # Die Faehigkeiten der Klassen (Taste C, seit 0.34.73) legen Dinge aus
@@ -1244,6 +1245,9 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         self._ziel_zuletzt = None    # wohin gezielt wurde, bevor das Menue aufging
         self._zeit = 0.0             # laeuft mit, treibt den Puls des Kreises
 
+        # AUTOBALL (seit 0.34.232, autoball.py): Ball, Tore, Anstoss.
+        self._ab_anlegen()
+
         # Der Kreis liegt in der Mitte der Karte. Eine feste Stelle, die
         # alle kennen - das ist der Punkt an dieser Spielart.
         self.kreise = self._kreise_lesen()
@@ -1281,6 +1285,8 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                 self._lobby_bestuecken()
             # Ohne Lobby gestartet (Pruefungen, --sofort): die Bots gleich.
             self._bots_fuehren(0.0, sofort=True)
+            # Und bei AUTOBALL Ball und Wagen; mit Lobby erst mit der Runde.
+            self._ab_runde_neu()
         else:
             self.gast.senden({"t": "hallo", "name": self.name,
                               "team": self.team_wunsch,
@@ -1447,7 +1453,9 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                    "jet", "napalm",
                    # Der Bomber des Atomschlags (seit 0.34.231): nur der Gastgeber
                    # rechnet, wann er wo ist und wann die Bombe faellt.
-                   "atom_bomber", "atom_ab", "atom_schirm", "atom_fall")
+                   "atom_bomber", "atom_ab", "atom_schirm", "atom_fall",
+                   # AUTOBALL (seit 0.34.232, autoball.py)
+                   "autoball_stoss", "autoball_tor", "autoball_boost", "autoball_pfiff")
 
     def _klang(self, name: str, lautstaerke: float = 1.0, pos=None,
                ebene: int | None = None) -> None:
@@ -4054,7 +4062,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             return True
         return False
 
-    def _einsteigen(self, k: Kaempfer, b) -> None:
+    def _einsteigen(self, k: Kaempfer, b, ton: bool = True) -> None:
         b.fahrer = k
         b.gas = b.lenk = 0.0
         k.fahrzeug = b
@@ -4073,7 +4081,8 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         k.tempo.update(0, 0)
         k.pos.update(b.pos)
         k.treppe_rest = K.GEFECHT["treppe_takt"]
-        self.welt.klang("buggy_tuer", 0.8, b.pos, b.ebene)
+        if ton:
+            self.welt.klang("buggy_tuer", 0.8, b.pos, b.ebene)
 
     def _fahrzeug_loesen(self, k: Kaempfer) -> None:
         """Fahrer und Wagen trennen, ohne die Figur zu versetzen. Auch wer
@@ -4279,7 +4288,8 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         """Fuer die Vorhersage des eigenen Wagens beim Gast (seit 0.34.154):
         alles, wovon die Fahrt abhaengt - Ort, Winkel, Tempo, Drehung,
         Radeinschlag, Kennung - und ob er gerade gar nicht selbst faehrt
-        (`fest`: im Sturz, stromlos, beim Aufbauen, in der Luft, Wrack). Nur
+        (`fest`: im Sturz, stromlos, beim Aufbauen, in der Luft, Wrack - und
+        im AUTOBALL, wo Boost, Ball und die anderen Wagen mitschieben). Nur
         fuer einen Menschen am Steuer; genau, weil sich jede Rundung ueber die
         nachgerechneten Schritte aufaddiert."""
         b = k.fahrzeug
@@ -4288,7 +4298,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         fest = (b.kaputt or b.emp_rest > 0.0 or b.sturz_rest > 0.0 or b.flug > 0.0
                 or getattr(b, "luft", False) or b.art in K.NETZ["wagen_ohne_vorhersage"]
                 or getattr(b, "phase", 0) in (1, 2) or getattr(b, "fortschritt", 0.0) > 0.0
-                or getattr(b, "anhang", None) is not None)
+                or getattr(b, "anhang", None) is not None or b.wagen_stoesse)
         return [round(b.pos.x, 3), round(b.pos.y, 3), round(b.winkel, 4),
                 round(b.geschw.x, 3), round(b.geschw.y, 3), round(b.gier, 5),
                 round(b.lenkwinkel, 5), b.kennung, b.ebene,
@@ -4321,6 +4331,12 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             # dasselbe (seit 0.34.154).
             b.gas, b.lenk = b.fahr_eingabe(will, bool(ein.get("rl")))
         b.handbremse = bool(ein.get("hb"))
+        # AUTOBALL (seit 0.34.232): die Feuertaste ist der Boost. Beim
+        # Anstoss und nach dem Ende steht alles.
+        b.boost = b.mit_boost and bool(ein.get("feuert"))
+        if self.mit_ball and (self.ab_anstoss > 0.0 or self.vorbei):
+            b.gas = b.lenk = 0.0
+            b.boost = False
         if k.ist_bot and b.__dict__.get("_wartet_bis", 0.0) > self.welt.zeit:
             # Ein Mitspieler haelt E, um zu uebernehmen: scharf anhalten und
             # warten - die Handbremse allein liess ihn 140 px weiterrutschen.
@@ -4376,7 +4392,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             if isinstance(knoepfe, list) and "nachladen" in knoepfe:
                 b.hoehe_wechseln(-1)
                 knoepfe = [x for x in knoepfe if x != "nachladen"]
-        if isinstance(knoepfe, list):
+        if isinstance(knoepfe, list) and not self.mit_ball:
             if "nachladen" in knoepfe:
                 if b.art == "funkwagen":
                     b.modus_wechseln()          # PEILEN <-> STOEREN (seit 0.34.111)
@@ -4390,7 +4406,9 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         k.zielt = False
         k.hilft = None
         self._loslassen(k)
-        if self._e_gedrueckt(ein) and k.treppe_rest <= 0:
+        # Im AUTOBALL steigt keiner aus: zu Fuss zwischen den Wagen gaebe es
+        # nur Unfaelle.
+        if self._e_gedrueckt(ein) and k.treppe_rest <= 0 and not self.mit_ball:
             if getattr(b, "luft", False):
                 b.landen_beginnen()             # Tragschrauber: zur Landung ansetzen
                 # Ein Mensch haelt E, solange er landen will (seit 0.34.201,
@@ -4484,6 +4502,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         reichweite = None
         for a in self.fahrzeuge:
             if (a.fahrer is None or a.kaputt or a.nur_bild or getattr(a, "luft", False)
+                    or a.wagen_stoesse          # AUTOBALL: das rechnet das Spielfeld
                     or abs(getattr(a, "gas", 0.0)) < f["gas"]):
                 continue
             if reichweite is None:
@@ -4734,6 +4753,8 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         if (ich is None or not ich.lebt or ich.am_boden or self.vorbei
                 or not ich.im_fahrzeug or self._fahrhinweis_rest <= 0.0):
             return ""
+        if self.mit_ball:
+            return self._ab_hinweis_text()
         t = self._tastenname
         taste_e = t("nutzen")
         lenken = "[%s/%s] FAHREN  [%s/%s] LENKEN" % (t("vor"), t("zurueck"), t("links"), t("rechts"))
@@ -4863,6 +4884,8 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                 kippen = max(-90.0, min(90.0, float(e[23]))) if len(e) > 23 else 0.0
                 mg_hitze = max(0.0, min(1.0, float(e[24]))) if len(e) > 24 else 0.0
                 mg_heiss = max(0.0, min(30.0, float(e[25]))) if len(e) > 25 else 0.0
+                boost_vorrat = max(0.0, min(K.AUTOBALL["boost_voll"], float(e[26]))) if len(e) > 26 else 0.0
+                boostet = bool(e[27]) if len(e) > 27 else False
             except (TypeError, ValueError, IndexError, KeyError):
                 continue
             b = alt.get(kennung)
@@ -4887,6 +4910,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             b.ebene = ebene
             b.flug, b.sturz_hoehe, b.sturz_kippen = flug, sturz_hoehe, kippen
             b.mg_hitze, b.mg_heiss = mg_hitze, mg_heiss
+            b.boost_vorrat, b.boostet = boost_vorrat, boostet
             k = self.kaempfer.get(fahrer) if fahrer >= 0 else None
             b.besetzt = fahrer >= 0
             b.team = k.team if k is not None else -1
@@ -5198,7 +5222,10 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         # Bots: nachzaehlen, dann jeder seine Eingabe wie ein Gast.
         self._bots_fuehren(dt)
         self.absprung_schritt(dt)           # Kapseln im Fall (seit 0.34.182)
-        self._bots_steuern(dt)
+        if self.mit_ball:
+            self._ab_bots_steuern(dt)       # nur im Match-Test (Testmodus)
+        else:
+            self._bots_steuern(dt)
         self._markierungen_ablaufen(dt)
         self._kosmetik_schritt()
 
@@ -5206,7 +5233,10 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             # Keine Wellen, keine Beute, kein Ende - nur das Gehege.
             self._lobby_schritt(dt)
         elif not self.vorbei:
-            self._beute_nachlegen(dt)
+            if self.mit_ball:
+                self._autoball(dt)
+            else:
+                self._beute_nachlegen(dt)
             self._wellen(dt)
             self.evak_schritt(dt)         # EVAKUIERUNG (seit 0.34.174): Relais, Ruf, Landung
             self.mk_schritt(dt)           # MECHKOENIG (seit 0.34.175): Abwurf, Punkte je Sekunde
@@ -5219,6 +5249,8 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         self._bewegung_fuehren()
         self.welt.schritt(dt)
         self._bewegung_gezaehlt()
+        # Nach den Wagen und vor den Fahrern: Ball und Stoesse (autoball.py).
+        self._ab_physik(dt)
         if K.NETZ["rueck_an"] and self.gastgeber.leitungen:
             # Fuer die Treffer-Rueckrechnung (seit 0.34.105): wo alle stehen,
             # nach der Uhr, die auch in den Weltmeldungen steht ("zt").
@@ -6236,7 +6268,8 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                     toeter.serie += 1
                     toeter.zaehler["serie"] = max(
                         toeter.zaehler.get("serie", 0), toeter.serie)
-                    if self.mit_teams and 0 <= toeter.team < len(self.teampunkte):
+                    if (self.mit_teams and not self.mit_ball
+                            and 0 <= toeter.team < len(self.teampunkte)):
                         # In "team" zaehlt der Abschuss fuer die Mannschaft.
                         # In "versus" nicht: dort zaehlen nur Rundensiege.
                         # In MECHKOENIG (seit 0.34.175) auch nicht: dort zaehlt die Zeit im Mech.
@@ -6386,6 +6419,8 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         if self.vorbei or not self.kaempfer or self.in_lobby:
             return
         self.runden_alter = getattr(self, "runden_alter", 0.0) + dt
+        if self.mit_ball:
+            return                # AUTOBALL: Uhr, Tore und Verlaengerung in _autoball
         if self.stellung or self.ueberfall:
             return                # STELLUNG / UEBERFALL enden selbst (stellung_schritt, ueberfall_schritt)
         if self.konvoi or self.sturmlandung:
@@ -6969,7 +7004,9 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                   round(b.flug, 1), round(getattr(b, "sturz_hoehe", 0.0), 1),
                   round(getattr(b, "sturz_kippen", 0.0), 1),
                   # Seit 0.34.154: Hitze des MGs (0..1) und wie lange es noch schweigt.
-                  round(getattr(b, "mg_hitze", 0.0), 2), round(getattr(b, "mg_heiss", 0.0), 1)]
+                  round(getattr(b, "mg_hitze", 0.0), 2), round(getattr(b, "mg_heiss", 0.0), 1),
+                  # Seit 0.34.232 (AUTOBALL): Boostvorrat und ob er brennt.
+                  int(b.boost_vorrat), 1 if b.boostet else 0]
                  for b in self.fahrzeuge]
         # Nagelfelder (seit 0.34.65): wo die Naegel liegen, folgt aus der
         # Kennung (entities.Nagelfeld.stellen).
@@ -7038,7 +7075,9 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                 "zk": self.kreis_nr,
                 "rn": self.runde, "rp": round(self.runden_pause, 1),
                 "rg": self.runden_gespielt, "rs": self.runde_sieger,
-                "st": self.sieger_team}
+                "st": self.sieger_team,
+                # Autoball: "ball" und "ab" (leer in jeder anderen Spielart).
+                **self._ab_meldung()}
 
     # ---- Schritt: Gast -------------------------------------------------
     def _schritt_gast(self, dt: float) -> None:
@@ -7319,6 +7358,9 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             self.welt.dazu(k)
         self._karte_geladen()
         self._fahrzeuge_aufstellen()
+        # Der Ball gehoert zur alten Welt. Der Gastgeber stellt mit der
+        # Runde einen neuen auf, der Gast bekommt ihn gemeldet.
+        self.ball = None
         return True
 
     @staticmethod
@@ -7611,6 +7653,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         # Der Renderer laeuft ueber welt.wesen: beim Gast wird die Liste
         # gesetzt statt simuliert.
         self._fahrzeuge_uebernehmen(meldung.get("fahrzeuge", []))
+        self._ab_uebernehmen(meldung)
         wagen_nach_kennung = None
         for k in self.kaempfer.values():
             kennung = getattr(k, "_erfasst_wagen", 0)
@@ -7619,7 +7662,8 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                     wagen_nach_kennung = {getattr(b, "netz_kennung", 0): b for b in self.fahrzeuge}
                 k.erfasst = wagen_nach_kennung.get(kennung)
         self.welt.wesen = ([k for k in self.kaempfer.values() if k.lebt]
-                           + list(self.fahrzeuge))
+                           + list(self.fahrzeuge)
+                           + ([self.ball] if self.ball is not None else []))
         self.welt.neue = []
         if self.ich is not None:
             self.welt.held = self.ich
@@ -8080,7 +8124,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             # soll ihr dabei nicht folgen.
             self._kamera_versatz = self.app.eingabe.blick_versatz(self.kamera)
         self._zum_pilz_ruecken(dt)
-        self.kamera.schritt(dt, self._kamera_ziel(), self.ich.ziel,
+        self.kamera.schritt(dt, self._ab_kamera_ziel(self._kamera_ziel()), self.ich.ziel,
                             (ebene.pixel_breite, ebene.pixel_hoehe),
                             versatz=self._kamera_versatz, scope=self.scope_an())
 
@@ -8820,6 +8864,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         if self.in_lobby:
             self._lobby_bestuecken()
         self._bots_fuehren(0.0, sofort=True)
+        self._ab_runde_neu()
 
         if self.ist_gastgeber:
             self.gastgeber.an_alle(dict(self._willkommen(-1, None),
@@ -8975,6 +9020,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         self._funk_wellen(ziel)
         self._fahrzeug_hinweis(ziel)
         self._kreispfeil(ziel)
+        self._ab_ballpfeil(ziel)
         self._randpfeile(ziel)
         self._erfassung_zeichnen(ziel)
         self._schussfeld_text(ziel)          # seit 0.34.207, im Jagdpanzer
@@ -8997,6 +9043,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         # und Hotbar sagen dann nichts mehr, und sie standen quer durch die
         # Siegtafel.
         if not self.vorbei:
+            self._ab_mitte_zeichnen(ziel)
             self._anzeige(ziel)
             self.front_leiste(ziel)
             self.stellung_zeichnen(ziel)      # STELLUNG: Welle und Bauzeit oben
@@ -9374,6 +9421,10 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         Nebel. Seit 0.34.95 mehr als das normale Bild (K.ZOOM klar,
         gemeldet: auf grossen Karten mit vielen Bots sah man nur, was
         direkt neben einem stand). None, wenn nichts im Nebel liegt."""
+        if self.mit_ball:
+            # AUTOBALL ist Sport, kein Versteckspiel: wer weiter wegzoomt,
+            # soll Ball und Wagen auch sehen.
+            return None
         klar = self.zoom_grenzen()[1]
         if self.kamera.zoom <= klar + 0.004 and not self.scope_an():
             return None
@@ -9722,6 +9773,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         neutral - man soll auf einen Blick sehen, ob der Kreis umkaempft
         ist oder laeuft.
         """
+        self._ab_feld_zeichnen(flaeche, ebene, ecke)
         if not self.regeln["zone"] or ebene != self.zone_ebene:
             return
         z = K.ZONE
@@ -11135,6 +11187,23 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         # Bestenliste - deshalb "RUNDE" darunter und nicht mehr.
         sx = self._tafel_spalten(x, breite)
         kopfzeile = y + 6
+        if self.mit_ball:
+            # Autoball: nur die Tore. Abschuesse, Tode und Opfer gibt es
+            # dort nicht, sie stuenden als lauter Nullen da.
+            f.zeichnen(ziel, "TORE", sx["abschuesse"], kopfzeile, dunkel, 1, 1, "rechts")
+            zy = y + 18
+            for platz, z in enumerate(zeilen, 1):
+                eigen = (self.ich is not None and z["nummer"] == self.ich.nummer)
+                if eigen:
+                    pygame.draw.rect(ziel, (30, 22, 16), (x + 2, zy - 2, breite - 4, 11))
+                farbe = hell if eigen else (K.C_CREAM if platz == 1 else K.C_MUTED)
+                f.zeichnen(ziel, "%d" % platz, x + 6, zy, dunkel, 1)
+                f.zeichnen(ziel, ui.kuerzen(z["name"], sx["waffe"] - x - 20),
+                           x + 16, zy, farbe, 1)
+                f.zeichnen(ziel, "%d" % self.tore_von.get(z["nummer"], 0),
+                           sx["abschuesse"], zy, farbe, 1, 1, "rechts")
+                zy += 11
+            return
         f.zeichnen(ziel, "A", sx["abschuesse"], kopfzeile, dunkel, 1, 1, "rechts")
         f.zeichnen(ziel, "T", sx["tode"], kopfzeile, dunkel, 1, 1, "rechts")
         f.zeichnen(ziel, "K/D", sx["kd"], kopfzeile, dunkel, 1, 1, "rechts")

@@ -548,6 +548,36 @@ def _mechkoenig(r):
     yield 2.6
 
 
+@szene("m_autoball", "spielart", "ANPFIFF", "AUTOBALL: Zwei Tore, ein Ball, keine Bremsen.",
+       karte="", dauer=7.2, fuer="autoball")
+def _autoball(r):
+    f = r.feld(26, 12)
+    # Der Ball ist der echte (autoball.py): die Wagen stossen ihn wirklich.
+    m = f(13, 5.5)
+    ball = r.b.ab_ball_setzen(m)
+    rot = [r.wagen("buggy", f(1.5, y), 0, 0) for y in (3.2, 5.5, 7.8)]
+    blau = [r.wagen("buggy", f(24.5, y), 180, 1) for y in (3.2, 5.5, 7.8)]
+    for w in (rot[1], blau[1]):
+        w.b.mit_boost, w.b.boost_vorrat = True, K.AUTOBALL["boost_voll"]
+    r.kamera(m, 1.25)
+    r.ort("ARENA", "EIN BALL, ZWEI TORE")
+    r.fahrt(m, 2.2, 0.8)
+    yield 1.8
+    r.klang("autoball_pfiff", 0.6)
+    for w, y in zip(rot + blau, (3.2, 5.5, 7.8) * 2):
+        w.fahre(f(25 if w in rot else 1, y), hoechst=330.0)
+    rot[1].haelt = True                       # Feuertaste: der Boost
+    yield from r.bis(lambda: ball.geschw.length() > 60.0, 3.0)
+    r.beben(3)
+    r.klang("autoball_stoss", 0.8)
+    r.zeitlupe(0.35)
+    r.folge(ball)
+    yield 0.8
+    r.zeitlupe(1.0)
+    r.titel("AUTOBALL", "DER BALL MUSS INS FREMDE TOR", 3.0)
+    yield 3.0
+
+
 @szene("m_konvoi", "spielart", "BITTE NICHT ÜBERHOLEN", "KONVOI: Die Fracht kommt an. So der Plan.",
        karte="", dauer=12.5, fuer="konvoi")
 def _konvoi(r):

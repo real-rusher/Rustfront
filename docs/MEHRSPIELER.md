@@ -69,7 +69,7 @@ Lobbysuche (`lan.py`), das Umsteigen zwischen Lobbys (`sitzung.py`, beide
 12g) und die Pruefungen im Abschnitt "LAN-Gefecht" von
 `tests/test_spiel.py`.
 
-**Sieben Spielarten:**
+**Acht Spielarten** (die neueren mit eigenem Ziel stehen in `docs/SPIELMODI.md`):
 
 | Schluessel | Name | Gegner | Spieler treffen sich | Aufhelfen | Mannschaften | Endet durch |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -80,6 +80,7 @@ Lobbysuche (`lan.py`), das Umsteigen zwischen Lobbys (`sitzung.py`, beide
 | `versus` | VERSUS | nein | ja | ja | ja | Rundensiege (Zeit als Notbremse) |
 | `huegel` | HUEGEL | nein | ja | nein | ja | voller Kreis (Zeit als Notbremse) |
 | `schlacht` | SCHLACHT | nein | ja | nein | ja | Zeit oder Teamabschuesse (Vorgabe 150) |
+| `autoball` | AUTOBALL | nein | nur im Wagen | nein | ja | Tore oder Zeit, bei Gleichstand Verlaengerung |
 
 Dazu seit 0.27 die **Lobby** (`lobby`): keine waehlbare Spielart, sondern
 der Ort vor und zwischen den Runden (12b).
@@ -583,6 +584,81 @@ Sicht (`_fahrzeuge_erneuern`). Zur neuen Runde stehen wieder die Wagen
 aus der Karte, alle heil.
 
 ---
+
+### 7.6d autoball - Rocket League von oben (seit 0.34.232)
+
+Gemeldet: "man soll mit den Autos quasi Rocket League in 2D spielen
+koennen ... auch wenn zwei Autos an den extrem grossen Ball von zwei
+verschiedenen Seiten ranfahren, soll er nicht irgendwie durch die
+durchgehen". Code in `dustfront/autoball.py`, Werte in `K.AUTOBALL`.
+
+**FEST.**
+
+* Nur auf der Karte **ARENA** (`karten/arena.txt`, `regeln._karten`). Die
+  offenen Spielarten bieten sie wie jede Karte an, dort ohne Ball. Der Kartenkopf sagt, wo Ball
+  (`ball: M`), Anstossplaetze je Mannschaft (`anstoss_0: R`,
+  `anstoss_1: T`) und Torraeume (`tor_0`, `tor_1`, Kacheln, einschliesslich)
+  liegen. ROT verteidigt `tor_0` (links).
+* Jeder Kaempfer bekommt einen **eigenen Buggy** (`besitzer` = seine
+  Nummer), auch wer mitten im Spiel dazukommt; wer geht, nimmt ihn mit.
+  Aussteigen geht nicht, die Feuertaste ist der **Boost**.
+* Ein **Tor** zaehlt, wenn der Ball **ganz** im Torraum liegt. Gutgeschrieben
+  wird dem letzten Spieler der treffenden Mannschaft, der den Ball
+  beruehrt hat (`Ball.zuletzt`, `vorletzt`); ein Eigentor zaehlt fuer die
+  Mannschaft, aber fuer keinen Schuetzen. Tore je Spieler stehen in
+  `tore_von` - **nicht** in der Statistik des Kontos (dort gibt es keine
+  Spalte dafuer, und eine neue haette alle alten Runden schief gemacht).
+* Nach einem Tor `tor_pause` (3 s) Jubel, dann **Anstoss**: Ball in die
+  Mitte, jeder an seinen Platz (die naechsten Marken zuerst, nach
+  Spielernummer), `anstoss` (3 s) Countdown, waehrenddessen steht alles.
+  Die Uhr laeuft nur, solange gespielt wird.
+* Ende: `tore` (Regel, Vorgabe 5, 0 = nur die Zeit) oder die Spielzeit
+  (`ende_wert`, Vorgabe 300 s). Gleichstand nach der Zeit: **Verlaengerung**,
+  neuer Anstoss, das naechste Tor entscheidet.
+
+**Die Stoesse (`Spielfeld`).** Der Gastgeber rechnet sie nach dem
+Weltschritt, wenn die Wagen schon gefahren sind, und vor dem Nachziehen der
+Fahrer.
+
+1. Wagen an Wagen: je drei Kreise entlang der Laengsachse, Impuls mit
+   Drehung, Lage halb und halb (kann einer nicht, der andere alles).
+2. Der Ball wird in **Teilschritten** von hoechstens `teilschritt` (4 px)
+   bewegt. Je Teilschritt bis zu `durchgaenge` (8) Durchgaenge: Ball an
+   Wand (feste Kacheln und Loecher; die Wand gibt nie nach), Ball an jedem
+   Wagen (Wagen als gedrehtes Rechteck 50 x 30, Lage nach Masse
+   aufgeteilt, nur wohin der Wagen passt).
+3. Was danach noch ueberlappt (`rest_ueberlapp`), **klemmt**: dann weicht
+   der Wagen ganz, und kann er das nicht, geht er an seine Stelle vom
+   Anfang des Schritts zurueck. Zuletzt noch einmal die Waende.
+
+**GRUND.** Ein Wagen ist 30 px breit, der Ball hat 44 px Radius. Damit
+seine Mitte auf die andere Seite eines Wagens kaeme, muesste er in einem
+Teilschritt ueber 59 px tief eindringen - er dringt hoechstens 4 ein, plus
+die gut 3 px, die ein Wagen je Schritt mit Boost faehrt. Durchtunneln geht
+damit schon geometrisch nicht. Der Loeser sorgt dafuer, dass auch keine
+Ueberlappung stehen bleibt: gemessen hoechstens 0,14 px, mit sechs wild
+fahrenden Wagen ueber 25 s (`tests/test_spiel.py`, Abschnitt Autoball).
+
+Stoesse sind Impulse mit der Drehung des Wagens am Beruehrpunkt (Masse
+2,5 : 1, Abprall 0,6) und etwas Reibung: wer den Ball mit der Ecke trifft,
+schiebt ihn schraeg und dreht sich selbst ein wenig. Ein Stoss mit Vollgas
+schiesst den Ball schneller weg, als der Wagen faehrt.
+
+**Beim Gast.** Er bekommt Ball und Stand mit der Weltmeldung (`ball`,
+`ab`) und den Boost je Buggy in `fahrzeuge`. Er rechnet nichts davon
+nach; das Rollen des Musters und die Torfunken macht er aus der
+gemeldeten Bewegung und dem steigenden Stand selbst - beides nur Bild.
+
+---
+
+**Beim Gast (seit 0.34.232).** Der eigene Wagen wird hier nicht
+vorhergesagt und seine Fahrt nicht gepuffert (`Gefecht._fahrer_zustand`
+meldet `fest`, `GastTeil._am_steuer_gepuffert`): Boost, Ball und die anderen
+Wagen schieben mit, und das rechnet nur der Gastgeber. Der Ball gleitet
+zwischen zwei Meldungen wie die Wagen (`Buggy.netz_gezeigt`).
+
+**Bots** stehen in der Lobby nicht zur Wahl; nur der Match-Test im
+Testmodus laesst welche fahren (`AutoballTeil._ab_bots_steuern`).
 
 ### 7.7 Was der Gastgeber sonst noch stellt
 
@@ -2059,6 +2135,7 @@ der Gastgeber einen Port, jetzt jeder (jeder sitzt in seiner eigenen
 | 0.34.195 | Neue Spielart `ueberfall` (MODI: schlacht, ueberfall, teams, koop, stufen) auf der neuen Karte **HEERSTRASSE** (`karten/heerstrasse.txt` - beide brauchen die Datei). Neue Regeln `uf_leben` (WIEDEREINSTIEG) und `uf_punkte` (STARTPUNKTE) in der Lobby. Die Schlacht-Meldung traegt `uf` = [Form als Text, Fortschritt der Kolonne x 1000, Restzeit, Ziele [[Name, Art, x, y, Stand 0/1/2, Leben in Prozent]], gesperrte Stationen [Nummern], Leben [[Spielernummer, Rest oder -1]], Funkspruch]; der Gast zeigt daraus Ziele, Form, Zeit und Leben und sperrt Stationen in seiner Einstiegsliste ("KOLONNE NAH"). Kolonne, Formen, Entern und alles, was die Bots tun, rechnet nur der Gastgeber; die Fahrzeuge und Leute der Kolonne gehen wie alle anderen ueber die Weltmeldung. Gefecht beim Gastgeber: Granate und Rakete tragen ihren Schuetzen nur ins Protokoll der Kolonne ein (`welt.knall_urheber`, nicht als `von` an `welt.explosion` - das ginge an das Gehoer der Bots), damit sie eigene Granaten von Fallen unterscheidet; Bot-Fahrer allgemein: Wendeseite (`_wende_seite`), Feststecken erst ab `steckt_drehung` Grad Drehung. | Die Versionspruefung weist 0.34.194 ab |
 | 0.34.196 | Kampfheli: in `netz_extra` hat jeder Eintrag von `einschlaege` ein sechstes Feld, die Hoehe, in der der Schuss einschlaegt (0 am Boden; vorher immer am Boden) - der Gast zeichnet Leuchtspur und Einschlag dort. Gefecht beim Gastgeber: Bots zielen auf Helis in der Hoehe (`bots.luft_punkt`), Schuesse des Kampfhelis treffen Luftziele (`luft.kampfheli_schritt`, `_heli_schuss_luft`), fliegende Helis stossen zusammen und nehmen Schaden (`luft.luft_stoss_schritt`, `K.LUFT_STOSS`, Abschuss als `rammen`), der Tragschrauber-Bot jagt Bodenziele. Keine neue Meldung. | Gastgeber und Gast brauchen 0.34.196 - mit 0.34.195 beim Gast schlagen Heli-Schuesse auf Luftziele scheinbar am Boden ein |
 | 0.34.197 | Keine neue Meldung. Gefecht beim Gastgeber (ÜBERFALL): die Kolonne faehrt an einem einzelnen Feind vorn, der seit ein paar Sekunden nicht trifft, nach 6 s HALT vorbei (KONTAKT, `Kolonne._vorbei_ziehen`); der Funkspruch in `uf` kann "VORBEI, ..." enthalten. | Gastgeber und Gast sollen 0.34.197 haben (die Versionspruefung verlangt dieselbe Version); der Gast rechnet von der Kolonne nichts selbst |
+| 0.34.232 | AUTOBALL (7.6d): neue Spielart `autoball` (MODI: ball, teams) mit Regel `tore` und eigener Karte `karten/arena.txt` (beide brauchen die Datei; Kopf: `ball`, `anstoss_0`, `anstoss_1`, `tor_0`, `tor_1`). Weltmeldung neu `ball` = `[x, y, ebene, vx, vy]` und `ab` = `[Anstoss-Rest, Jubel-Rest, Verlaengerung 0/1, Torteam, Schuetze, {Nummer: Tore}]`, beide nur, wenn ein Ball da ist. `fahrzeuge` je Wagen Feld 26 Boostvorrat (0 bis 100) und Feld 27 Boost brennt (0/1). Der Gast schickt nichts Neues: der Boost ist `feuert`. Klaenge `autoball_stoss`, `autoball_tor`, `autoball_boost`, `autoball_pfiff`. | Die Versionspruefung weist 0.34.230 ab |
 | 0.34.231 | Keine neue Meldung, aber vier neue Namen in `NETZKLAENGE`: `atom_bomber`, `atom_ab`, `atom_schirm`, `atom_fall` (der Bomber des Atomschlags, nur der Gastgeber spielt sie aus). Bomber und Bombe zeichnet jeder aus dem Alter in `hl`; beim Gast laeuft es seit der letzten Meldung weiter (`Atomschlag.empfangen`, `schlaege._alter`). Beim Gastgeber trifft der Atomschlag jetzt auch Fliegende (sie stuerzen ab, der Gast sieht es ueber Hoehe und `kaputt` wie beim Abschuss) und zerstoert jedes Fahrzeug im Kreis. |
 | 0.34.229 | Keine neue Meldung. Der Gastgeber wartet vor der Runde bis zu 18,5 s auf den Vorspann der anderen (vorher 16 s, die laengsten Kartenszenen dauern 17 s). |
 | 0.34.228 | Keine neue Meldung. **Beim Gast laeuft jetzt die Weltuhr** (`welt.zeit`, vorher stand sie auf 0, weil er `Welt.schritt` nie ruft): daran hing der Blitz des Atomschlags (Bild blieb weiss, seit 0.34.220), dazu Spuren, Flammen und das Nachfordern fehlender Kacheln. Atomschlag: Kreis 700, Schaden draussen bis 1000 (`K.ATOMSCHLAG`), Pilz rechnet jeder selbst (`atompilz.py`), die Mauern faellt der Gastgeber. Der Balken beim Uebernehmen folgt der Bestaetigung des Gastgebers. Beide muessen dieselbe Fassung haben, sonst passt der rote Kreis nicht zum Schaden. |

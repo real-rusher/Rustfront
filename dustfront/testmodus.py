@@ -394,6 +394,12 @@ def eintraege() -> list:
                 lambda t, p, e, w: t.buggy_setzen(p, e, w)),
         # Seit 0.34.59: Panzer und Panzerwagen. Einsteigen mit E, wenn man
         # eine Figur steuert (SPIELER, ICH oder Taste 3).
+        # AUTOBALL (seit 0.34.232, autoball.py): der Ball ohne Tore - jeder Buggy
+        # stoesst ihn -, und ein Buggy, der auf die Feuertaste schiebt.
+        Eintrag("AUTOBALL-BALL", "OBJEKTE", (),
+                lambda t, p, e, w: t.ab_ball_setzen(p, e), mehrfach=False),
+        Eintrag("BUGGY MIT BOOST", "OBJEKTE", ("anzahl", "streuung", "winkel"),
+                lambda t, p, e, w: t.boost_buggy_setzen(p, e, w)),
         Eintrag("PANZER", "OBJEKTE", ("anzahl", "streuung", "winkel"),
                 lambda t, p, e, w: t.fahrzeug_setzen("panzer", p, e, w)),
         Eintrag("PANZERWAGEN", "OBJEKTE", ("anzahl", "streuung", "winkel"),
@@ -1880,6 +1886,14 @@ class Testmodus(Gefecht):
 
     def buggy_setzen(self, pos, ebene: int, w: dict):
         return self.fahrzeug_setzen("buggy", pos, ebene, w)
+
+    def boost_buggy_setzen(self, pos, ebene: int, w: dict):
+        """Ein Buggy mit dem Raketenschub aus AUTOBALL, voll geladen. Er
+        stoesst an andere Wagen wie jeder Buggy."""
+        b = self.fahrzeug_setzen("buggy", pos, ebene, w)
+        b.mit_boost = True
+        b.boost_vorrat = K.AUTOBALL["boost_voll"]
+        return b
 
     def fahrzeug_setzen(self, art: str, pos, ebene: int, w: dict):
         """Ein Fahrzeug dieser Art (fahrzeug.ARTEN). Wo es nicht hinpasst,
