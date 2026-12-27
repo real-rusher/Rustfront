@@ -80,6 +80,17 @@ HOECHST = {
 }
 
 
+# Was unter ANGABEN neben dem Namen steht, je K.WAFFEN[...]["art"]. Jede
+# Art braucht hier einen Eintrag: bis 0.34.232 fehlte C4, und das Inventar
+# stuerzte ab, sobald man C4 in der Hand hatte.
+ART_NAMEN = {
+    "schuss": "SCHUSSWAFFE", "wurf": "WURFWAFFE", "nahkampf": "NAHKAMPF",
+    "c4": "SPRENGSATZ", "rakete": "RAKETEN", "werfer": "WERFER",
+    "strahl": "ENERGIE", "kette": "ENERGIE", "kugel": "ENERGIE",
+    "flamme": "FLAMMEN",
+}
+
+
 def symbol(name: str) -> str:
     return "waffe_" + name
 
@@ -365,8 +376,7 @@ class Inventar(Szene):
         self._feldtitel(ziel, r, "ANGABEN")
         name = self.held.waffen[self.wahl]
         d = K.WAFFEN[name]
-        art = {"schuss": "SCHUSSWAFFE", "wurf": "WURFWAFFE",
-               "nahkampf": "NAHKAMPF"}[d["art"]]
+        art = ART_NAMEN[d["art"]]
         art_w = SCHRIFT.breite(art, 1)
         SCHRIFT.zeichnen(ziel, ui.kuerzen(d["name"],
                                          r.width - 12 - art_w - 6),
@@ -401,6 +411,8 @@ class Inventar(Szene):
             hinweis = "FLIEGT SO WEIT WIE GEZIELT"
         elif d["art"] == "nahkampf":
             hinweis = "BRAUCHT KEINE MUNITION"
+        elif d["art"] == "c4":
+            hinweis = "ERST WERFEN, DANN ZÜNDEN"
         else:
             hinweis = ""
         if hinweis:
