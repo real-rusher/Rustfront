@@ -43,6 +43,7 @@ from __future__ import annotations
 
 import math
 import random
+import zlib
 
 import pygame
 
@@ -1491,6 +1492,13 @@ def _quelle(name: str):
         return None
 
 
+def namenssaat(name: str) -> int:
+    """Eine Zahl aus einem Namen, auf jedem Rechner dieselbe. `hash(name)`
+    streut je Prozess: die Truemmer sahen beim Gast anders aus als beim
+    Gastgeber (bis 0.34.234)."""
+    return zlib.crc32(name.encode("utf-8")) % 100003
+
+
 def stueck(name: str, variante: int, groesse: int, lang: float, winkel: int):
     """Ein Bruchstueck aus dem Kachelbild `name`: ein unregelmaessiges
     Vieleck, oben links eine Lichtkante, unten rechts eine Schattenkante im
@@ -1509,7 +1517,7 @@ def stueck(name: str, variante: int, groesse: int, lang: float, winkel: int):
             quelle = _quelle(name)
         if quelle is None:
             return None
-        r = random.Random(hash(name) % 100003 * 13 + variante * 31 + groesse * 7)
+        r = random.Random(namenssaat(name) * 13 + variante * 31 + groesse * 7)
         qb, qh = quelle.get_size()
         n = int(groesse * 2 * max(1.0, lang)) + 4
         # Eine Stelle mit Farbe (beim runden Fass nicht die leeren Ecken).
@@ -1530,11 +1538,16 @@ def stueck(name: str, variante: int, groesse: int, lang: float, winkel: int):
         maske = pygame.Surface((n, n), pygame.SRCALPHA)
         pygame.draw.polygon(maske, (255, 255, 255, 255), ecken)
         flach.blit(maske, (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
+        rand = flach.get_bounding_rect()
         try:
             # Nur die deckenden Pixel (die leeren drumherum zoegen es ins Schwarze).
-            mittel = pygame.transform.average_color(flach, flach.get_bounding_rect(), consider_alpha=True)
+            # Ist gar keiner da, nicht fragen: mit einem leeren Rechteck teilt
+            # pygame-ce unter Windows durch null, und das ganze Spiel ist ohne
+            # Meldung weg (bis 0.34.234, gefunden vom Gastspiegel).
+            mittel = (pygame.transform.average_color(flach, rand, consider_alpha=True)
+                      if rand.width and rand.height else (0, 0, 0, 0))
         except TypeError:                   # sehr altes pygame: ohne
-            mittel = pygame.transform.average_color(flach, flach.get_bounding_rect())
+            mittel = pygame.transform.average_color(flach, rand)
         if mittel[3] < 20:
             mittel = (128, 116, 100, 255)
         dunkel = tuple(int(c * 0.55) for c in mittel[:3])

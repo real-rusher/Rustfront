@@ -349,7 +349,20 @@ def main() -> int:
     gesamt: dict = {}
     fluechtig = 0
     with multiprocessing.get_context("spawn").Pool(min(o.kerne, len(auftraege) or 1), maxtasksperchild=25) as pool:
-        for name, saat, funde, dauer in pool.imap_unordered(ein_fall, auftraege):
+        offen = set((f, s) for f, s, _sek, _b in auftraege)
+        lauf = pool.imap_unordered(ein_fall, auftraege)
+        while offen:
+            try:
+                name, saat, funde, dauer = lauf.next(timeout=300)
+            except multiprocessing.TimeoutError:
+                # Ein Prozess ist hart gestorben (Absturz in pygame): sein Fall
+                # kommt nie zurueck, der Pool wartete sonst ewig.
+                for name, saat in sorted(offen):
+                    gesamt.setdefault(("absturz", "Fall kam nicht zurueck: %s" % name), []).append(
+                        (name, saat, 1, "Prozess hart beendet oder haengt", 0.0))
+                pool.terminate()
+                break
+            offen.discard((name, saat))
             for f in [f for f in funde if f[0] == "fluechtig"]:
                 funde.remove(f)
                 fluechtig += 1

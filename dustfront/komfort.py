@@ -222,6 +222,9 @@ class KomfortTeil:
             treffer = pygame.Vector2(w.pos)
         if art != "ort":
             ort = treffer
+        # Auf ganze Pixel, wie es der Gast gemeldet bekommt (seit 0.34.235):
+        # sonst stand das Zeichen dort um einen Pixel daneben.
+        ort = pygame.Vector2(round(ort.x), round(ort.y))
         self.marken = andere + (dict(von=k.nummer, team=k.team, fraktion=k.fraktion, pos=ort, ebene=ebene,
                                      art=art, name=name[:16], rest=M["dauer"]),)
         self._marke_klang(k.nummer)
@@ -246,7 +249,7 @@ class KomfortTeil:
                 self.app.klaenge.spielen("erfasst", 0.35)
 
     def marken_meldung(self) -> list:
-        return [[m["von"], round(m["pos"].x, 1), round(m["pos"].y, 1), m["ebene"], m["art"], m["name"],
+        return [[m["von"], round(m["pos"].x), round(m["pos"].y), m["ebene"], m["art"], m["name"],
                  round(m["rest"], 1), m["fraktion"]] for m in self.marken]
 
     def marken_uebernehmen(self, eintraege) -> None:

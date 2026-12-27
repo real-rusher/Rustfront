@@ -34092,6 +34092,27 @@ _p235.verlassen()
 pruef("Flecken haben beim Gast dieselbe Form: die Saat haengt am gemeldeten Ort",
       all(_EF235.ort_saat((x_ + 0.04, y_ - 0.04)) == _EF235.ort_saat((x_, y_))
           for x_, y_ in ((100.3, 200.7), (7408.1, 1136.9), (33.2, 9000.5))))
+# Truemmer: ein Stueck ohne einen deckenden Pixel beendete unter Windows das
+# ganze Spiel (pygame.transform.average_color mit leerem Rechteck).
+_mittel235, _quelle235 = pygame.transform.average_color, _EF235._quelle
+_leer235 = []
+
+
+def _streng235(flaeche, rand=None, **kw):
+    if rand is not None and not (rand.width and rand.height):
+        _leer235.append(tuple(rand))
+        return (0, 0, 0, 0)
+    return _mittel235(flaeche, rand, **kw) if rand is not None else _mittel235(flaeche, **kw)
+
+
+pygame.transform.average_color = _streng235
+_EF235._quelle = lambda name_: pygame.Surface((32, 32), pygame.SRCALPHA)
+_stueck235 = _EF235.stueck("leeres_bild_235", 1, 5, 1.0, 0)
+pygame.transform.average_color, _EF235._quelle = _mittel235, _quelle235
+pruef("Ein Truemmerstueck ganz ohne Farbe fragt nicht nach dem Mittel eines leeren Rechtecks",
+      _stueck235 is not None and not _leer235, str(_leer235))
+pruef("Truemmer sehen auf jedem Rechner gleich aus (kein hash(), das je Prozess streut)",
+      _EF235.namenssaat("kiste") == 8940)
 _fb235 = _M235.FremdesBild(10, 20, 0, "sandsack", 30.0, schatten=12.0, blitz=True)
 pruef("Was der Gast gemeldet bekommt, laeuft durch dieselbe Zeichenfolge (FremdesBild)",
       _fb235.schatten and _fb235.radius == 12.0 and _fb235.blitz > 0 and _fb235.lebt and _fb235.hoehe_bild <= 0)
