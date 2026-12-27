@@ -554,6 +554,7 @@ class KampfBeute(Aufsammler):
     koennte je etwas aufheben.
     """
 
+    gemeldet = False         # stand sie schon in einer Weltmeldung?
     BILDER = {"munition": "munikiste", "medkit": "medkit",
               "rakete": "rpg_kiste"}
 
@@ -601,8 +602,14 @@ class KampfBeute(Aufsammler):
             if genommen:
                 self.lebt = False
                 k.zaehlen("beute")
-                self.welt.beute_genommen(self.pos, self.ebene, self.art,
-                                         k.nummer)
+                if self.gemeldet:
+                    self.welt.beute_genommen(self.pos, self.ebene, self.art,
+                                             k.nummer)
+                else:
+                    # Hingelegt und genommen zwischen zwei Weltmeldungen (seit
+                    # 0.34.235): der Gast hatte sie nie in der Liste, kann ihr
+                    # Verschwinden also nicht bemerken.
+                    self.welt.beute_zeigen(self.pos, self.ebene, self.art)
                 return
 
 
@@ -6965,6 +6972,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                                1 if w.blitz > 0 else 0])
                 continue
             if isinstance(w, KampfBeute):
+                w.gemeldet = True
                 beute.append([round(w.pos.x, 1), round(w.pos.y, 1),
                               w.ebene, w.bild])
                 continue

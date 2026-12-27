@@ -791,6 +791,9 @@ class Spiegel(gastprobe.Probe):
                 gw, ww = g._gast_wagen(), getattr(s.ich, "fahrzeug", None)
                 if gk is not None and sk is not None:
                     sk.__dict__.update(gk.__dict__)
+                    # BEREIT pulsiert nach der Uhr der Welt: hier dieselbe.
+                    sk.zeichnen = (lambda ziel, sz, b, platz, _jetzt, _z=type(sk).zeichnen, _k=sk, _u=g.welt.zeit:
+                                   _z(_k, ziel, sz, b, platz, _u))
                     if gw is not None and ww is not None and sk._wagen_id == id(gw):
                         sk._wagen_id = id(ww)
                 # Ketten, Beine und Rotoren drehen auf jeder Seite fuer sich.

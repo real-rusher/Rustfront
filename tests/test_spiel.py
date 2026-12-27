@@ -34060,6 +34060,14 @@ _BR235.anzuenden(_sack235)
 _feuer235 = []
 _p235.laufen(0.6, lambda _: _feuer235.append(len(getattr(_p235.g, "_geraete_brennen", ()))))
 pruef("Ein brennender Sandsack brennt auch beim Gast", max(_feuer235) == 1, str(max(_feuer235)))
+from dustfront.mehrspieler import KampfBeute as _KB235
+_beute235 = len(_p235.g.welt.aufschriften)
+_neu235 = _KB235(pygame.Vector2(_k235.pos), "medkit", _k235.ebene, _p235.w.kaempfer)
+_p235.w.welt.dazu(_neu235)
+_k235.leben, _k235.medkits = 40.0, 0
+_schild235 = []
+_p235.laufen(0.5, lambda _: _schild235.append(any(a_[2] == K.BEUTE_TEXTE["medkit"][0] for a_ in _p235.g.welt.aufschriften)))
+pruef("Auch sofort aufgehobene Beute meldet sich beim Gast", any(_schild235) and not _neu235.lebt)
 _p235.verlassen()
 pruef("Flecken haben beim Gast dieselbe Form: die Saat haengt am gemeldeten Ort",
       all(_EF235.ort_saat((x_ + 0.04, y_ - 0.04)) == _EF235.ort_saat((x_, y_))

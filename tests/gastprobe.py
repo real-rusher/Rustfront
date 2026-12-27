@@ -200,6 +200,18 @@ def _freier_port() -> int:
             s.close()
 
 
+def _gastgeber():
+    """Ein Gastgeber auf einem freien Port. Zwischen dem Fragen und dem Aufmachen
+    kann ihn ein anderer Prozess nehmen (Windows, 14 Laeufe zugleich): dann
+    der naechste."""
+    for _ in range(50):
+        try:
+            return netz.Gastgeber(_freier_port())
+        except OSError:
+            continue
+    raise OSError("kein freier Port fuer die Gastprobe")
+
+
 class Probe:
     """Gastgeber und ein Gast, jeder auf seinem Rechner, mit Leitung dazwischen."""
 
@@ -219,14 +231,22 @@ class Probe:
         self.schwank = float(schwank)
         self.aussetzer = list(aussetzer)
         rnd = random.Random(seed)
-        port = _freier_port()
         self.wirt = Rechner("WIRT", AppHuelle(app), wirt_fps, bild_schwank, random.Random(seed + 1))
         self.gast = Rechner("GAST", AppHuelle(app), gast_fps, bild_schwank, random.Random(seed + 2))
         if testmodus is not None:
-            self.wirt.szene = testmodus(self.wirt.app, karte=karte)
+            # Der Testmodus nimmt sonst immer dieselben Ports, und viele
+            # Prozesse zugleich finden irgendwann keinen freien mehr.
+            fest = K.TESTMODUS["port"]
+            K.TESTMODUS["port"] = _freier_port()
+            try:
+                self.wirt.szene = testmodus(self.wirt.app, karte=karte)
+            finally:
+                K.TESTMODUS["port"] = fest
             port = self.wirt.szene.gastgeber.port
         else:
-            self.wirt.szene = wirt_klasse(self.wirt.app, "WIRT", gastgeber=netz.Gastgeber(port), modus=modus,
+            wirt_netz = _gastgeber()
+            port = wirt_netz.port
+            self.wirt.szene = wirt_klasse(self.wirt.app, "WIRT", gastgeber=wirt_netz, modus=modus,
                                           seed=seed, karte=karte, regeln=dict(regeln or {}))
         self.gast.szene = gast_klasse(self.gast.app, "BESUCH", gast=netz.Gast("127.0.0.1:%d" % port),
                                       passwort=self.wirt.szene.passwort)

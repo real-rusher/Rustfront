@@ -972,6 +972,11 @@ class Welt:
         aussieht - und damit der Mehrspieler sie sich abgreifen und an
         seine Gaeste weitergeben kann, die ja nichts selbst rechnen.
         """
+        self.beute_zeigen(pos, ebene, art)
+
+    def beute_zeigen(self, pos, ebene: int, art: str) -> None:
+        """Funken, Aufschrift und Ton allein. Direkt gerufen geht es als Wirkung
+        an die Gaeste - fuer Beute, die sie nie in der Liste hatten."""
         from .entities import wolke
         b = K.BEUTE_ZEIGEN
         text, farbe = K.BEUTE_TEXTE.get(art, ("AUFGENOMMEN", K.C_CREAM))
