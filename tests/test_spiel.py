@@ -34004,6 +34004,55 @@ pruef("Match-Test AUTOBALL: Bots beider Teams fahren und spielen den Ball, der B
       "%.0f px, %d Wagen, %d Bots, %s" % (_weg232, len(_mt232.fahrzeuge), len(_mt232._bots()), _mt232.teampunkte))
 _mt232.verlassen()
 
+# ── 0.34.235: der Gast sieht und hoert dasselbe wie der Gastgeber ─────────
+# Alles andere sucht tests/test_gastspiegel.py; hier stehen die Fehler, die er
+# beim ersten Lauf fand und die man im Spiel am staerksten merkte.
+print("Gast wie Gastgeber (0.34.235):")
+import gastprobe as _GP235
+from dustfront import effekte as _EF235
+from dustfront import mehrspieler as _M235
+pruef("Jeder Klang des Spiels geht an die Gaeste, ausser dem eigenen Herzschlag",
+      set(K.KLANG_NAMEN) - set(K.NETZKLAENGE) == set(K.EIGENE_KLAENGE))
+_p235 = _GP235.Probe(app, "team", karte="staubtal", seed=5, regeln={"bots": 0})
+_p235.laufen(0.5)
+_k235 = _p235.wirt_von()
+from dustfront import fahrzeug as _FZ235
+_fw235 = _FZ235.neu("funkwagen", _k235.pos + pygame.Vector2(120, 0), 0, 0.0)
+_we235 = _FZ235.neu("werfer", _k235.pos + pygame.Vector2(-160, 0), 0, 0.0)
+for _b235 in (_fw235, _we235):
+    _p235.w.fahrzeuge.append(_b235)
+    _p235.w.welt.dazu(_b235)
+_fw235.phase = _we235.phase = 2
+_fw235.leben = _fw235.max_leben * 0.5
+_p235.laufen(1.5)
+_gfw235 = next(b_ for b_ in _p235.g.fahrzeuge if b_.art == "funkwagen")
+_gwe235 = next(b_ for b_ in _p235.g.fahrzeuge if b_.art == "werfer")
+pruef("Beim Gast faehrt der Mast des Funkwagens aus",
+      _fw235.fortschritt > 0.2 and abs(_gfw235.fortschritt - _fw235.fortschritt) < 0.15,
+      "%.2f / %.2f" % (_gfw235.fortschritt, _fw235.fortschritt))
+pruef("... und der Werfer richtet sich auf",
+      _we235.fortschritt > 0.2 and abs(_gwe235.fortschritt - _we235.fortschritt) < 0.15,
+      "%.2f / %.2f" % (_gwe235.fortschritt, _we235.fortschritt))
+pruef("Die Konsole des Gasts bekommt die Punkte des Wagens, nicht immer die vollen",
+      abs(_gfw235.leben - _fw235.leben) < 2.0, "%.0f / %.0f" % (_gfw235.leben, _fw235.leben))
+_k235.unverwundbar = 0.0
+_blitz235 = []
+_k235.schaden(5.0)
+_p235.laufen(0.3, lambda _: _blitz235.append(_p235.g.ich.blitz))
+pruef("Wer getroffen wird, leuchtet auch beim Gast auf - und hoert wieder auf",
+      max(_blitz235) > 0 and _p235.g.ich.blitz <= 0)
+_k235.feuert = True
+_k235.will = pygame.Vector2(1, 0)
+_p235.w._wieder_einsteigen(_k235)
+pruef("Nach dem Wiedereinstieg ist der Finger vom Abzug", not _k235.feuert and _k235.will.length() == 0)
+_p235.verlassen()
+pruef("Flecken haben beim Gast dieselbe Form: die Saat haengt am gemeldeten Ort",
+      all(_EF235.ort_saat((x_ + 0.04, y_ - 0.04)) == _EF235.ort_saat((x_, y_))
+          for x_, y_ in ((100.3, 200.7), (7408.1, 1136.9), (33.2, 9000.5))))
+_fb235 = _M235.FremdesBild(10, 20, 0, "sandsack", 30.0, schatten=12.0, blitz=True)
+pruef("Was der Gast gemeldet bekommt, laeuft durch dieselbe Zeichenfolge (FremdesBild)",
+      _fb235.schatten and _fb235.radius == 12.0 and _fb235.blitz > 0 and _fb235.lebt and _fb235.hoehe_bild <= 0)
+
 print()
 print("FEHLER:", fails or "keine")
 pygame.quit()

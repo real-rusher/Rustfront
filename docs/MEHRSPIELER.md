@@ -308,11 +308,16 @@ Dazu global:
 
 ### 4.3 Was **nicht** uebertragen wird
 
-**FEST.** Partikel, Huelsen, Blutflecken, Staubwolken, Muendungsfeuer.
+Einzelne Partikel: wo jeder Funke fliegt, wuerfelt jede Seite selbst.
 
-**GRUND.** Reine Kosmetik, entsteht bei jedem selbst. Wer sie mitschickte,
-haette den zehnfachen Verkehr fuer nichts. Die Folge: Blutflecken liegen
-bei jedem an anderen Stellen. Das faellt niemandem auf.
+**Geaendert in 0.34.235.** Bis dahin stand hier "Partikel, Huelsen,
+Blutflecken, Staubwolken, Muendungsfeuer - entsteht bei jedem selbst". Das
+stimmte nicht: der Gast rechnet keine Treffer und keine Schritte der anderen,
+also entstand bei ihm nichts, und er sah weder Funken noch Huelsen noch Blut.
+Jetzt meldet der Gastgeber den **Anlass** (Wirkung `p`: "hier eine Wolke aus
+6 Funken"), hoechstens `K.NETZ["kleinkram_hoechstens"]` je Meldung und nur im
+Umkreis `kleinkram_weite` um einen Gast. Gemessen: SCHLACHT 90 statt 86 KB/s,
+PVE 12.2 statt 11.8. Bei Stau faellt `p` als Erstes weg.
 
 ---
 
@@ -2135,6 +2140,7 @@ der Gastgeber einen Port, jetzt jeder (jeder sitzt in seiner eigenen
 | 0.34.195 | Neue Spielart `ueberfall` (MODI: schlacht, ueberfall, teams, koop, stufen) auf der neuen Karte **HEERSTRASSE** (`karten/heerstrasse.txt` - beide brauchen die Datei). Neue Regeln `uf_leben` (WIEDEREINSTIEG) und `uf_punkte` (STARTPUNKTE) in der Lobby. Die Schlacht-Meldung traegt `uf` = [Form als Text, Fortschritt der Kolonne x 1000, Restzeit, Ziele [[Name, Art, x, y, Stand 0/1/2, Leben in Prozent]], gesperrte Stationen [Nummern], Leben [[Spielernummer, Rest oder -1]], Funkspruch]; der Gast zeigt daraus Ziele, Form, Zeit und Leben und sperrt Stationen in seiner Einstiegsliste ("KOLONNE NAH"). Kolonne, Formen, Entern und alles, was die Bots tun, rechnet nur der Gastgeber; die Fahrzeuge und Leute der Kolonne gehen wie alle anderen ueber die Weltmeldung. Gefecht beim Gastgeber: Granate und Rakete tragen ihren Schuetzen nur ins Protokoll der Kolonne ein (`welt.knall_urheber`, nicht als `von` an `welt.explosion` - das ginge an das Gehoer der Bots), damit sie eigene Granaten von Fallen unterscheidet; Bot-Fahrer allgemein: Wendeseite (`_wende_seite`), Feststecken erst ab `steckt_drehung` Grad Drehung. | Die Versionspruefung weist 0.34.194 ab |
 | 0.34.196 | Kampfheli: in `netz_extra` hat jeder Eintrag von `einschlaege` ein sechstes Feld, die Hoehe, in der der Schuss einschlaegt (0 am Boden; vorher immer am Boden) - der Gast zeichnet Leuchtspur und Einschlag dort. Gefecht beim Gastgeber: Bots zielen auf Helis in der Hoehe (`bots.luft_punkt`), Schuesse des Kampfhelis treffen Luftziele (`luft.kampfheli_schritt`, `_heli_schuss_luft`), fliegende Helis stossen zusammen und nehmen Schaden (`luft.luft_stoss_schritt`, `K.LUFT_STOSS`, Abschuss als `rammen`), der Tragschrauber-Bot jagt Bodenziele. Keine neue Meldung. | Gastgeber und Gast brauchen 0.34.196 - mit 0.34.195 beim Gast schlagen Heli-Schuesse auf Luftziele scheinbar am Boden ein |
 | 0.34.197 | Keine neue Meldung. Gefecht beim Gastgeber (ÜBERFALL): die Kolonne faehrt an einem einzelnen Feind vorn, der seit ein paar Sekunden nicht trifft, nach 6 s HALT vorbei (KONTAKT, `Kolonne._vorbei_ziehen`); der Funkspruch in `uf` kann "VORBEI, ..." enthalten. | Gastgeber und Gast sollen 0.34.197 haben (die Versionspruefung verlangt dieselbe Version); der Gast rechnet von der Kolonne nichts selbst |
+| 0.34.235 | Wirkungen: `p` (Kleinkram: Wolke, Huelse, Anschlag, Spritzer, Schneespur, Aufprallstaub), `u` (Aufschrift ueber der Welt), `q` (Kameraschlag). `NETZKLAENGE` ist jetzt **jeder** Klang aus `K.KLANG_NAMEN` ausser `K.EIGENE_KLAENGE`. Spielereintrag: `hi` (Hinweis fuer genau diesen Spieler), `ku` (Uhren), `fw` (gewaehlte Faehigkeit), `sc` (Schild), `bl` (leuchtet auf). Fahrzeug: Feld 28 `netz_mehr` (Ruck, Takte, Magazine, Uhren, `lm` Hoechstleben, `bl`), Lebensanteil auf drei Stellen, Magazine in Feld 20 mit Basis 1000. `gegner` Feld 9, `geraete` Felder 8 (Schatten) und 9 (leuchtet auf), Granaten Felder 8 und 9 (Schatten, klebt auf einem Wagen). Etwa 4 % mehr Verkehr. | Gastgeber und Gast brauchen dieselbe Version (wie immer). Fehlt beim Gast ein Effekt: `tests/test_gastspiegel.py --nur ...`; kommt er doppelt, fehlt `@beidseitig` (`gastwirkung.py`). |
 | 0.34.234 | Keine neue Meldung. In `NETZKLAENGE` ersetzen `atom_flug` (das Flugzeug vor dem Abwurf) und `atom_fall` (neu) die Klaenge `atom_bomber`, `atom_ab` und `atom_schirm`. Die fallende Bombe zeichnet jeder aus dem Alter in `hl` (`atombombe.py`). |
 | 0.34.232 | AUTOBALL (7.6d): neue Spielart `autoball` (MODI: ball, teams) mit Regel `tore` und eigener Karte `karten/arena.txt` (beide brauchen die Datei; Kopf: `ball`, `anstoss_0`, `anstoss_1`, `tor_0`, `tor_1`). Weltmeldung neu `ball` = `[x, y, ebene, vx, vy]` und `ab` = `[Anstoss-Rest, Jubel-Rest, Verlaengerung 0/1, Torteam, Schuetze, {Nummer: Tore}]`, beide nur, wenn ein Ball da ist. `fahrzeuge` je Wagen Feld 26 Boostvorrat (0 bis 100) und Feld 27 Boost brennt (0/1). Der Gast schickt nichts Neues: der Boost ist `feuert`. Klaenge `autoball_stoss`, `autoball_tor`, `autoball_boost`, `autoball_pfiff`. | Die Versionspruefung weist 0.34.230 ab |
 | 0.34.231 | Keine neue Meldung, aber vier neue Namen in `NETZKLAENGE`: `atom_bomber`, `atom_ab`, `atom_schirm`, `atom_fall` (der Bomber des Atomschlags, nur der Gastgeber spielt sie aus). Bomber und Bombe zeichnet jeder aus dem Alter in `hl`; beim Gast laeuft es seit der letzten Meldung weiter (`Atomschlag.empfangen`, `schlaege._alter`). Beim Gastgeber trifft der Atomschlag jetzt auch Fliegende (sie stuerzen ab, der Gast sieht es ueber Hoehe und `kaputt` wie beim Abschuss) und zerstoert jedes Fahrzeug im Kreis. |
@@ -2537,6 +2543,12 @@ gefaelschte Pakete werden abgelehnt, mit Kosmetik klingt und zeigt die
 Blendgranate den Werfer - beim Gastgeber wie beim Gast, im Bild
 nachgewiesen -, ohne Kosmetik und ohne Werferkosmetik knallt sie wie immer;
 aendern, entfernen und gehen kommen bei allen an.
+
+**In `tests/test_gastspiegel.py`** (seit 0.34.235): Gastgeber und Gast
+nebeneinander, alles aus den Tabellen des Spiels, verglichen in Stand, Bild,
+Texten, Klaengen, Effekten und Kamera. Nicht geprueft: ob etwas gut aussieht
+oder sich gut anfuehlt, Ruckeln bei schlechter Leitung (dafuer `gastprobe.py`)
+und mehr als ein Gast zugleich.
 
 **In `tests/kontoseite_browser.py`** (Chromium ueber Playwright, mit
 vorgetaeuschtem Server): die Grenze der Seite ist Probe fuer Probe die des
