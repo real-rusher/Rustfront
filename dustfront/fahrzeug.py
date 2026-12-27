@@ -3116,7 +3116,7 @@ class Tragschrauber(Buggy):
 
     def schritt(self, dt: float) -> None:
         if self.kaputt and self.hoehe > 1.0 and self.welt is not None:
-            self._absturz_qualm(dt)                     # beim Gastgeber und beim Gast
+            self._absturz_qualm(dt)                     # beim Gast: staub_gast
         if self.stuerzt and not self.nur_bild and self.welt is not None:
             Wesen.schritt(self, dt)
             self._stuerzen(dt)
@@ -3349,6 +3349,13 @@ class Tragschrauber(Buggy):
         self.kaputt = False                      # Buggy._zerstoeren setzt es wieder
         Buggy._zerstoeren(self, von)
         self.welt.explosion(pygame.Vector2(self.pos), self.ebene, 1.2, "einschlag", von)
+
+    def staub_gast(self, dt: float) -> None:
+        """Beim Gast (seit 0.34.235): der Qualm des fallenden Wracks. Er haengt
+        in schritt(), und den ruft beim Gast niemand - dort fiel es ohne Rauch."""
+        super().staub_gast(dt)
+        if self.kaputt and self.hoehe > 1.0 and self.welt is not None:
+            self._absturz_qualm(dt)
 
     def _absturz_qualm(self, dt: float) -> None:
         """Das fallende Wrack brennt und zieht schwarzen Rauch hinter sich her."""

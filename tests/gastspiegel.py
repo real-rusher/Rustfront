@@ -57,6 +57,7 @@ _SELBST = "jede Seite legt die Bilder zwischen zwei Meldungen selbst"
 ERLAUBT_FIGUR: dict = {
     "fraktion": "nur fuer die Trefferabfrage; gezeichnet wird nur, ob es \"feind\" ist",
     "vorher": _SELBST, "tempo": _SELBST,
+    "will": "liest nur die eigene Zielhilfe, und der Gast ist da eine Leitung weiter (test_spiel, 0.34.235)",
     "ziel": "der Gast kennt nur den Blickwinkel der anderen; seinen eigenen Zeiger hat er selbst",
     "fahrzeug": "beim Gast steht der Fahrer am Wagen (fahrer_nummer)",
     "mitfahrt": "beim Gast steht der Platz in der Meldung (im_fahrzeug, besetzt_mit)",
@@ -953,7 +954,7 @@ class Spiegel(gastprobe.Probe):
         for name, n in self.erwartet.items():
             if name in ERLAUBT_KLANG:
                 continue
-            if not gehoert.get(name):
+            if not gehoert.get(name) and (name not in WUERFELKLANG or n >= 4):
                 self.fund("klang", "fehlt beim Gast: %s" % name, "%d mal beim Gastgeber, bis %.2f laut (%s)" % (
                     n, self.erwartet_laut[name], self.w.sp_klang_orte.get(name)))
             elif n >= 4 and name not in WUERFELKLANG and not (

@@ -34041,6 +34041,13 @@ _k235.schaden(5.0)
 _p235.laufen(0.3, lambda _: _blitz235.append(_p235.g.ich.blitz))
 pruef("Wer getroffen wird, leuchtet auch beim Gast auf - und hoert wieder auf",
       max(_blitz235) > 0 and _p235.g.ich.blitz <= 0)
+_p235.gast.taste("rechts", True)
+_p235.laufen(0.3)
+_will235 = pygame.Vector2(_p235.g.ich.will)
+_p235.gast.taste("rechts", False)
+_p235.laufen(0.3)
+pruef("Der Streukegel des Gasts weiss, dass er laeuft, und dass er wieder steht",
+      _will235.x > 0.9 and _p235.g.ich.will.length() == 0, "%s" % _will235)
 _k235.feuert = True
 _k235.will = pygame.Vector2(1, 0)
 _p235.w._wieder_einsteigen(_k235)

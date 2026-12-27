@@ -245,6 +245,15 @@ class GastTeil:
         if will.length_squared() > 1.0:
             will.normalize_ip()
         self._ein_will = will
+        k = self.ich
+        if k is not None:
+            # Fuer die eigene Zielhilfe (Spieler.streuung_jetzt: wer laeuft,
+            # streut mehr). Bis 0.34.234 stand es beim Gast immer auf null, der
+            # Kegel war beim Anlaufen zu schmal. Null, wo es auch
+            # Gefecht._anwenden auf null setzt.
+            ruht = (k.am_boden or k.gehalten or getattr(k, "im_fahrzeug", False)
+                    or getattr(k, "hilft", None) is not None)
+            k.will = pygame.Vector2() if ruht else pygame.Vector2(will)
         self._ein_seit = 0.0
         self._ein_rl = bool(meldung.get("rl"))
         self._ein_hb = bool(meldung.get("hb"))

@@ -625,7 +625,9 @@ class Anzeige:
     def _panzerung(self, ziel, ich, mitte, radius) -> None:
         """Die Panzerung als Bogen um die Karte - in Platten wie vorher
         (K.HUD segmente), rot, wenn es eng wird."""
-        anteil = max(0.0, ich.leben / ich.max_leben)
+        # Auf Zehntel wie in der Meldung (seit 0.34.235): genau an der Grenze war
+        # der Bogen sonst beim Gastgeber tuerkis und beim Gast rot.
+        anteil = max(0.0, round(ich.leben, 1) / ich.max_leben)
         farbe = K.C_TEAL if anteil > 0.35 else K.C_RED
         teile = K.HUD["segmente"]
         self._bogen(ziel, mitte, radius + K.HUD["bogen_abstand"], teile,

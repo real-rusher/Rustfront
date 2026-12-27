@@ -106,6 +106,9 @@ kommt aus den Tabellen des Spiels: Neues ist von selbst dabei.
   nachweislich nicht sieht oder anders bekommt - immer mit Begruendung.
 * Einen Fall allein: `--nur rolle:wagen:werfer --bilder ordner` (links das
   Bild des Gastgebers aus den Augen des Gasts, rechts das des Gasts).
+* Ein einzelner Bildfund, der mit einer anderen `--saat` verschwindet, ist
+  meist Rundung an einer Grenze (Orte kommen auf Zehntel an). Trotzdem das
+  Bild ansehen: so fiel auch der falsche Balken der Panzerung auf.
 * Neue Effekte und Klaenge gehen von selbst an die Gaeste, wenn sie ueber
   `wolke`, `huelse_werfen`, `Welt.klang`, `Welt.aufschrift` ... laufen. Was
   beide Seiten selbst rechnen, bekommt `@beidseitig` (`gastwirkung.py`).
