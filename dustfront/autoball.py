@@ -1,8 +1,8 @@
 """
-DUSTFRONT - Autoball (seit 0.34.231)
+DUSTFRONT - Autoball (seit 0.34.232)
 ====================================
 
-Gebaut fuer 0.34.17 auf dem Zweig rocket-liga, mit 0.34.231 uebernommen.
+Gebaut fuer 0.34.17 auf dem Zweig rocket-liga, mit 0.34.232 uebernommen.
 Rocket League von oben. Gemeldet: "man soll mit den Autos quasi Rocket
 League in 2D spielen koennen ... auch wenn zwei Autos an den extrem grossen
 Ball von zwei verschiedenen Seiten ranfahren, soll er nicht irgendwie

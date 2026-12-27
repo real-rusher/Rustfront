@@ -1245,7 +1245,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         self._ziel_zuletzt = None    # wohin gezielt wurde, bevor das Menue aufging
         self._zeit = 0.0             # laeuft mit, treibt den Puls des Kreises
 
-        # AUTOBALL (seit 0.34.231, autoball.py): Ball, Tore, Anstoss.
+        # AUTOBALL (seit 0.34.232, autoball.py): Ball, Tore, Anstoss.
         self._ab_anlegen()
 
         # Der Kreis liegt in der Mitte der Karte. Eine feste Stelle, die
@@ -1451,7 +1451,10 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                    "buggy_motor", "krad_motor", "lkw_motor", "rotor",
                    # Napalm-Angriff (seit 0.34.101): das Flugzeug und die Einschlaege.
                    "jet", "napalm",
-                   # AUTOBALL (seit 0.34.231, autoball.py)
+                   # Der Bomber des Atomschlags (seit 0.34.231): nur der Gastgeber
+                   # rechnet, wann er wo ist und wann die Bombe faellt.
+                   "atom_bomber", "atom_ab", "atom_schirm", "atom_fall",
+                   # AUTOBALL (seit 0.34.232, autoball.py)
                    "autoball_stoss", "autoball_tor", "autoball_boost", "autoball_pfiff")
 
     def _klang(self, name: str, lautstaerke: float = 1.0, pos=None,
@@ -4328,7 +4331,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             # dasselbe (seit 0.34.154).
             b.gas, b.lenk = b.fahr_eingabe(will, bool(ein.get("rl")))
         b.handbremse = bool(ein.get("hb"))
-        # AUTOBALL (seit 0.34.231): die Feuertaste ist der Boost. Beim
+        # AUTOBALL (seit 0.34.232): die Feuertaste ist der Boost. Beim
         # Anstoss und nach dem Ende steht alles.
         b.boost = b.mit_boost and bool(ein.get("feuert"))
         if self.mit_ball and (self.ab_anstoss > 0.0 or self.vorbei):
@@ -7002,7 +7005,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                   round(getattr(b, "sturz_kippen", 0.0), 1),
                   # Seit 0.34.154: Hitze des MGs (0..1) und wie lange es noch schweigt.
                   round(getattr(b, "mg_hitze", 0.0), 2), round(getattr(b, "mg_heiss", 0.0), 1),
-                  # Seit 0.34.231 (AUTOBALL): Boostvorrat und ob er brennt.
+                  # Seit 0.34.232 (AUTOBALL): Boostvorrat und ob er brennt.
                   int(b.boost_vorrat), 1 if b.boostet else 0]
                  for b in self.fahrzeuge]
         # Nagelfelder (seit 0.34.65): wo die Naegel liegen, folgt aus der

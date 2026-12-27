@@ -918,7 +918,7 @@ KLANG_NAMEN = (
     "trefferzeichen_toedlich",   # eigener Treffer, der erledigt
     "buggy_tuer",           # in den Buggy und wieder heraus (seit 0.34.9)
     "buggy_aufprall",       # der Buggy rumst gegen etwas
-    "autoball_stoss",       # ein Wagen trifft den Ball (seit 0.34.231)
+    "autoball_stoss",       # ein Wagen trifft den Ball (seit 0.34.232)
     "autoball_tor",         # Tor! Horn und Jubel
     "autoball_boost",       # der Raketenschub zuendet
     "autoball_pfiff",       # Anstoss
@@ -933,6 +933,10 @@ KLANG_NAMEN = (
     "absturz",              # ein Fahrzeug schlaegt nach dem Sturz auf
     "werfer_explosion",     # der Werfer geht hoch (seit 0.34.120)
     "atomschlag",           # der Atomschlag (seit 0.34.228)
+    "atom_bomber",          # ein Stueck Triebwerk seines Bombers (seit 0.34.231)
+    "atom_ab",              # die Bombe klinkt aus
+    "atom_schirm",          # ihr Bremsschirm reisst auf
+    "atom_fall",            # sie kommt am Schirm herunter
     "werfer_start",         # eine Rakete des Werfers startet (seit 0.34.143)
     "werfer_anflug",        # sie heult herunter, kurz vor dem Einschlag
     "einschlag",            # Rakete oder Bombe schlaegt ein
@@ -1377,7 +1381,7 @@ MODI = {
                       koop=True, karten="ueberfall", eigenes_ende=True,
                       hinweis="Koop: Überfallt die Kolonne. Zerstört die markierten Fahrzeuge, bevor sie "
                               "das Depot erreichen. Wieder einsteigen nur an Stationen, und nicht beliebig oft."),
-    # AUTOBALL (seit 0.34.231, autoball.py): jeder im eigenen Buggy, ein
+    # AUTOBALL (seit 0.34.232, autoball.py): jeder im eigenen Buggy, ein
     # grosser Ball, zwei Tore - Rocket League von oben. "ball" ist der
     # Schalter, an dem das Gefecht es erkennt. Uhr, Tore und Verlaengerung
     # fuehrt die Spielart selbst; die Uhr stellt man trotzdem ein (SPIELZEIT).
@@ -1431,7 +1435,7 @@ MARKE = dict(
 )
 
 KARTEN_ARTEN = (
-    ("autoball", ("tor_", "anstoss_")),        # zwei Tore und Anstossplaetze (seit 0.34.231)
+    ("autoball", ("tor_", "anstoss_")),        # zwei Tore und Anstossplaetze (seit 0.34.232)
     ("ueberfall", ("strasse", "depot")),       # Route der Kolonne und ihr Depot
     ("stellung", ("zone", "landezone")),       # Lager zum Halten, Landezonen der Wellen
     ("front", ("basis", "punkt")),             # Lager beider Seiten und Punkte dazwischen
@@ -4971,7 +4975,7 @@ SEELE = dict(
     ),
 )
 
-# AUTOBALL (seit 0.34.231, dustfront/autoball.py): Rocket League von oben.
+# AUTOBALL (seit 0.34.232, dustfront/autoball.py): Rocket League von oben.
 # Jeder sitzt in seinem eigenen Buggy, zwei Mannschaften, ein grosser Ball,
 # zwei Tore. Gespielt wird auf der eigenen Karte ARENA.
 #
@@ -8019,6 +8023,33 @@ ATOMSCHLAG = dict(vorlauf=12.0, radius=700.0, rand=1000.0, schaden=2500.0, fahrz
                   blitz=1.1, nach=2.0,
                   zaehlen_ab=9, gesperrt=("ueberfall",))
 
+# Der Bomber, der die Atombombe bringt (seit 0.34.231, atombomber.py;
+# gewuenscht: "wo man wirklich so eine richtig fette Atombombe fallen sieht").
+#   hoehe: so hoch (Bildpixel ueber seinem Schatten) fliegt er, von dort faellt
+#   die Bombe; tempo: px/s ueber Grund. Er wirft `fall` s vor der Explosion ab.
+#   frei: so lange faellt sie, bevor der Schirm aufgeht (`schirm_auf` s, bis er
+#   voll ist); zieht: Zeitmass, in dem sie den Schwung des Bombers verliert
+#   (so weit vor dem Ziel wirft er ab: tempo * zieht). schwere: px/s^2 im
+#   freien Fall. pendel: Ausschlag (px) und Zeit (s) einer Schwingung unter dem
+#   Schirm. zu_sehen: bis so weit vor und hinter dem Ziel gibt es ihn (Bild und
+#   Klang). brumm_takt / brumm_laut: alle so viele s ein Stueck Triebwerk an
+#   seinem Ort, so laut. spur: so lang (px) werden die Kondensstreifen.
+ATOMBOMBER = dict(hoehe=165.0, tempo=330.0, fall=5.0, frei=0.75, schirm_auf=0.45, zieht=0.8,
+                  schwere=95.0, pendel=(3.5, 1.7), zu_sehen=1900.0,
+                  brumm_takt=0.45, brumm_laut=1.0, spur=900.0)
+
+# Die Warnung am Boden (seit 0.34.231, schlaege.py; gemeldet: "dieses Rote ...
+# zu simpel, zu low quality"). Statt einer roten Flaeche: ein Muster aus
+# Warnzeichen, durch das Wellen nach innen laufen, ein Lichtstrahl, der wie ein
+# Radar umlaeuft, und am Rand Warnstreifen. Wer drin steht, sieht dazu den Rand
+# des Bildes gluehen (so weiss man es, auch ohne die Kante zu sehen).
+#   zeichen_abstand: so weit (px) stehen die Warnzeichen auseinander.
+#   welle: Wellenlaenge (px) und Wellen je s zu Beginn und zum Schluss.
+#   strahl: Umlaeufe je s zu Beginn und zum Schluss, Breite (Bogenmass).
+#   rand_glut: Deckkraft des Bildrands innen (0..255), kleinste und groesste.
+ATOMWARNUNG = dict(zeichen_abstand=78.0, welle=(260.0, 0.35, 1.6), strahl=(0.18, 0.6, 0.85),
+                   band=14, rand_glut=(70, 150))
+
 # Der Atompilz (seit 0.34.228, atompilz.py; gewuenscht: "ein richtig fetter,
 # dreidimensionaler Atompilz aus extrem vielen Partikeln").
 #   je_radius: fuer diesen Wirkkreis gelten die Masse darunter (Weltpixel).
@@ -8038,6 +8069,8 @@ ATOMPILZ = dict(je_radius=700.0, hoehe=318.0, ring=122.0, dick=92.0, stiel=56.0,
                 fuss_steht=4.0, fuss_legt=5.5, wind=(1.2, 2.6),
                 ballen=dict(kappe=520, kuppel=250, stiel=360, fuss=520), koerner=900, asche=420, nester=170,
                 grollt=4.5, schauen=8.0, zoom=2.0, zoom_weite=1500.0,
+                # So lange gluehen die Risse im Kratergrund nach (s, seit 0.34.231).
+                risse=15.0,
                 # So weit (px) rueckt das Bild dabei zum Pilz hin, in der Hoehe zu seiner Kappe:
                 # genau so viel, dass man noch alles sieht, was man ohne Zoom auch saehe.
                 rueckt=(300.0, 180.0), rueckt_tempo=3.0)

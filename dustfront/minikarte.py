@@ -233,7 +233,7 @@ class Minikarte:
                 if getattr(b, "markiert_rest", 0.0) > 0.0 or (ich is not None and seite == ich.team):
                     self.werfer_zeichen(ziel, punkt(b.pos), m)
 
-        # AUTOBALL (seit 0.34.231): der Ball, gross und hell, obenauf.
+        # AUTOBALL (seit 0.34.232): der Ball, gross und hell, obenauf.
         ball = getattr(g, "ball", None)
         if ball is not None and int(ball.ebene) == nr:
             stelle = punkt(ball.pos)

@@ -1,4 +1,4 @@
-# ARENA - das Spielfeld fuer AUTOBALL (seit 0.34.231, dustfront/autoball.py).
+# ARENA - das Spielfeld fuer AUTOBALL (seit 0.34.232, dustfront/autoball.py).
 #
 # Ein Platz, 45 x 29 Kacheln, links und rechts je ein Tor: 7 Kacheln
 # breit, 5 tief - der Ball (88 Pixel) muss ganz hinein, also braucht es

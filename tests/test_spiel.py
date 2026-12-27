@@ -33432,362 +33432,534 @@ else:
     print("  (kein Mischer - Musikspieler nicht geprueft)")
 shutil.rmtree(str(_tmp230), ignore_errors=True)
 
-# ── 0.34.231: Autoball - Rocket League von oben ──────────────────────
+# ── 0.34.231: Der Atomschlag kommt mit einem Bomber, neuer Krater, Helis stuerzen ab ──
+print("\n-- 0.34.231: Bomber und Bombe am Schirm, Warnfeld, Krater, Helis stuerzen ab (Testmodus)")
+# Gewuenscht: "einen komplett neuen Ueberflug, wo man wirklich so eine richtig
+# fette Atombombe fallen sieht", "Dieser Fleck, der noch bleibt, soll besser
+# aussehen", "Die soll Helis auch zerstoeren", "dieses Rote ... zu simpel".
+from dustfront import atombomber as _AB231, schlaege as _SL231, atompilz as _AP231, audio as _AU231
+from dustfront.mehrspieler import Gefecht as _G231
+_tm231 = _TM87.Testmodus(app, karte="staubtal_offen")
+_ziel231 = pygame.Vector2(_tm231.ich.pos)
+_a231 = _SL231.Atomschlag(_ziel231, 0)
+_b231 = _SL231.Atomschlag(_ziel231, 1)
+pruef("Der Bomber kommt von der Seite des Rufers (BLAU von rechts, ORANGE von links)",
+      _AB231.richtung(_a231) == 1.0 and _AB231.richtung(_b231) == -1.0)
+_ab231 = _AB231.abwurf()
+_fall231 = [_AB231.bombe(_a231, _ab231 + t_) for t_ in [i_ * 0.05 for i_ in range(int(K.ATOMBOMBER["fall"] / 0.05))]]
+_bom231 = _AB231.bomber(_a231, _ab231)
+pruef("... er klinkt die Bombe dort aus, wo er gerade ist, in seiner Hoehe",
+      _bom231 is not None and abs(_fall231[0][0] - _bom231[0]) < 1.0 and abs(_fall231[0][2] - _bom231[2]) < 1.0,
+      "%s %s" % (_bom231, _fall231[0][:3]))
+_ende231 = _AB231.bombe(_a231, K.ATOMSCHLAG["vorlauf"] - 0.001)
+pruef("... und sie kommt genau auf dem Ziel unten an, wenn es zuendet",
+      abs(_ende231[0] - _ziel231.x) < 2.0 and _ende231[2] < 2.0 and _AB231.bombe(_a231, K.ATOMSCHLAG["vorlauf"]) is None,
+      "%.1f %.1f" % (_ende231[0] - _ziel231.x, _ende231[2]))
+pruef("... sie faellt immer nur nach unten, erst ohne, dann am vollen Schirm",
+      all(b_[2] <= a_[2] + 1e-6 for a_, b_ in zip(_fall231, _fall231[1:]))
+      and _AB231.bombe(_a231, _ab231 + K.ATOMBOMBER["frei"] * 0.5)[3] == 0.0
+      and _AB231.bombe(_a231, _ab231 + K.ATOMBOMBER["frei"] + K.ATOMBOMBER["schirm_auf"] + 0.1)[3] == 1.0)
+pruef("... vor dem Ziel ist der Bomber noch nicht da, nach `zu_sehen` wieder weg",
+      _AB231.bomber(_a231, 0.0) is None and _AB231.bomber(_a231, _ab231 + 30.0) is None)
+_bb231 = _AB231.bombe_bild()
+_farben231 = len(set(tuple(_bb231.get_at((x_, y_))) for x_ in range(_bb231.get_width())
+                     for y_ in range(_bb231.get_height()) if _bb231.get_at((x_, y_))[3] > 0))
+pruef("Die Bombe ist gross und Punkt fuer Punkt schattiert (viele Toene), mit Schirm und Bomber",
+      _bb231.get_height() >= 56 and _farben231 >= 20 and _AB231.schirm_bild(64, 26).get_width() >= 60
+      and _AB231.bomber_bild(True).get_width() >= 100, "%d Toene" % _farben231)
+
+
+def _bild231(alter_):
+    b_ = pygame.Surface((640, 360))
+    b_.fill((60, 50, 40))
+    ecke_ = pygame.Vector2(_ziel231.x - 320, _ziel231.y - 180)
+    _AB231.zeichnen(b_, _a231, alter_, ecke_, 1.0)
+    return b_
+
+
+_leer231 = pygame.transform.average_color(_bild231(0.5))
+pruef("... vor dem Anflug ist nichts zu sehen, beim Abwurf Bomber und Bombe, am Schirm die Bombe ueber dem Ziel",
+      _leer231[:3] == (60, 50, 40)
+      and pygame.transform.average_color(_bild231(_ab231 + 0.2))[:3] != (60, 50, 40)
+      and pygame.transform.average_color(_bild231(_ab231 + 3.5), pygame.Rect(270, 60, 100, 120))[:3] != (60, 50, 40),
+      str(_leer231))
+# Die Klaenge: Triebwerk Stueck fuer Stueck, Ausklinken, Schirm, Fall.
+_gehoert231 = []
+_echt_klang231 = _tm231.welt.klang
+_tm231.welt.klang = lambda n_, *a_, **k_: _gehoert231.append(n_)
+_c231 = _SL231.Atomschlag(_ziel231, 0)
+_tm231.atomschlaege = [_c231]
+_echt_zuenden231 = _SL231.zuenden
+_SL231.zuenden = lambda g_, a_: None
+try:
+    for _ in range(int((K.ATOMSCHLAG["vorlauf"] - 0.2) / 0.05)):
+        _SL231.schritt(_tm231, 0.05)
+finally:
+    _SL231.zuenden = _echt_zuenden231
+    _tm231.welt.klang = _echt_klang231
+    _tm231.atomschlaege = []
+pruef("Man hoert den Bomber kommen (viele Stuecke), das Ausklinken, den Schirm und den Fall - je einmal",
+      _gehoert231.count("atom_bomber") >= 8 and all(_gehoert231.count(n_) == 1 for n_ in ("atom_ab", "atom_schirm", "atom_fall")),
+      str({n_: _gehoert231.count(n_) for n_ in set(_gehoert231)}))
+pruef("... die vier Klaenge gibt es, sie werden vorgebaut und gehen an die Gaeste",
+      all(n_ in _AU231._PLATZHALTER and n_ in K.KLANG_NAMEN and n_ in _G231.NETZKLAENGE
+          for n_ in ("atom_bomber", "atom_ab", "atom_schirm", "atom_fall")))
+# Beim Gast laeuft die Zeit zwischen zwei Meldungen weiter (sonst ruckelt der Bomber).
+_d231 = _SL231.Atomschlag(_ziel231, 0)
+_d231.alter = 5.0
+_d231.empfangen = _tm231._zeit_jetzt() - 0.25 if hasattr(_tm231, "_zeit_jetzt") else None
+pruef("... beim Gast laeuft das Alter seit der letzten Meldung weiter",
+      _d231.empfangen is not None and 5.2 < _SL231._alter(_tm231, _d231) < 5.3, str(_SL231._alter(_tm231, _d231)))
+
+# Das Warnfeld: keine einfarbige rote Flaeche mehr - Raster, Zeichen, Streifen.
+_wf231 = _SL231._warnfeld(int(K.ATOMSCHLAG["radius"]))
+_c0231 = _wf231.get_width() // 2
+_toene231 = set()
+for _x231 in range(0, _wf231.get_width(), 3):
+    _p231 = tuple(_wf231.get_at((_x231, _c0231)))
+    if _p231[3] > 0:
+        _toene231.add(_p231)
+_mitte231 = _wf231.get_at((_c0231, _c0231))
+_aussen231 = _wf231.get_at((_c0231 + int(K.ATOMSCHLAG["radius"]) - 60, _c0231))
+pruef("Das Warnfeld ist nicht einfarbig: innen kaum getoent, nach aussen dichter und roeter, mit Raster und Streifen",
+      len(_toene231) >= 12 and _mitte231[3] < 50 and _aussen231[3] > _mitte231[3] and _aussen231[0] >= _aussen231[2] + 60
+      and _wf231.get_at((2, 2))[3] == 0, "%d Toene, Mitte %s, aussen %s" % (len(_toene231), _mitte231, _aussen231))
+_w231 = _SL231.Atomschlag(_ziel231, 1)
+_w231.alter = 6.0
+_tm231.atomschlaege = [_w231]
+
+
+def _rand231():
+    b_ = pygame.Surface((320, 180))
+    _SL231.drin_zeichnen(_tm231, b_)
+    return b_.get_at((1, 90))[0], b_.get_at((160, 90))[0]
+
+
+_echt_pos231 = pygame.Vector2(_tm231.ich.pos)
+_drin231 = _rand231()
+_tm231.ich.pos.update(_ziel231 + pygame.Vector2(K.ATOMSCHLAG["radius"] + 50, 0))
+_draussen231 = _rand231()
+_tm231.ich.pos.update(_echt_pos231)
+pruef("Wer im Kreis steht, sieht den Bildrand gluehen (die Mitte bleibt frei); wer draussen steht, nicht",
+      _drin231[0] > 40 and _drin231[1] == 0 and _draussen231 == (0, 0), "%s %s" % (_drin231, _draussen231))
+_fehler231 = []
+try:
+    for _t231 in (1.0, 6.0, _ab231 + 0.3, _ab231 + 2.0, 11.9):
+        _w231.alter = _t231
+        _tm231.zeichnen(app.flaeche, 1.0)
+except Exception as e_:                                 # noqa: BLE001
+    _fehler231.append(repr(e_))
+_tm231.atomschlaege = []
+pruef("... das ganze Bild zeichnet sich in jeder Phase ohne Fehler", not _fehler231, str(_fehler231))
+
+# Der Krater: in Stuecken gebaut, mit Hoehe (Licht von oben links), Glas am Grund.
+_AP231._BODEN.clear()
+_AP231._BODEN_BAU.clear()
+_r231 = int(K.ATOMSCHLAG["radius"])
+_stuecke231 = 0
+while not _AP231._boden_weiter(_r231, 0.002):
+    _stuecke231 += 1
+_kb231 = _AP231._BODEN[_r231]
+_km231 = _kb231.get_width() // 2
+_kr231 = int(max(40, _r231 // 2) * 0.24 * 2)          # Kraterradius in Bodenpixeln
+
+
+def _hell231(dx_, dy_):
+    s_ = [_kb231.get_at((_km231 + dx_ + i_, _km231 + dy_ + j_)) for i_ in range(-6, 7, 2) for j_ in range(-6, 7, 2)]
+    return sum(p_[0] + p_[1] + p_[2] for p_ in s_) / len(s_)
+
+
+_wall_licht231 = _hell231(-int(_kr231 * 0.78), -int(_kr231 * 0.78))     # Aussenhang oben links
+_wall_schatten231 = _hell231(int(_kr231 * 0.78), int(_kr231 * 0.78))    # Aussenhang unten rechts
+_innen_schatten231 = _hell231(-int(_kr231 * 0.5), -int(_kr231 * 0.5))   # Innenhang oben links
+_innen_licht231 = _hell231(int(_kr231 * 0.5), int(_kr231 * 0.5))        # Innenhang unten rechts
+_g231 = _kb231.get_at((_km231, _km231))
+pruef("Der Krater entsteht in vielen kleinen Stuecken (kein Stocken beim Zuenden)", _stuecke231 >= 20, str(_stuecke231))
+pruef("... er hat Hoehe: aussen am Wall ist die Lichtseite oben links, innen unten rechts",
+      _wall_licht231 > _wall_schatten231 + 30 and _innen_licht231 > _innen_schatten231 + 30,
+      "Wall %.0f/%.0f, innen %.0f/%.0f" % (_wall_licht231, _wall_schatten231, _innen_licht231, _innen_schatten231))
+pruef("... am Grund dunkles Glas (gruenlich), ganz aussen laeuft er durchsichtig aus",
+      _g231[3] == 255 and _g231[1] >= _g231[0] and sum(_g231[:3]) < 200 and _kb231.get_at((3, 3))[3] == 0
+      and _kb231.get_at((_km231, 4))[3] == 0, "%s" % (tuple(_g231),))
+pruef("... die Risse im Grund gluehen eine Weile nach und erkalten dann",
+      len(_AP231._risse(_r231)) >= 6 and K.ATOMPILZ["risse"] > 5.0)
+
+# Helis: wer im Kreis fliegt, stuerzt ab; ein Wagen mit Kameraden des Rufers bleibt auch nicht heil.
+_kh231 = _tm231.fahrzeug_setzen("kampfheli", _ziel231 + pygame.Vector2(160, -60), 0, {"winkel": 0})
+_kh231.luft = True
+_kh231.hoehe = 120.0
+_kh231.flugstufe = len(_tm231.welt.ebenen) - 1
+_tm231.schritt(K.FIXED_DT)
+_luft231 = _kh231.in_der_luft and not _kh231.trefferbar
+_weit231 = _tm231.fahrzeug_setzen("kampfheli", _ziel231 + pygame.Vector2(K.ATOMSCHLAG["rand"] + 200, 0), 0, {"winkel": 0})
+_weit231.luft = True
+_weit231.hoehe = 120.0
+_SL231.zuenden(_tm231, _SL231.Atomschlag(_ziel231, 1))
+pruef("Ein fliegender Heli im Kreis wird zerstoert und stuerzt ab (vorher war er fuer den Atomschlag nicht da)",
+      _luft231 and _kh231.kaputt and _kh231.stuerzt and _kh231.hoehe > 10.0,
+      "%s %s %s %.0f" % (_luft231, _kh231.kaputt, _kh231.stuerzt, _kh231.hoehe))
+pruef("... einer weit hinter dem Rand nicht", not _weit231.kaputt)
+for _ in range(int(3.0 / K.FIXED_DT)):
+    _tm231.schritt(K.FIXED_DT)
+pruef("... unten schlaegt das Wrack auf", _kh231.kaputt and not _kh231.stuerzt and _kh231.hoehe == 0.0)
+_tm231.verlassen()
+
+# ── 0.34.232: Autoball - Rocket League von oben ──────────────────────
 # Gemeldet: "auch wenn zwei Autos an den extrem grossen Ball von zwei
 # verschiedenen Seiten ranfahren, soll er nicht irgendwie durch die
 # durchgehen". Darum zuerst das Spielfeld allein, unter Last.
 print("\n-- Autoball")
-from dustfront import regeln as _R231
-from dustfront import world as _W231
-from dustfront.fahrzeug import Buggy as _Buggy231
-from dustfront.autoball import (Ball as _Ball231, Spielfeld as _Feld231,
-                                ball_an_wagen as _bw231, wand_beruehrung as _wand231,
-                                wagen_an_wagen as _ww231, wagen_kasten as _kasten231)
+from dustfront import regeln as _R232
+from dustfront import world as _W232
+from dustfront.fahrzeug import Buggy as _Buggy232
+from dustfront.autoball import (Ball as _Ball232, Spielfeld as _Feld232,
+                                ball_an_wagen as _bw232, wand_beruehrung as _wand232,
+                                wagen_an_wagen as _ww232, wagen_kasten as _kasten232)
 
-_d231 = _R231.vorgabe(modus="autoball")
-pruef("Autoball spielt auf seiner eigenen Karte ARENA", _d231["karte"] == "arena",
-      _d231["karte"])
+_d232 = _R232.vorgabe(modus="autoball")
+pruef("Autoball spielt auf seiner eigenen Karte ARENA", _d232["karte"] == "arena",
+      _d232["karte"])
 pruef("... und die ARENA steht sonst nur bei den offenen Spielarten zur Wahl (0.34.217)",
-      all(("arena" in _R231.NACH_NAME["karte"].werte(_R231.vorgabe(modus=m_))) == bool(K.MODI[m_].get("alle_karten"))
+      all(("arena" in _R232.NACH_NAME["karte"].werte(_R232.vorgabe(modus=m_))) == bool(K.MODI[m_].get("alle_karten"))
           for m_ in K.MODI if m_ != "autoball" and not K.MODI[m_].get("lobby")))
 pruef("Autoball: 5 Minuten, bis 5 Tore, keine Ausruestung im Menue",
-      _d231["ende_wert"] == K.AUTOBALL["dauer"] and _d231["tore"] == K.AUTOBALL["tore"]
-      and not any(f_.gruppe in ("AUSRÜSTUNG", "EINSTIEG") for f_ in _R231.sichtbar(_d231)),
-      str([f_.schluessel for f_ in _R231.sichtbar(_d231)]))
+      _d232["ende_wert"] == K.AUTOBALL["dauer"] and _d232["tore"] == K.AUTOBALL["tore"]
+      and not any(f_.gruppe in ("AUSRÜSTUNG", "EINSTIEG") for f_ in _R232.sichtbar(_d232)),
+      str([f_.schluessel for f_ in _R232.sichtbar(_d232)]))
 
-_welt231, _ = _W231.karte_lesen("arena")
+_welt232, _ = _W232.karte_lesen("arena")
 
 
-class _Fahrer231:
+class _Fahrer232:
     def __init__(self, n, t):
         self.nummer, self.team = n, t
 
 
-def _feld231(ball_xy, wagen_def):
-    _welt231.wesen, _welt231.neue = [], []
-    ball = _Ball231(pygame.Vector2(ball_xy), 0)
-    _welt231.dazu(ball)
+def _feld232(ball_xy, wagen_def):
+    _welt232.wesen, _welt232.neue = [], []
+    ball = _Ball232(pygame.Vector2(ball_xy), 0)
+    _welt232.dazu(ball)
     wagen = []
     for i_, (x_, y_, w_) in enumerate(wagen_def):
-        b_ = _Buggy231(pygame.Vector2(x_, y_), 0, w_)
+        b_ = _Buggy232(pygame.Vector2(x_, y_), 0, w_)
         b_.mit_boost = b_.wagen_stoesse = True
-        b_.fahrer = _Fahrer231(i_, i_ % 2)
-        _welt231.dazu(b_)
+        b_.fahrer = _Fahrer232(i_, i_ % 2)
+        _welt232.dazu(b_)
         wagen.append(b_)
-    _welt231.schritt(1e-6)
+    _welt232.schritt(1e-6)
     return ball, wagen
 
 
-def _im_wagen231(p, b):
+def _im_wagen232(p, b):
     hl_, hb_ = K.AUTOBALL["wagen_halb"]
-    m_, v_, q_ = _kasten231(b)
+    m_, v_, q_ = _kasten232(b)
     r_ = p - m_
     return abs(r_.dot(v_)) < hl_ and abs(r_.dot(q_)) < hb_
 
 
-def _lauf231(ball, wagen, sekunden, steuer):
+def _lauf232(ball, wagen, sekunden, steuer):
     """Faehrt `sekunden` lang; `steuer(i, wagen)` setzt die Eingaben.
     Gibt die schlimmsten Werte zurueck: Ueberlappung Ball-Wagen,
     Ball-Wand, Wagen-Wagen, wie oft die Ballmitte in einem Wagen lag und
     ob ein Wagen je in einer Wand stand."""
-    feld = _Feld231(_welt231)
+    feld = _Feld232(_welt232)
     schlimm = {"ball_wagen": 0.0, "ball_wand": 0.0, "wagen_wagen": 0.0,
                "mitte_drin": 0, "wagen_in_wand": False}
     for i_ in range(int(sekunden / K.FIXED_DT)):
         steuer(i_, wagen)
-        _welt231.schritt(K.FIXED_DT)
+        _welt232.schritt(K.FIXED_DT)
         feld.schritt(ball, wagen, K.FIXED_DT)
         for b_ in wagen:
-            k_ = _bw231(ball.pos, ball.radius, b_)
+            k_ = _bw232(ball.pos, ball.radius, b_)
             if k_:
                 schlimm["ball_wagen"] = max(schlimm["ball_wagen"], k_[1])
-            if _im_wagen231(ball.pos, b_):
+            if _im_wagen232(ball.pos, b_):
                 schlimm["mitte_drin"] += 1
             if not b_.passt(b_.pos):
                 schlimm["wagen_in_wand"] = True
-        k_ = _wand231(_welt231, ball.pos, ball.radius, 0)
+        k_ = _wand232(_welt232, ball.pos, ball.radius, 0)
         if k_:
             schlimm["ball_wand"] = max(schlimm["ball_wand"], k_[1])
         for a_ in range(len(wagen)):
             for c_ in range(a_ + 1, len(wagen)):
-                k_ = _ww231(wagen[a_], wagen[c_])
+                k_ = _ww232(wagen[a_], wagen[c_])
                 if k_:
                     schlimm["wagen_wagen"] = max(schlimm["wagen_wagen"], k_[1])
     return schlimm
 
 
-def _vollgas231(i_, wagen):
+def _vollgas232(i_, wagen):
     for b_ in wagen:
         b_.gas, b_.lenk, b_.boost, b_.boost_vorrat = 1.0, 0.0, True, 100.0
 
 
-def _dicht231(s, grenze=1.0):
+def _dicht232(s, grenze=1.0):
     return (s["ball_wagen"] < grenze and s["ball_wand"] < grenze
             and s["mitte_drin"] == 0 and not s["wagen_in_wand"])
 
 
 # Der gemeldete Fall: zwei Wagen frontal von beiden Seiten, Vollgas und Boost.
-_ball231, _wg231 = _feld231((912, 496), [(712, 496, 0.0), (1112, 496, 180.0)])
-_s231 = _lauf231(_ball231, _wg231, 6.0, _vollgas231)
+_ball232, _wg232 = _feld232((912, 496), [(712, 496, 0.0), (1112, 496, 180.0)])
+_s232 = _lauf232(_ball232, _wg232, 6.0, _vollgas232)
 pruef("Zwei Wagen von beiden Seiten mit Vollgas und Boost: der Ball geht nicht durch",
-      _dicht231(_s231) and _wg231[0].pos.x < _ball231.pos.x < _wg231[1].pos.x, str(_s231))
+      _dicht232(_s232) and _wg232[0].pos.x < _ball232.pos.x < _wg232[1].pos.x, str(_s232))
 # Dasselbe, aber der Ball haelt still - beide druecken ihn sechs Sekunden
 # lang zusammen (ein Ball, der nie ausweichen darf, ist der schwerste Fall).
 
 
-def _klemmen231(i_, wagen):
-    _vollgas231(i_, wagen)
-    _ball231.geschw.y = 0.0
-    _ball231.pos.y = 496.0
+def _klemmen232(i_, wagen):
+    _vollgas232(i_, wagen)
+    _ball232.geschw.y = 0.0
+    _ball232.pos.y = 496.0
 
 
-_ball231, _wg231 = _feld231((912, 496), [(712, 496, 0.0), (1112, 496, 180.0)])
-_s231 = _lauf231(_ball231, _wg231, 6.0, _klemmen231)
+_ball232, _wg232 = _feld232((912, 496), [(712, 496, 0.0), (1112, 496, 180.0)])
+_s232 = _lauf232(_ball232, _wg232, 6.0, _klemmen232)
 pruef("... auch eingeklemmt und dauernd gedrueckt: keine Ueberlappung, Ball bleibt zwischen ihnen",
-      _dicht231(_s231) and _wg231[0].pos.x < _ball231.pos.x < _wg231[1].pos.x,
-      "%s, Wagen bei %.0f und %.0f, Ball %.0f" % (_s231, _wg231[0].pos.x,
-                                               _wg231[1].pos.x, _ball231.pos.x))
-_ball231, _wg231 = _feld231((912, 32 + 46), [(912, 300, -90.0)])
-_s231 = _lauf231(_ball231, _wg231, 4.0, _vollgas231)
+      _dicht232(_s232) and _wg232[0].pos.x < _ball232.pos.x < _wg232[1].pos.x,
+      "%s, Wagen bei %.0f und %.0f, Ball %.0f" % (_s232, _wg232[0].pos.x,
+                                               _wg232[1].pos.x, _ball232.pos.x))
+_ball232, _wg232 = _feld232((912, 32 + 46), [(912, 300, -90.0)])
+_s232 = _lauf232(_ball232, _wg232, 4.0, _vollgas232)
 pruef("Ein Wagen drueckt den Ball gegen die Wand: weder Ball noch Wagen gehen hinein",
-      _dicht231(_s231), str(_s231))
-_ball231, _wg231 = _feld231((252, 92), [(402, 92, 180.0), (252, 242, -90.0)])
-_s231 = _lauf231(_ball231, _wg231, 4.0, _vollgas231)
-pruef("Zwei Wagen druecken ihn in die Ecke: nichts geht hindurch", _dicht231(_s231), str(_s231))
-_ball231, _wg231 = _feld231((912, 496), [(712, 496, 0.0), (1112, 496, 180.0),
+      _dicht232(_s232), str(_s232))
+_ball232, _wg232 = _feld232((252, 92), [(402, 92, 180.0), (252, 242, -90.0)])
+_s232 = _lauf232(_ball232, _wg232, 4.0, _vollgas232)
+pruef("Zwei Wagen druecken ihn in die Ecke: nichts geht hindurch", _dicht232(_s232), str(_s232))
+_ball232, _wg232 = _feld232((912, 496), [(712, 496, 0.0), (1112, 496, 180.0),
                                       (912, 296, 90.0), (912, 696, -90.0)])
-_s231 = _lauf231(_ball231, _wg231, 5.0, _vollgas231)
-pruef("Vier Wagen von allen Seiten: nichts geht hindurch", _dicht231(_s231), str(_s231))
+_s232 = _lauf232(_ball232, _wg232, 5.0, _vollgas232)
+pruef("Vier Wagen von allen Seiten: nichts geht hindurch", _dicht232(_s232), str(_s232))
 
 # Zufall: sechs Wagen, die wild fahren und immer wieder auf den Ball zu.
-_rnd231 = random.Random(79)
-_def231 = []
-while len(_def231) < 6:
-    _x231, _y231 = _rnd231.uniform(260, 1560), _rnd231.uniform(90, 900)
-    if (all(math.hypot(_x231 - a_, _y231 - b_) > 70 for a_, b_, _ in _def231)
-            and math.hypot(_x231 - 912, _y231 - 496) > 120):
-        _def231.append((_x231, _y231, _rnd231.uniform(-180, 180)))
-_ball231, _wg231 = _feld231((912, 496), _def231)
-_plan231 = []
+_rnd232 = random.Random(79)
+_def232 = []
+while len(_def232) < 6:
+    _x232, _y232 = _rnd232.uniform(260, 1560), _rnd232.uniform(90, 900)
+    if (all(math.hypot(_x232 - a_, _y232 - b_) > 70 for a_, b_, _ in _def232)
+            and math.hypot(_x232 - 912, _y232 - 496) > 120):
+        _def232.append((_x232, _y232, _rnd232.uniform(-180, 180)))
+_ball232, _wg232 = _feld232((912, 496), _def232)
+_plan232 = []
 
 
-def _wild231(i_, wagen):
+def _wild232(i_, wagen):
     if i_ % 40 == 0:
-        _plan231[:] = [(_rnd231.choice([1, 1, 1, 0, -1]), _rnd231.choice([-1, 0, 0, 1]),
-                       _rnd231.random() < 0.4, _rnd231.random() < 0.1) for _ in wagen]
-    for b_, (g_, l_, bo_, hb_) in zip(wagen, _plan231):
-        zum_ = _ball231.pos - b_.pos
+        _plan232[:] = [(_rnd232.choice([1, 1, 1, 0, -1]), _rnd232.choice([-1, 0, 0, 1]),
+                       _rnd232.random() < 0.4, _rnd232.random() < 0.1) for _ in wagen]
+    for b_, (g_, l_, bo_, hb_) in zip(wagen, _plan232):
+        zum_ = _ball232.pos - b_.pos
         d_ = (math.degrees(math.atan2(zum_.y, zum_.x)) - b_.winkel + 180) % 360 - 180
         b_.gas = g_
-        b_.lenk = l_ if _rnd231.random() < 0.3 else (1 if d_ > 10 else -1 if d_ < -10 else 0)
+        b_.lenk = l_ if _rnd232.random() < 0.3 else (1 if d_ > 10 else -1 if d_ < -10 else 0)
         b_.boost, b_.handbremse, b_.boost_vorrat = bo_, hb_, 100.0
 
 
-_s231 = _lauf231(_ball231, _wg231, 25.0, _wild231)
+_s232 = _lauf232(_ball232, _wg232, 25.0, _wild232)
 pruef("25 s mit sechs wild fahrenden Wagen: der Ball geht nie durch einen Wagen oder eine Wand",
-      _dicht231(_s231) and _s231["wagen_wagen"] < 2.0, str(_s231))
-_ball231, _wg231 = _feld231((600, 496), [(900, 496, 90.0)])
-_ball231.geschw.update(K.AUTOBALL["ball_hoechst"], 0)
-_s231 = _lauf231(_ball231, _wg231, 1.0, lambda i_, w_: None)
+      _dicht232(_s232) and _s232["wagen_wagen"] < 2.0, str(_s232))
+_ball232, _wg232 = _feld232((600, 496), [(900, 496, 90.0)])
+_ball232.geschw.update(K.AUTOBALL["ball_hoechst"], 0)
+_s232 = _lauf232(_ball232, _wg232, 1.0, lambda i_, w_: None)
 pruef("Mit Hoechsttempo gegen einen stehenden Wagen: er prallt ab, statt durchzugehen",
-      _dicht231(_s231) and _ball231.pos.x < _wg231[0].pos.x and _ball231.geschw.x <= 0,
-      "Ball %.0f, Wagen %.0f" % (_ball231.pos.x, _wg231[0].pos.x))
-_ball231, _wg231 = _feld231((500, 384), [])
-_ball231.geschw.from_polar((K.AUTOBALL["ball_hoechst"], 200))
-_s231 = _lauf231(_ball231, [], 1.5, lambda i_, w_: None)
-pruef("Mit Hoechsttempo an den Torpfosten: er springt ab", _s231["ball_wand"] < 1.0, str(_s231))
-_ball231, _wg231 = _feld231((912, 496), [(612, 496, 0.0)])
-_s231 = _lauf231(_ball231, _wg231, 2.0, _vollgas231)
+      _dicht232(_s232) and _ball232.pos.x < _wg232[0].pos.x and _ball232.geschw.x <= 0,
+      "Ball %.0f, Wagen %.0f" % (_ball232.pos.x, _wg232[0].pos.x))
+_ball232, _wg232 = _feld232((500, 384), [])
+_ball232.geschw.from_polar((K.AUTOBALL["ball_hoechst"], 200))
+_s232 = _lauf232(_ball232, [], 1.5, lambda i_, w_: None)
+pruef("Mit Hoechsttempo an den Torpfosten: er springt ab", _s232["ball_wand"] < 1.0, str(_s232))
+_ball232, _wg232 = _feld232((912, 496), [(612, 496, 0.0)])
+_s232 = _lauf232(_ball232, _wg232, 2.0, _vollgas232)
 pruef("Ein Stoss mit Vollgas schiesst den Ball schneller weg, als der Wagen faehrt",
-      _ball231.geschw.length() > 250 or _ball231.pos.x > 1300,
-      "Ball %.0f px/s bei x %.0f" % (_ball231.geschw.length(), _ball231.pos.x))
+      _ball232.geschw.length() > 250 or _ball232.pos.x > 1300,
+      "Ball %.0f px/s bei x %.0f" % (_ball232.geschw.length(), _ball232.pos.x))
 
 # Im Gefecht: Wagen fuer jeden, Anstoss, Tor, Eigentor, Ende, Verlaengerung.
 # Gastgeber und Gast laufen immer zusammen: liest der Gast nicht mit, laeuft
 # seine Leitung voll, und der Gastgeber wirft ihn hinaus.
-def _beide231(sekunden, w_, g_):
+def _beide232(sekunden, w_, g_):
     for _ in range(max(1, int(round(sekunden / K.NETZ["takt"])))):
         w_.schritt(K.NETZ["takt"])
         g_.schritt(K.NETZ["takt"])
 
 
-w231, g231 = gefechtspaar("autoball", regeln={"tore": 2})
+w232, g232 = gefechtspaar("autoball", regeln={"tore": 2})
 pruef("Autoball: jeder sitzt in seinem eigenen Wagen, auch der Gast",
-      len(w231.fahrzeuge) == 2 and all(k_.im_fahrzeug for k_ in w231.kaempfer.values())
-      and len({id(k_.fahrzeug) for k_ in w231.kaempfer.values()}) == 2)
+      len(w232.fahrzeuge) == 2 and all(k_.im_fahrzeug for k_ in w232.kaempfer.values())
+      and len({id(k_.fahrzeug) for k_ in w232.kaempfer.values()}) == 2)
 pruef("Der Gast sieht Ball und beide Wagen",
-      g231.ball is not None and len(g231.fahrzeuge) == 2 and g231.modus == "autoball")
-g231.kamera.zoom = 1.5
+      g232.ball is not None and len(g232.fahrzeuge) == 2 and g232.modus == "autoball")
+g232.kamera.zoom = 1.5
 pruef("Weit herausgezoomt liegt im Autoball kein Nebel ueber Ball und Wagen",
-      g231.sicht_welt() is None)
-g231.kamera.zoom = 1.0
-pruef("Zum Anstoss steht alles still (Countdown)", w231.ab_anstoss > 0.0)
-_k231 = w231.kaempfer[g231.meine_nummer]
-_b231 = _k231.fahrzeug
-_p231 = pygame.Vector2(_b231.pos)
-w231._anwenden(_k231, {"will": [0, -1], "ziel": [0, 0], "knoepfe": []})
-_beide231(0.25, w231, g231)
+      g232.sicht_welt() is None)
+g232.kamera.zoom = 1.0
+pruef("Zum Anstoss steht alles still (Countdown)", w232.ab_anstoss > 0.0)
+_k232 = w232.kaempfer[g232.meine_nummer]
+_b232 = _k232.fahrzeug
+_p232 = pygame.Vector2(_b232.pos)
+w232._anwenden(_k232, {"will": [0, -1], "ziel": [0, 0], "knoepfe": []})
+_beide232(0.25, w232, g232)
 pruef("... auch mit Gas faehrt waehrend des Countdowns niemand los",
-      _b231.pos.distance_to(_p231) < 0.5)
-_beide231(K.AUTOBALL["anstoss"], w231, g231)
-w231._anwenden(_k231, {"will": [0, -1], "ziel": [0, 0], "knoepfe": ["nutzen"],
+      _b232.pos.distance_to(_p232) < 0.5)
+_beide232(K.AUTOBALL["anstoss"], w232, g232)
+w232._anwenden(_k232, {"will": [0, -1], "ziel": [0, 0], "knoepfe": ["nutzen"],
                      "feuert": True})
-pruef("Im Autoball steigt E nicht aus", _k231.fahrzeug is _b231)
-pruef("Die Feuertaste ist der Boost", _b231.boost is True)
-_vorrat231 = _b231.boost_vorrat
+pruef("Im Autoball steigt E nicht aus", _k232.fahrzeug is _b232)
+pruef("Die Feuertaste ist der Boost", _b232.boost is True)
+_vorrat232 = _b232.boost_vorrat
 for _ in range(30):
-    w231._anwenden(_k231, {"will": [0, -1], "ziel": [0, 0], "knoepfe": [], "feuert": True})
-    w231.schritt(K.FIXED_DT)
-pruef("... er brennt und verbraucht Vorrat", _b231.boostet and _b231.boost_vorrat < _vorrat231,
-      "%.1f -> %.1f" % (_vorrat231, _b231.boost_vorrat))
+    w232._anwenden(_k232, {"will": [0, -1], "ziel": [0, 0], "knoepfe": [], "feuert": True})
+    w232.schritt(K.FIXED_DT)
+pruef("... er brennt und verbraucht Vorrat", _b232.boostet and _b232.boost_vorrat < _vorrat232,
+      "%.1f -> %.1f" % (_vorrat232, _b232.boost_vorrat))
 # Ein Tor ins rechte Tor (BLAU verteidigt es) durch den Gastgeber (ROT).
-_ich231 = w231.kaempfer[0]
-w231.ball.beruehrt_von(_ich231.nummer, _ich231.team)
-w231.ball.pos.update(1500, 496)
-w231.ball.geschw.update(700, 0)
-_beide231(1.0, w231, g231)
+_ich232 = w232.kaempfer[0]
+w232.ball.beruehrt_von(_ich232.nummer, _ich232.team)
+w232.ball.pos.update(1500, 496)
+w232.ball.geschw.update(700, 0)
+_beide232(1.0, w232, g232)
 pruef("Tor: der Ball ganz im Tor zaehlt fuer die andere Mannschaft",
-      w231.teampunkte == [1, 0] and w231.tore_von.get(0) == 1, str(w231.teampunkte))
+      w232.teampunkte == [1, 0] and w232.tore_von.get(0) == 1, str(w232.teampunkte))
 pruef("... der Gast sieht den Stand und den Schuetzen",
-      g231.teampunkte == [1, 0] and g231.ab_schuetze == "WIRT" and g231.tore_von.get(0) == 1,
-      "%s %r" % (g231.teampunkte, g231.ab_schuetze))
-_beide231(K.AUTOBALL["tor_pause"], w231, g231)
+      g232.teampunkte == [1, 0] and g232.ab_schuetze == "WIRT" and g232.tore_von.get(0) == 1,
+      "%s %r" % (g232.teampunkte, g232.ab_schuetze))
+_beide232(K.AUTOBALL["tor_pause"], w232, g232)
 pruef("Nach dem Jubel: neuer Anstoss, Ball in der Mitte",
-      w231.ab_anstoss > 0 and w231.ball.pos.distance_to(w231._ab_mitte()) < 1.0)
-_beide231(K.AUTOBALL["anstoss"] + 0.3, w231, g231)
+      w232.ab_anstoss > 0 and w232.ball.pos.distance_to(w232._ab_mitte()) < 1.0)
+_beide232(K.AUTOBALL["anstoss"] + 0.3, w232, g232)
 # Eigentor des Gasts (BLAU) in sein eigenes Tor: zaehlt fuer ROT, ohne Schuetzen.
-w231.ball.beruehrt_von(_k231.nummer, _k231.team)
-w231.ball.pos.update(1500, 496)
-w231.ball.geschw.update(700, 0)
-_beide231(1.0, w231, g231)
+w232.ball.beruehrt_von(_k232.nummer, _k232.team)
+w232.ball.pos.update(1500, 496)
+w232.ball.geschw.update(700, 0)
+_beide232(1.0, w232, g232)
 pruef("Ein Eigentor zaehlt fuer die andere Mannschaft, aber fuer keinen Schuetzen",
-      w231.teampunkte == [2, 0] and w231.ab_schuetze == "" and not w231.tore_von.get(_k231.nummer),
-      "%s %r" % (w231.teampunkte, w231.ab_schuetze))
-_beide231(K.AUTOBALL["tor_pause"] + 0.3, w231, g231)
+      w232.teampunkte == [2, 0] and w232.ab_schuetze == "" and not w232.tore_von.get(_k232.nummer),
+      "%s %r" % (w232.teampunkte, w232.ab_schuetze))
+_beide232(K.AUTOBALL["tor_pause"] + 0.3, w232, g232)
 pruef("Bei der eingestellten Torzahl ist das Spiel aus, bei beiden",
-      w231.vorbei and g231.vorbei and w231.sieger_team == 0 and g231.sieger_team == 0)
-_flaeche231 = pygame.Surface((K.GAME_W, K.GAME_H))
-g231.zeichnen(_flaeche231, 0.5)
-w231.verlassen(); g231.verlassen()
+      w232.vorbei and g232.vorbei and w232.sieger_team == 0 and g232.sieger_team == 0)
+_flaeche232 = pygame.Surface((K.GAME_W, K.GAME_H))
+g232.zeichnen(_flaeche232, 0.5)
+w232.verlassen(); g232.verlassen()
 
-w231, g231 = gefechtspaar("autoball")
-_beide231(K.AUTOBALL["anstoss"] + 0.2, w231, g231)
-w231.rest = 0.05
-_beide231(0.2, w231, g231)
+w232, g232 = gefechtspaar("autoball")
+_beide232(K.AUTOBALL["anstoss"] + 0.2, w232, g232)
+w232.rest = 0.05
+_beide232(0.2, w232, g232)
 pruef("Gleichstand nach der Zeit: Verlaengerung statt Ende, mit neuem Anstoss",
-      w231.ab_verlaengerung and not w231.vorbei and w231.ab_anstoss > 0)
-_beide231(K.AUTOBALL["anstoss"] + 0.2, w231, g231)
-w231.ball.pos.update(330, 496)
-w231.ball.geschw.update(-700, 0)
-_beide231(K.AUTOBALL["tor_pause"] + 1.0, w231, g231)
-pruef("... und das naechste Tor entscheidet", w231.vorbei and w231.sieger_team == 1
-      and g231.vorbei and g231.sieger_team == 1,
-      "%s, Sieger %d" % (w231.teampunkte, w231.sieger_team))
-w231.verlassen(); g231.verlassen()
+      w232.ab_verlaengerung and not w232.vorbei and w232.ab_anstoss > 0)
+_beide232(K.AUTOBALL["anstoss"] + 0.2, w232, g232)
+w232.ball.pos.update(330, 496)
+w232.ball.geschw.update(-700, 0)
+_beide232(K.AUTOBALL["tor_pause"] + 1.0, w232, g232)
+pruef("... und das naechste Tor entscheidet", w232.vorbei and w232.sieger_team == 1
+      and g232.vorbei and g232.sieger_team == 1,
+      "%s, Sieger %d" % (w232.teampunkte, w232.sieger_team))
+w232.verlassen(); g232.verlassen()
 
 # Was seit 0.34.17 dazukam und mit dem Boost zusammenpassen muss.
-_bv231 = _Buggy231(pygame.Vector2(912, 496), 0, 0.0)
-_bv231.welt = _welt231
-_bv231._physik(K.FIXED_DT, 1.0, 0.0, False)
-_ohne231 = pygame.Vector2(_bv231.geschw)
-_bv231.geschw.update(0, 0)
-_bv231.gier = _bv231.lenkwinkel = 0.0
-_bv231.boostet = True
-_bv231._physik(K.FIXED_DT, 1.0, 0.0, False)
+_bv232 = _Buggy232(pygame.Vector2(912, 496), 0, 0.0)
+_bv232.welt = _welt232
+_bv232._physik(K.FIXED_DT, 1.0, 0.0, False)
+_ohne232 = pygame.Vector2(_bv232.geschw)
+_bv232.geschw.update(0, 0)
+_bv232.gier = _bv232.lenkwinkel = 0.0
+_bv232.boostet = True
+_bv232._physik(K.FIXED_DT, 1.0, 0.0, False)
 pruef("Der gemerkte Fahrschritt (0.34.75) haelt Schritt mit und ohne Boost auseinander",
-      _bv231.geschw.x > _ohne231.x + 1.0, "%s / %s" % (_ohne231, _bv231.geschw))
-_w231, _wg231 = _feld231((300, 800), [(900, 496, 0.0), (980, 496, 180.0)])
-for b_ in _wg231:
+      _bv232.geschw.x > _ohne232.x + 1.0, "%s / %s" % (_ohne232, _bv232.geschw))
+_w232, _wg232 = _feld232((300, 800), [(900, 496, 0.0), (980, 496, 180.0)])
+for b_ in _wg232:
     b_.wagen_stoesse = False
-_lauf231(_w231, _wg231, 2.0, _vollgas231)
+_lauf232(_w232, _wg232, 2.0, _vollgas232)
 pruef("Gewoehnliche Wagen halten einander weiter auf (0.34.18), das Spielfeld stoesst sie nicht",
-      _wg231[0].pos.x < _wg231[1].pos.x - 30.0, "%.0f / %.0f" % (_wg231[0].pos.x, _wg231[1].pos.x))
+      _wg232[0].pos.x < _wg232[1].pos.x - 30.0, "%.0f / %.0f" % (_wg232[0].pos.x, _wg232[1].pos.x))
 
 # Ein echter Gast: eigene Tastatur, eigener Bildtakt, Ping (gastprobe.py).
-import gastprobe as _GP231
-_p231 = _GP231.Probe(app, "autoball", karte="arena", ping=0.08, schwank=0.02, seed=231)
-_p231.laufen(0.5)
-_g231, _k231 = _p231.g, _p231.wirt_von(_p231.gast.ich)
+import gastprobe as _GP232
+_p232 = _GP232.Probe(app, "autoball", karte="arena", ping=0.08, schwank=0.02, seed=231)
+_p232.laufen(0.5)
+_g232, _k232 = _p232.g, _p232.wirt_von(_p232.gast.ich)
 pruef("Gast mit eigener Tastatur: sein Wagen gilt als fest, nichts wird vorhergesagt oder gepuffert",
-      _p231.w._fahrer_zustand(_k231)[-1] == 1 and not _p231.w._am_steuer_gepuffert(_k231))
-_p231.laufen(K.AUTOBALL["anstoss"])
-_ort231, _voll231 = pygame.Vector2(_k231.pos), _k231.fahrzeug.boost_vorrat
-_p231.gast.taste("vor", True)
-_p231.gast.taste("feuer", True)
-_brennt231 = False
+      _p232.w._fahrer_zustand(_k232)[-1] == 1 and not _p232.w._am_steuer_gepuffert(_k232))
+_p232.laufen(K.AUTOBALL["anstoss"])
+_ort232, _voll232 = pygame.Vector2(_k232.pos), _k232.fahrzeug.boost_vorrat
+_p232.gast.taste("vor", True)
+_p232.gast.taste("feuer", True)
+_brennt232 = False
 for _ in range(8):
-    _p231.laufen(0.05)
-    _brennt231 = _brennt231 or any(b_.boostet for b_ in _g231.fahrzeuge)
-_p231.gast.taste("feuer", False)
+    _p232.laufen(0.05)
+    _brennt232 = _brennt232 or any(b_.boostet for b_ in _g232.fahrzeuge)
+_p232.gast.taste("feuer", False)
 pruef("... W und Maustaste: er faehrt los, und der Boost brennt auch in seinem Bild",
-      _k231.pos.distance_to(_ort231) > 15.0 and _brennt231 and _k231.fahrzeug.boost_vorrat < _voll231,
-      "%.0f px, Vorrat %.0f -> %.0f" % (_k231.pos.distance_to(_ort231), _voll231, _k231.fahrzeug.boost_vorrat))
-_p231.laufen(1.2)
-_p231.gast.taste("vor", False)
-_p231.laufen(0.4)
+      _k232.pos.distance_to(_ort232) > 15.0 and _brennt232 and _k232.fahrzeug.boost_vorrat < _voll232,
+      "%.0f px, Vorrat %.0f -> %.0f" % (_k232.pos.distance_to(_ort232), _voll232, _k232.fahrzeug.boost_vorrat))
+_p232.laufen(1.2)
+_p232.gast.taste("vor", False)
+_p232.laufen(0.4)
 pruef("... der Ball bewegt sich beim Gast wie beim Gastgeber",
-      _p231.w.ball.zuletzt[0] == _k231.nummer and _g231.ball.pos.distance_to(_p231.w.ball.pos) < 60.0,
-      "%s / %s" % (_g231.ball.pos, _p231.w.ball.pos))
+      _p232.w.ball.zuletzt[0] == _k232.nummer and _g232.ball.pos.distance_to(_p232.w.ball.pos) < 60.0,
+      "%s / %s" % (_g232.ball.pos, _p232.w.ball.pos))
 pruef("... und unten steht der Boost statt der Hotbar",
-      any(str(t_).startswith("BOOST [") for t_ in _p231.gast.texte)
-      and any(str(t_).startswith("BIS %d TORE" % K.AUTOBALL["tore"]) for t_ in _p231.gast.texte))
-pruef("... keine Abschuesse, keine Tode", all(k_.abschuesse == 0 and k_.tode == 0 for k_ in _p231.w.kaempfer.values()))
-_p231.verlassen()
+      any(str(t_).startswith("BOOST [") for t_ in _p232.gast.texte)
+      and any(str(t_).startswith("BIS %d TORE" % K.AUTOBALL["tore"]) for t_ in _p232.gast.texte))
+pruef("... keine Abschuesse, keine Tode", all(k_.abschuesse == 0 and k_.tode == 0 for k_ in _p232.w.kaempfer.values()))
+_p232.verlassen()
 
 # Aus der Lobby heraus, wie im Spiel, und danach eine gewoehnliche Runde.
-wl231, gl231 = lobbypaar(modus="team", karte="staubtal")
-wl231.plan_verstellen(0, "modus", "autoball")
-pruef("Lobby: AUTOBALL stellt die ARENA ein", wl231.plan[0]["karte"] == "arena", str(wl231.plan[0]["karte"]))
-wl231.plan_starten(0)
+wl232, gl232 = lobbypaar(modus="team", karte="staubtal")
+wl232.plan_verstellen(0, "modus", "autoball")
+pruef("Lobby: AUTOBALL stellt die ARENA ein", wl232.plan[0]["karte"] == "arena", str(wl232.plan[0]["karte"]))
+wl232.plan_starten(0)
 for _ in range(int(8.0 / K.NETZ["takt"])):
-    wl231.schritt(K.NETZ["takt"])
-    gl231.schritt(K.NETZ["takt"])
-    if not wl231.in_lobby and wl231.ball is not None and gl231.ball is not None:
+    wl232.schritt(K.NETZ["takt"])
+    gl232.schritt(K.NETZ["takt"])
+    if not wl232.in_lobby and wl232.ball is not None and gl232.ball is not None:
         break
 pruef("... und die Runde startet von dort mit Ball und einem Wagen fuer jeden, auch beim Gast",
-      wl231.modus == "autoball" and gl231.ball is not None and len(gl231.fahrzeuge) == 2
-      and all(k_.im_fahrzeug for k_ in wl231.kaempfer.values()), "%s, %s" % (wl231.modus, gl231.ball))
-wl231.verlassen(); gl231.verlassen()
+      wl232.modus == "autoball" and gl232.ball is not None and len(gl232.fahrzeuge) == 2
+      and all(k_.im_fahrzeug for k_ in wl232.kaempfer.values()), "%s, %s" % (wl232.modus, gl232.ball))
+wl232.verlassen(); gl232.verlassen()
 
-w231, g231 = gefechtspaar("team")
+w232, g232 = gefechtspaar("team")
 pruef("In anderen Spielarten steht nichts vom Ball in der Weltmeldung, und keiner hat Boost",
-      w231.ball is None and w231._ab_meldung() == {} and g231.ball is None
-      and not any(b_.mit_boost for b_ in w231.fahrzeuge))
-w231.verlassen(); g231.verlassen()
+      w232.ball is None and w232._ab_meldung() == {} and g232.ball is None
+      and not any(b_.mit_boost for b_ in w232.fahrzeuge))
+w232.verlassen(); g232.verlassen()
 
 # Testmodus: der Ball und der Buggy mit Boost aus dem Spawner, und das Match.
-from dustfront import testmodus as _TM231
-_tm231 = _TM231.Testmodus(app, karte="staubtal_offen")
-_namen231 = {e_.name: e_ for e_ in _tm231.eintraege}
+from dustfront import testmodus as _TM232
+_tm232 = _TM232.Testmodus(app, karte="staubtal_offen")
+_namen232 = {e_.name: e_ for e_ in _tm232.eintraege}
 pruef("Testmodus: AUTOBALL-BALL und BUGGY MIT BOOST stehen im Spawner",
-      {"AUTOBALL-BALL", "BUGGY MIT BOOST"} <= set(_namen231))
-_ort231 = pygame.Vector2(_tm231._geist.pos)
-_ball231 = _tm231.ab_ball_setzen(_ort231, 0)
-_wagen231 = _tm231.boost_buggy_setzen(_ort231 + pygame.Vector2(-130, 0), 0, {"winkel": 0})
-_wagen231.geschw.update(260, 0)
+      {"AUTOBALL-BALL", "BUGGY MIT BOOST"} <= set(_namen232))
+_ort232 = pygame.Vector2(_tm232._geist.pos)
+_ball232 = _tm232.ab_ball_setzen(_ort232, 0)
+_wagen232 = _tm232.boost_buggy_setzen(_ort232 + pygame.Vector2(-130, 0), 0, {"winkel": 0})
+_wagen232.geschw.update(260, 0)
 for _ in range(int(1.0 / K.FIXED_DT)):
-    _tm231.schritt(K.FIXED_DT)
+    _tm232.schritt(K.FIXED_DT)
 pruef("... der Wagen stoesst den Ball, ohne Tore und ohne Spielart",
-      _ball231.pos.distance_to(_ort231) > 20.0 and not _tm231.mit_ball and _tm231.teampunkte == [0, 0],
-      "%.0f px" % _ball231.pos.distance_to(_ort231))
+      _ball232.pos.distance_to(_ort232) > 20.0 and not _tm232.mit_ball and _tm232.teampunkte == [0, 0],
+      "%.0f px" % _ball232.pos.distance_to(_ort232))
 app.flaeche.fill(K.C_VOID)
-_tm231.zeichnen(app.flaeche, 0.5)
-_ball231.lebt = False
-_tm231.schritt(K.FIXED_DT)
-pruef("... weggeraeumt ist er weg", _tm231.ball is None)
-_tm231.verlassen()
-_mt231 = _TM231.Testmodus(app, karte=_TM231.match_karte("autoball"), zustand={"match": "autoball"})
-_weg231, _alt231 = 0.0, pygame.Vector2(_mt231.ball.pos)
+_tm232.zeichnen(app.flaeche, 0.5)
+_ball232.lebt = False
+_tm232.schritt(K.FIXED_DT)
+pruef("... weggeraeumt ist er weg", _tm232.ball is None)
+_tm232.verlassen()
+_mt232 = _TM232.Testmodus(app, karte=_TM232.match_karte("autoball"), zustand={"match": "autoball"})
+_weg232, _alt232 = 0.0, pygame.Vector2(_mt232.ball.pos)
 for _ in range(int(25.0 / K.FIXED_DT)):
-    _mt231.schritt(K.FIXED_DT)
-    if _mt231.ball.pos.distance_to(_alt231) < 100.0:
-        _weg231 += _mt231.ball.pos.distance_to(_alt231)
-    _alt231.update(_mt231.ball.pos)
+    _mt232.schritt(K.FIXED_DT)
+    if _mt232.ball.pos.distance_to(_alt232) < 100.0:
+        _weg232 += _mt232.ball.pos.distance_to(_alt232)
+    _alt232.update(_mt232.ball.pos)
 pruef("Match-Test AUTOBALL: Bots beider Teams fahren und spielen den Ball, der Beobachter hat keinen Wagen",
-      _mt231.karte == "arena" and _weg231 > 400.0 and len(_mt231.fahrzeuge) == len(_mt231._bots())
-      and {k_.team for k_ in _mt231._bots()} == {0, 1} and _mt231._geist.fahrzeug is None,
-      "%.0f px, %d Wagen, %d Bots, %s" % (_weg231, len(_mt231.fahrzeuge), len(_mt231._bots()), _mt231.teampunkte))
-_mt231.verlassen()
+      _mt232.karte == "arena" and _weg232 > 400.0 and len(_mt232.fahrzeuge) == len(_mt232._bots())
+      and {k_.team for k_ in _mt232._bots()} == {0, 1} and _mt232._geist.fahrzeug is None,
+      "%.0f px, %d Wagen, %d Bots, %s" % (_weg232, len(_mt232.fahrzeuge), len(_mt232._bots()), _mt232.teampunkte))
+_mt232.verlassen()
 
 print()
 print("FEHLER:", fails or "keine")

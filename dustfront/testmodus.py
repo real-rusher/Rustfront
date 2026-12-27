@@ -394,7 +394,7 @@ def eintraege() -> list:
                 lambda t, p, e, w: t.buggy_setzen(p, e, w)),
         # Seit 0.34.59: Panzer und Panzerwagen. Einsteigen mit E, wenn man
         # eine Figur steuert (SPIELER, ICH oder Taste 3).
-        # AUTOBALL (seit 0.34.231, autoball.py): der Ball ohne Tore - jeder Buggy
+        # AUTOBALL (seit 0.34.232, autoball.py): der Ball ohne Tore - jeder Buggy
         # stoesst ihn -, und ein Buggy, der auf die Feuertaste schiebt.
         Eintrag("AUTOBALL-BALL", "OBJEKTE", (),
                 lambda t, p, e, w: t.ab_ball_setzen(p, e), mehrfach=False),

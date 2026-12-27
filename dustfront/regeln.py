@@ -53,7 +53,7 @@ def _karten(d, u):
         liste = list(world.karten_liste())
     # Die Lobby ist kein Schauplatz fuer eine Runde - sie ist der Ort
     # dazwischen. Gueltig ist sie trotzdem (siehe `erlaubt`).
-    # AUTOBALL (seit 0.34.231) geht nur auf seiner eigenen Karte: Tore und
+    # AUTOBALL (seit 0.34.232) geht nur auf seiner eigenen Karte: Tore und
     # Anstossplaetze stehen nur dort. Offene Spielarten bieten die ARENA wie
     # jede andere Karte an (0.34.217).
     if _regeln(d).get("ball") and K.AUTOBALL["karte"] in liste:
@@ -93,7 +93,7 @@ def _eigene_karte(d) -> str:
     """Die Karte, fuer die eine Spielart gebaut ist (leer: keine bestimmte)."""
     r = _regeln(d)
     if r.get("ball"):
-        return K.AUTOBALL["karte"]         # die Arena (seit 0.34.231)
+        return K.AUTOBALL["karte"]         # die Arena (seit 0.34.232)
     if r.get("ueberfall"):
         return K.UEBERFALL["karte"]        # die Heerstrasse (seit 0.34.195)
     if r.get("stellung"):

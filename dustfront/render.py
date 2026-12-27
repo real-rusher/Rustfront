@@ -1466,7 +1466,7 @@ class Renderer:
             eigen = getattr(w, "selbst_zeichnen", None)
             if eigen is not None:
                 # Was sich selbst zeichnet statt eines Bildes - der Ball im
-                # AUTOBALL (seit 0.34.231): sein Muster rollt mit.
+                # AUTOBALL (seit 0.34.232): sein Muster rollt mit.
                 eigen(ziel, p)
                 continue
             if w.spur is not None and bild_v.length_squared() > 1:

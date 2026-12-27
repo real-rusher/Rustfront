@@ -175,7 +175,7 @@ class Buggy(Wesen):
         self.wrack_rest = 0.0
         self.anteil = 1.0
         self._rauch_rest = 0.0
-        # Autoball (seit 0.34.231, autoball.py). `mit_boost`: dieser Wagen hat
+        # Autoball (seit 0.34.232, autoball.py). `mit_boost`: dieser Wagen hat
         # einen Raketenschub; `boost` ist die Taste, `boostet` ob er gerade
         # brennt. `wagen_stoesse`: das Spielfeld loest Wagen an Wagen selbst,
         # andere solche Wagen und ihre Fahrer sind dann kein Hindernis fuer
@@ -708,7 +708,7 @@ class Buggy(Wesen):
             self._motor(dt)
         self._kante_pruefen()
 
-    # ---- Boost (Autoball, seit 0.34.231) ----------------------------------
+    # ---- Boost (Autoball, seit 0.34.232) ----------------------------------
     def _boost_fuehren(self, dt: float, fahrer: bool) -> None:
         """Brennt der Boost? Er braucht Vorrat; leer geht er aus und zuendet
         erst wieder ab einem kleinen Rest - sonst flackerte er an der Null.
