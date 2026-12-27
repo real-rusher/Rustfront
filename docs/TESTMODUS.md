@@ -129,6 +129,7 @@ Testmodus). Diese Seite bekommt dazu eine Zeile:
 
 | Seit | Was im Testmodus dazukam |
 | --- | --- |
+| 0.34.231 | Keine neuen Eintraege. Spawner NACHSCHUB > **ATOMSCHLAG** zeigt den neuen Ablauf: Bomber mit Kondensstreifen, die Bombe am Schirm, das neue Warnfeld (als Beobachter im Kreis glueht der Bildrand), den neuen Krater. Fuer den Absturz: NACHSCHUB > **ABWURF: KAMPFHELI** mit Bots fliegen lassen und den ATOMSCHLAG daneben setzen - der Heli stuerzt ab. Pruefungen: Abschnitt 0.34.231 in `tests/test_spiel.py`. |
 | 0.34.230 | Die Statuszeile (oben rechts als Beobachter, sonst unter der Minikarte) zeigt **MUSIK** und die Situation, die die eigene Musik gerade sieht (KAMPF, BOSS, ATOMSCHLAG ...), dahinter, was davon wirklich klingt, wenn es eine andere ist. Ausprobieren und hoeren geht im MUSIK-STUDIO (`--musikstudio`). Pruefungen: Abschnitt 0.34.230 in `tests/test_spiel.py`. |
 | 0.34.228 | Keine neuen Eintraege. Spawner NACHSCHUB > **ATOMSCHLAG** zeigt den neuen Pilz, den groesseren Kreis und die fallenden Mauern; **LEEREN** nimmt auch Pilz und Krater weg. Boss mit KI: vor dem Angriff laeuft der Boden rot voll. |
 | 0.34.227 | Testmenue (ZEIT / ANSICHT): **ZEICHEN: ORT, GEGNER, FAHRZEUG** (ENTER) setzt die drei Zeichen fuers Team vor den Beobachter - im Bild, am Rand und auf der Minikarte. Fadenkreuz, Rueckfrage und Bildschirmfoto (F12) gelten auch hier. Pruefungen: Abschnitt 0.34.227 in `tests/test_spiel.py`, mit Gastgeber und Gast. |

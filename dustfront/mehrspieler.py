@@ -1444,7 +1444,10 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                    # Motoren aller Wagen (seit 0.34.143)
                    "buggy_motor", "krad_motor", "lkw_motor", "rotor",
                    # Napalm-Angriff (seit 0.34.101): das Flugzeug und die Einschlaege.
-                   "jet", "napalm")
+                   "jet", "napalm",
+                   # Der Bomber des Atomschlags (seit 0.34.231): nur der Gastgeber
+                   # rechnet, wann er wo ist und wann die Bombe faellt.
+                   "atom_bomber", "atom_ab", "atom_schirm", "atom_fall")
 
     def _klang(self, name: str, lautstaerke: float = 1.0, pos=None,
                ebene: int | None = None) -> None:
