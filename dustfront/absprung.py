@@ -347,18 +347,20 @@ class AbsprungTeil:
     # ---- Netz ------------------------------------------------------------------------
     @staticmethod
     def absprung_meldung(k):
-        """Fuer den Spielereintrag: [Fall-Rest, Boden-Rest, Abwurf x, y] oder None."""
+        """Fuer den Spielereintrag: [Fall-Rest, Boden-Rest, Abwurf x, y, steht die
+        Huelle (huelle_an)?] oder None."""
         if not im_absprung(k):
             return None
         s = k.__dict__.get("kapsel_start") or k.pos
         return [round(k.kapsel_rest, 3), round(getattr(k, "kapsel_steckt", 0.0), 2),
-                round(s.x, 1), round(s.y, 1)]
+                round(s.x, 1), round(s.y, 1), 1 if "_kp_radius" in k.__dict__ else 0]
 
     def absprung_uebernehmen(self, k, eintrag: dict) -> None:
         kp = eintrag.get("kp")
         if not isinstance(kp, list) or len(kp) < 4:
             k.kapsel_rest = k.kapsel_steckt = 0.0
             k.__dict__.pop("_kp_wirt", None)
+            huelle_weg(k)
             return
         try:
             k.kapsel_rest = max(0.0, min(A["dauer"], float(kp[0])))
@@ -367,6 +369,8 @@ class AbsprungTeil:
             ort = pygame.Vector2(float(eintrag["p"][0]), float(eintrag["p"][1]))
         except (KeyError, TypeError, ValueError, IndexError):
             return
+        if len(kp) > 4 and kp[4]:
+            huelle_an(k)                   # Schatten so gross wie beim Gastgeber (seit 0.34.234)
         if "kapsel_winkel" not in k.__dict__:
             k.kapsel_winkel = random.Random(k.nummer).uniform(0.0, 360.0)
         try:

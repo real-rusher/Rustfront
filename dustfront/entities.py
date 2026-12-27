@@ -20,6 +20,7 @@ import pygame
 
 from . import config as K
 from .core import naehern
+from .gastwirkung import beidseitig
 
 RND = random.Random(20260913)
 
@@ -159,6 +160,19 @@ class Wesen:
             self.aufschlag()
 
     def aufschlag(self) -> None:
+        """Aufsetzen nach dem Fall. Bei Spielern und Bots (`nummer`) erkennt es
+        der Gast selbst an der Flughoehe (_aufsetzen_erkennen), bei allen
+        anderen meldet es der Gastgeber."""
+        if hasattr(self, "nummer"):
+            self._aufschlag_beidseitig()
+        else:
+            self._aufschlag()
+
+    @beidseitig
+    def _aufschlag_beidseitig(self) -> None:
+        self._aufschlag()
+
+    def _aufschlag(self) -> None:
         """Aufsetzen: Staub, Schlag, Ton - und dann erst der Schaden.
 
         Ein Sturz ueber zwei Etagen war vorher fast nicht zu bemerken: ein
@@ -281,12 +295,25 @@ def _werte_arten() -> dict:
 
 def wolke(welt, pos, anzahl, tempo, dauer, farbe, ebene, groesse=1,
           art="staub", streuung=360.0, richtung=0.0, reibung=3.0):
+    if welt.kleinkram is not None:            # an die Gaeste (gastwirkung.py)
+        welt.kleinkram("w", pos, ebene, anzahl, round(tempo, 1), round(dauer, 2), list(farbe[:3]), groesse,
+                       art, round(streuung), round(richtung), round(reibung, 1))
     for _ in range(anzahl):
         a = math.radians(richtung + RND.uniform(-streuung / 2, streuung / 2))
         v = RND.uniform(tempo * 0.35, tempo)
         welt.partikel.append(Partikel(
             pos, (math.cos(a) * v, math.sin(a) * v),
             dauer * RND.uniform(0.6, 1.2), farbe, groesse, art, reibung, ebene))
+
+
+def schneespur(welt, pos, ebene: int, quer) -> None:
+    """Zwei Fussabdruecke im Schnee, um `quer` links und rechts von `pos`."""
+    if welt.kleinkram is not None:
+        welt.kleinkram("f", pos, ebene, round(quer.x, 1), round(quer.y, 1))
+    for seite in (-1, 1):
+        welt.schneespuren.append([pos[0] + quer.x * seite, pos[1] + quer.y * seite, ebene, welt.zeit])
+    if len(welt.schneespuren) > 900:
+        del welt.schneespuren[:100]
 
 
 def _huelse_weg(reibung: float, dauer: float) -> float:
@@ -316,6 +343,8 @@ def huelse_werfen(welt, von, tempo, dauer: float, reibung: float, ebene: int,
     h = K.HUELSE
     von = pygame.Vector2(von)
     v = pygame.Vector2(tempo)
+    if welt.kleinkram is not None:
+        welt.kleinkram("h", von, ebene, round(v.x, 1), round(v.y, 1), round(dauer, 2), round(reibung, 2))
     if welt.schuss_halt(von, ebene):
         return                       # der Lauf steckt in der Mauer: keine Huelse
     weg = _huelse_weg(reibung, dauer)
@@ -2052,10 +2081,17 @@ class Brandflaeche:
             anteil = self.brennt(ziel.pos, ziel.ebene)
             if anteil > 0.0:
                 schaden_an(ziel, f["schaden"] * anteil * dt, None, self.von, "feuer")
+        self.funkeln(dt, welt)
+
+    def funkeln(self, dt: float, welt) -> None:
+        """Qualm und Funken - beim Gastgeber im Schritt, beim Gast aus dem
+        Nachfuehren (seit 0.34.234, bis dahin stieg dort nichts auf).
+
+        Funken steigen auf. Sie sind das, was ein Feuer von einem roten
+        Fleck unterscheidet."""
+        f = K.FEUER
         if self.napalm:
             self.qualmen(dt, welt)
-        # Funken steigen auf. Sie sind das, was ein Feuer von einem
-        # roten Fleck unterscheidet.
         self._funkenrest += f["napalm_funken" if self.napalm else "funken"] * self.staerke * dt
         while self._funkenrest >= 1.0:
             self._funkenrest -= 1.0
@@ -2855,7 +2891,7 @@ class Spieler(Wesen):
                 # Genau einmal, im Augenblick des Einrastens. Der Ton sagt
                 # dem Schuetzen, dass er loslassen kann - danach schaut er
                 # wieder auf das Ziel statt auf den Ring.
-                self.welt.klang("erfasst", 0.8)
+                self.welt.klang("erfasst", 0.8, self.pos, self.ebene)
             self.erfassung_rest = e["halten"]
             return
         # Kein Ziel im Zeiger: die Nachfrist laeuft.
@@ -3365,11 +3401,7 @@ class Spieler(Wesen):
                     if seit.length_squared() > 0:
                         seit.scale_to_length(5.0)
                     pos = self.pos - self.tempo.normalize() * 5 if self.tempo.length_squared() else self.pos
-                    for seite in (-1, 1):
-                        p = pos + seit * seite
-                        self.welt.schneespuren.append([p.x, p.y, self.ebene, self.welt.zeit])
-                    if len(self.welt.schneespuren) > 900:
-                        del self.welt.schneespuren[:100]
+                    schneespur(self.welt, pos, self.ebene, seit)
                 elif self.schwimmt or self.welt.seicht(self.pos, self.ebene):
                     # Im Wasser (seit 0.34.131): es spritzt, statt zu stauben.
                     from . import effekte
@@ -3546,7 +3578,7 @@ class Spieler(Wesen):
                 and self.leben < self.max_leben):
             self.medkits -= 1
             self.heilt_rest = K.MEDKIT["dauer"]
-            self.welt.klang("medkit", 0.7)
+            self.welt.klang("medkit", 0.7, self.pos, self.ebene)
             self.zaehlen("medkits")
             return True
         return False

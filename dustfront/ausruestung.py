@@ -542,6 +542,7 @@ class Sanitasche(Ausruestung):
     ueber `dauer` Sekunden um `heilt` geheilt, bis die Ladungen alle sind."""
 
     bild = "sanitasche"
+    schatten_radius = 8.0         # die Tasche selbst - `radius` ist, wie weit sie heilt (seit 0.34.234)
     trefferbar = False
     schiebt = False
 
@@ -578,6 +579,7 @@ class Munitionskiste(Ausruestung):
     Ladungen alle sind."""
 
     bild = "munikiste"
+    schatten_radius = 10.0        # die Kiste selbst, nicht ihre Reichweite (seit 0.34.234)
 
     def __init__(self, pos, ebene: int, fraktion: str, winkel: float = 0.0) -> None:
         super().__init__(pos, ebene, "neutral", "munitionskiste")

@@ -82,6 +82,7 @@ from .front_karte import FrontKarteTeil, WerferKarteTeil
 from .luft import LuftTeil
 from .rauchspur import Rauchspuren
 from .gastseite import GastTeil, WirtTeil
+from .gastwirkung import WirkungTeil
 from .sequenz_teil import SequenzTeil
 from .komfort import KomfortTeil
 from .spielerkosmetik import KosmetikTeil
@@ -951,7 +952,7 @@ def _version_kleiner(a: str, b: str) -> bool:
 class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTeil, UeberfallTeil, EvakuierungTeil, MechkoenigTeil, KonvoiTeil, BeutezugTeil,
               SturmlandungTeil, AutoballTeil, AbsprungTeil, TruppenkapselTeil,
               FrontTeil, FrontKarteTeil,
-              WerferKarteTeil, LuftTeil, GastTeil, WirtTeil, SequenzTeil, KomfortTeil):
+              WerferKarteTeil, LuftTeil, GastTeil, WirtTeil, SequenzTeil, KomfortTeil, WirkungTeil):
     # Die Faehigkeiten der Klassen (Taste C, seit 0.34.73) legen Dinge aus
     # ausruestung.py hin. Bis 0.34.79 gingen die nicht ueber das Netz, und
     # nur der Testmodus schaltete sie ein. Seitdem stehen sie in der
@@ -1218,6 +1219,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         self._name_quelle = self._name_quelle_lesen()
         self._war_im_fahrzeug = False
         self._in_wirkung = False      # siehe NETZKLAENGE
+        self._kleinkram_zahl = 0      # je Meldung, gastwirkung.py
         self._knoepfe: set[str] = set()
         self._waffe_wunsch = -1
         self._admin_zeile = None
@@ -1351,6 +1353,9 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             self.welt.tod = self._tod_melden
             self.welt.leichenflug = self._leichenflug_melden
             self.welt.entladung = self._entladung_melden
+            # Funken, Staub, Huelsen, Blut und Aufschriften (seit 0.34.234).
+            self.welt.kleinkram = self._kleinkram_melden
+            self.welt.aufschrift = self._aufschrift_melden
             # Laerm (seit 0.34.66): Bots hoeren ihn wie einen Knall.
             self.welt.laerm = lambda pos, ebene, quelle=None, weite=600.0: \
                 self._bot_hoert(pos, ebene, quelle, weite)
@@ -1422,40 +1427,16 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                  ebene: int = 0, quelle=None) -> None:
         self.kamera.stossen(welt_modul.ruckel_wert(kraft, anlass, pos, ebene,
                                                    quelle, self.ich))
+        if self.ist_gastgeber:
+            self._ruckeln_melden(kraft, anlass, pos, ebene, quelle)
 
-    # Klaenge, die der Gastgeber an die Gaeste weiterreicht.
-    #
-    # Nicht alle: was in Explosion, Schuss oder Schlag steckt, kommt mit
-    # deren eigener Meldung, und den Sturz baut der Gast aus der Flughoehe
-    # selbst nach. Weitergereicht wird nur, was beim Gast sonst **fehlt** -
-    # und das war mehr, als man denkt: die Ansage eines Bosses und den
-    # Spuck des Speiers hat seit 0.26 kein Gast je gehoert.
-    NETZKLAENGE = ("speien", "boss_ansage", "dash", "wurf", "medkit", "ruf",
-                   "reload", "downed_not_dead", "rundenstart", "c4_explosion",
-                   "lmg_dauer", "lmg_salve", "schuss_schrot", "smoke_grenade",
-                   "buggy_tuer", "buggy_aufprall",
-                   # Panzer und Panzerwagen (seit 0.34.59)
-                   "panzer_motor", "panzerwagen_motor", "rammen",
-                   # Waffenpaket, Fahrzeuge, Ausruestung (seit 0.34.72): was
-                   # nur der Gastgeber ausloest, muss der Gast gemeldet bekommen.
-                   "spule_laden", "kettensaege", "schock", "schlag_faust", "piepen",
-                   "ueberhitzt",       # Chor-Waffe ueberhitzt (seit 0.34.130)
-                   "bomber", "napalm_fall",    # Napalm-Angriff (seit 0.34.130)
-                   "klebt", "gas", "schneeball", "wurf_leise", "emp_aus", "reifen_platt",
-                   "schild", "falle_klick", "drohne", "horchposten", "anflug",
-                   "platsch",          # ins tiefe Wasser (seit 0.34.140)
-                   # Werfer und Schrottbombe (seit 0.34.143): beides spielt nur
-                   # der Gastgeber, der Gast hoerte es nie.
-                   "werfer_anflug", "bombe_ab", "bombe_fall",
-                   # Motoren aller Wagen (seit 0.34.143)
-                   "buggy_motor", "krad_motor", "lkw_motor", "rotor",
-                   # Napalm-Angriff (seit 0.34.101): das Flugzeug und die Einschlaege.
-                   "jet", "napalm",
-                   # Der Bomber des Atomschlags (seit 0.34.231): nur der Gastgeber
-                   # rechnet, wann er wo ist und wann die Bombe faellt.
-                   "atom_bomber", "atom_ab", "atom_schirm", "atom_fall",
-                   # AUTOBALL (seit 0.34.232, autoball.py)
-                   "autoball_stoss", "autoball_tor", "autoball_boost", "autoball_pfiff")
+    # Klaenge, die der Gastgeber an die Gaeste weiterreicht: seit 0.34.234
+    # **alle**, die das Spiel kennt (K.KLANG_NAMEN), ausser denen, die der Gast
+    # selbst macht (K.EIGENE_KLAENGE). Bis dahin stand hier eine Liste von Hand,
+    # und jeder neue Klang, der darin vergessen wurde, blieb beim Gast stumm.
+    # Was in Explosion, Schuss oder Schlag steckt, kommt mit deren eigener
+    # Meldung (`_in_wirkung`) und geht hier nicht noch einmal hinaus.
+    NETZKLAENGE = K.NETZKLAENGE
 
     def _klang(self, name: str, lautstaerke: float = 1.0, pos=None,
                ebene: int | None = None) -> None:
@@ -1463,11 +1444,11 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         if laut > 0.0 and self._sz is None:      # waehrend einer Szene toent nur sie (seit 0.34.225)
             self.app.klaenge.spielen(name, laut)
         if (self.ist_gastgeber and name in self.NETZKLAENGE
-                and not self._in_wirkung):
+                and not self._in_wirkung and not self.welt.beidseitig):
             if pos is None:
                 x = y = -99999.0          # ohne Ort: ueberall gleich laut
             else:
-                x, y = round(pos.x, 1), round(pos.y, 1)
+                x, y = round(pos[0], 1), round(pos[1], 1)
             self._wirkung.append(["k", x, y, int(ebene or 0),
                                   round(float(lautstaerke), 2), str(name)])
 
@@ -1509,7 +1490,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         """
         text = "%d" % max(1, round(menge))
         oben = pygame.Vector2(pos.x + dx, pos.y - 14 + dy)
-        self.welt.aufschrift(oben, ebene, text, K.C_AMBER)
+        Welt.aufschrift(self.welt, oben, ebene, text, K.C_AMBER)
         if self.ist_gastgeber:
             self._wirkung.append(["t", round(oben.x, 1), round(oben.y, 1),
                                   int(ebene), 0, text])
@@ -1522,6 +1503,10 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             Welt.schussknall(self.welt, pos, winkel, ebene, waffe, quelle)
         finally:
             self._in_wirkung = False
+        if waffe == "lmg":
+            # Dauerfeuer, der Anfang einer Salve oder ein weiterer Schuss daraus:
+            # davon haengt der Klang ab (seit 0.34.234).
+            waffe += {"lmg_salve": ":salve", None: ":stumm"}.get(Welt.lmg_klang(quelle), "")
         eintrag = ["s", round(pos.x, 1), round(pos.y, 1), int(ebene), round(winkel, 1), waffe]
         # Wer geschossen hat und wo am Schuetzen (seit 0.34.160): der Gast
         # haengt den Blitz an die Figur, wie er sie zeichnet.
@@ -1531,6 +1516,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             eintrag += [int(nummer), [round(anker[1].x, 1), round(anker[1].y, 1), round(anker[2], 1)]]
         self._wirkung.append(eintrag)
         self._bot_hoert(pos, ebene, quelle)
+        waffe = waffe.partition(":")[0]
         if waffe in K.BOTS["peilung"]["laut"]:
             # Ein lauter Schuss (seit 0.34.164): weit zu hoeren, aber nur die
             # Richtung - die Bots peilen ihn (bots.BotTeil.knall_peilen).
@@ -1562,7 +1548,11 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
     def _entladung_melden(self, punkte, ebene: int, art: str = "blitz") -> None:
         """Strahl und Blitz der Chor-Waffen (seit 0.34.68) - beim Gastgeber
         und als Meldung "b" bei jedem Gast (die Punkte flach als Liste)."""
-        Welt.entladung(self.welt, punkte, ebene, art)
+        self._in_wirkung = True
+        try:
+            Welt.entladung(self.welt, punkte, ebene, art)
+        finally:
+            self._in_wirkung = False
         flach = []
         for p in punkte:
             flach += [round(p[0], 1), round(p[1], 1)]
@@ -1587,8 +1577,12 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                             dauer: float, dreh: float, blut: str, radius: float) -> None:
         """Wer beim Rammen stirbt, fliegt (seit 0.34.59) - beim Gastgeber
         und als Meldung "l" bei jedem Gast."""
-        Welt.leichenflug(self.welt, pos, ebene, bild, winkel, tempo, dauer, dreh,
-                         blut, radius)
+        self._in_wirkung = True
+        try:
+            Welt.leichenflug(self.welt, pos, ebene, bild, winkel, tempo, dauer, dreh,
+                             blut, radius)
+        finally:
+            self._in_wirkung = False
         self._wirkung.append(["l", round(pos.x, 1), round(pos.y, 1), int(ebene),
                               [round(winkel, 1), round(tempo.x, 1), round(tempo.y, 1),
                                round(dauer, 2), round(dreh), round(radius, 1)],
@@ -1641,10 +1635,10 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                     winkel = float(e[4])
                 except (TypeError, ValueError):
                     continue
-                waffe = str(e[5])
+                waffe, _, art_klang = str(e[5]).partition(":")
                 if waffe in K.WAFFEN or waffe in K.FAHRZEUG_WAFFEN:
                     vorher = len(self.welt.muendungen)
-                    self.welt.schussknall(pos, winkel, ebene, waffe)
+                    self.welt.schussknall(pos, winkel, ebene, waffe, None, art_klang)
                     if len(e) >= 8 and len(self.welt.muendungen) > vorher:
                         # Am Schuetzen festmachen (seit 0.34.160, Welt.muendung_anker).
                         try:
@@ -1683,6 +1677,22 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                         pass
                 ort = None if pos.x < -9e4 else pos
                 self.welt.klang(name, laut, ort, ebene)
+            elif art == "p":
+                # Funken, Staub, Huelsen, Blut (seit 0.34.234, gastwirkung.py).
+                self._kleinkram_zeigen(pos, ebene, e[4], e[5])
+            elif art == "q":
+                # Ein Stoss fuer die Kamera (seit 0.34.234): Treffer, Stampfer, Aufprall.
+                try:
+                    kraft, (anlass, nummer) = float(e[4]), e[5]
+                    self.welt.ruckeln(max(0.0, min(40.0, kraft)), str(anlass), pos, ebene,
+                                      self.kaempfer.get(int(nummer)))
+                except (TypeError, ValueError):
+                    continue
+            elif art == "u":
+                # Aufschrift ("STAMPFT", "NACHSCHUB" ..., seit 0.34.234).
+                if (isinstance(e[4], list) and len(e[4]) == 3
+                        and all(isinstance(c, int) and 0 <= c <= 255 for c in e[4])):
+                    self.welt.aufschrift(pos, ebene, str(e[5])[:24], tuple(e[4]))
             elif art == "r":
                 try:
                     winkel = float(e[4])
@@ -3230,28 +3240,27 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                 # Gastgeber - sonst schoesse der Gast im Dauerfeuer,
                 # waehrend der Gastgeber eine Salve rechnet.
                 neu = k.modus_wechseln()
-                if neu and k is self.ich:
+                if neu:
                     # Seit 0.34.87 sagt es auch, was jetzt gilt.
-                    self.hinweis = "%s: %s" % (K.WAFFEN[k.waffe_name]["name"],
-                                               k.waffe_daten.get("kurz", neu.upper()))
+                    self.hinweis_fuer(k, "%s: %s" % (K.WAFFEN[k.waffe_name]["name"],
+                                                     k.waffe_daten.get("kurz", neu.upper())))
             if "werkzeug" in knoepfe:
                 # Die naechste Faehigkeit fuer C (Werkzeug seit 0.34.85, die
                 # Faehigkeiten einer Klasse seit 0.34.138).
                 name = klassen_modul.faehigkeit_wechseln(k)
-                if name and k is self.ich:
-                    self.hinweis = "%s: %s" % (self._tastenname("faehigkeit")[:1], name)
+                if name:
+                    self.hinweis_fuer(k, "{faehigkeit}: %s" % name)
             if "faehigkeit" in knoepfe:
                 # Die Faehigkeit der Klasse (seit 0.34.73, Taste C).
                 was = klassen_modul.faehigkeit_nutzen(self, k)
-                if k is self.ich:
-                    if was:
-                        self.hinweis = was
-                    else:
-                        wahl = klassen_modul.faehigkeit_gewaehlt(k)
-                        rest = (getattr(k, "faehigkeit_rest", {}) or {}).get(wahl[0], 0.0) if wahl else 0.0
-                        if wahl and rest > 0.0:
-                            self.hinweis = "%s: NOCH %d S" % (klassen_modul.FAEHIGKEIT_NAMEN.get(
-                                wahl[0], wahl[0].upper()), math.ceil(rest))
+                if was:
+                    self.hinweis_fuer(k, was)
+                else:
+                    wahl = klassen_modul.faehigkeit_gewaehlt(k)
+                    rest = (getattr(k, "faehigkeit_rest", {}) or {}).get(wahl[0], 0.0) if wahl else 0.0
+                    if wahl and rest > 0.0:
+                        self.hinweis_fuer(k, "%s: NOCH %d S" % (klassen_modul.FAEHIGKEIT_NAMEN.get(
+                            wahl[0], wahl[0].upper()), math.ceil(rest)))
             if "nahkampf" in knoepfe:
                 # Das Brecheisen liegt auf einer eigenen Taste und braucht
                 # keinen Waffenwechsel. Es schlaegt mit seinen eigenen
@@ -3360,7 +3369,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             k.treppe_rest = K.GEFECHT["treppe_takt"]
             wolke(self.welt, k.pos, 10, 90, 0.4, K.C_MUTED_DK, k.ebene, 1,
                   "staub")
-            self.welt.klang("aufheben", 0.4)
+            self.welt.klang("aufheben", 0.4, k.pos, k.ebene)
             return
         # E ging ins Leere: kommt gleich ein Bot-Wagen der eigenen Seite in
         # Reichweite und ist E noch gehalten, zaehlt der Druck dort
@@ -4427,19 +4436,16 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             b.anhang._gezogen_von = None
             b.anhang = None
             self.welt.klang("buggy_tuer", 0.6, b.haken(), b.ebene)
-            if k is self.ich:
-                self.melden("ABGEKOPPELT", 1.5)
+            self.hinweis_fuer(k, "ABGEKOPPELT", 1.5)
             return
         a = b.anhang_kandidat(self.fahrzeuge)
         if a is None:
-            if k is self.ich:
-                self.melden("NICHTS ZUM ANHÄNGEN - EIN LEERER WAGEN MUSS HINTEN STEHEN", 2.5)
+            self.hinweis_fuer(k, "NICHTS ZUM ANHÄNGEN - EIN LEERER WAGEN MUSS HINTEN STEHEN", 2.5)
             return
         b.anhang = a
         a._gezogen_von = b
         self.welt.klang("buggy_tuer", 0.8, b.haken(), b.ebene)
-        if k is self.ich:
-            self.melden("%s ANGEHÄNGT" % a.werte.get("name", a.art.upper()), 1.5)
+        self.hinweis_fuer(k, "%s ANGEHÄNGT" % a.werte.get("name", a.art.upper()), 1.5)
 
     def _anhaenger_ziehen(self, dt: float) -> None:
         """Was am Haken haengt, folgt der Kupplung: es dreht sich zu ihr hin und
@@ -4886,6 +4892,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                 mg_heiss = max(0.0, min(30.0, float(e[25]))) if len(e) > 25 else 0.0
                 boost_vorrat = max(0.0, min(K.AUTOBALL["boost_voll"], float(e[26]))) if len(e) > 26 else 0.0
                 boostet = bool(e[27]) if len(e) > 27 else False
+                mehr = e[28] if len(e) > 28 and isinstance(e[28], dict) else {}
             except (TypeError, ValueError, IndexError, KeyError):
                 continue
             b = alt.get(kennung)
@@ -4928,6 +4935,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                 b.phase, b.phase_rest = phase, phase_rest
             if hasattr(b, "netz_extra_setzen"):
                 b.netz_extra_setzen(extra)
+            b.netz_mehr_setzen(mehr)
             b.geschw = b.vorn * fahrt
             b.rutschen = max(0.0, min(1.0, rutschen))
             # Leben (seit 0.34.18): fuer den Balken und das Wrack.
@@ -5340,6 +5348,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                 # sonst, damit ein spaeter kommender Gast keine alten
                 # Explosionen sieht.
                 self._wirkung = []
+                self._kleinkram_zahl = 0
 
     def _aushang_fuehren(self, dt: float) -> None:
         """Die eigene Lobby in der Serverliste (seit 0.34.155, serverliste.py):
@@ -5555,10 +5564,14 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             return
         self.pause_rest -= dt
         if self.pause_rest > 0:
-            if self.welle > 0:
-                self.hinweis = "NÄCHSTE WELLE IN %d" % max(1, int(self.pause_rest) + 1)
+            self._wellen_hinweis()
             return
         self._welle_starten()
+
+    def _wellen_hinweis(self) -> None:
+        """Wie lange es bis zur naechsten Welle dauert (Gastgeber und Gast)."""
+        if self.welle > 0:
+            self.hinweis = "NÄCHSTE WELLE IN %d" % max(1, int(self.pause_rest) + 1)
 
     def _welle_starten(self) -> None:
         w = K.WELLEN_MP
@@ -5651,7 +5664,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         self.gegner_offen.append(g)
         self.welt.dazu(g)
         self.boss = g
-        self.hinweis = "%s" % K.BOSSE[art]["name"]
+        self.ansagen(K.BOSSE[art]["name"])
         self.welt.klang("boss_ansage", 1.0)
 
     def _nachschub(self, dt: float) -> None:
@@ -5870,7 +5883,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             return
         self.kreis_rest = K.ZONE["wechsel"]
         self._kreis_setzen(self.kreis_nr + 1)
-        self.hinweis = "DER KREIS ZIEHT WEITER"
+        self.ansagen("DER KREIS ZIEHT WEITER", 3.0)
         self.welt.klang("erfasst", 0.5)
 
     @property
@@ -6857,6 +6870,19 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                 "fh": {a: round(r, 1) for a, r in
                        getattr(k, "faehigkeit_rest", {}).items() if r > 0.0},
             })
+            uhren = [round(k.nahkampf_rest, 2), round(k.unverwundbar, 2), round(k.anlauf, 2),
+                     round(k.ruf_sperre, 1)]
+            if any(uhren):
+                # Seit 0.34.234: Schwung und Balken der Nahkampfwaffe, Schutz nach
+                # dem Einstieg, Anlauf des MGs, Sperre des Rufs - nur, was laeuft.
+                spieler[-1]["ku"] = uhren
+            if getattr(k, "faehigkeit_wahl", 0):
+                spieler[-1]["fw"] = k.faehigkeit_wahl      # was X gewaehlt hat (seit 0.34.234)
+            if getattr(k, "schild", False):
+                spieler[-1]["sc"] = 1                      # auch der Bot mit Schild (seit 0.34.234)
+            hinweis = self._hinweis_eintrag(k)
+            if hinweis is not None:
+                spieler[-1]["hi"] = hinweis                # nur fuer ihn (seit 0.34.234)
             if any(k.zier):
                 # Aus dem Demo-Shop (seit 0.34.224) - nur, wenn etwas angelegt ist.
                 # Seit 0.34.227 ein eigener Schluessel: "zi" heisst schon
@@ -6957,6 +6983,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         # geleert, bevor der naechste Schritt neue erzeugt - sonst
         # explodierte bei den Gaesten jede Granate wieder und wieder.
         wirkung, self._wirkung = self._wirkung, []
+        self._kleinkram_zahl = 0
         # Brandflaechen wie der Rauch: mit Kennung, damit der Gast sie
         # wiedererkennt und nicht bei jedem Paket neu anlegt. Das war beim
         # Rauch der teure Fehler, und ein Feuerfeld kostet genauso viel.
@@ -6984,7 +7011,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                   # die Kanone noch laedt.
                   b.art, round(getattr(b, "aufbau", b.winkel), 1),
                   round(getattr(b, "ruecklauf", 0.0), 1), round(b.gier, 2),
-                  round(getattr(b, "takt", {}).get("kanone", 0.0), 1),
+                  round(getattr(b, "takt", {}).get("kanone", 0.0), 2),
                   # Seit 0.34.65: wie lange ein EMP ihn noch stilllegt.
                   round(b.emp_rest, 1),
                   # Seit 0.34.95: wie viele hinten aufsitzen.
@@ -7006,7 +7033,9 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                   # Seit 0.34.154: Hitze des MGs (0..1) und wie lange es noch schweigt.
                   round(getattr(b, "mg_hitze", 0.0), 2), round(getattr(b, "mg_heiss", 0.0), 1),
                   # Seit 0.34.232 (AUTOBALL): Boostvorrat und ob er brennt.
-                  int(b.boost_vorrat), 1 if b.boostet else 0]
+                  int(b.boost_vorrat), 1 if b.boostet else 0,
+                  # Seit 0.34.234: was die Anzeige sonst noch liest (Buggy.NETZ_MEHR).
+                  b.netz_mehr()]
                  for b in self.fahrzeuge]
         # Nagelfelder (seit 0.34.65): wo die Naegel liegen, folgt aus der
         # Kennung (entities.Nagelfeld.stellen).
@@ -7027,7 +7056,9 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             geraete.append([round(w.pos.x, 1), round(w.pos.y, 1), round(w.winkel, 1),
                             w.ebene, bild,
                             round(max(0.0, w.leben) / max(0.01, w.max_leben), 2),
-                            w.kennung, round(getattr(w, "hoehe_3d", 0.0), 1)])
+                            w.kennung, round(getattr(w, "hoehe_3d", 0.0), 1),
+                            # So gross ist sein Schatten, 0 = keiner (seit 0.34.234).
+                            round(getattr(w, "schatten_radius", 0.0) or w.radius, 1) if w.schatten else 0])
         # Gaswolken (seit 0.34.67): Ort, Ebene, Alter, Kennung.
         gas = [[round(g.pos.x, 1), round(g.pos.y, 1), g.ebene, round(g.alter, 1), g.kennung]
                for g in self.welt.gas if g.lebt]
@@ -7278,6 +7309,10 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         self._aufsetzen_erkennen()
         if self.gast.offen:
             self._kosmetik_schritt()
+
+        if (self.mit_gegnern and not self.vorbei and self.pause_rest > 0.0
+                and self.gegner_rest == 0):
+            self._wellen_hinweis()             # seit 0.34.234 auch beim Gast
 
         self._seit_senden += dt
         eilig = bool(self._knoepfe) or self._waffe_wunsch >= 0
@@ -7584,7 +7619,10 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                     pass
             # Auch vom Gastgeber nur, was es gibt - ein unbekannter Name
             # waere sonst ein rotes Fehlbild.
-            k.skin = figuren.saeubern(eintrag.get("sk", ""))
+            # Jede bekannte Figur (seit 0.34.234): der Bot mit Schild und der
+            # Panzerfahrer standen beim Gast als alte Figur da.
+            sk = eintrag.get("sk", "")
+            k.skin = sk if isinstance(sk, str) and sk in K.FIGUREN else ""
             k.tod_info = self.tod_info_lesen(eintrag.get("ti"))
             zier = laden.zier_saeubern(eintrag.get("zr"))
             if zier != k.zier:
@@ -7593,7 +7631,16 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             if isinstance(kl, str) and (kl in K.KLASSEN or kl == ""):
                 if kl != getattr(k, "klasse", ""):
                     k.klasse = kl
-                    k.schild = bool(klassen_modul.daten(kl).get("schild", False))
+            k.schild = bool(eintrag.get("sc", 0))
+            uhren = eintrag.get("ku")
+            try:
+                k.nahkampf_rest, k.unverwundbar, k.anlauf, k.ruf_sperre = (
+                    [max(0.0, float(u)) for u in uhren] if uhren else (0.0,) * 4)
+            except (TypeError, ValueError):
+                pass
+            fw = eintrag.get("fw", 0)
+            k.faehigkeit_wahl = fw if isinstance(fw, int) else 0
+            self._hinweis_lesen(k, eintrag.get("hi"))
             mo = eintrag.get("mo", "")
             if isinstance(mo, str) and mo and mo in (K.WAFFEN.get(k.waffe_name, {}).get("modi") or ()):
                 k.modi[k.waffe_name] = mo
@@ -7824,11 +7871,12 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                 ebene, bild = int(e[3]), str(e[4])
                 anteil, kennung = float(e[5]), int(e[6])
                 hoehe = float(e[7]) if len(e) > 7 else 0.0
+                schatten = max(0.0, min(60.0, float(e[8]))) if len(e) > 8 else 0.0
             except (TypeError, ValueError, IndexError):
                 continue
             if bild not in K.BILD_MASS:
                 continue                # ein unbekanntes Bild waere rot
-            raus.append((x, y, winkel, ebene, bild, anteil, kennung, hoehe))
+            raus.append((x, y, winkel, ebene, bild, anteil, kennung, hoehe, schatten))
         self._fremde_geraete = raus
 
     def _gas_uebernehmen(self, eintraege) -> None:
@@ -7879,14 +7927,18 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                 dauer, napalm = None, False
             alt = vorhanden.get(kennung)
             if alt is not None:
-                if napalm:
-                    alt.qualmen(max(0.0, alter - alt.alter), self.welt)
                 alt.alter = alter
                 alt.lebt = True
                 behalten.append(alt)
                 continue
             behalten.append(Brandflaeche(pygame.Vector2(x, y), ebene, radius, dauer=dauer,
                                          alter=alter, kennung=kennung, napalm=napalm))
+        if K.FEUER["brandfleck"]:
+            # Ausgebrannt (seit 0.34.234): derselbe Fleck wie in Brandflaeche.schritt.
+            da = {b.kennung for b in behalten}
+            for b in self.welt.feuer:
+                if b.kennung not in da and b.alter > b.dauer - 0.5:
+                    self.welt.brandfleck(b.pos, b.ebene, b.radius * 0.8)
         self.welt.feuer = behalten
 
     def _rauch_uebernehmen(self, eintraege) -> None:
@@ -7948,7 +8000,9 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         for (x, y, ebene, bild) in vorher:
             if (round(x), round(y), ebene) in jetzt:
                 continue
-            art = "munition" if bild == "munikiste" else "medkit"
+            # Seit 0.34.234 auch Raketenkiste und gerufene Waffen: vorher stand
+            # beim Gast fuer alles ausser Munition "+ MEDKIT".
+            art = {b: a for a, b in KampfBeute.BILDER.items()}.get(bild, bild)
             Welt.beute_genommen(self.welt, pygame.Vector2(x, y), ebene, art)
 
     def _aufsetzen_erkennen(self) -> None:
@@ -9141,7 +9195,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                         and not getattr(w, "ist_fahrzeug", False)):      # Fahrzeuge: luft.py
                     r.hoch_oben_zeichnen(ziel, w.bild, w.zeichenpos(misch) - ecke, w.winkel)
         else:
-            for (x, y, winkel, _eb, bild, _a, _kn, _h) in getattr(self, "_fremde_geraete", ()):
+            for (x, y, winkel, _eb, bild, _a, _kn, _h, _s) in getattr(self, "_fremde_geraete", ()):
                 if bild.startswith("teil_drohne"):
                     r.hoch_oben_zeichnen(ziel, bild, pygame.Vector2(x - ecke.x, y - ecke.y), winkel)
 
@@ -9899,14 +9953,19 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             if ebene != ebene_i:
                 continue
             s = self.renderer.bilder.bild(bild)
+            sch = self.renderer.schatten(KampfBeute.radius)       # wie wesen_zeichnen (seit 0.34.234)
+            ziel.blit(sch, (x - ecke.x - sch.get_width() / 2 + 1, y - ecke.y - sch.get_height() / 2 + 3))
             self.renderer.figur_zeichnen(
                 ziel, s, pygame.Vector2(x - ecke.x, y - ecke.y),
                 K.FIGUREN_3D["beute"], ebene_i)
         for (x, y, winkel, ebene, bild, _anteil, _kn,
-             hoehe) in getattr(self, "_fremde_geraete", ()):
+             hoehe, schatten) in getattr(self, "_fremde_geraete", ()):
             if ebene != ebene_i or bild.startswith("teil_drohne"):
                 continue                # die Drohne fliegt oben (_drohnen_zeichnen)
             s = self.renderer.bilder.gedreht(bild, winkel)
+            if schatten:
+                sch = self.renderer.schatten(schatten)       # wie wesen_zeichnen (seit 0.34.234)
+                ziel.blit(sch, (x - ecke.x - sch.get_width() / 2 + 1, y - ecke.y - sch.get_height() / 2 + 3))
             self.renderer.figur_zeichnen(
                 ziel, s, pygame.Vector2(x - ecke.x, y - ecke.y), hoehe, ebene_i)
         for (x, y, winkel, ebene, art, anteil, _kn, vorlauf,

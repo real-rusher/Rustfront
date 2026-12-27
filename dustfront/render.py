@@ -1449,7 +1449,7 @@ class Renderer:
             if w.schatten:
                 f = (1.0 if w.flug <= 0
                      else max(K.DEKAL["schatten_luft"], 1.0 - w.flug / 240.0))
-                sch = self.schatten(w.radius, f)
+                sch = self.schatten(getattr(w, "schatten_radius", 0.0) or w.radius, f)
                 ziel.blit(sch, (boden.x - sch.get_width() / 2 + 1,
                                 boden.y - sch.get_height() / 2 + 3))
             if w.flug > 0:

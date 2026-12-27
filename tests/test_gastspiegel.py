@@ -83,6 +83,15 @@ def faelle(lang: bool) -> list:
     return raus
 
 
+# Eintraege des Spawners, die am Testmodus haengen und die ein Gast nie sieht.
+# Klaenge, Effekte und Stand werden trotzdem verglichen, nur nicht das Bild.
+OHNE_BILD = {
+    "WASSER": "malt Kacheln in die eigene Karte",
+    "EROBERUNGSPUNKT": "schaltet die Front auf einer Karte ohne Front ein - echt in runde:schlacht",
+    "STELLUNG: FEINDLANDUNG": "eine Landung ohne die Spielart STELLUNG - echt in runde:stellung",
+}
+
+
 # ── Die drei Sorten ──────────────────────────────────────────────────
 
 def runde(name: str, saat: int, sek: float, bilder) -> dict:
@@ -147,7 +156,7 @@ def ding(name: str, saat: int, sek: float, bilder) -> dict:
         t.spawnen(eintrag, ort + pygame.Vector2(120, -20), 0)
         for i in range(int(sek)):
             s.laufen(1.0)
-            if i in (0, 2, int(sek) - 1):
+            if i in (0, 2, int(sek) - 1) and not any(eintrag.name.startswith(n) for n in OHNE_BILD):
                 s.standbild("t%d" % i, bilder)
         return s.auswerten()
     finally:
@@ -177,7 +186,7 @@ def ablauf(sorte: str, was: str) -> tuple:
         return 13.0, p
     if sorte == "wagen":
         p += _tippen(0.3, "nutzen", 0.2)
-        p += [(1.2, "vor", True), (2.4, "rechts", True), (3.0, "rechts", False), (3.4, "vor", False)]
+        p += [(1.2, "vor", True), (2.4, "rechts", True), (3.0, "rechts", False), (4.6, "vor", False)]
         p += _tippen(3.6, "feuer") + [(4.0, "feuer", True), (5.6, "feuer", False)]
         p += [(5.8, "zweit", True), (6.8, "zweit", False)]
         p += _tippen(7.0, "faehigkeit") + _tippen(7.6, "werkzeug") + _tippen(8.2, "feuermodus")
@@ -226,11 +235,6 @@ def rolle_einmal(name: str, saat: int, als_gast: bool, bilder):
         texte: dict = {}
         beginn = s.uhr
         n = 0
-
-        def sammeln():
-            for t in r.texte:
-                t = _norm(t, "BESUCH" if als_gast else "WIRT")
-                texte[t] = texte.get(t, 0) + 1
         while s.uhr < beginn + dauer:
             while plan and plan[0][0] <= s.uhr - beginn:
                 _t, taste, an = plan.pop(0)
@@ -244,12 +248,16 @@ def rolle_einmal(name: str, saat: int, als_gast: bool, bilder):
                 r.app.eingabe.maus.update(480, 120)
             ich.leben = ich.max_leben
             s.laufen(0.05)
-            sammeln()
             n += 1
             if als_gast and n in (60, 140, 200):
                 s.standbild("n%d" % n, bilder)
+        for t, m in r.alle_texte.items():
+            t = _norm(t, "BESUCH" if als_gast else "WIRT")
+            texte[t] = texte.get(t, 0) + m
         klang = {x for x, _l, _t in r.app.klaenge.liste}
-        wirkung = {x for (_l, x) in r.szene.sp_wirkung}
+        # Was in der Welt entsteht, wenn dieser Spieler handelt - ob es beim
+        # Gast ankommt, prueft auswerten().
+        wirkung = {x for z in (s.w.sp_wirkung, s.w.sp_gemeldet) for (_l, x) in z}
         funde = s.auswerten()
         return funde, texte, klang, wirkung
     finally:

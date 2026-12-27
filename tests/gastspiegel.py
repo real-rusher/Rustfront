@@ -65,6 +65,9 @@ ERLAUBT_WAGEN: dict = {
     "vorher": _SELBST, "tempo": _SELBST,
     "geschw": "beim Gast aus zwei Meldungen gemessen, nur zum Weiterrollen",
     "nur_bild": "genau das unterscheidet die Seiten", "leben": "beim Gast als Anteil",
+    "ph_links": "Ketten und Beine laufen auf jeder Seite aus dem Tempo", "ph_rechts": "ebenso",
+    "_rotor_w": "der Rotor dreht auf jeder Seite selbst", "_rotor_n": "ebenso",
+    "kennung": "beim Gast steht die Nummer des Gastgebers in netz_kennung",
     "fahrer": "beim Gast als fahrer_nummer", "_mitfahrer": "beim Gast als besetzt_mit",
     "_zeichen_fest": "nur fuer die Dauer eines Bildes gesetzt",
 }
@@ -72,14 +75,20 @@ ERLAUBT_GEFECHT: dict = {
     "ich": "jeder ist ein anderer", "_ziel_zuletzt": "der eigene Zeiger",
     "_fremde_beute": "der Gastgeber zeichnet die Wesen selbst", "_fremde_gegner": "ebenso",
     "_fremde_schuesse": "ebenso", "_fremde_geraete": "ebenso",
+    "hinweis": "gilt nur dem, der ihn liest - prueft der Rollentausch und das Standbild (Texte)",
+    "obere_zeigen": "eigene Einstellung", "_gruppe_zuletzt": "die eigene Waffenleiste",
+    "_fahrhinweis_rest": "zaehlt fuer die eigene Figur", "_gast_halten_gesehen": "gibt es nur beim Gast",
+    "_fb": "Funk an die eigene Figur (DU BIST DER LETZTE) oder eigene Uhr", "kv_laenge": "nur zum Rechnen beim Gastgeber",
+    "_ueberfluege_gast": "beim Gastgeber _ueberfluege",
     "_kamera_versatz": "jeder hat seine Kamera", "kamera": "jeder hat seine", "hud": "jeder hat seine",
 }
 # Was nur die eigene Figur betrifft: bei anderen Figuren braucht es der Gast nicht.
 NUR_ICH = {"magazin", "vorrat", "modi", "anlauf", "waffen", "waffe", "nachladen_rest"}
 # Laufende Uhren: um so viel darf der Gast daneben liegen (Leitung, Meldetakt).
-SPIELRAUM = {"_zeit": 5.0,     # beim Standbild laeuft nur der Gast weiter
+SPIELRAUM = {"marken": 0.6, "einschlaege": 1.1, "hoehe": 1.1, "kanone_winkel": 1.1, "_uhr": 0.11,
+             "_zeit": 5.0,     # beim Standbild laeuft nur der Gast weiter
               "boost_vorrat": 1.1, "anteil": 0.012, "winkel": 0.2}
-ERLAUBT_KLANG: dict = {}
+ERLAUBT_KLANG: dict = {"herzschlag": "das eigene Leben: jeder hoert nur seinen"}
 ERLAUBT_WIRKUNG: dict = {}
 ERLAUBT_TEXT: dict = {}
 
@@ -118,7 +127,28 @@ class Hoerer:
         pass
 
 
-HILFSNAMEN = {"wolke", "append", "extend", "_dazu", "lichtblitz", "<listcomp>", "<genexpr>", "_neu", "_fx"}
+HILFSNAMEN = {"wolke", "append", "extend", "_dazu", "lichtblitz", "<listcomp>", "<genexpr>", "_neu", "_fx", "_aufschrift_melden", "aufschrift"}
+
+
+# Was sich selbst beim Gastgeber meldet (dustfront/gastwirkung.py).
+MELDER = {"wolke", "aufschlagstaub", "huelse_werfen", "schneespur", "anschlag", "spritzer"}
+
+
+def _gemeldet(szene) -> bool:
+    """Geht das, was der Gastgeber gerade hinlegt, von selbst an die Gaeste?"""
+    if not szene.ist_gastgeber:
+        return False
+    if szene._in_wirkung:
+        return True
+    if szene.welt.beidseitig:
+        return False
+    f = sys._getframe(3)
+    while f is not None:
+        name = f.f_code.co_name
+        if name in MELDER or name == "_aufschrift_melden":
+            return True
+        f = f.f_back
+    return False
 
 
 def _stelle(tiefe: int = 2) -> str:
@@ -140,13 +170,19 @@ def _stelle(tiefe: int = 2) -> str:
 class Merkliste(list):
     """Eine Effektliste der Welt, die sich merkt, wer etwas hineinlegt."""
 
-    def __init__(self, inhalt, name: str, zaehler) -> None:
+    def __init__(self, inhalt, name: str, szene) -> None:
         super().__init__(inhalt)
-        self.name, self.zaehler = name, zaehler
+        self.name, self.szene = name, szene
 
     def _merken(self, n: int = 1) -> None:
         if n:
-            self.zaehler[(self.name, _stelle(3))] += n
+            s = self.szene
+            if _gemeldet(s):
+                s.sp_gemeldet[(self.name, _stelle(3))] += n
+            elif s.__dict__.get("sp_nach"):
+                s.sp_nachgespielt[self.name] += n
+            else:
+                s.sp_wirkung[(self.name, _stelle(3))] += n
 
     def append(self, x) -> None:
         self._merken()
@@ -172,17 +208,41 @@ class Mitschnitt:
         self.sp_klang = collections.Counter()        # was die Welt ausgeloest hat (Name)
         self.sp_klang_orte: dict = {}
         self.sp_wirkung = collections.Counter()      # (Liste, Stelle)
+        self.sp_gemeldet = collections.Counter()     # ebenso, geht von selbst an die Gaeste
+        self.sp_nachgespielt = collections.Counter() # beim Gast aus einer Meldung entstanden (Liste)
+        self.sp_eintraege = collections.Counter()    # Eintraege "wirkung": gesendet bzw. nachgespielt
         self.sp_dekal = collections.Counter()
         super().__init__(*a, **kw)
 
     # ---- Wirkung ------------------------------------------------------------
+    def _wirkung_nachspielen(self, eintraege) -> None:
+        self.sp_nach = True
+        self._eintraege_zaehlen(eintraege)
+        try:
+            super()._wirkung_nachspielen(eintraege)
+        finally:
+            self.sp_nach = False
+
+    def _eintraege_zaehlen(self, eintraege) -> None:
+        for e in eintraege:
+            art = str(e[0])
+            self.sp_eintraege[art + ":" + str(e[4]) if art == "p" else art] += 1
+
     def _listen_wickeln(self) -> None:
         w = self.welt
         if w is None:
             return
+        if "effekte_schritt" not in w.__dict__:
+            # Er legt neue Listen an: gleich wieder einwickeln, sonst faellt
+            # weg, was danach noch im selben Schritt entsteht.
+            def schritt(dt, _w=w, _echt=w.effekte_schritt):
+                _echt(dt)
+                if self.welt is _w:
+                    self._listen_wickeln()
+            w.effekte_schritt = schritt
         for name, wert in list(w.__dict__.items()):
             if type(wert) is list and name not in KEINE_WIRKUNG and not name.startswith("_"):
-                w.__dict__[name] = Merkliste(wert, name, self.sp_wirkung)
+                w.__dict__[name] = Merkliste(wert, name, self)
 
     def _klang(self, name, lautstaerke=1.0, pos=None, ebene=None) -> None:
         if self.spiegel is not None:
@@ -220,6 +280,7 @@ class Mitschnitt:
         m = super()._weltmeldung()
         if self.spiegel is not None:
             self.spiegel.meldung_vom_wirt(self, m)
+            self._eintraege_zaehlen(m["wirkung"])
         return m
 
     def _welt_uebernehmen(self, meldung) -> None:
@@ -335,6 +396,7 @@ class Spiegel(gastprobe.Probe):
 
     def __init__(self, app, modus="team", karte="staubtal", seed=1, name="", test=False, **kw) -> None:
         self.name = name or "%s/%s" % (modus, karte)
+        self.test = False
         self.funde: dict = {}
         self.leser = Leser()
         self.lesen_an = False
@@ -342,8 +404,10 @@ class Spiegel(gastprobe.Probe):
         self._meldungen = 0
         self.erwartet = collections.Counter()        # Klaenge, die der Gast hoeren muesste
         self.erwartet_laut: dict = {}
-        self.ruck_soll = 0.0
-        self.ruck_ist = 0.0
+        self.selbst = collections.Counter()          # was der Gast von sich aus spielt
+        self.gemeldet = collections.Counter()        # was der Gastgeber davon trotzdem meldet
+        self.ruck_soll = collections.Counter()       # Ruckeln je Anlass, wie es der Gast spueren muesste
+        self.ruck_ist = collections.Counter()
         self.seed = seed
         random.seed(seed)
         ENT.RND.seed(seed)
@@ -358,16 +422,34 @@ class Spiegel(gastprobe.Probe):
                              gast_klasse=SpiegelGefecht, testmodus=SpiegelTestmodus if test else None, **kw)
         finally:
             gastprobe.AppHuelle.__init__ = alt
+        self.test = test
+        self.testmodus_angleichen()
         self.beginnen()
+
+    def testmodus_angleichen(self) -> None:
+        """Der Testmodus schaltet Wellen, Kreis, Front und Faehigkeiten von Hand
+        zu - einen Gast gibt es dort im Spiel nie. Er bekommt die Schalter hier,
+        damit der Rest vergleichbar ist."""
+        if not self.test:
+            return
+        w, g = self.w, self.g
+        g.regeln = dict(w.regeln)
+        g._faehigkeiten_fest = w._faehigkeiten_fest
+        for n in ("nachschub_an", "front_test", "kreise", "zone_mitte", "zone_ebene", "zone_name", "_plan_gesetzt", "karte_kopf"):
+            if n in w.__dict__:
+                g.__dict__[n] = w.__dict__[n]
 
     def beginnen(self) -> None:
         """Ab hier zaehlt es: Verbinden und Einschwingen sind vorbei."""
         for r in (self.wirt, self.gast):
             r.app.klaenge.liste.clear()
-            for z in (r.szene.sp_klang, r.szene.sp_wirkung, r.szene.sp_dekal):
+            r.alle_texte = collections.Counter()
+            for z in (r.szene.sp_klang, r.szene.sp_wirkung, r.szene.sp_dekal, r.szene.sp_gemeldet,
+                      r.szene.sp_nachgespielt, r.szene.sp_eintraege):
                 z.clear()
             r.szene.spiegel = self
-        self.erwartet.clear()
+        for z in (self.erwartet, self.selbst, self.gemeldet, self.ruck_soll, self.ruck_ist):
+            z.clear()
 
     # ---- Funde ----------------------------------------------------------------
     def fund(self, art: str, was: str, beispiel="") -> None:
@@ -384,6 +466,8 @@ class Spiegel(gastprobe.Probe):
     def klang_vom(self, szene, name, laut, pos, ebene) -> None:
         szene.sp_klang[name] += 1
         if szene is not self.wirt.szene:
+            if not szene.__dict__.get("sp_nach"):
+                self.selbst[name] += 1           # der Gast macht ihn selbst
             return
         k = self._gast_beim_wirt()
         if k is None:
@@ -391,6 +475,8 @@ class Spiegel(gastprobe.Probe):
         hoerbar = W.klang_wert(laut, pos, ebene or 0, k)
         if hoerbar > 0.03:
             self.erwartet[name] += 1
+            if not szene.welt.beidseitig:
+                self.gemeldet[name] += 1
             szene.sp_klang_orte.setdefault(name, _stelle(3))
             self.erwartet_laut[name] = max(self.erwartet_laut.get(name, 0.0), hoerbar)
 
@@ -398,9 +484,9 @@ class Spiegel(gastprobe.Probe):
         if szene is self.wirt.szene:
             k = self._gast_beim_wirt()
             if k is not None:
-                self.ruck_soll += W.ruckel_wert(kraft, anlass, pos, ebene, quelle, k)
+                self.ruck_soll[anlass] += W.ruckel_wert(kraft, anlass, pos, ebene, quelle, k)
         else:
-            self.ruck_ist += W.ruckel_wert(kraft, anlass, pos, ebene, quelle, szene.ich)
+            self.ruck_ist[anlass] += W.ruckel_wert(kraft, anlass, pos, ebene, quelle, szene.ich)
 
     # ---- Stand ------------------------------------------------------------------
     def meldung_vom_wirt(self, w, m) -> None:
@@ -425,11 +511,30 @@ class Spiegel(gastprobe.Probe):
                 d["team"], d["skin"] = f.team, f.skin
             d["besetzt_mit"] = len(ding.__dict__.get("_mitfahrer") or ())
             d["anteil"] = ding.leben_anteil
+        if isinstance(ding, Buggy):
+            if not any(ding.__dict__.get("takt", {}).values()):
+                d["takt"] = ()                 # {} oder {"kanone": 0}
+            if getattr(ding, "basis_team", None) not in (0, 1):
+                d["basis_team"] = -1
+            if "einschlaege" in d:             # der Gast bekommt die ersten sechs Werte
+                d["einschlaege"] = tuple(tuple(x[:6]) for x in d["einschlaege"])
+        if isinstance(ding, (Buggy, Kaempfer)):
+            # Markiert ist, wessen Uhr noch laeuft - wie lange, liest niemand.
+            an = getattr(ding, "markiert_rest", 0.0) > 0.0
+            d["markiert_rest"] = float(an)
+            d["markiert_fuer"] = getattr(ding, "markiert_fuer", "") if an else ""
+        if isinstance(ding, Kaempfer):
+            d["leben"] = max(0.0, ding.leben)
+            d["modi"] = ((ding.waffe_name, ding.modus_von(ding.waffe_name)),)
+            d["c4_netz_rest"] = 0.0            # gibt es nur beim Gast, `c4_rest` steht daneben
+            d["ueberhitzt"] = tuple(x for x in d.get("ueberhitzt", ()) if x[1] > 0.06)
         if isinstance(ding, Gefecht) and ding.ist_gastgeber:
             d["_gegner_rest"] = ding.gegner_rest
             # Der Gast nimmt nur saubere Regeln an, so wie sie aus der Lobby kommen.
             d["regelwerk"] = kurz(R.saeubern(dict(ding.regelwerk)))
         if isinstance(ding, Gefecht):
+            d["marken"] = tuple((m["von"], round(m["pos"].x), round(m["pos"].y), m["ebene"], m["art"], m["name"],
+                                 m["rest"], m["fraktion"]) for m in ding.marken)
             # JE TEAM liest nur der Gastgeber (er stellt die Bots auf).
             d["regelwerk"] = tuple(x for x in d.get("regelwerk", ()) if x[0] != "schlacht_seite")
         return d
@@ -447,6 +552,7 @@ class Spiegel(gastprobe.Probe):
         soll = self._stand.pop(m.get("zt"), None)
         if soll is None:
             return
+        self.testmodus_angleichen()
         ist = self._stand_holen(g)
         for art, erlaubt in (("figur", ERLAUBT_FIGUR), ("wagen", ERLAUBT_WAGEN), ("gefecht", ERLAUBT_GEFECHT)):
             for nr in soll[art]:
@@ -490,6 +596,9 @@ class Spiegel(gastprobe.Probe):
                         if n == "regelwerk":
                             da, db = dict(va), dict(vb)
                             for x in sorted(set(da) | set(db)):
+                                feld = R.NACH_NAME.get(x)
+                                if feld is not None and feld.gilt is not None and not feld.gilt(da):
+                                    continue            # gilt in dieser Spielart nicht
                                 if not gleich(da.get(x), db.get(x)):
                                     self.fund("stand", "regel %s" % x, "Gastgeber %r, Gast %r" % (da.get(x), db.get(x)))
                             continue
@@ -506,10 +615,14 @@ class Spiegel(gastprobe.Probe):
 
     def _bild_von(self, r):
         def bild(jetzt):
+            if self.test and r is self.gast:
+                self.testmodus_angleichen()
             r.zeichnen_an = r.bilder % self.ZEICHNEN_JEDE == 0
             self.lesen_an = r is self.gast and r.zeichnen_an and r.bilder % (self.ZEICHNEN_JEDE * 5) == 0
             r._echt_bild(jetzt)
             self.lesen_an = False
+            if r.zeichnen_an:
+                r.__dict__.setdefault("alle_texte", collections.Counter()).update(r.texte)
         return bild
 
     # ---- Standbild ----------------------------------------------------------------
@@ -563,7 +676,7 @@ class Spiegel(gastprobe.Probe):
                 pygame.draw.rect(blatt, (255, 0, 255), f.move(K.GAME_W, 0), 1)
             pygame.image.save(blatt, merken_als + ".png")
         for f in flecken:
-            if f.width * f.height >= 24 * 24:
+            if f.width * f.height >= 24 * 24 and min(f.size) > 8:
                 self.fund("bild", "%s bei %d,%d" % (name, f.centerx // 64 * 64, f.centery // 60 * 60),
                           "%s %s" % (tuple(f), self.name))
         return {"wirt": wt, "gast": gt, "flecken": flecken}
@@ -587,6 +700,7 @@ class Spiegel(gastprobe.Probe):
         ebenen = [(e, e.__dict__.get("_dekal_zaehler")) for e in s.welt.ebenen]
         del ebenen
         wagen_alt = None
+        phasen: list = []
         try:
             for n in self.ZUFALLSLISTEN:
                 if n in s.welt.__dict__:
@@ -594,6 +708,8 @@ class Spiegel(gastprobe.Probe):
             s.spiegel = None
             s.hinweis = ""
             s._rauchspuren = None
+            if wie is not None:
+                s._fb = wie.__dict__.get("_fb")
             if wie is not None:
                 g = wie
                 s.ich = s.kaempfer[g.meine_nummer]
@@ -607,7 +723,7 @@ class Spiegel(gastprobe.Probe):
                           "menue", "menue_zeile", "menue_teams", "belohnung_offen", "einstieg_offen",
                           "_ziel_zuletzt", "befinden", "trefferzeichen", "_ueberblendung", "_fahrhinweis_rest",
                           "_zeit", "_aufgeben_ab", "_admin_zeile", "_kamera_versatz", "_sz", "auftakt",
-                          "_funkbild", "app"):
+                          "_funkbild", "_fb", "app"):
                     if n in g.__dict__:
                         s.__dict__[n] = g.__dict__[n]
                 for n, v in g.kamera.__dict__.items():
@@ -617,6 +733,22 @@ class Spiegel(gastprobe.Probe):
                 for n, v in g.hud.__dict__.items():
                     if n not in ("g", "minikarte", "konsole"):
                         s.hud.__dict__[n] = v
+                # Die Konsole im Wagen schiebt sich herein: so weit wie beim Gast.
+                gk, sk = g.hud.__dict__.get("konsole"), s.hud.__dict__.get("konsole")
+                gw, ww = g._gast_wagen(), getattr(s.ich, "fahrzeug", None)
+                if gk is not None and sk is not None:
+                    sk.__dict__.update(gk.__dict__)
+                    if gw is not None and ww is not None and sk._wagen_id == id(gw):
+                        sk._wagen_id = id(ww)
+                # Ketten, Beine und Rotoren drehen auf jeder Seite fuer sich.
+                nach = {getattr(b, "netz_kennung", 0): b for b in g.fahrzeuge}
+                for b in s.fahrzeuge:
+                    if b.kennung in nach:
+                        phasen.append((b, {}))
+                        for n in ("ph_links", "ph_rechts", "_rotor_w", "_rotor_n"):
+                            if n in b.__dict__ and n in nach[b.kennung].__dict__:
+                                phasen[-1][1][n] = b.__dict__[n]
+                                b.__dict__[n] = nach[b.kennung].__dict__[n]
                 k = s.ich
                 k_alt = (pygame.Vector2(k.pos), pygame.Vector2(k.vorher), k.winkel, k.ziel)
                 k.ziel = pygame.Vector2(g.ich.ziel)
@@ -650,6 +782,8 @@ class Spiegel(gastprobe.Probe):
             k.pos.update(k_alt[0])
             k.vorher.update(k_alt[1])
             k.winkel, k.ziel = k_alt[2], k_alt[3]
+            for b, felder in phasen:
+                b.__dict__.update(felder)
             if wagen_alt is not None:
                 gw, felder, pos, vorher = wagen_alt
                 gw.__dict__.clear()
@@ -670,6 +804,16 @@ class Spiegel(gastprobe.Probe):
 
     def _texte_vergleichen(self, name, wt, gt) -> None:
         a, b = collections.Counter(wt), collections.Counter(gt)
+        # Laufende Uhren springen auf jeder Seite einen Augenblick frueher um.
+        fehlt, zuviel = list((a - b).elements()), list((b - a).elements())
+        for t in fehlt:
+            for u in zuviel:
+                if re.sub(r"\d+", "#", t) == re.sub(r"\d+", "#", u) and all(
+                        abs(int(x) - int(y)) <= 1 for x, y in zip(re.findall(r"\d+", t), re.findall(r"\d+", u))):
+                    a[t] -= 1
+                    b[u] -= 1
+                    zuviel.remove(u)
+                    break
         for t in (a - b):
             if t.strip() and not self._text_erlaubt(t):
                 self.fund("text", "fehlt beim Gast: %s" % re.sub(r"\d+", "#", t), "%s | %s" % (name, t))
@@ -700,7 +844,11 @@ class Spiegel(gastprobe.Probe):
     def auswerten(self) -> dict:
         """Nach dem Lauf: Klaenge, Wirkungen, Flecken und Stand vergleichen."""
         self.w.spiegel = None
+        # Was der Gastgeber ab jetzt noch macht, zaehlt nicht mehr.
+        merk = ("sp_wirkung", "sp_gemeldet", "sp_dekal", "sp_eintraege")
+        stand = {n: collections.Counter(getattr(self.w, n)) for n in merk}
         self.laufen(0.6)                       # was noch unterwegs ist, ankommen lassen
+        self.w.__dict__.update(stand)
         self._werte_vergleichen()
         gehoert = collections.Counter(n for n, _l, _t in self.gast.app.klaenge.liste)
         for name, n in self.erwartet.items():
@@ -716,6 +864,22 @@ class Spiegel(gastprobe.Probe):
             if stelle in ERLAUBT_WIRKUNG or stelle in gast_stellen:
                 continue
             self.fund("wirkung", "fehlt beim Gast: %s" % stelle, "%s, %d mal" % (liste, n))
+        # Was der Gastgeber meldet und der Gast ausserdem selbst macht, ist dort
+        # doppelt; und was gemeldet wurde, muss beim Gast auch ankommen.
+        for (_liste, stelle), n in self.w.sp_gemeldet.items():
+            if stelle in gast_stellen:
+                self.fund("wirkung", "doppelt beim Gast: %s" % stelle, "%d mal" % n)
+        for name in self.selbst:
+            if self.gemeldet.get(name) and name in K.NETZKLAENGE:
+                self.fund("klang", "doppelt beim Gast: %s" % name, "selbst %d, gemeldet %d" % (
+                    self.selbst[name], self.gemeldet[name]))
+        for anlass, n in self.ruck_soll.items():
+            if n >= 1.0 and self.ruck_ist[anlass] < 0.25 * n:
+                self.fund("ruckeln", "fehlt beim Gast: %s" % anlass, "%.1f statt %.1f" % (self.ruck_ist[anlass], n))
+        for art, n in self.w.sp_eintraege.items():
+            if self.g.sp_eintraege.get(art, 0) < n - max(3, 0.1 * n):
+                self.fund("wirkung", "Eintraege \"%s\" kommen nicht an" % art,
+                          "%d gesendet, %d nachgespielt" % (n, self.g.sp_eintraege.get(art, 0)))
         for was, n in self.w.sp_dekal.items():
             if not self.g.sp_dekal.get(was):
                 self.fund("wirkung", "Bodenbild fehlt beim Gast: %s" % was, "%d mal" % n)

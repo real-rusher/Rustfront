@@ -61,6 +61,7 @@ import pygame
 
 from . import config as K
 from .core import Bilder, naehern
+from .gastwirkung import beidseitig
 from .entities import (RND, Geschoss, Nagelfeld, Partikel, Rauchwolke, Wesen, abschuss_buchen,
                        huelse_werfen, schaden_an, tod_blut, wolke)
 
@@ -112,6 +113,11 @@ class Buggy(Wesen):
     # entities.C4Ladung). Er selbst nimmt keinen Schaden davon, wer drin
     # sitzt, schon.
     c4_haftet = True
+    # Seit 0.34.234: Felder, die Bild oder Anzeige lesen, mit ihren
+    # Nachkommastellen. Der Gastgeber meldet jedes, das nicht 0 ist, der Gast
+    # setzt sie wieder. Ein neues Feld nur hier eintragen - den Rest der
+    # Meldung (Gefecht._weltmeldung) muss niemand anfassen.
+    NETZ_MEHR = {"ruck": 1, "landen": 0, "_bomben_rest": 1}
     _passt_merk = None        # siehe passt: nur innerhalb von schritt
     # Seit 0.34.154: die Vorhersage des eigenen Wagens beim Gast (gastseite.py)
     # rechnet mit einem Geist - einer Kopie, die nicht in der Welt steht. Er
@@ -281,6 +287,56 @@ class Buggy(Wesen):
             return "hinten"
         return "seite"
 
+    def netz_mehr(self):
+        """Fuer die Weltmeldung: {Name: Wert} aus NETZ_MEHR, dazu die Uhren
+        eines Kampfhelis und wessen Wagen es ist. 0, wenn nichts davon laeuft."""
+        d = {}
+        for n, stellen in self.NETZ_MEHR.items():
+            v = round(float(self.__dict__.get(n) or 0.0), stellen)
+            if v:
+                d[n] = v
+        uhren = {n: round(v, 1) for n, v in self.__dict__.get("_uhr", {}).items() if v > 0.05}
+        if uhren:
+            d["uhr"] = uhren
+        takt = {n: round(v, 2) for n, v in getattr(self, "takt", {}).items() if n != "kanone" and v > 0.0}
+        if takt:
+            d["takt"] = takt               # die Kanone steht schon in der Meldung
+        magazine = [round(m.laden or 0.0, 2) for m in self._magazine()] if hasattr(self, "_magazine") else ()
+        if any(magazine):
+            d["mag"] = magazine
+        team = getattr(self, "basis_team", None)
+        if team in (0, 1):
+            d["bt"] = team
+        return d or 0
+
+    def netz_mehr_setzen(self, d: dict) -> None:
+        """Beim Gast: was netz_mehr gemeldet hat."""
+        try:
+            for n, stellen in self.NETZ_MEHR.items():
+                if n in self.__dict__:
+                    v = max(-1e4, min(1e4, float(d.get(n, 0.0))))
+                    setattr(self, n, v if stellen else bool(v))
+            if "_uhr" in self.__dict__:
+                uhren = d.get("uhr") or {}
+                for n in self._uhr:
+                    self._uhr[n] = max(0.0, min(600.0, float(uhren.get(n, 0.0))))
+            if hasattr(self, "takt"):
+                kanone = self.takt.get("kanone", 0.0)
+                self.takt.clear()
+                self.takt.update({str(n): max(0.0, min(600.0, float(v))) for n, v in (d.get("takt") or {}).items()},
+                                 kanone=kanone)
+            if hasattr(self, "_magazine"):
+                magazine = d.get("mag") or ()
+                for i, m in enumerate(self._magazine()):
+                    m.laden = max(0.0, min(60.0, float(magazine[i]))) if i < len(magazine) else 0.0
+        except (TypeError, ValueError, AttributeError):
+            pass
+        team = d.get("bt")
+        if team in (0, 1):
+            self.basis_team = team
+        elif self.art != "funkwagen":            # der hat seine eigene Meldung (netz_extra)
+            self.__dict__.pop("basis_team", None)
+
     def panzerung(self, art, herkunft=None) -> float:
         """So viel eines Treffers dieser Art kommt am Blech an (K.PANZERUNG,
         K.PANZER_SEITEN). Ohne Art: alles."""
@@ -414,6 +470,7 @@ class Buggy(Wesen):
             w.klang("aufheben", 0.7, self.pos, self.ebene)
         return True
 
+    @beidseitig
     def _emp_funkeln(self, dt: float) -> None:
         """Blaue Funken, solange der EMP wirkt - beim Gastgeber und beim Gast."""
         if self.emp_rest <= 0.0 or self.kaputt or self.welt is None:
@@ -459,6 +516,7 @@ class Buggy(Wesen):
                 schub = schub.normalize() * 240 * anteil
             schaden_an(ding, f["explosion_schaden"] * anteil, schub, von, "spreng", self.pos)
 
+    @beidseitig
     def wrack_qualm(self, dt: float) -> None:
         """Das Wrack qualmt und glimmt - beim Gastgeber und beim Gast."""
         if not self.kaputt or self.welt is None:
@@ -728,6 +786,7 @@ class Buggy(Wesen):
             self.boost_vorrat = min(a["boost_voll"],
                                     self.boost_vorrat + a["boost_laden"] * dt)
 
+    @beidseitig
     def _boost_flamme(self, dt: float) -> None:
         """Funken aus dem Auspuff, solange der Boost brennt - beim Gast
         aus dem gemeldeten `boostet`."""
@@ -1247,6 +1306,7 @@ class Buggy(Wesen):
                 geschoben = True
         return geschoben
 
+    @beidseitig
     def _staub(self, dt: float) -> None:
         """Staub hinter den Hinterraedern, sobald er schnell genug ist."""
         f = self.werte
@@ -2139,6 +2199,7 @@ class Panzer(Schwer):
         self.ph_links = (self.ph_links + (vx + quer) * dt / f["kette_teilung"]) % 1.0
         self.ph_rechts = (self.ph_rechts + (vx - quer) * dt / f["kette_teilung"]) % 1.0
 
+    @beidseitig
     def _staub(self, dt: float) -> None:
         """Kein Fahrstaub wie beim Buggy - er ist zu langsam dafuer."""
 
@@ -4045,6 +4106,7 @@ class Schreiter(Panzer):
         vor = richtung * f["schritt"] * max(0.15, self.ph_rechts) * m
         return self.pos + vorn * vor + quer * (seite * f["bein_y"] * m)
 
+    @beidseitig
     def _stampfen(self, seite: int, richtung: float) -> None:
         """Ein Fuss setzt auf: Klang, Staub, Fussabdruck und ein Schlag auf die
         Kamera - je weiter der Schritt, desto schwerer. In der Furt spritzt es,

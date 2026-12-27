@@ -743,7 +743,7 @@ class AutoballTeil:
             return
         # Gleichstand: Verlaengerung, das naechste Tor entscheidet.
         self.ab_verlaengerung = True
-        self.melden("VERLÄNGERUNG - DAS NÄCHSTE TOR ENTSCHEIDET", 4.0)
+        self.ansagen("VERLÄNGERUNG - DAS NÄCHSTE TOR ENTSCHEIDET", 4.0)
         self._ab_anstoss()
 
     def _ab_physik(self, dt: float) -> None:

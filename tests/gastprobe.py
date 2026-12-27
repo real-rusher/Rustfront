@@ -237,7 +237,7 @@ class Probe:
         if testmodus is None:
             d = dict(R.vorgabe(), modus=modus, karte=karte, bots=0)
             d.update(regeln or {})
-            self.wirt.szene._regeln_setzen(d)
+            self.wirt.szene._regeln_setzen(R.saeubern(d))
         for _ in range(40):
             self.wirt.szene.schritt(K.NETZ["takt"])
             self.gast.szene.schritt(K.NETZ["takt"])

@@ -642,6 +642,8 @@ def staubstoss(welt, r, x, y, ebene, weite, dauer=0.7, palette="staub", anzahl=0
 def spritzer(welt, r, x, y, ebene, weite, anzahl, hoch=70.0) -> None:
     """Wasser spritzt (seit 0.34.228, vorher Wellenringe): Tropfen im Bogen,
     dazwischen ein paar Flecken Schaum, die auf dem Wasser auseinandertreiben."""
+    if welt.kleinkram is not None:
+        welt.kleinkram("s", (x, y), ebene, round(weite, 1), int(anzahl), round(hoch, 1))
     for i in range(anzahl):
         w = r.uniform(0.0, 2.0 * math.pi)
         c, s = math.cos(w), math.sin(w)
@@ -1655,6 +1657,8 @@ def anschlag(welt, pos, ebene: int, mat: str, richtung: float, schaden: float) -
     reingraben"): kleine Stuecke der Kachel und Staub zurueck zum Schuetzen,
     je mehr Schaden, desto mehr; sie fallen nah und bleiben liegen. Nichts
     davon aendert die Kachel."""
+    if welt.kleinkram is not None:
+        welt.kleinkram("a", pos, ebene, mat, round(richtung), round(schaden, 1))
     _pal, staub, _klang, _n, _nst, lang, _f = _BRUCH[mat]
     r = _rnd(pos, 29)
     x, y = pos[0], pos[1]

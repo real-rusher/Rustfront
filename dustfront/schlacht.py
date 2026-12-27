@@ -856,10 +856,9 @@ class SchlachtTeil:
             k.schlacht_punkte = max(int(getattr(k, "schlacht_punkte", 0)), punkte)
 
     def _punkte_melden(self, k, n: int, grund: str) -> None:
-        """Fuer den Spieler selbst: wofuer es gerade Punkte gab (seit 0.34.138).
-        Beim Gast kommt es als Klang-freie Meldung ueber den Stand."""
-        if k is self.ich and hasattr(self, "melden"):
-            self.melden("+%d %s" % (n, grund), 2.0)
+        """Fuer den Spieler selbst: wofuer es gerade Punkte gab (seit 0.34.138,
+        beim Gast seit 0.34.234)."""
+        self.hinweis_fuer(k, "+%d %s" % (n, grund), 2.0)
 
     def serie_punkte(self, k, art: str) -> None:
         """Bonus fuer eine Folge (seit 0.34.138): Abschuesse oder Fahrzeuge kurz
@@ -1244,8 +1243,9 @@ class SchlachtTeil:
     def schlacht_meldung(self) -> dict:
         return {
             # Die Rueckzaehlung in halben Sekunden (seit 0.34.102): angezeigt
-            # werden ganze, und jede Aenderung kostet Bandbreite.
-            "dz": [[round(z.pos.x), round(z.pos.y), z.team, round(z.rest * 2.0) / 2.0, z.art,
+            # werden ganze, und jede Aenderung kostet Bandbreite. Aufgerundet
+            # (seit 0.34.234): sonst fehlte beim Gast das letzte ABWURF 1.
+            "dz": [[round(z.pos.x), round(z.pos.y), z.team, math.ceil(z.rest * 2.0) / 2.0, z.art,
                     1 if z.einmalig else 0, 1 if z.fahrzeug is not None else 0, z.kennung]
                    for z in self.dropzonen],
             # Seit 0.34.189 mit der gekauften Besatzung: sie sitzt beim Gast im
@@ -2062,7 +2062,7 @@ class SchlachtTeil:
         if "besatzung_wahl" not in self.__dict__:
             self.besatzung_wahl = {}
         self.besatzung_wahl[was] = n
-        self.welt.klang("aufheben", 0.35)
+        self.klang_hier("aufheben", 0.35)
 
     def belohnung_ereignis(self, ev) -> bool:
         """Tasten und Maus, solange das Menue offen ist. True: verbraucht."""
@@ -2173,7 +2173,7 @@ class SchlachtTeil:
                     self._sl_meldung_rest = 2.5
                     return False
                 self._napalm_start = pygame.Vector2(punkt)
-                self.welt.klang("aufheben", 0.4)
+                self.klang_hier("aufheben", 0.4)
                 return False
             punkt, punkt2 = self._napalm_start, pygame.Vector2(punkt)
         if self.ist_gastgeber:
@@ -2198,7 +2198,7 @@ class SchlachtTeil:
         self._sl_meldung = grund or "ANGEFORDERT"
         self._sl_meldung_rest = 2.5
         if not grund:
-            self.welt.klang("aufheben", 0.7)
+            self.klang_hier("aufheben", 0.7)
         return not grund
 
     def belohnung_zeichnen(self, ziel) -> None:
