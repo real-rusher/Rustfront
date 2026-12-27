@@ -206,7 +206,12 @@ class Probe:
     def __init__(self, app, modus: str = "team", karte: str = "staubtal", regeln: dict | None = None,
                  ping: float = 0.12, schwank: float = 0.03, aussetzer=(), seed: int = 1,
                  wirt_fps: float = 60.0, gast_fps: float = 50.0, bild_schwank: float = 0.25,
-                 vorlauf: float = 1.5) -> None:
+                 vorlauf: float = 1.5, wirt_klasse=Gefecht, gast_klasse=Gefecht,
+                 testmodus=None) -> None:
+        """`wirt_klasse`, `gast_klasse`: eigene Szenen, die mitschreiben
+        (gastspiegel.py). `testmodus`: eine Klasse von Testmodus - dann ist
+        der Gastgeber der Testmodus, und alles aus seinem Spawner laesst sich
+        vor einem echten Gast aufstellen."""
         from dustfront import regeln as R
         _schrift_mitschreiben()
         self.uhr = 0.0
@@ -217,16 +222,22 @@ class Probe:
         port = _freier_port()
         self.wirt = Rechner("WIRT", AppHuelle(app), wirt_fps, bild_schwank, random.Random(seed + 1))
         self.gast = Rechner("GAST", AppHuelle(app), gast_fps, bild_schwank, random.Random(seed + 2))
-        self.wirt.szene = Gefecht(self.wirt.app, "WIRT", gastgeber=netz.Gastgeber(port), modus=modus,
-                                  seed=seed, karte=karte, regeln=dict(regeln or {}))
-        self.gast.szene = Gefecht(self.gast.app, "BESUCH", gast=netz.Gast("127.0.0.1:%d" % port))
+        if testmodus is not None:
+            self.wirt.szene = testmodus(self.wirt.app, karte=karte)
+            port = self.wirt.szene.gastgeber.port
+        else:
+            self.wirt.szene = wirt_klasse(self.wirt.app, "WIRT", gastgeber=netz.Gastgeber(port), modus=modus,
+                                          seed=seed, karte=karte, regeln=dict(regeln or {}))
+        self.gast.szene = gast_klasse(self.gast.app, "BESUCH", gast=netz.Gast("127.0.0.1:%d" % port),
+                                      passwort=self.wirt.szene.passwort)
         # Verbinden ohne Verzoegerung (Lobby), dann die Runde mit den Regeln.
         for _ in range(40):
             self.wirt.szene.schritt(K.NETZ["takt"])
             self.gast.szene.schritt(K.NETZ["takt"])
-        d = dict(R.vorgabe(), modus=modus, karte=karte, bots=0)
-        d.update(regeln or {})
-        self.wirt.szene._regeln_setzen(d)
+        if testmodus is None:
+            d = dict(R.vorgabe(), modus=modus, karte=karte, bots=0)
+            d.update(regeln or {})
+            self.wirt.szene._regeln_setzen(d)
         for _ in range(40):
             self.wirt.szene.schritt(K.NETZ["takt"])
             self.gast.szene.schritt(K.NETZ["takt"])
