@@ -1,26 +1,30 @@
 # DUSTFRONT - Der Demo-Shop (seit 0.34.224)
 
 Gewuenscht: ein Shop "wie in Spielen, wo man wirklich mit Echtgeld was kaufen
-kann" - "halt nur als Demo". Er sieht darum aus wie einer: Guthaben in Dollar,
-Seiten zum Aufladen, Bestelluebersicht, Kasse. Und er ist keiner:
+kann" - "halt nur als Demo". Er sieht darum aus wie einer: Coins, Seiten zum Aufladen, Bestelluebersicht, Kasse. Und er ist keiner:
 
 * **Es gibt keine Bezahlung.** Kein Feld fuer Karte, Konto, Adresse oder Namen,
   keine Verbindung zu einem Anbieter. JETZT BEZAHLEN fuehrt auf eine Seite, die
-  sagt, dass hier Schluss ist. Ein Test prueft, dass auf keiner Seite ein
-  Eingabefeld steht und dass der Hinweis ueberall steht.
+  sagt, dass man Coins noch nicht kaufen kann. Ein Test prueft, dass das Feld fuer
+  den Gutscheincode das einzige ist und dass der Hinweis ueberall steht.
 * **Nur Aussehen.** Keine Ware aendert Schaden, Tempo, Sicht oder Deckung. Die
   Farbe der Mannschaft (Leuchtstreifen, Band und Licht der Kapsel) bleibt.
 * **Nichts wird ausgelost, nichts laeuft ab.** Keine Kisten, keine Uhr.
-* **Guthaben** kommt nur auf einem Weg herein, den die Entwickler kennen. Im
-  Code steht davon nur eine Pruefsumme (`K.LADEN["wort_hash"]`). Zu sehen ist es
-  nur im Shop. Ein neues Wort: `laden._summe("...")` (klein geschrieben, nur
-  Buchstaben und Ziffern, ohne Leerzeichen) eintragen und `wort_laenge` pruefen. Schreibt es nirgends hin.
+* **Coins** (seit 0.34.236, vorher Dollar) verdient man mit jeder zu Ende
+  gespielten Runde, im Mehrspieler und im Einzelspieler: `laden.verdienst`,
+  Zahlen in `K.LADEN["verdienst"]`. Im Mehrspieler rechnet jeder Rechner sie aus
+  den Zahlen, die der Gastgeber am Ende schickt, und bucht sie genau einmal
+  (`Gefecht._runde_buchen`). Wer abbricht, bekommt nichts; der Testmodus auch.
+* **Gutscheincode** zum Testen: COINS HOLEN, Paket waehlen, JETZT BEZAHLEN, Code
+  eingeben. Er schreibt das ausgesuchte Coin-Paket gut, so oft man will, und gilt
+  nicht fuer Waren. Im Code steht nur eine Pruefsumme (`K.LADEN["code_hash"]`);
+  ein neuer Code: `laden._summe("...")` (klein, nur Buchstaben und Ziffern).
 
 | Wo | Was |
 | --- | --- |
-| `K.LADEN` in `config.py` | Waren, Preise in Cent, Pakete, Farben der Leuchtspuren, Lacke |
+| `K.LADEN` in `config.py` | Waren, Preise in Coins, Verdienst je Runde, Pakete, Farben der Leuchtspuren, Lacke |
 | `K.FIGUREN`, Abschnitt LADEN | die 16 Figuren des Shops (Koepfe: `art_figuren._KOEPFE_LADEN`) |
-| `laden.py` | kaufen, anlegen, Guthaben, was ueber das Netz geht |
+| `laden.py` | kaufen, anlegen, Coins verdienen, Gutscheincode, was ueber das Netz geht |
 | `ladenseite.py` | alle Seiten |
 | `auftritt.py` | die acht Auftritte fuer das Podest |
 | `art_kapsel._lack` | die Muster der Kapsellacke |

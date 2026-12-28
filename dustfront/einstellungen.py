@@ -112,7 +112,7 @@ VORGABE = {
     # eine Kennung aus K.FIGUREN, leer fuer die alte Figur. Alle anderen
     # sehen es auch - es geht mit der Weltmeldung mit.
     "aussehen": "",
-    # Der Demo-Shop (seit 0.34.224, laden.py): Guthaben in Cent - kein echtes
+    # Der Demo-Shop (seit 0.34.224, laden.py): Guthaben in Coins - kein echtes
     # Geld -, was gekauft ist (Kennungen mit Komma) und was davon angelegt ist.
     "guthaben": 0,
     "gekauft": "",

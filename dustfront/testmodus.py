@@ -2522,7 +2522,7 @@ class Testmodus(Gefecht):
     MENUE_BEREICHE = (
         ("SPIEL", ("karte", "match", "match_bots", "neu", "respawn", "wieder", "heilen", "einstellungen", "hauptmenue")),
         ("ZEIT / ANSICHT", ("zeit", "faktor", "lauftempo", "flug", "info", "sauber", "runde", "karte_alles",
-                            "nebel", "fernglas", "wasser", "ruecken", "laden", "kino", "funk", "marken", "bildrate", "blend", "ruckeln")),
+                            "nebel", "fernglas", "wasser", "ruecken", "laden", "coins", "kino", "funk", "marken", "bildrate", "blend", "ruckeln")),
         ("GOTT", ("gott:",)),
         ("KI DER BOTS", ("ki", "ki_daten", "erzwingen", "innen", "verwundete", "sprint", "denktakt", "fliehen",
                          "uebermut", "vielfalt", "panzerjaeger", "vorstoss", "armee_modus")),
@@ -2843,6 +2843,8 @@ class Testmodus(Gefecht):
             ("ruecken", "SKINS: RÜCKEN", RUECKEN_PROBEN[self.ruecken_probe]),
             # Seit 0.34.224: Leuchtspur und Kapsellack aus dem Demo-Shop an allen Figuren.
             ("laden", "SHOP-WARE AN ALLEN FIGUREN", LADEN_PROBEN[self.laden_probe][0]),
+            # Seit 0.34.236: was die Runde bis hierher an Coins braechte.
+            ("coins", "COINS DER RUNDE (NUR ANZEIGE)", "ENTER"),
             # Seit 0.34.225: alle Zwischensequenzen, und die Funkbilder mitten in der Welt.
             ("kino", "KINO: ALLE ZWISCHENSEQUENZEN", "ENTER"),
             ("funk", "FUNKBILD ZEIGEN (ENTER: NÄCHSTES)", self._funk_probe_text()),
@@ -3220,6 +3222,10 @@ class Testmodus(Gefecht):
             self.laden_probe = (self.laden_probe + 1) % len(LADEN_PROBEN)
             for k in self.kaempfer.values():
                 self._laden_probe_an(k)
+        elif schluessel == "coins" and ausloesen:
+            # Nur gezeigt, nie gutgeschrieben: ein Test ist keine Runde.
+            posten = self._coins_posten(self._werte_von(self.ich)) if self.ich is not None else []
+            self.melde("COINS: " + (", ".join("%s %d" % p for p in posten) or "NOCH KEINE"))
         elif schluessel == "marken" and ausloesen:
             self._marken_probe()
         elif schluessel == "kino" and ausloesen:

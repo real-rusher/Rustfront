@@ -31984,28 +31984,28 @@ pruef("Anlegen geht nur, was einem gehoert, und ein zweites Mal legt ab",
 _o224k = _opt_neu224(guthaben="viel", gekauft="ritter,quatsch,,ritter,p_orbit", zier_spur="lava", aussehen="kabuto")
 pruef("Unsinn in den Einstellungen schadet nicht", _la224.guthaben(_o224k) == 0 and _la224.besitz(_o224k) == ["ritter"]
       and _la224.meine_zier(_o224k) == ("", "", "", ""))
-pruef("Preise stehen mit Komma und Dollar da", _la224.geld(1499) == "14,99 $" and _la224.geld(123405) == "1.234,05 $"
-      and _la224.geld(-5) == "-0,05 $")
+pruef("An der Kasse Komma und Dollar, sonst Coins mit Punkt bei Tausendern",
+      _la224.geld(1499) == "14,99 $" and _la224.geld(123405) == "1.234,05 $" and _la224.geld(-5) == "-0,05 $"
+      and _la224.coins(1499) == "1.499 COINS" and _la224.coins(1) == "1 COIN" and _la224.coins(99, False) == "99")
 pruef("Die Shop-Figuren stehen niemandem ohne Kauf offen - auch keinem Bot",
       not set(_fig224.waehlbar()) & set(K.FIGUREN_GRUPPEN["LADEN"]) and len(K.FIGUREN_GRUPPEN["LADEN"]) == 16)
 pruef("Fuer Namen bleibt das Dollarzeichen verboten, anzeigen kann es die Schrift",
       not __import__("dustfront.font", fromlist=["x"]).darstellbar("$")
       and not _gleich60(_sch224.flaeche("$", (255, 255, 255)), _sch224.flaeche("?", (255, 255, 255))))
 
-# Der Weg der Entwickler - mit einem Wort nur fuer diesen Test.
-_hash224 = K.LADEN["wort_hash"]
-K.LADEN["wort_hash"] = _la224._summe("nurzumtesten")
-pruef("Das Wort zaehlt nur ganz, auch nach anderem Getippten",
-      _la224.wort_passt("xyznurzumtesten") and _la224.wort_passt("NurZumTesten")
-      and not _la224.wort_passt("nurzumteste") and not _la224.wort_passt("") and not _la224.wort_passt("nurzumtestenx"))
+# Der Gutscheincode (seit 0.34.236) - mit einem Wort nur fuer diesen Test.
+_hash224 = K.LADEN["code_hash"]
+K.LADEN["code_hash"] = _la224._summe("nurzumtest99")
+pruef("Der Code zaehlt nur ganz; Gross und klein und Leerzeichen sind egal",
+      _la224.code_passt("nurzumtest99") and _la224.code_passt("NurZumTest 99")
+      and not _la224.code_passt("nurzumtest9") and not _la224.code_passt("") and not _la224.code_passt("xnurzumtest99"))
 _o224b = _opt_neu224()
-pruef("Auf der Kommandozeile: falsches Wort nichts, richtiges bucht den Betrag",
-      not _la224.befehl(_o224b, "falsch", "100")[0] and _la224.guthaben(_o224b) == 0
-      and _la224.befehl(_o224b, "nurzumtesten", "12,50")[0] and _la224.guthaben(_o224b) == 1250
-      and not _la224.befehl(_o224b, "nurzumtesten", "abc")[0])
+pruef("Er schreibt genau das ausgesuchte Coin-Paket gut, ein falscher nichts",
+      _la224.einloesen(_o224b, "falsch", 1) == 0 and _la224.guthaben(_o224b) == 0
+      and _la224.einloesen(_o224b, "nurzumtest99", 1) == sum(K.LADEN["aufladen"][1]) == _la224.guthaben(_o224b))
 
-# Die Seiten: jede laesst sich zeichnen, auf jeder steht der Hinweis, nirgends
-# ein Feld zum Eintippen.
+# Die Seiten: jede laesst sich zeichnen, auf jeder steht der Hinweis, ein
+# Feld zum Eintippen nur fuer den Gutscheincode.
 _opt_alt224, _sich224 = app.opt, app.konto_sichern
 app.opt = _opt_neu224()
 app.konto_sichern = lambda *a_, **k_: None
@@ -32015,33 +32015,9 @@ _sch224.zeichnen = lambda ziel_, text_, *a_, **k_: (_texte224.append(str(text_))
 _bild224 = pygame.Surface((K.GAME_W, K.GAME_H))
 _shop224 = _ls224.Shop(app)
 app.stapel.append(_shop224)
-for _z224 in "nurzumtesten":
-    _shop224.taste(pygame.event.Event(pygame.KEYDOWN, key=ord(_z224), unicode=_z224))
-pruef("Im Shop getippt, gibt das Wort Guthaben", _la224.guthaben(app.opt) == K.LADEN["wort_gutschrift"],
-      str(_la224.guthaben(app.opt)))
-# Ein Wort mit Leerzeichen und Ziffern (seit 0.34.228): die Leertaste waehlt
-# mitten im Tippen nichts aus - danach und nach WASD aber wie immer.
-K.LADEN["wort_hash"] = _la224._summe("nurzumtest99")
-for _z224 in "NurZumTest 99":
-    _shop224.taste(pygame.event.Event(pygame.KEYDOWN, key=ord(_z224.lower()), unicode=_z224))
-    _shop224.schritt(0.05)
-_ls228 = (_shop224.seite, _la224.guthaben(app.opt))
-pruef("... auch mit Leerzeichen und Ziffern, ohne dabei etwas auszuwaehlen",
-      _ls228 == ("regal", 2 * K.LADEN["wort_gutschrift"]), str(_ls228))
-_nach228 = {}
-for _z224 in "tswd":
-    _shop224.gehe("regal")
-    _shop224.taste(pygame.event.Event(pygame.KEYDOWN, key=ord(_z224), unicode=_z224))
-    _shop224.wahl = [i_ for i_, e_ in enumerate(_shop224.elemente) if isinstance(e_, _ls224.Karte)][0]
-    _shop224.taste(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_SPACE, unicode=" "))
-    _nach228[_z224] = _shop224.seite
-pruef("... gleich nach T gehoert die Leertaste zum Getippten, nach W, S und D waehlt sie aus wie immer",
-      _nach228 == {"t": "regal", "s": "ware", "w": "ware", "d": "ware"}, str(_nach228))
-_shop224.gehe("regal")
-K.LADEN["wort_hash"] = _hash224
 _ohne224, _feld224, _breit224 = [], [], []
 for _s224, _r224 in ([("regal", r_) for _t, r_ in _ls224.REITER] + [("ware", i_) for i_ in list(_w224) + list(K.LADEN["pakete"])]
-                     + [("kauf", "ritter"), ("aufladen", ""), ("kasse", ""), ("schluss", ""), ("ausgepackt", "kabuto")]):
+                     + [("kauf", "ritter"), ("aufladen", ""), ("kasse", ""), ("gutschein", ""), ("ausgepackt", "kabuto")]):
     if _s224 == "regal":
         _shop224.reiter = _r224
     else:
@@ -32060,7 +32036,7 @@ for _s224, _r224 in ([("regal", r_) for _t, r_ in _ls224.REITER] + [("ware", i_)
                   if not pygame.Rect(0, 0, K.GAME_W, K.GAME_H).contains(e_.rect)]
 _sch224.zeichnen = _zeichnen224
 pruef("Auf jeder Seite des Shops steht: Demo, kein echtes Geld", not _ohne224, str(_ohne224[:4]))
-pruef("Nirgends im Shop kann man etwas eintippen (keine Karte, kein Konto)", not _feld224, str(_feld224))
+pruef("Eintippen kann man im Shop nur den Gutscheincode (keine Karte, kein Konto)", _feld224 == ["gutschein"], str(_feld224))
 pruef("Alles liegt im Bild", not _breit224, str(_breit224[:4]))
 
 
@@ -32068,6 +32044,12 @@ def _druecken224(name_):
     _shop224.ausloesen(next(e_ for e_ in _shop224.elemente if e_.name == name_))
 
 
+def _tippen224(text_):
+    for z_ in text_:
+        _shop224.taste(pygame.event.Event(pygame.KEYDOWN, key=ord(z_.lower()), unicode=z_))
+
+
+_la224.gutschreiben(app.opt, 5000)
 _shop224.reiter = "figur"
 _shop224.gehe("regal")
 _druecken224("ware:kabuto")
@@ -32086,8 +32068,25 @@ _gesperrt224 = next(e_ for e_ in _shop224.elemente if e_.name == "zahlen").gespe
 _shop224.verstanden = True
 _shop224.aufbauen()
 _druecken224("zahlen")
-pruef("An der Kasse ist Schluss: kein Guthaben, erst nach dem Haken",
-      _gesperrt224 and _shop224.seite == "schluss" and _la224.guthaben(app.opt) == _geld224)
+pruef("Statt zu bezahlen wird man nach einem Gutscheincode gefragt: noch keine Coins, erst nach dem Haken",
+      _gesperrt224 and _shop224.seite == "gutschein" and _la224.guthaben(app.opt) == _geld224)
+_enter224 = pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RETURN, unicode="\r")
+_tippen224("quatsch")
+_shop224.taste(_enter224)
+pruef("Ein falscher Code gibt nichts und sagt es", _shop224.seite == "gutschein" and _shop224.code_falsch
+      and _la224.guthaben(app.opt) == _geld224)
+for _ in range(7):
+    _shop224.taste(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_BACKSPACE, unicode="\b"))
+# Der Zeiger liegt auf ZURUECK: W, S und die Leertaste gehoeren trotzdem dem Feld.
+_shop224.wahl = 2
+_tippen224("Nur Zum Test 99ws")
+_shop224.taste(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_BACKSPACE, unicode="\b"))
+_shop224.taste(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_BACKSPACE, unicode="\b"))
+pruef("Getipptes landet im Feld, egal wo der Zeiger liegt", _shop224.code == "NurZumTest99" and _shop224.wahl == 2, _shop224.code)
+_druecken224("einloesen")
+pruef("Der richtige Code bringt das ausgesuchte Paket samt Bonus, und es geht zurueck ins Regal",
+      _shop224.seite == "regal" and _la224.guthaben(app.opt) == _geld224 + sum(K.LADEN["aufladen"][4]))
+K.LADEN["code_hash"] = _hash224
 _shop224.reiter = "besitz"
 _shop224.gehe("regal")
 _druecken224("reset")
@@ -34116,6 +34115,102 @@ pruef("Truemmer sehen auf jedem Rechner gleich aus (kein hash(), das je Prozess 
 _fb235 = _M235.FremdesBild(10, 20, 0, "sandsack", 30.0, schatten=12.0, blitz=True)
 pruef("Was der Gast gemeldet bekommt, laeuft durch dieselbe Zeichenfolge (FremdesBild)",
       _fb235.schatten and _fb235.radius == 12.0 and _fb235.blitz > 0 and _fb235.lebt and _fb235.hoehe_bild <= 0)
+
+print("\n-- 0.34.236: Coins verdienen")
+_gut236 = dict(abschuesse=12, tode=6, schaden=1500, schuesse=200, treffer=60)
+_mau236 = dict(abschuesse=3, tode=8, schaden=500, schuesse=200, treffer=30)
+
+
+def _coins236(*a_, **k_):
+    return sum(n_ for _t, n_ in _la224.verdienst(*a_, **k_))
+
+
+_rund236 = _coins236(_gut236, 600, True)
+_schwach236 = _coins236(_mau236, 600)
+_preise236 = sorted(d_["preis"] for d_ in _w224.values())
+_pakete236 = [_la224.preis(_opt_neu224(), p_) for p_ in K.LADEN["pakete"]]
+pruef("Nach zwei ordentlichen Runden reicht es fuer die Haelfte der Waren, fuer jedes Paket erst nach mehr als fuenf",
+      _preise236[len(_preise236) // 2 - 1] <= 2 * _rund236 and min(_pakete236) > 5 * _rund236,
+      "%d je Runde, Mitte %d, Pakete ab %d" % (_rund236, _preise236[len(_preise236) // 2 - 1], min(_pakete236)))
+pruef("Auch eine schwache, verlorene Runde bringt etwas, aber weniger", 50 <= _schwach236 < _rund236 * 0.6, str(_schwach236))
+_viel236 = dict(abschuesse=900, gegner_abschuesse=9000, schaden=1e6)
+_stat236 = dict(fahrzeuge=99, erobert=99)
+pruef("Kurze Runden lohnen sich nicht mehr als eine lange, und nach oben ist Schluss",
+      30 * _coins236(_viel236, 20, True, _stat236) <= 1.1 * _coins236(_viel236, 600, True, _stat236)
+      and _coins236(_viel236, 9e5, True, _stat236, 99, 99) == 110 + 130 + 40 + 30 + 45)
+pruef("Hilfe fuers Team zaehlt: Aufhelfen, Fahrzeuge, Eroberungen, Tore",
+      all(_coins236(_mau236 if not h_ else dict(_mau236, hilfen=h_), 600, False, s_, 0, t_) > _schwach236
+          for h_, s_, t_ in ((3, {}, 0), (0, {"fahrzeuge": 1}, 0), (0, {"erobert": 1}, 0), (0, {}, 1))))
+pruef("Unsinn schadet nicht", _la224.verdienst(None, None) == [] and _la224.verdienst({}, -5, True, {"erobert": "x"}) == [])
+
+# Mehrspieler: Gastgeber und Gast bekommen ihre Coins, genau einmal.
+_geld236, _sich236 = app.opt["guthaben"], app.konto_sichern
+_abgelegt236 = []
+app.konto_sichern = lambda *a_, **k_: _abgelegt236.append(1)
+_w236, _g236 = gefechtspaar("pvp")
+for _s236 in (_w236, _g236):
+    _s236._rundenzeit = 600.0
+_w236.kaempfer[_g236.ich.nummer].abschuesse = 9
+app.opt["guthaben"] = 0
+_w236._runde_beenden(True)
+_wirt236 = _la224.guthaben(app.opt)
+app.opt["guthaben"] = 0
+for _ in range(20):
+    _w236.schritt(K.NETZ["takt"])
+    _g236.schritt(K.NETZ["takt"])
+_gast236 = _la224.guthaben(app.opt)
+pruef("Am Ende der Runde bekommt jeder seine Coins, der Gast nach den Zahlen des Gastgebers",
+      _g236.vorbei and _wirt236 == sum(n_ for _t, n_ in _w236.coins_runde) > 0
+      and _gast236 == sum(n_ for _t, n_ in _g236.coins_runde) > _wirt236 and len(_abgelegt236) == 2,
+      "%s %s" % (_w236.coins_runde, _g236.coins_runde))
+_texte236 = []
+_zeichnen236 = _sch224.zeichnen
+_sch224.zeichnen = lambda ziel_, text_, *a_, **k_: (_texte236.append(str(text_)), _zeichnen236(ziel_, text_, *a_, **k_))[1]
+_g236._endtafel(_bild224)
+pruef("Die Siegtafel sagt, wie viel es gab", "+" + _la224.coins(_gast236) in _texte236, str(_texte236[-6:]))
+_w236._runde_buchen()
+_g236._runde_buchen(partie="nochmal")
+pruef("... und kein zweites Mal", _la224.guthaben(app.opt) == _gast236)
+_w236.verlassen()
+_g236.verlassen()
+_w236, _g236 = gefechtspaar("pvp")
+_w236._rundenzeit = _g236._rundenzeit = 600.0
+_w236._abbruch_buchen()
+_g236._abbruch_buchen()
+pruef("Eine abgebrochene Runde bringt nichts", _la224.guthaben(app.opt) == _gast236 and not _w236.coins_runde and not _g236.coins_runde)
+_w236.verlassen()
+_g236.verlassen()
+
+# Einzelspieler: erst, wenn man faellt.
+app.opt["guthaben"] = 0
+_sp236 = Spiel(app, seed=236)
+_sp236.rundenzeit, _sp236.welle = 300.0, 6
+_sp236.held.zaehler["gegner_abschuesse"] = 40
+_sp236.schritt(K.FIXED_DT)
+_vorher236 = _la224.guthaben(app.opt)
+_sp236.held.lebt = False
+for _ in range(5):
+    _sp236.schritt(K.FIXED_DT)
+_nach236 = _la224.guthaben(app.opt)
+_texte236.clear()
+_sp236.zeichnen(_bild224, 0.0)
+_sch224.zeichnen = _zeichnen236
+pruef("Im Einzelspieler gibt es die Coins erst mit dem Ende der Runde, einmal, und sie stehen da",
+      _vorher236 == 0 and _nach236 == sum(n_ for _t, n_ in _sp236.coins_runde) > 40
+      and dict(_sp236.coins_runde).get("WELLEN") == 15 and "+" + _la224.coins(_nach236) in _texte236, str(_sp236.coins_runde))
+_sp236.neu_aufbauen()
+pruef("... und die naechste Runde faengt wieder bei null an", _sp236.coins_runde is None and _sp236.rundenzeit == 0.0)
+
+# Testmodus: zeigt es nur.
+_stand236 = _la224.guthaben(app.opt)
+_tm236 = _TM87.Testmodus(app, karte="staubtal")
+_gesagt236 = []
+_tm236.melde = lambda text_, *a_, **k_: _gesagt236.append(text_)
+_tm236.menue_wirken("coins", 1, True)
+pruef("Testmenue: COINS DER RUNDE zeigt nur", "coins" in [z_[0] for z_ in _tm236._menue_zeilen()]
+      and _gesagt236 and _gesagt236[0].startswith("COINS: ") and _la224.guthaben(app.opt) == _stand236, str(_gesagt236))
+_tm236.verlassen()
+app.opt["guthaben"], app.konto_sichern = _geld236, _sich236
 
 print()
 print("FEHLER:", fails or "keine")

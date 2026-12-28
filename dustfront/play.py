@@ -22,6 +22,7 @@ from . import plattform
 from . import world as welt_modul
 from .core import Szene
 from .entities import Aufsammler, Gegner, Spieler, wolke
+from . import laden
 from .font import SCHRIFT
 from .inventar import Inventar
 from .menues import Pause
@@ -84,6 +85,8 @@ class Spiel(Szene):
         self.befinden = Befinden()
         self.trefferzeichen = Trefferzeichen()
         self.tot_seit = 0.0
+        self.rundenzeit = 0.0         # Sekunden am Leben
+        self.coins_runde = None       # was die Runde brachte (laden.verdienst), None: laeuft noch
         self.hinweis = ""
         self.admin_zeile = None
         self._heilte = 0.0
@@ -319,10 +322,13 @@ class Spiel(Szene):
                               held.ebene, 1, "staub")
                         self.kamera.stossen(0.8)
             vorher_leben = held.leben
+            self.rundenzeit += dt
         else:
             held.will.update(0, 0)
             held.feuert = False
             vorher_leben = held.leben
+            if self.coins_runde is None:
+                self._runde_zu_ende()
             self.tot_seit += dt
             if self.tot_seit > 1.2 and (e.gedrueckt("nutzen") or e.gedrueckt("feuer")):
                 self.neu_aufbauen()
@@ -387,6 +393,13 @@ class Spiel(Szene):
                             (ebene.pixel_breite, ebene.pixel_hoehe),
                             versatz=self.app.eingabe.blick_versatz(self.kamera))
 
+    def _runde_zu_ende(self) -> None:
+        """Gefallen: damit ist die Runde abgeschlossen, und es gibt Coins (seit
+        0.34.236). Wer vorher ins Menue geht, bekommt keine. Die Welle, in der
+        man faellt, zaehlt nicht als ueberstanden."""
+        self.coins_runde = laden.verdienen(self.app, laden.verdienst(
+            self.held.werte_runde(), self.rundenzeit, wellen=self.welle - 1))
+
     # ---- Bild ---------------------------------------------------------
     def zeichnen(self, ziel, alpha: float) -> None:
         # Seit 0.32 haengt die Vignette am Schalter in GRAFIK.
@@ -438,6 +451,7 @@ class Spiel(Szene):
         if self.tot_seit > 1.2:
             SCHRIFT.zeichnen(ziel, "[E] NEUE RUNDE", K.GAME_W // 2,
                              K.GAME_H // 2 + 26, K.C_AMBER, 1, 2, "mitte")
+        laden.verdienst_zeichnen(ziel, self.coins_runde, K.GAME_W // 2, K.GAME_H // 2 + 46)
 
 
 # Das frueher hier stehende PauseSchirm ist nach menues.Pause gewandert.

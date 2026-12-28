@@ -8568,21 +8568,40 @@ SELTENHEIT = (
 # ── Der Demo-Shop (seit 0.34.224, dustfront/laden.py) ──────────────
 #
 # Gewuenscht: "wie in Spielen, wo man wirklich mit Echtgeld was kaufen kann" -
-# aber nur als Demo. Darum: alle Preise in Cent, ein Guthaben in Dollar, eine
-# Kasse - und nirgends ein Feld fuer eine Karte oder ein Konto, keine
-# Verbindung nach draussen, auf jeder Seite der Hinweis. Verkauft wird nur
-# Aussehen, nie ein Vorteil; nichts wird ausgelost, und nichts laeuft ab.
+# aber nur als Demo. Darum: eine Kasse - und nirgends ein Feld fuer eine Karte
+# oder ein Konto, keine Verbindung nach draussen, auf jeder Seite der Hinweis.
+# Verkauft wird nur Aussehen, nie ein Vorteil; nichts wird ausgelost, und
+# nichts laeuft ab.
+#
+# Bezahlt wird mit COINS (seit 0.34.236, vorher Dollar; ein Cent von damals ist
+# ein Coin). Die gibt es fuer zu Ende gespielte Runden (`verdienst`).
 #
 # Eine Ware: art (figur | spur | kapsel | auftritt | titel), name, text, preis
-# in Cent, stufe (K.SELTENHEIT). Eine Figur heisst wie in K.FIGUREN.
+# in Coins, stufe (K.SELTENHEIT). Eine Figur heisst wie in K.FIGUREN.
 LADEN = dict(
     waehrung="$",
-    guthaben_max=999999,              # 9.999,99 - mehr passt nicht in die Anzeige
-    # Das Wort, das Guthaben gibt, steht hier nur als Pruefsumme (laden.wort_passt).
-    wort_hash="c589b4cd5f57b4a5d74dc3fc32b70eff11e7211dfc9e044fcd4b669aeb5d16e8",
-    wort_laenge=(6, 24),
-    wort_gutschrift=5000,
-    # Was die Seite GUTHABEN AUFLADEN anbietet: (Betrag, Gutschrift obendrauf).
+    guthaben_max=999999,              # Coins - mehr passt nicht in die Anzeige
+    # Der Gutscheincode auf der Seite nach der Kasse (seit 0.34.236): er
+    # schreibt das ausgesuchte Coin-Paket gut, zum Testen, so oft man will.
+    # Hier steht nur seine Pruefsumme (laden.code_passt).
+    code_hash="375dd2a46555744ccbc234c54c757811b936902e61d25a649674929ade53e7ad",
+    code_laenge=24,
+    # Was eine zu Ende gespielte Runde bringt (seit 0.34.236, laden.verdienst).
+    # Gewuenscht: nach ein, zwei Runden eine Sache, fuer die Pakete "richtig
+    # grinden". Eine ordentliche Runde von zehn Minuten bringt so um 220, eine
+    # schwache um 100; Waren kosten 99 bis 1.499, Pakete 1.119 bis 2.089.
+    # Alles waechst mit der Zeit: viele kurze Runden bringen nicht mehr als
+    # eine lange.
+    verdienst=dict(
+        zeit_je_min=7.5, zeit_max=110,
+        # Kampf und Hilfe in MVP-Punkten (bestenliste.mvp_punkte, ohne Sieg).
+        leistung_je_punkt=0.08, leistung_je_min=13.0, leistung_max=130,
+        # Fuers Team: zerstoerte Fahrzeuge, Eroberungen, Tore.
+        fahrzeug=8, erobert=8, tor=15, team_je_min=5.0, team_max=40,
+        welle=3, wellen_max=30,       # ueberstandene Wellen (EINZELSPIELER, PVE)
+        sieg=45, sieg_voll_ab=240.0,  # so viele Sekunden, dann zaehlt er ganz
+    ),
+    # Was die Seite COINS HOLEN anbietet: (Coins = Preis in Cent, Coins obendrauf).
     aufladen=((499, 0), (999, 50), (1999, 150), (4999, 500), (9999, 1500)),
     # Leuchtspur: (dunkel, Farbe, hell). Alle hell: schlechter zu sehen als die
     # gewoehnliche ist keine - das waere ein Vorteil.

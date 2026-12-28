@@ -1187,6 +1187,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         self.partie = ""
         self._gebucht = ""
         self._runde_gebucht = False   # ist die laufende Runde schon gebucht?
+        self.coins_runde = []         # was die letzte Runde brachte (laden.verdienst)
         self._zwischenstand = None    # beim Gast: seine letzten Zahlen
         self._seit_zwischenstand = 0.0
         self._spielernamen: dict[int, tuple] = {}   # Nummer -> (Name, Konto)
@@ -6710,6 +6711,16 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             "ende": "abgebrochen" if abgebrochen else "regulaer",
             "opfer": list(opfer)[:64] if isinstance(opfer, list) else [],
         })
+        # Coins fuer den Shop (seit 0.34.236): nur fuer Runden, die wirklich zu
+        # Ende gingen. Steht hinter der Sperre oben, also genau einmal je Runde.
+        self.coins_runde = [] if abgebrochen else laden.verdienen(self.app, self._coins_posten(werte))
+
+    def _coins_posten(self, werte: dict) -> list:
+        """Was diese Runde auf diesem Rechner bringt. Beim Gast aus den Zahlen
+        des Gastgebers, wie alles, was gebucht wird."""
+        tore = self.tore_von.get(self.ich.nummer, 0) if self.mit_ball else 0
+        return laden.verdienst(werte.get("werte") or {}, self._rundenzeit, self._ich_gewonnen(),
+                               werte.get("stat"), self.welle - 1 if self.regeln["revive"] else 0, tore)
 
     @property
     def runde_laeuft(self) -> bool:
@@ -11255,6 +11266,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             oben = max(78, (K.GAME_H - self._tafel_hoehe(len(zeilen))) // 2)
             self._tafel_spalte(ziel, (K.GAME_W - breite) // 2, oben, breite,
                                zeilen, -1)
+        laden.verdienst_zeichnen(ziel, self.coins_runde, K.GAME_W // 2, K.GAME_H - 52)
         if self.plan_laeuft and self.plan_weiter >= 0:
             # Was als Naechstes kommt, und wann. Ohne das stand man vor der
             # Tafel und wusste nicht, ob noch etwas passiert.
