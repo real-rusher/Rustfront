@@ -8,8 +8,13 @@ Gebaut, weil der Besitzer meldete: "viele von den Systemen funktionieren
 einfach noch nicht richtig ... kannst du wirklich auch gerne mega viele
 Test-Suites schreiben, um zu sehen, dass das Verhalten auch funktioniert."
 
-    python tests/test_verhalten.py
+    python tests/test_verhalten.py                       alles, je Szene ein Prozess
+    python tests/test_verhalten.py marsch ueberfall_marsch   nur diese Szenen
+    python tests/test_verhalten.py --liste               die Namen der Szenen
+    python tests/test_verhalten.py --saat 3              mit anderen Wuerfeln
+    python tests/test_verhalten.py --seriell             nacheinander, ein Prozess
 
+Mit derselben Saat geht jede Szene gleich aus, auch einzeln (seit 0.34.238).
 Am Ende steht "FEHLER: keine" oder die Liste dessen, was nicht hielt.
 """
 import math
@@ -22,6 +27,14 @@ os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 os.environ["DUSTFRONT_OHNE_LADEN"] = "1"      # nie cloudflared aus dem Netz (0.34.150)
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+import teile as TE  # noqa: E402
+
+SAAT = int(sys.argv[sys.argv.index("--saat") + 1]) if "--saat" in sys.argv else 0
+# Bis 0.34.237 wuerfelte jeder Testmodus seine Einstiege ohne Seed, und
+# dieselbe Szene ging mal so, mal so aus (Seed 72 im Hinterhalt).
+von_vorn = TE.zufall_fest(SAAT)
+TE.eigene_daten()
 
 import pygame  # noqa: E402
 
@@ -50,7 +63,7 @@ def pruef(text, ok, zusatz=""):
 
 def neu(seed):
     """Ein frischer Testmodus wie fuer eine Aufnahme, mit festem Zufall."""
-    random.seed(seed)
+    von_vorn(seed)
     tm = TM.Testmodus(app, karte="staubtal")
     tm._bot_rnd.seed(seed)            # Merkmale, Namen, Aufstellung: jedes Mal dieselben
     ENT.RND.seed(seed)                # Streuung der Schuesse: unabhaengig vom Abschnitt davor
@@ -72,11 +85,17 @@ def neu(seed):
     return tm
 
 
-def laufen(tm, sekunden, je_schritt=None):
-    for _ in range(int(sekunden / DT)):
+def laufen(tm, sekunden, je_schritt=None, bis=None):
+    """`bis` (alle 0,25 s gefragt): vorher aufhoeren, sobald feststeht, was
+    die Szene zeigen soll. Nur fuer "irgendwann muss es soweit sein" - was
+    die ganze Zeit gelten soll, braucht auch die ganze Zeit."""
+    takt = max(1, int(0.25 / DT))
+    for i in range(int(sekunden / DT)):
         tm.schritt(DT)
         if je_schritt is not None:
             je_schritt()
+        if bis is not None and i % takt == takt - 1 and bis():
+            break
 
 
 class Schuesse:
@@ -609,49 +628,52 @@ def schlacht(seed, sekunden, beob=None):
     return tm
 
 
-def planer():
+class Planzaehler:
     """Gemeldet (0.34.55): "die performance leidet noch immer unter vielen
     bots am boden". Gemessen: solange einer geborgen wurde, lief der Planer
     fuer Ziele ohne Weg jedes Mal bis an seine Grenze (400 Zustaende, rund
     3 ms) - im Mittel 170 bis 290 Zustaende je Plan, das Bild brauchte
     doppelt so lange. Gezaehlt statt gestoppt, damit der Test nicht von der
     Maschine abhaengt."""
-    print("\n== Der Planer bleibt billig, auch wenn viele liegen ==")
-    import dustfront.goap as G
-    import heapq
-    zahl = {"plaene": 0, "knoten": 0, "hoechstens": 0}
 
-    class Zaehler:
-        heappop = staticmethod(heapq.heappop)
+    def __init__(self):
+        self.tm = None
+        self.zahl = {"plaene": 0, "knoten": 0, "hoechstens": 0}
+        self.liegend = {}
 
-        @staticmethod
-        def heappush(liste, eintrag):
-            zahl["knoten"] += 1
-            heapq.heappush(liste, eintrag)
+    def schritt(self):
+        self.liegend[id(self.tm)] = max(self.liegend.get(id(self.tm), 0),
+                                        sum(1 for k in self.tm.kaempfer.values() if k.lebt and k.am_boden))
 
-    alt = G.planen
+    def __enter__(self):
+        import dustfront.goap as G
+        import heapq
+        zahl = self.zahl
 
-    def planen(*a, **k):
-        vorher = zahl["knoten"]
-        zahl["plaene"] += 1
-        p = alt(*a, **k)
-        zahl["hoechstens"] = max(zahl["hoechstens"], zahl["knoten"] - vorher)
-        return p
+        class Zaehler:
+            heappop = staticmethod(heapq.heappop)
 
-    G.heapq, G.planen = Zaehler, planen
-    liegend = []
-    try:
-        for seed in (31, 33):
-            tm = schlacht(seed, 30.0)
-            liegend.append(sum(1 for k in tm.kaempfer.values() if k.lebt and k.am_boden))
-            tm.verlassen()
-    finally:
-        G.heapq, G.planen = heapq, alt
-    schnitt = zahl["knoten"] / max(1, zahl["plaene"])
-    pruef("Im Gefecht mit vielen Liegenden braucht ein Plan im Mittel hoechstens 10 Zustaende",
-          schnitt <= 10.0, "%.1f je Plan, %s, liegend %s" % (schnitt, zahl, liegend))
-    pruef("... und keiner laeuft bis an die Grenze", zahl["hoechstens"] < K.GOAP["knoten"] / 4, str(zahl))
-    pruef("... es lagen dabei wirklich viele", sum(liegend) >= 8, str(liegend))
+            @staticmethod
+            def heappush(liste, eintrag):
+                zahl["knoten"] += 1
+                heapq.heappush(liste, eintrag)
+
+        self._alt = alt = G.planen
+
+        def planen(*a, **k):
+            vorher = zahl["knoten"]
+            zahl["plaene"] += 1
+            p = alt(*a, **k)
+            zahl["hoechstens"] = max(zahl["hoechstens"], zahl["knoten"] - vorher)
+            return p
+
+        G.heapq, G.planen = Zaehler, planen
+        return self
+
+    def __exit__(self, *_grund):
+        import dustfront.goap as G
+        import heapq
+        G.heapq, G.planen = heapq, self._alt
 
 
 def bergen_szene(seed, sekunden, beob=None):
@@ -726,31 +748,6 @@ class Helfer:
                 self.warten[schluessel] = self.warten.get(schluessel, 0.0) + DT
 
 
-def bergen_fluessig():
-    """Gemeldet (0.34.55): "Oft gibt es eine laengere zeit in der der
-    helfer neben dem kameraden steht oder rumlaeuft bevor er anfaengt ihn
-    zu ziehen oder wiederzubeleben." Gemessen waren es bis zu 18 s: lag ein
-    zweiter daneben, griff er den falschen, zog ihn ein Stueck, ging
-    zurueck und griff wieder den falschen; mitten im Aufhelfen plante er
-    das Ziehen fuer billiger und liess los; zwei Helfer schoben einander
-    an die Grenze der Reichweite und fielen abwechselnd heraus."""
-    print("\n-- Bergen fluessig: wer beim Liegenden ist, faengt an - und hoert nicht mittendrin auf")
-    h = Helfer()
-    for bau, seeds, dauer in ((bergen_szene, SEEDS, 25.0), (schlacht, (31, 33), 40.0)):
-        for seed in seeds:
-            tm = bau(seed, dauer, h)
-            h.hilfen += sum(int(getattr(x, "zaehler", {}).get("hilfen", 0)) for x in tm.kaempfer.values())
-            tm.verlassen()
-    am_laengsten = max(h.warten.values() or [0.0])
-    pruef("Wer bergen will und in Reichweite steht, faengt nach hoechstens einer Sekunde an",
-          am_laengsten <= 1.0, "laengstens %.2f s, %d Faelle" % (am_laengsten, len(h.warten)))
-    pruef("... keiner zieht oder hebt einen anderen als den, den er bergen will", h.falsch == 0, str(h.falsch))
-    # Vorher 6 bis 12 (Granaten nicht gezaehlt: denen weicht er aus).
-    pruef("... kaum einer hoert nach der Haelfte mit dem Aufhelfen auf (solange er steht und keiner Granate "
-          "ausweicht, hoechstens einmal)", h.ab_halb <= 1, "%d %s" % (h.ab_halb, h.ab_warum))
-    pruef("... und es wird wirklich aufgeholfen", h.hilfen >= 6, str(h.hilfen))
-
-
 class Drehungen:
     """Zaehlt, wie oft sich ein Bot binnen drei Sekunden um wenigstens 330
     Grad in eine Richtung dreht - und ob er dabei fast auf der Stelle stand
@@ -787,27 +784,6 @@ class Drehungen:
                 s["q"] = []
 
 
-def drehen():
-    """Gemeldet (0.34.55): "teils drehen sich bots in verschiedensten
-    Situationen um 360 grad, wobei das nie irgendeinen vorteil oder sinn
-    hat." Gemessen in diesen Szenen vorher 7 bis 8 Mal, vier- bis
-    siebenmal davon fast auf der Stelle - der Blick folgte jedem
-    Trippelschritt zur Stellung, das Umschauen ging bis fast nach hinten und
-    kehrte "vorwaerts" zurueck, Geraeusche zogen den Blick vom Gegner weg,
-    den er gerade bekaempfte, und die Linie des Trupps schwenkte mit jedem
-    Blick des Anfuehrers. Danach 1 bis 2, im Stand 0 bis 1 (die Laeufe
-    streuen etwas, darum die Grenzen mit Abstand)."""
-    print("\n-- Keine ganzen Drehungen ohne Sinn")
-    d = Drehungen()
-    for seed in (11, 12, 13):
-        bergen_szene(seed, 25.0, d).verlassen()
-    for seed in (31, 32):
-        schlacht(seed, 40.0, d).verlassen()
-    pruef("Fast auf der Stelle dreht sich kaum einer einmal ganz um sich selbst (hoechstens zweimal in allen Szenen)",
-          d.stand <= 2, "%d: %s" % (d.stand, d.wo))
-    pruef("... und auch mit dem Laufen zusammen selten (hoechstens viermal, vorher 7 bis 8)", d.alle <= 4, str(d.alle))
-
-
 class Flucht:
     """Zaehlt Bilder, in denen ein Bot in Panik ist, und solche, in denen
     er flieht."""
@@ -828,16 +804,84 @@ class Flucht:
                 self.flieht += 1
 
 
-def keine_flucht():
-    """Gemeldet (0.34.56): "Entfern fliehen bitte einmal aus dem ablauf in
-    runden, in der kampagne ist das sinnvoll aber hier wirkt es fuer
+class Alle:
+    """Mehrere Beobachter auf derselben Szene."""
+
+    def __init__(self, *beob):
+        self.beob = beob
+
+    def __setattr__(self, name, wert):
+        if name == "tm":
+            for b in self.beob:
+                b.tm = wert
+        else:
+            super().__setattr__(name, wert)
+
+    def schritt(self):
+        for b in self.beob:
+            b.schritt()
+
+
+def beobachtete_gefechte():
+    """Drei Schlachten (sechs Trupps, viele Liegende) und fuenfmal ein
+    Trupp, der einen Liegenden birgt - mit allen Beobachtern zugleich. Bis
+    0.34.237 rechneten vier Szenen (planer, bergen_fluessig, drehen,
+    keine_flucht) dieselben Gefechte mit denselben Seeds je fuer sich.
+
+    Bergen (gemeldet 0.34.55): "Oft gibt es eine laengere zeit in der der
+    helfer neben dem kameraden steht oder rumlaeuft bevor er anfaengt ihn
+    zu ziehen oder wiederzubeleben." Gemessen waren es bis zu 18 s: lag ein
+    zweiter daneben, griff er den falschen, zog ihn ein Stueck, ging
+    zurueck und griff wieder den falschen; mitten im Aufhelfen plante er
+    das Ziehen fuer billiger und liess los; zwei Helfer schoben einander
+    an die Grenze der Reichweite und fielen abwechselnd heraus.
+
+    Drehen (gemeldet 0.34.55): "teils drehen sich bots in verschiedensten
+    Situationen um 360 grad, wobei das nie irgendeinen vorteil oder sinn
+    hat." Gemessen in diesen Szenen vorher 7 bis 8 Mal, vier- bis
+    siebenmal davon fast auf der Stelle - der Blick folgte jedem
+    Trippelschritt zur Stellung, das Umschauen ging bis fast nach hinten und
+    kehrte "vorwaerts" zurueck, Geraeusche zogen den Blick vom Gegner weg,
+    den er gerade bekaempfte, und die Linie des Trupps schwenkte mit jedem
+    Blick des Anfuehrers. Danach 1 bis 2, im Stand 0 bis 1.
+
+    Flucht (gemeldet 0.34.56): "Entfern fliehen bitte einmal aus dem ablauf
+    in runden, in der kampagne ist das sinnvoll aber hier wirkt es fuer
     spieler wie ein bug oder fehlerhafte AI." Panik gibt es weiter - nur
     rennt keiner weg."""
-    print("\n-- In Runden flieht keiner, auch in Panik nicht")
-    f = Flucht()
-    for seed in (31, 32):
-        schlacht(seed, 30.0, f).verlassen()
-    pruef("In zwei grossen Gefechten flieht kein Bot", f.flieht == 0, str(f.flieht))
+    print("\n-- Drei Schlachten und fuenfmal Bergen: Planer, Helfer, Drehungen, Flucht")
+    h, d, f, pl = Helfer(), Drehungen(), Flucht(), Planzaehler()
+    # Gezaehlt wird, worueber die Grenzen gemessen sind: das Drehen in je
+    # drei Bergungen und zwei Schlachten, das Helfen in fuenf und zwei.
+    for seed in SEEDS:
+        tm = bergen_szene(seed, 25.0, Alle(h, d) if seed in (11, 12, 13) else h)
+        h.hilfen += sum(int(getattr(x, "zaehler", {}).get("hilfen", 0)) for x in tm.kaempfer.values())
+        tm.verlassen()
+    with pl:
+        for seed in (31, 32, 33):
+            tm = schlacht(seed, 40.0, Alle(*[b for b, wo in ((h, (31, 33)), (d, (31, 32)), (f, (31, 32, 33)),
+                                                             (pl, (31, 32, 33))) if seed in wo]))
+            if seed != 32:
+                h.hilfen += sum(int(getattr(x, "zaehler", {}).get("hilfen", 0)) for x in tm.kaempfer.values())
+            tm.verlassen()
+    zahl, liegend = pl.zahl, list(pl.liegend.values())
+    schnitt = zahl["knoten"] / max(1, zahl["plaene"])
+    pruef("Im Gefecht mit vielen Liegenden braucht ein Plan im Mittel hoechstens 10 Zustaende",
+          schnitt <= 10.0, "%.1f je Plan, %s, liegend %s" % (schnitt, zahl, liegend))
+    pruef("... und keiner laeuft bis an die Grenze", zahl["hoechstens"] < K.GOAP["knoten"] / 4, str(zahl))
+    pruef("... es lagen dabei wirklich viele", sum(liegend) >= 12, str(liegend))
+    am_laengsten = max(h.warten.values() or [0.0])
+    pruef("Wer bergen will und in Reichweite steht, faengt nach hoechstens einer Sekunde an",
+          am_laengsten <= 1.0, "laengstens %.2f s, %d Faelle" % (am_laengsten, len(h.warten)))
+    pruef("... keiner zieht oder hebt einen anderen als den, den er bergen will", h.falsch == 0, str(h.falsch))
+    # Vorher 6 bis 12 (Granaten nicht gezaehlt: denen weicht er aus).
+    pruef("... kaum einer hoert nach der Haelfte mit dem Aufhelfen auf (solange er steht und keiner Granate "
+          "ausweicht, hoechstens einmal)", h.ab_halb <= 1, "%d %s" % (h.ab_halb, h.ab_warum))
+    pruef("... und es wird wirklich aufgeholfen", h.hilfen >= 6, str(h.hilfen))
+    pruef("Fast auf der Stelle dreht sich kaum einer einmal ganz um sich selbst (hoechstens zweimal in allen Szenen)",
+          d.stand <= 2, "%d: %s" % (d.stand, d.wo))
+    pruef("... und auch mit dem Laufen zusammen selten (hoechstens viermal, vorher 7 bis 8)", d.alle <= 4, str(d.alle))
+    pruef("In drei grossen Gefechten flieht kein Bot", f.flieht == 0, str(f.flieht))
     pruef("... obwohl einige in Panik geraten (die Szene prueft also etwas)", f.panik > 0, str(f.panik))
 
 
@@ -1646,7 +1690,7 @@ def front():
     print("\n-- Front auf FLUSSTAL: Gruppen, verschiedene Ziele, Formation, kein Knaeuel")
     ziele_n, spreizung, formation, gruppen_ok = [], [], [], []
     for seed in (41, 42, 43):
-        random.seed(seed)
+        von_vorn(seed)
         tm = TM.Testmodus(app, karte="flusstal")
         tm._bot_rnd.seed(seed)
         ENT.RND.seed(seed)
@@ -1705,7 +1749,7 @@ def verteilung():
     from dustfront import netz, regeln
     mittel, orte = [], []
     for seed in (1, 2, 3, 4):
-        random.seed(seed)
+        von_vorn(seed)
         ENT.RND.seed(seed)
         w = Gefecht(app, "WIRT", gastgeber=netz.Gastgeber(47450 + seed), modus="schlacht", seed=seed,
                     karte="staubtal_offen")
@@ -2062,7 +2106,7 @@ def _uf_neu(seed, umfang="ganz"):
     HEERSTRASSE, im Testmodus (ohne die Wagen der Karte)."""
     from dustfront.kolonne import Kolonne
     from dustfront.ueberfall import strecke_lesen
-    random.seed(seed)
+    von_vorn(seed)
     tm = TM.Testmodus(app, karte="heerstrasse")
     tm._bot_rnd.seed(seed)
     ENT.RND.seed(seed)
@@ -2180,9 +2224,15 @@ def ueberfall_hinterhalt():
                 if gl.lebt():
                     st["ziel_auftrag"].add(gl.auftrag)
                     st["ziel_weg"] = max(st["ziel_weg"], gl.fahrzeug.pos.distance_to(kol._marschplatz(gl)))
+
+        def stehen(rote=rote):
+            return sum(1 for k in rote if k.lebt and not k.am_boden)
         t0 = tm.welt.zeit
-        laufen(tm, 30.0, messen)
-        rote_stehen = sum(1 for k in rote if k.lebt and not k.am_boden)
+        # Liegt der letzte Rote und zieht die Kolonne weiter, kommt nichts mehr.
+        # Bis 0.34.237 zaehlte der Stand nach festen 30 s: der letzte Rote
+        # fiel je nach Wuerfel mal in Sekunde 20, mal in Sekunde 32.
+        laufen(tm, 60.0, messen, bis=lambda: stehen() == 0 and kol.kopf > kopf_da + 150.0 and kol.form == "marsch")
+        rote_stehen = stehen()
         ziele_heil = sum(1 for gl in kol.ziele() if gl.lebt())
         tm.verlassen()
         pruef("Seed %d: die Kolonne merkt den Hinterhalt schnell (Kontakt, Halt oder Gegenstoss)" % seed,
@@ -2212,14 +2262,13 @@ def ueberfall_sperre_falle():
 
         def messen(kol=kol, st=st):
             st["formen"].add(kol.form)
-        laufen(tm, 40.0, messen)
+
+        def durch(kol=kol, s_sperre=s_sperre):
+            ziele = [kol.weg.projektion(gl.ort())[0] for gl in kol.ziele() if gl.lebt()]
+            return kol.kopf > s_sperre + 200.0 and ziele and max(ziele) > s_sperre and kol.form == "marsch"
         # Eine ganze Kolonne ist lang: die Ziele fahren weit hinter dem Kopf.
-        # Bis zu 20 s mehr, bis das erste Ziel die Sperre hinter sich hat.
-        for _ in range(10):
-            ziele_s = [kol.weg.projektion(gl.ort())[0] for gl in kol.ziele() if gl.lebt()]
-            if ziele_s and max(ziele_s) > s_sperre:
-                break
-            laufen(tm, 2.0, messen)
+        # Hoechstens 60 s, bis das erste Ziel die Sperre hinter sich hat.
+        laufen(tm, 60.0, messen, bis=durch)
         ziele_s = [kol.weg.projektion(gl.ort())[0] for gl in kol.ziele() if gl.lebt()]
         weg = kol.weg_name
         pruef("Seed %d: die Sperre (%s) wird erkannt und geraeumt oder umfahren" % (seed, text),
@@ -2264,7 +2313,7 @@ def ueberfall_kapern():
             if st["ersatz"] is None and f is not None and f.lebt and f.team == 1:
                 st["ersatz"] = tm.welt.zeit
         t0 = tm.welt.zeit
-        laufen(tm, 10.0, messen)
+        laufen(tm, 10.0, messen, bis=lambda: st["ersatz"] is not None)
         pruef("Seed %d: Fahrer des %s weg - ein Ersatzfahrer sitzt bald drin" % (seed, z.ziel_name),
               st["ersatz"] is not None and st["ersatz"] - t0 < 8.0,
               str(st["ersatz"] and round(st["ersatz"] - t0, 1)))
@@ -2320,7 +2369,7 @@ def ueberfall_luft_igel():
         kopf = kol.kopf
         laufen(tm, 8.0)
         weiter = kol.kopf - kopf
-        laufen(tm, 15.0)
+        laufen(tm, 15.0, bis=lambda: heli.kaputt)
         pruef("Seed %d: Flieger - AUSEINANDER, und sie faehrt weiter (wartet nicht auf die Panzer)" % seed,
               form == "aufgelockert" and weiter > 250.0, "%s %.0f px in 8 s" % (form, weiter))
         pruef("Seed %d: ... die Flak (und wer sonst kann) holt den Heli herunter" % seed,
@@ -2605,8 +2654,8 @@ def armee_verteidigen():
 
 
 def _armeen_gegeneinander(modi):
-    """Zwei Armeen (je 40) im Modus MENSCH oder PERFEKT gegeneinander, je
-    zwei Seeds: Zustaende der Seelen und Verluste je Lauf."""
+    """Zwei Armeen (je 40) im Modus MENSCH gegeneinander, zwei Seeds:
+    Zustaende der Seelen und Verluste je Lauf."""
     from dustfront.armee import Befehl
     werte = {}
     for modus in modi:
@@ -2629,15 +2678,16 @@ def _armeen_gegeneinander(modi):
                         s = getattr(getattr(m, "hirn", None), "seele", None)
                         if s is not None and s.zustand != "dabei":
                             zustaende.add(s.zustand)
+                    # Beide haben Verluste, und einer hat gezoegert: mehr wird
+                    # nicht gefragt, und beides nimmt niemand mehr zurueck.
+                    if zustaende and rot.staerke() < 38 and blau.staerke() < 38:
+                        break
             verluste = (38 - rot.staerke(), 38 - blau.staerke())
             werte[modus].append((sorted(zustaende), verluste))
             tm.verlassen()
     return werte
 
 
-# Zwei Szenen statt einer (seit 0.34.207): die vier Laeufe zusammen dauerten
-# gut 6 Minuten und waren allein schon die ganze Laufzeit der Testreihe auf
-# einem Rechner mit vielen Kernen. Gleiche Laeufe, gleiche Pruefungen.
 def armee_menschen():
     """Zwei Armeen im Modus MENSCH gegeneinander: sie kaempfen - und es gibt
     Menschen, die zoegern, verweigern, in Panik geraten oder gehen."""
@@ -2650,17 +2700,6 @@ def armee_menschen():
           all(z_ for z_, _v in werte["mensch"]), str(werte["mensch"]))
 
 
-def armee_perfekt():
-    """Zwei Armeen im Modus PERFEKT gegeneinander: sie kaempfen, aber keine
-    Seele zoegert, verweigert oder geht."""
-    print("\n-- Armeen PERFEKT gegen PERFEKT (je 40)")
-    werte = _armeen_gegeneinander(("perfekt",))
-    print("   PERFEKT:", werte["perfekt"])
-    pruef("Armeen kaempfen gegeneinander: beide Seiten haben Verluste (jeder Lauf, PERFEKT)",
-          all(v_[0] > 0 and v_[1] > 0 for _z, v_ in werte["perfekt"]), str(werte))
-    pruef("PERFEKT: keine Seele, nichts davon", all(not z_ for z_, _v in werte["perfekt"]))
-
-
 def armee_schlacht():
     """Gemeldet (0.34.206): "Die Einheiten in der Armee bilden immer noch
     diese dummen Fronten ... Pathfinding-Fehler, da gibt es wirklich
@@ -2669,10 +2708,14 @@ def armee_schlacht():
     Kampf mit drei Kameraden in 50 px, und 51 hingen fest - wollten
     laufen und kamen 1,5 s nicht voran, meist zwei aus verschiedenen
     Trupps, die an dieselbe Stelle einer Kiste wollten. Mit 0.34.206 24
-    Prozent und 10."""
+    Prozent und 10.
+
+    In denselben Laeufen (seit 0.34.238, vorher eine eigene Szene mit den
+    gleichen Armeen): im Modus PERFEKT zoegert, verweigert und geht keine
+    Seele, und beide Seiten haben Verluste."""
     print("\n-- Armee gegen Armee (je 40): keine Knaeuel, keiner haengt fest")
     from dustfront.armee import Befehl
-    werte = []
+    werte, perfekt = [], []
     for seed in ARMEE_SEEDS[:2]:
         tm = neu(seed)
         tx, ty, v = W.flaeche(tm, random.Random(seed), 24, 16)
@@ -2684,12 +2727,17 @@ def armee_schlacht():
         rot.befehl_geben(Befehl("kampf", mitte, 0, angreifen=True))
         blau.befehl_geben(Befehl("kampf", mitte, 0, angreifen=True))
         z = {"klumpen": 0, "proben": 0, "haenger": 0, "i": 0}
-        spur, drueckt = {}, set()
+        spur, drueckt, seelen = {}, set(), set()
 
-        def messen(tm=tm, z=z, spur=spur, drueckt=drueckt):
+        def messen(tm=tm, z=z, spur=spur, drueckt=drueckt, seelen=seelen):
             z["i"] += 1
             if z["i"] % 12:
                 return
+            if z["i"] % 60 == 0:
+                for m in tm.kaempfer.values():
+                    s = getattr(getattr(m, "hirn", None), "seele", None)
+                    if s is not None and s.zustand != "dabei":
+                        seelen.add(s.zustand)
             leute = [o for o in tm.kaempfer.values() if o.lebt and not getattr(o, "im_fahrzeug", False)
                      and not getattr(o, "am_boden", False) and o is not getattr(tm, "ich", None)]
             for o in leute:
@@ -2718,8 +2766,13 @@ def armee_schlacht():
 
         laufen(tm, 45.0, messen)
         werte.append((round(z["klumpen"] / max(1, z["proben"]), 2), z["haenger"], z["proben"]))
+        perfekt.append((sorted(seelen), (38 - rot.staerke(), 38 - blau.staerke())))
         tm.verlassen()
     print("   (Anteil im Knaeuel, Haenger, Proben)", werte)
+    print("   PERFEKT (Zustaende, Verluste rot/blau):", perfekt)
+    pruef("Armeen kaempfen gegeneinander: beide Seiten haben Verluste (jeder Lauf, PERFEKT)",
+          all(v_[0] > 0 and v_[1] > 0 for _z, v_ in perfekt), str(perfekt))
+    pruef("PERFEKT: keine Seele, nichts davon", all(not z_ for z_, _v in perfekt), str(perfekt))
     pruef("Im Kampf hoechstens 30 Prozent mit drei Kameraden in 50 px (0.34.205: 35 Prozent)",
           all(p_ > 100 and k_ <= 0.30 for k_, _h, p_ in werte), str(werte))
     pruef("... und hoechstens 6 haengen fest je Lauf (0.34.205: 51 in sechs Laeufen)",
@@ -2864,8 +2917,8 @@ def zielen_quer():
     print("\n-- Zielen: auf ein quer laufendes Ziel nicht Salven lang gleich weit daneben")
 
     def lauf(tempo, seed, sek=15.0):
+        von_vorn(seed)
         tm = TM.Testmodus(app, karte="staubtal_offen")
-        random.seed(seed)
         ENT.RND.seed(seed)
         tm._bot_rnd.seed(seed)
         e = tm.welt.ebene(0)
@@ -2920,7 +2973,7 @@ def zange():
     from dustfront.world import freier_punkt
     zangen, spreiz = 0, []
     for seed in (1, 3, 5, 6, 7):
-        random.seed(seed)
+        von_vorn(seed)
         ENT.RND.seed(seed)
         w = Gefecht(app, "WIRT", gastgeber=netz.Gastgeber(47470 + seed), modus="team",
                     karte="staubtal", seed=seed, regeln={"bots_t0": 0, "bots_t1": 4})
@@ -3044,10 +3097,10 @@ def szenen_4():
 
 
 TEILE = [nach_der_schlacht, kein_fehlfeuer, deckung_dicht, abschnitte, bergen, feuerschutz, mauern,
-         planer, bergen_fluessig, drehen, keine_flucht, marsch, grosse_trupps, gefahren,
+         beobachtete_gefechte, marsch, grosse_trupps, gefahren,
          panzer_bot, schreiter_bot, mechs_bot, durchs_loch, sniper_finden, sniper_anlegen, mg_niederhalten_weit, spuren, feuer_umweg, fahrzeug_bots, vorstoss, fallschirmjaeger, truppenkapsel, napalm, front, verteilung, ausweichen, kolonne,
          krad_zu_zweit, panzerbuechse_schuetze, besatzung, einweg_erfassen,
-         armee_raeumen, armee_kolonne, armee_vip, armee_verteidigen, armee_menschen, armee_perfekt, armee_schlacht,
+         armee_raeumen, armee_kolonne, armee_vip, armee_verteidigen, armee_menschen, armee_schlacht,
          denktakt,
          ueberfall_marsch, ueberfall_hinterhalt, ueberfall_sperre_falle, ueberfall_kapern, ueberfall_luft_igel,
          zielen_quer, zange, szenen_1, szenen_2, szenen_3, szenen_4,
@@ -3095,13 +3148,15 @@ def _alle_gleichzeitig():
 
     alt = _dauern_lesen()
     # Unbekannte (neue) Szenen zuerst: sie koennten die laengsten sein.
-    reihe = sorted(TEILE, key=lambda tl: -alt.get(tl.__name__, 1e9))
+    umgebung = dict(os.environ, PYTHONHASHSEED=str(SAAT))
+    gewaehlt = [tl for tl in TEILE if not NUR or tl.__name__ in NUR]
+    reihe = sorted(gewaehlt, key=lambda tl: -alt.get(tl.__name__, 1e9))
     dauer = {}
 
     def eine(teil):
         anfang = time.time()
-        lauf = subprocess.run([sys.executable, os.path.abspath(__file__), teil.__name__],
-                              capture_output=True, text=True)
+        lauf = subprocess.run([sys.executable, os.path.abspath(__file__), "--kind", "--saat", str(SAAT),
+                               teil.__name__], capture_output=True, text=True, env=umgebung)
         dauer[teil.__name__] = time.time() - anfang
         text = lauf.stdout
         fehler = []
@@ -3116,11 +3171,11 @@ def _alle_gleichzeitig():
         return text, fehler
 
     anfang = time.time()
-    with ThreadPoolExecutor(max_workers=max(1, min(len(TEILE), os.cpu_count() or 1))) as pool:
+    with ThreadPoolExecutor(max_workers=max(1, min(len(gewaehlt), os.cpu_count() or 1))) as pool:
         ergebnisse = dict(zip(reihe, pool.map(eine, reihe)))
-    _dauern_schreiben(dauer)
+    _dauern_schreiben(dict(alt, **dauer))
     # Ausgegeben wird in der Reihenfolge von TEILE, wie immer.
-    for teil in TEILE:
+    for teil in gewaehlt:
         text, fehler = ergebnisse[teil]
         # Nur die Pruefungen der Szene, nicht ihr eigenes Schlusswort.
         print("\n".join(z for z in text.splitlines()
@@ -3131,8 +3186,15 @@ def _alle_gleichzeitig():
         time.time() - anfang, ", ".join("%s %.0f s" % (n, d) for n, d in lang)))
 
 
-NUR = [a for a in sys.argv[1:] if not a.startswith("--")]
-if not NUR and "--seriell" not in sys.argv and (os.cpu_count() or 1) > 1:
+NUR = [a for i, a in enumerate(sys.argv[1:], 1) if not a.startswith("--") and sys.argv[i - 1] != "--saat"]
+if "--liste" in sys.argv:
+    print("\n".join(tl.__name__ for tl in TEILE))
+    sys.exit(0)
+fremd = sorted(set(NUR) - {tl.__name__ for tl in TEILE})
+if fremd:
+    # Ein Tippfehler darf nicht wie "keine Fehler" aussehen.
+    sys.exit("Unbekannte Szenen: %s (--liste zeigt alle)" % ", ".join(fremd))
+if "--kind" not in sys.argv and "--seriell" not in sys.argv:
     _alle_gleichzeitig()
 else:
     for teil in TEILE:
@@ -3141,3 +3203,4 @@ else:
 print()
 print("FEHLER:", fails or "keine")
 pygame.quit()
+sys.exit(1 if fails else 0)

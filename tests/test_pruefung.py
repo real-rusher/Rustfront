@@ -182,9 +182,22 @@ pruef("wesen/*.txt: jeder Block liest sich, jeder Verweis und jedes Verhalten st
 
 # ── 4. Klaenge ───────────────────────────────────────────────────────
 print("\n-- Klaenge")
+import subprocess  # noqa: E402
 import tempfile  # noqa: E402
 
 from dustfront.audio import Klaenge  # noqa: E402
+
+# Die Kartenwerkzeuge laufen nebenher, bis ihre Karten weiter unten an der
+# Reihe sind (seit 0.34.238) - vorher wurde auf jede einzeln gewartet.
+_nebenher = {}
+for _name, _karte in (("staubtal", "w.bauen()"), ("flusstal", "w.fertig()"),
+                      ("kanalstadt", "w.fertig()"), ("heerstrasse", "w.fertig()")):
+    _ablage = Path(tempfile.mkdtemp()) / (_name + ".txt")
+    _nebenher["werkzeug_" + _name] = (_ablage, subprocess.Popen(
+        [sys.executable, "-c",
+         "import werkzeug_%s as w; import pathlib; pathlib.Path(%r).write_text("
+         "w.als_text(%s), encoding='utf-8')" % (_name, str(_ablage), _karte)],
+        cwd=str(WURZEL), env=dict(os.environ, PYTHONHASHSEED="4711"), stdout=subprocess.DEVNULL))
 
 leer = Path(tempfile.mkdtemp())
 (leer / K.ASSETS["sfx"]).mkdir(parents=True)
@@ -361,8 +374,6 @@ pruef("karten/staubtal_offen.txt ist genau die Ausgabe von werkzeug_staubtal_off
       werkzeug_staubtal_offen.als_text(werkzeug_staubtal_offen.bauen())
       == (WURZEL / "karten" / "staubtal_offen.txt").read_text(encoding="utf-8"))
 
-import subprocess  # noqa: E402
-
 # FLUSSTAL und KANALSTADT (seit 0.34.131): dasselbe, und ihre Werkzeuge
 # pruefen selbst, dass Punkte, Basen und Wegpunkte begehbar sind.
 import werkzeug_flusstal  # noqa: E402
@@ -372,12 +383,8 @@ for _wz, _datei in ((werkzeug_flusstal, "flusstal.txt"), (werkzeug_kanalstadt, "
                     (werkzeug_heerstrasse, "heerstrasse.txt")):
     pruef("karten/%s ist genau die Ausgabe von %s.py" % (_datei, _wz.__name__),
           _wz.als_text(_wz.fertig()) == (WURZEL / "karten" / _datei).read_text(encoding="utf-8"))
-    _ziel2 = Path(tempfile.mkdtemp()) / _datei
-    _r = subprocess.run([sys.executable, "-c",
-                         "import %s as w; import pathlib; pathlib.Path(%r).write_text("
-                         "w.als_text(w.fertig()), encoding='utf-8')" % (_wz.__name__, str(_ziel2))],
-                        cwd=str(WURZEL), env=dict(os.environ, PYTHONHASHSEED="4711"),
-                        stdout=subprocess.DEVNULL)
+    _ziel2, _r = _nebenher[_wz.__name__]
+    _r.wait()
     pruef("%s erzeugt mit jeder Hash-Saat dieselbe Karte" % _wz.__name__,
           _r.returncode == 0 and _ziel2.read_text(encoding="utf-8")
           == (WURZEL / "karten" / _datei).read_text(encoding="utf-8"))
@@ -386,12 +393,9 @@ for _wz, _datei in ((werkzeug_flusstal, "flusstal.txt"), (werkzeug_kanalstadt, "
 # Reihenfolge einer Menge aus Zeichen, und die haengt an der Hash-Saat von
 # Python - je nach Lauf kam eine etwas andere Karte heraus (seit 0.34.7
 # fest). Darum einmal mit einer anderen Saat in einem eigenen Prozess.
-_ziel = Path(tempfile.mkdtemp()) / "staubtal.txt"
-subprocess.run([sys.executable, str(WURZEL / "werkzeug_staubtal.py"), str(_ziel)],
-               cwd=str(WURZEL), env=dict(os.environ, PYTHONHASHSEED="4711"),
-               stdout=subprocess.DEVNULL, check=True)
+_ziel, _r = _nebenher["werkzeug_staubtal"]
 pruef("Das Werkzeug erzeugt mit jeder Hash-Saat dieselbe Karte",
-      _ziel.read_text(encoding="utf-8") == _ist)
+      _r.wait() == 0 and _ziel.read_text(encoding="utf-8") == _ist)
 
 # ── cloudflared: seit 0.34.150 nicht mehr mitgeliefert, sondern beim ersten
 # Spiel ueber das Internet geladen (online.Lader) - hier, dass jedes System

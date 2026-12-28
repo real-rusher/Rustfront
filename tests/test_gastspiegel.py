@@ -35,6 +35,9 @@ from pathlib import Path
 
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
+# SDL faengt sonst SIGTERM ab: der Pool konnte seine Prozesse am Ende nicht
+# beenden und wartete ewig, wenn einer noch lebte (seit 0.34.237).
+os.environ.setdefault("SDL_NO_SIGNAL_HANDLERS", "1")
 os.environ["DUSTFRONT_OHNE_LADEN"] = "1"
 WURZEL = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(WURZEL), str(WURZEL / "tests")]
@@ -194,7 +197,10 @@ def ablauf(sorte: str, was: str) -> tuple:
         p += _tippen(0.3, "nutzen", 0.2)
         p += [(1.2, "vor", True), (2.4, "rechts", True), (3.0, "rechts", False), (4.6, "vor", False)]
         p += _tippen(3.6, "feuer") + [(4.0, "feuer", True), (5.6, "feuer", False)]
-        p += [(6.4, "zweit", True), (6.9, "zweit", False)]       # der Wagen steht dann
+        # Der Wagen steht dann. Eine ganze Sekunde: der Schild des Bollwerks
+        # war nach einer halben gerade erst oben, und "OBEN" stand so kurz da,
+        # dass die Bilder des Gasts es verfehlten (seit 0.34.237).
+        p += [(5.9, "zweit", True), (6.9, "zweit", False)]
         p += _tippen(7.0, "faehigkeit") + _tippen(7.6, "werkzeug") + _tippen(8.2, "feuermodus")
         p += [(8.6, "zurueck", True), (9.4, "zurueck", False)] + _tippen(9.8, "dash", 0.4)
         p += _tippen(11.2, "nutzen", 0.2)
@@ -245,10 +251,19 @@ def rolle_einmal(name: str, saat: int, als_gast: bool, bilder):
         texte: dict = {}
         beginn = s.uhr
         n = 0
+        # Waffen, die heiss werden: der erste Schuss des langen Haltens
+        # ueberhitzt sie, auf beiden Seiten. Von allein lag der Spiegellaser
+        # genau auf der Grenze - ob vor dem zehnten Schuss noch ein Teil
+        # abgekuehlt war, entschied eine Leitungslaenge, und Kuehlton und
+        # KUEHLT kamen mal nur beim Gast (seit 0.34.237).
+        heiss_ab = 1.7 if sorte == "waffe" and K.WAFFEN[was].get("kuehlt") else None
         while s.uhr < beginn + dauer:
             while plan and plan[0][0] <= s.uhr - beginn:
                 _t, taste, an = plan.pop(0)
                 r.taste(taste, an)
+            if heiss_ab is not None and s.uhr - beginn >= heiss_ab:
+                heiss_ab = None
+                ich.magazin[was] = 1
             if sorte != "wagen":
                 r.maus_auf(ziel)
                 du.leben = du.max_leben
@@ -320,6 +335,22 @@ def ein_fall(auftrag):
     return name, saat, funde, time.time() - t
 
 
+def _kerne() -> int:
+    """Alle Kerne, ab sechs einer weniger: der bleibt dem, der daran sitzt.
+    Bis 0.34.237 blieben immer zwei frei - auf vier Kernen die Haelfte."""
+    n = os.cpu_count() or 1
+    return n if n < 6 else n - 1
+
+
+# Was am laengsten dauert, zuerst: sonst rechnet am Ende ein Kern allein an
+# einem Wagen, und die anderen sind fertig.
+LANGE_FAELLE = ("runde:ueberfall", "runde:schlacht", "rolle:wagen", "rolle:waffe", "rolle:")
+
+
+def _zuerst(name: str) -> int:
+    return next((i for i, m in enumerate(LANGE_FAELLE) if name.startswith(m)), len(LANGE_FAELLE))
+
+
 def main() -> int:
     a = argparse.ArgumentParser()
     a.add_argument("--lang", action="store_true")
@@ -327,7 +358,7 @@ def main() -> int:
     a.add_argument("--nur", default="")
     a.add_argument("--saat", type=int, default=1)
     a.add_argument("--sek", type=float, default=0.0)
-    a.add_argument("--kerne", type=int, default=max(1, (os.cpu_count() or 2) - 2))
+    a.add_argument("--kerne", type=int, default=_kerne())
     a.add_argument("--bilder", default="")
     a.add_argument("--json", default="")
     o = a.parse_args()
@@ -344,7 +375,7 @@ def main() -> int:
         os.makedirs(o.bilder, exist_ok=True)
     saaten = range(o.saat, o.saat + (3 if o.lang else 1))
     auftraege = [(f, s, o.sek or (24.0 if o.lang else 12.0) if f.startswith("runde") else o.sek or 6.0,
-                  o.bilder or None) for s in saaten for f in alle]
+                  o.bilder or None) for s in saaten for f in sorted(alle, key=_zuerst)]
     beginn = time.time()
     gesamt: dict = {}
     fluechtig = 0

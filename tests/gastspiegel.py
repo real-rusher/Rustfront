@@ -84,6 +84,7 @@ ERLAUBT_GEFECHT: dict = {
     "_fahrhinweis_rest": "zaehlt fuer die eigene Figur", "_gast_halten_gesehen": "gibt es nur beim Gast",
     "_fb": "Funk an die eigene Figur (DU BIST DER LETZTE) oder eigene Uhr", "kv_laenge": "nur zum Rechnen beim Gastgeber",
     "_ueberfluege_gast": "beim Gastgeber _ueberfluege",
+    "coins_runde": "jeder verdient seine eigenen Coins, nach seiner eigenen Rundenzeit (test_spiel, 0.34.236)",
     "_kamera_versatz": "jeder hat seine Kamera", "kamera": "jeder hat seine", "hud": "jeder hat seine",
 }
 # Was nur die eigene Figur betrifft: bei anderen Figuren braucht es der Gast nicht.
@@ -562,7 +563,6 @@ class Spiegel(gastprobe.Probe):
             d["leben"] = max(0.0, ding.leben)
             d["modi"] = ((ding.waffe_name, ding.modus_von(ding.waffe_name)),)
             d["c4_netz_rest"] = 0.0            # gibt es nur beim Gast, `c4_rest` steht daneben
-            d["ueberhitzt"] = tuple(x for x in d.get("ueberhitzt", ()) if x[1] > 0.06)
         if isinstance(ding, Gefecht) and ding.ist_gastgeber:
             d["_gegner_rest"] = ding.gegner_rest
             # Der Gast nimmt nur saubere Regeln an, so wie sie aus der Lobby kommen.
@@ -639,7 +639,7 @@ class Spiegel(gastprobe.Probe):
                                 if not gleich(da.get(x), db.get(x)):
                                     self.fund("stand", "regel %s" % x, "Gastgeber %r, Gast %r" % (da.get(x), db.get(x)))
                             continue
-                        if n == "takt" and va is not None and vb is not None:
+                        if n in ("takt", "ueberhitzt") and va is not None and vb is not None:
                             # Eine abgelaufene Uhr fehlt auf der einen Seite schon.
                             da, db = dict(va), dict(vb)
                             if all(abs(da.get(x, 0.0) - db.get(x, 0.0)) <= 0.11 for x in set(da) | set(db)):
@@ -795,7 +795,7 @@ class Spiegel(gastprobe.Probe):
                           "menue", "menue_zeile", "menue_teams", "belohnung_offen", "einstieg_offen",
                           "_ziel_zuletzt", "befinden", "trefferzeichen", "_ueberblendung", "_fahrhinweis_rest",
                           "_zeit", "_aufgeben_ab", "_admin_zeile", "_kamera_versatz", "_sz", "auftakt",
-                          "_funkbild", "_fb", "app"):
+                          "_funkbild", "_fb", "coins_runde", "app"):
                     if n in g.__dict__:
                         s.__dict__[n] = g.__dict__[n]
                 # Reiner Schmuck (Zielmarke der Kapsel dreht, Kaesten pendeln)
