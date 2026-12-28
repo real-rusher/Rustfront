@@ -3,7 +3,7 @@ DUSTFRONT - Der Demo-Shop (seit 0.34.224)
 =========================================
 
 Gewuenscht: ein Shop "wie in Spielen, wo man wirklich mit Echtgeld was kaufen
-kann" - mit Guthaben in Dollar, einer Seite zum Aufladen und einer Kasse -,
+kann" - mit Guthaben, einer Seite zum Aufladen und einer Kasse -,
 aber "halt nur als Demo". Darum gilt hier:
 
 * **Es gibt keine Bezahlung.** Kein Feld fuer eine Karte, ein Konto oder eine
@@ -11,14 +11,15 @@ aber "halt nur als Demo". Darum gilt hier:
   Satz, der das sagt. Der Hinweis steht auf jeder Seite des Shops.
 * **Nur Aussehen.** Keine Ware aendert Schaden, Tempo, Sicht oder Deckung.
 * **Nichts wird ausgelost, nichts laeuft ab.** Was es kostet, steht dran.
-* **Guthaben** kommt nur auf einem Weg herein, den die Entwickler kennen
-  (`wort_passt`, im Shop getippt oder `python -m dustfront --guthaben`). Im
-  Code steht nur eine Pruefsumme davon. Zu sehen ist das Guthaben nur im Shop.
+* **Coins** verdient man (seit 0.34.236) mit jeder zu Ende gespielten Runde,
+  im Mehrspieler wie allein (`verdienst`). Wer abbricht, bekommt nichts. Dazu
+  gibt es einen Gutscheincode zum Testen (`einloesen`), auf der Seite, auf der
+  sonst die Bezahlung kaeme; im Code steht nur eine Pruefsumme davon.
 
 Dieses Modul kennt die Waren und rechnet; die Seiten zeichnet ladenseite.py.
 
 Abgelegt wird alles in den Einstellungen und wandert mit dem Konto
-(einstellungen.KONTO_WERTE): `guthaben` (Cent), `gekauft` (Kennungen, mit
+(einstellungen.KONTO_WERTE): `guthaben` (Coins), `gekauft` (Kennungen, mit
 Komma getrennt) und was angelegt ist - `aussehen` fuer die Figur wie bisher,
 dazu `zier_spur`, `zier_lack`, `zier_auftritt`, `zier_titel`.
 
@@ -30,7 +31,9 @@ from __future__ import annotations
 
 import hashlib
 
+from . import bestenliste
 from . import config as K
+from .font import SCHRIFT
 
 L = K.LADEN
 WAREN = L["waren"]
@@ -76,7 +79,7 @@ def stufe(kennung: str) -> dict:
 
 
 def geld(cent: int) -> str:
-    """1499 -> "14,99 $", mit Punkt bei Tausendern."""
+    """1499 -> "14,99 $", mit Punkt bei Tausendern - nur noch an der Kasse."""
     cent = int(cent)
     vz = "-" if cent < 0 else ""
     ganz, rest = divmod(abs(cent), 100)
@@ -84,6 +87,12 @@ def geld(cent: int) -> str:
     if ganz >= 1000:
         text = "%d.%03d" % divmod(ganz, 1000)
     return "%s%s,%02d %s" % (vz, text, rest, L["waehrung"])
+
+
+def coins(anzahl: int, wort: bool = True) -> str:
+    """1499 -> "1.499 COINS"."""
+    text = "{:,}".format(int(anzahl)).replace(",", ".")
+    return text + (" COIN" if int(anzahl) == 1 else " COINS") if wort else text
 
 
 # ══════════════════════════════════════════════════════════════════
@@ -119,7 +128,7 @@ def hat(opt, kennung: str) -> bool:
 
 
 def preis(opt, kennung: str) -> int:
-    """Was es jetzt kostet, in Cent. Bei einem Paket nur, was noch fehlt."""
+    """Was es jetzt kostet, in Coins. Bei einem Paket nur, was noch fehlt."""
     if not ist_paket(kennung):
         return int(WAREN.get(kennung, {}).get("preis", 0))
     p = PAKETE[kennung]
@@ -256,28 +265,75 @@ def spur_farben(bild: str) -> tuple:
 
 
 # ══════════════════════════════════════════════════════════════════
-# Der Weg der Entwickler
+# Coins verdienen (seit 0.34.236)
+# ══════════════════════════════════════════════════════════════════
+
+def verdienst(werte: dict, sekunden: float, gewonnen: bool = False, stat=None,
+              wellen: int = 0, tore: int = 0) -> list:
+    """Was eine zu Ende gespielte Runde bringt: [(Text, Coins), ...], nur, was
+    mehr als null ist. `werte` und `stat` wie in Gefecht._werte_von."""
+    v = L["verdienst"]
+    stat = stat or {}
+    sekunden = max(0.0, float(sekunden or 0.0))
+    minuten = sekunden / 60.0
+
+    def zahl(name):
+        try:
+            return max(0.0, float(stat.get(name, 0) or 0))
+        except (TypeError, ValueError):
+            return 0.0
+
+    team = zahl("fahrzeuge") * v["fahrzeug"] + zahl("erobert") * v["erobert"] + max(0, int(tore)) * v["tor"]
+    posten = (
+        ("SPIELZEIT", min(v["zeit_max"], minuten * v["zeit_je_min"])),
+        ("LEISTUNG", min(v["leistung_max"], minuten * v["leistung_je_min"],
+                         bestenliste.mvp_punkte(werte or {}) * v["leistung_je_punkt"])),
+        ("FÜRS TEAM", min(v["team_max"], minuten * v["team_je_min"], team)),
+        ("WELLEN", min(v["wellen_max"], max(0, int(wellen)) * v["welle"])),
+        ("SIEG", v["sieg"] * min(1.0, sekunden / v["sieg_voll_ab"]) if gewonnen else 0),
+    )
+    return [(text, int(n)) for text, n in posten if int(n) > 0]
+
+
+def verdienen(app, posten: list) -> list:
+    """Die Coins einer Runde gutschreiben und mit dem Konto ablegen."""
+    if posten:
+        gutschreiben(app.opt, sum(n for _text, n in posten))
+        app.konto_sichern()
+    return posten
+
+
+def verdienst_zeichnen(ziel, posten, x: int, y: int) -> None:
+    """Zwei Zeilen, mittig: wie viel es gab und wofuer."""
+    if not posten:
+        return
+    SCHRIFT.zeichnen(ziel, "+" + coins(sum(n for _text, n in posten)), x, y, K.C_AMBER_LT, 1, 1, "mitte")
+    SCHRIFT.zeichnen(ziel, "  ·  ".join("%s %d" % p for p in posten), x, y + 10, K.C_MUTED, 1, 1, "mitte")
+
+
+# ══════════════════════════════════════════════════════════════════
+# Der Gutscheincode
 # ══════════════════════════════════════════════════════════════════
 
 def _summe(wort: str) -> str:
     return hashlib.sha256(("dustfront-laden:" + wort).encode("utf-8")).hexdigest()
 
 
-def wort_passt(getippt: str) -> bool:
-    """Endet, was zuletzt getippt wurde, auf das Wort? Geprueft wird gegen die
-    Pruefsumme, das Wort selbst steht nirgends."""
-    s = "".join(c for c in str(getippt).lower() if c.isalnum())
-    kurz, lang = L["wort_laenge"]
-    return any(_summe(s[-n:]) == L["wort_hash"] for n in range(kurz, min(lang, len(s)) + 1))
+def code_passt(getippt: str) -> bool:
+    """Gross und klein, Leerzeichen und Striche sind egal. Geprueft wird gegen
+    die Pruefsumme."""
+    return _summe("".join(c for c in str(getippt).lower() if c.isalnum())) == L["code_hash"]
 
 
-def befehl(opt, wort: str, betrag: str = "") -> tuple:
-    """`python -m dustfront --guthaben WORT [DOLLAR]`: (geklappt, Text)."""
-    if not wort_passt(wort):
-        return False, "Das Wort stimmt nicht."
-    try:
-        cent = int(round(float((betrag or "").replace(",", ".") or L["wort_gutschrift"] / 100.0) * 100))
-    except (ValueError, OverflowError):
-        return False, "Der Betrag ist keine Zahl: %r" % betrag
-    neu = gutschreiben(opt, cent)
-    return True, "Demo-Guthaben: %s (kein echtes Geld)" % geld(neu)
+def coin_paket(nr: int) -> int:
+    """Wie viele Coins im Paket `nr` der Seite COINS HOLEN sind, mit Bonus."""
+    return sum(L["aufladen"][nr])
+
+
+def einloesen(opt, code: str, nr: int) -> int:
+    """Den Code fuer ein Coin-Paket einloesen. Gibt die Coins zurueck, 0 wenn
+    der Code nicht stimmt. Fuer Waren gilt er nicht."""
+    if not code_passt(code):
+        return 0
+    gutschreiben(opt, coin_paket(nr))
+    return coin_paket(nr)

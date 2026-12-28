@@ -47,7 +47,7 @@ SPIEL_TITEL = "DUSTFRONT"         # <- hier den Spielnamen ändern
 # Versionsnummer nach dem Schema in der README: MAJOR.MINOR.PATCH
 #   MINOR +1  etwas Neues kam dazu      PATCH +1  nur repariert oder justiert
 #   1.0.0     erstmals von vorn bis hinten spielbar
-VERSION = "0.34.235"
+VERSION = "0.34.236"
 PHASE = "PRE-ALPHA"        # PRE-ALPHA | ALPHA | BETA | RELEASE
 
 VW, VH = 480, 270                  # virtuelle Aufloesung (alles wird hochskaliert)
@@ -722,6 +722,7 @@ class MainPage(Page):
                    info=("FIGUREN, LEUCHTSPUREN, KAPSELLACKE UND TITEL.",
                          "ALLES NUR FÜRS AUSSEHEN, NICHTS MACHT DICH STÄRKER. "
                          "JEDES STÜCK KANNST DU DIR VORHER IN BEWEGUNG ANSEHEN.",
+                         "COINS GIBT ES FÜR JEDE ZU ENDE GESPIELTE RUNDE.",
                          "> NUR EINE DEMO: KEIN ECHTES GELD, KEINE BEZAHLUNG."),
                    accent=C_AMBER),
             Action("EINSTELLUNGEN", lambda a: a.start_game("einstellungen"),

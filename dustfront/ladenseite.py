@@ -6,12 +6,13 @@ Was der Shop zeigt. Waren, Preise und Besitz rechnet laden.py; hier wird nur
 gezeichnet und geklickt. Eine Szene mit mehreren Seiten:
 
     regal -> ware -> kauf -> ausgepackt
-          -> aufladen -> kasse -> schluss
+          -> aufladen -> kasse -> gutschein
 
 Esc geht immer eine Seite zurueck. Auf jeder Seite steht oben, dass es kein
 echtes Geld ist (HINWEIS). Die Kasse sieht aus wie eine Kasse, fragt aber nach
-nichts: kein Feld, keine Karte, keine Adresse. "JETZT BEZAHLEN" fuehrt auf eine
-Seite, die sagt, dass hier Schluss ist.
+nichts: keine Karte, keine Adresse. "JETZT BEZAHLEN" fuehrt auf eine Seite, die
+sagt, dass man Coins noch nicht kaufen kann, und nach einem Gutscheincode fragt
+(seit 0.34.236) - das einzige Feld im Shop.
 """
 
 from __future__ import annotations
@@ -29,7 +30,7 @@ from . import ui
 from .font import SCHRIFT
 from .menues import Menue, _umbrechen
 
-HINWEIS = "DEMO-SHOP - KEIN ECHTES GELD - HIER LÄSST SICH NICHTS WIRKLICH KAUFEN"
+HINWEIS = "DEMO-SHOP - KEIN ECHTES GELD - COINS GIBT ES FÜR JEDE ZU ENDE GESPIELTE RUNDE"
 
 REITER = (("ANGEBOTE", "angebote"), ("FIGUREN", "figur"), ("LEUCHTSPUR", "spur"),
           ("KAPSEL", "kapsel"), ("AUFTRITT", "auftritt"), ("TITEL", "titel"),
@@ -91,8 +92,8 @@ class Shop(Menue):
         self.betrag = 0                      # welcher Eintrag von K.LADEN["aufladen"]
         self.verstanden = False
         self.seit = 0.0                      # Sekunden auf dieser Seite
-        self.getippt = ""
-        self.tipp_rest = 0.0                 # so lange gehoert eine Leertaste noch zum Getippten
+        self.code = ""                       # was im Feld GUTSCHEINCODE steht
+        self.code_falsch = False
         self.zaehler = float(laden.guthaben(app.opt))      # laeuft dem Guthaben nach
         self.gutschrift_rest = 0.0
         self.sicher = False                  # ZURUECKSETZEN schon einmal gedrueckt
@@ -152,7 +153,7 @@ class Shop(Menue):
             for i, ware in enumerate(alle[self.blatt * JE_SEITE:(self.blatt + 1) * JE_SEITE]):
                 self.elemente.append(Karte((RAND + i % 4 * (KARTE_B + LUFT), OBEN + i // 4 * (KARTE_H + LUFT),
                                             KARTE_B, KARTE_H), self, ware))
-        self.elemente.append(Preisknopf((K.GAME_W - RAND - 76, 7, 76, 18), "AUFLADEN", "aufladen"))
+        self.elemente.append(Preisknopf((K.GAME_W - RAND - 76, 7, 76, 18), "COINS HOLEN", "aufladen"))
         if blaetter > 1:
             self.elemente.append(ui.Knopf((K.GAME_W // 2 - 116, 335, 68, 15), "ZURÜCK", "blatt-", self.blatt == 0))
             self.elemente.append(ui.Knopf((K.GAME_W // 2 + 48, 335, 68, 15), "WEITER", "blatt+",
@@ -180,7 +181,7 @@ class Shop(Menue):
             self.elemente.append(Preisknopf((r.x + 12, y, r.width - 24, 24), "ALLES IN DEINEM BESITZ", "nichts", True))
         else:
             self.elemente.append(Preisknopf((r.x + 12, y, r.width - 24, 24),
-                                            "KAUFEN FÜR " + laden.geld(laden.preis(self.opt, w)), "kaufen"))
+                                            "KAUFEN FÜR " + laden.coins(laden.preis(self.opt, w)), "kaufen"))
         self.elemente.append(ui.Knopf((r.x + 12, r.bottom - 34, r.width - 24, 18), "ZURÜCK ZUM REGAL", "zurueck"))
 
     KAUF = pygame.Rect(170, 78, 300, 240)
@@ -191,7 +192,7 @@ class Shop(Menue):
         if reicht:
             self.elemente.append(Preisknopf((r.x + 20, r.bottom - 62, r.width - 40, 24), "KAUF BESTÄTIGEN", "ja"))
         else:
-            self.elemente.append(Preisknopf((r.x + 20, r.bottom - 62, r.width - 40, 24), "GUTHABEN AUFLADEN", "aufladen"))
+            self.elemente.append(Preisknopf((r.x + 20, r.bottom - 62, r.width - 40, 24), "COINS HOLEN", "aufladen"))
         self.elemente.append(ui.Knopf((r.x + 20, r.bottom - 32, r.width - 40, 18), "ABBRECHEN", "zurueck"))
 
     def _bauen_aufladen(self) -> None:
@@ -213,8 +214,16 @@ class Shop(Menue):
             ui.Knopf((r.x + 20, r.bottom - 32, r.width - 40, 18), "ZURÜCK", "zurueck"),
         ]
 
-    def _bauen_schluss(self) -> None:
-        self.elemente.append(Preisknopf((K.GAME_W // 2 - 90, 268, 180, 24), "ZURÜCK ZUM SHOP", "regal"))
+    GUTSCHEIN = pygame.Rect(110, 76, 420, 236)
+
+    def _bauen_gutschein(self) -> None:
+        r = self.GUTSCHEIN
+        feld = ui.Textfeld((r.x + 40, r.bottom - 98, r.width - 80, 20), "GUTSCHEINCODE", "code", self.code,
+                           laenge=K.LADEN["code_laenge"], label_breite=104, erlaubt=lambda z: z.isalnum())
+        feld.aktiv = True                    # das einzige Feld: Getipptes gehoert immer ihm
+        self.elemente += [feld,
+                          Preisknopf((r.x + 40, r.bottom - 62, r.width - 80, 24), "EINLÖSEN", "einloesen"),
+                          ui.Knopf((r.x + 40, r.bottom - 32, r.width - 80, 18), "ZURÜCK ZUM SHOP", "regal")]
 
     def _bauen_ausgepackt(self) -> None:
         if self.seit < self.AUF + 0.5:
@@ -263,7 +272,10 @@ class Shop(Menue):
             self.verstanden = False
             self.gehe("kasse")
         elif n == "zahlen":
-            self.gehe("schluss")
+            self.code, self.code_falsch = "", False
+            self.gehe("gutschein")
+        elif n == "einloesen":
+            self._einloesen()
         elif n == "regal":
             self.gehe("regal")
         elif n == "gleich_anlegen":
@@ -279,7 +291,7 @@ class Shop(Menue):
                 # Zweimal druecken: es nimmt alles weg.
                 self.sicher = True
                 el.text = "WIRKLICH ALLES LÖSCHEN?"
-                self.sagen("NOCH EINMAL DRÜCKEN: GUTHABEN UND KÄUFE DER DEMO SIND DANN WEG.", 4.0)
+                self.sagen("NOCH EINMAL DRÜCKEN: ALLE COINS UND KÄUFE SIND DANN WEG.", 4.0)
                 return
             laden.zuruecksetzen(self.opt)
             self.app.konto_sichern()
@@ -290,7 +302,7 @@ class Shop(Menue):
         self.vorher_hatte = tuple(laden.besitz(self.opt))
         grund = laden.kaufen(self.opt, self.ware)
         if grund:
-            self.sagen({"schon": "DAS GEHÖRT DIR SCHON.", "guthaben": "DAFÜR REICHT DAS GUTHABEN NICHT."}
+            self.sagen({"schon": "DAS GEHÖRT DIR SCHON.", "guthaben": "DAFÜR REICHEN DEINE COINS NICHT."}
                        .get(grund, "DAS GIBT ES NICHT MEHR."))
             self.gehe("ware")
             return
@@ -316,7 +328,7 @@ class Shop(Menue):
 
     def zurueck(self) -> None:
         wohin = {"regal": None, "ware": "regal", "kauf": "ware", "aufladen": "regal", "kasse": "aufladen",
-                 "schluss": "regal", "ausgepackt": "regal"}[self.seite]
+                 "gutschein": "kasse", "ausgepackt": "regal"}[self.seite]
         if wohin is None:
             self.app.werfen()
             return
@@ -338,17 +350,15 @@ class Shop(Menue):
         super().ereignis(ev)
 
     def taste(self, ev) -> None:
-        zeichen = getattr(ev, "unicode", "") or ""
-        # Leertaste mitten im Tippen: sie waehlt sonst aus, was gerade markiert
-        # ist. Nach W, A, S, D, Q, E ist sie wie immer AUSWAEHLEN.
-        if zeichen == " " and self.tipp_rest > 0.0 and self.getippt[-1:].lower() not in "wasdqe":
-            return
-        if len(zeichen) == 1 and zeichen.isalnum():
-            self.getippt = (self.getippt + zeichen)[-K.LADEN["wort_laenge"][1]:]
-            self.tipp_rest = 1.5
-            if laden.wort_passt(self.getippt):
-                self.getippt = ""
-                self._gutschrift(K.LADEN["wort_gutschrift"])
+        if self.seite == "gutschein":
+            # Getipptes gehoert dem Feld, auch wenn der Zeiger gerade auf einem
+            # Knopf liegt - sonst waehlten W und S darin etwas aus.
+            feld = self.elemente[0]
+            if feld.tippen(ev):
+                self.code, self.code_falsch = feld.wert, False
+                return
+            if ev.key in (pygame.K_RETURN, pygame.K_KP_ENTER) and self.gewaehlt() is feld:
+                self._einloesen()
                 return
         if self.seite == "regal":
             # Im Regal gehen die Pfeile ueber das Raster, Bild auf/ab blaettert,
@@ -395,19 +405,23 @@ class Shop(Menue):
         self.wahl = namen.index(self.reiter)
         self.klang("menue", 0.4)
 
-    def _gutschrift(self, cent: int) -> None:
-        laden.gutschreiben(self.opt, cent)
+    def _einloesen(self) -> None:
+        """Der Gutscheincode: schreibt das ausgesuchte Coin-Paket gut."""
+        dazu = laden.einloesen(self.opt, self.code, self.betrag)
+        if not dazu:
+            self.code_falsch = True
+            self.klang("menue", 0.5)
+            return
+        self.code = ""
         self.app.konto_sichern()
         self.gutschrift_rest = 2.6
         self.klang("laden_gut", 0.9)
-        self.sagen("+%s DEMO-GUTHABEN" % laden.geld(cent), 3.0)
-        if self.seite in ("kauf", "ware"):
-            self.aufbauen()
+        self.gehe("regal")
+        self.sagen("+%s GUTGESCHRIEBEN" % laden.coins(dazu), 3.0)
 
     def schritt(self, dt: float) -> None:
         alt = self.seit
         self.seit += dt
-        self.tipp_rest = max(0.0, self.tipp_rest - dt)
         self.gutschrift_rest = max(0.0, self.gutschrift_rest - dt)
         ziel = laden.guthaben(self.opt)
         weg = ziel - self.zaehler
@@ -421,7 +435,9 @@ class Shop(Menue):
                 self.aufbauen()
         super().schritt(dt)
         for i, el in enumerate(self.elemente):
-            if isinstance(el, (Karte, Betrag)):
+            if isinstance(el, ui.Textfeld):
+                el.schritt(dt)
+            elif isinstance(el, (Karte, Betrag)):
                 el.hell += ((1.0 if i == self.wahl else 0.0) - el.hell) * min(1.0, dt * 14.0)
 
     # ══════════════════════════════════════════════════════════════
@@ -453,12 +469,12 @@ class Shop(Menue):
         pygame.draw.rect(ziel, (12, 8, 6), (0, 0, K.GAME_W, 28))
         SCHRIFT.zeichnen(ziel, "DUSTFRONT", RAND, 7, K.C_AMBER, 2, 1)
         SCHRIFT.zeichnen(ziel, "SHOP", RAND + 112, 7, K.C_CREAM, 2, 1)
-        stand = laden.geld(int(self.zaehler))
+        stand = laden.coins(int(self.zaehler))
         rechts = K.GAME_W - RAND - (84 if self.seite == "regal" else 0)
         b = SCHRIFT.breite(stand, 2)
         glueh = self.gutschrift_rest > 0 and int(self.zeit * 8) % 2 == 0
         SCHRIFT.zeichnen(ziel, stand, rechts, 7, K.C_AMBER_LT if glueh else K.C_CREAM, 2, 1, "rechts")
-        SCHRIFT.zeichnen(ziel, "DEMO-GUTHABEN", rechts - b - 8, 11, K.C_MUTED, 1, 1, "rechts")
+        SCHRIFT.zeichnen(ziel, "DU HAST", rechts - b - 8, 11, K.C_MUTED, 1, 1, "rechts")
         pygame.draw.rect(ziel, (58, 34, 14), (0, 28, K.GAME_W, 12))
         for x in range(-12, K.GAME_W, 12):
             pygame.draw.line(ziel, (72, 44, 18), (x, 39), (x + 11, 28))
@@ -525,7 +541,7 @@ class Shop(Menue):
             SCHRIFT.zeichnen(ziel, "ANGELEGT" if an else "IM BESITZ", r.right - 7, r.bottom - 14,
                              K.C_TEAL if an else K.C_MUTED, 1, 1, "rechts")
         else:
-            SCHRIFT.zeichnen(ziel, laden.geld(laden.preis(self.opt, k.ware)), r.right - 7, r.bottom - 14,
+            SCHRIFT.zeichnen(ziel, laden.coins(laden.preis(self.opt, k.ware)), r.right - 7, r.bottom - 14,
                              K.C_AMBER_LT, 1, 1, "rechts")
         if laden.ist_paket(k.ware) and not hat:
             text = "-%d %%" % w["rabatt"]
@@ -551,7 +567,7 @@ class Shop(Menue):
             n = n if b.mass(n) else figuren.bildname(skin, vorsatz)
         else:
             n = "spieler_%s%s" % (vorsatz, waffe)
-            n = n if n in K.BILD_MASS else "spieler_" + vorsatz.rstrip("_")
+            n = n if n in K.BILD_MASS else ("spieler_" + vorsatz).rstrip("_")
         s = b.gedreht(n, winkel)
         return pygame.transform.scale(s, (s.get_width() * skala, s.get_height() * skala)) if skala > 1 else s
 
@@ -742,10 +758,10 @@ class Shop(Menue):
                 hat = i in da
                 SCHRIFT.zeichnen(ziel, "\u2713" if hat else "-", r.x + 12, y, K.C_TEAL if hat else K.C_MUTED, 1)
                 SCHRIFT.zeichnen(ziel, ui.kuerzen(ware["name"], 150), r.x + 22, y, K.C_MUTED if hat else K.C_CREAM, 1)
-                SCHRIFT.zeichnen(ziel, laden.geld(ware["preis"]), r.right - 12, y, K.C_MUTED, 1, 1, "rechts")
+                SCHRIFT.zeichnen(ziel, laden.coins(ware["preis"], False), r.right - 12, y, K.C_MUTED, 1, 1, "rechts")
                 y += 11
             y += 3
-            SCHRIFT.zeichnen(ziel, "EINZELN %s" % laden.geld(laden.einzelpreis(self.ware)), r.x + 12, y, K.C_MUTED, 1)
+            SCHRIFT.zeichnen(ziel, "EINZELN %s" % laden.coins(laden.einzelpreis(self.ware)), r.x + 12, y, K.C_MUTED, 1)
             SCHRIFT.zeichnen(ziel, "-%d %%" % w["rabatt"], r.right - 12, y, K.C_ORANGE, 1, 1, "rechts")
             if any(i in da for i in w["inhalt"]) and not laden.hat(self.opt, self.ware):
                 SCHRIFT.zeichnen(ziel, "WAS DU SCHON HAST, KOSTET NICHTS.", r.x + 12, y + 12, K.C_TEAL, 1)
@@ -789,18 +805,18 @@ class Shop(Menue):
         ziel.set_clip(alt)
         rest = hat - kostet
         self._rechnung(ziel, r, r.y + 106, [
-            (w["name"], laden.geld(kostet), K.C_CREAM),
-            ("DEIN DEMO-GUTHABEN", laden.geld(hat), K.C_MUTED),
+            (w["name"], laden.coins(kostet), K.C_CREAM),
+            ("DEINE COINS", laden.coins(hat), K.C_MUTED),
             None,
-            ("DANACH" if rest >= 0 else "ES FEHLEN", laden.geld(abs(rest)), K.C_TEAL if rest >= 0 else K.C_RED),
+            ("DANACH" if rest >= 0 else "ES FEHLEN", laden.coins(abs(rest)), K.C_TEAL if rest >= 0 else K.C_RED),
         ])
 
     # ---- Aufladen ----------------------------------------------------
     def _seite_aufladen(self, ziel) -> None:
-        SCHRIFT.zeichnen(ziel, "GUTHABEN AUFLADEN", K.GAME_W // 2, 56, K.C_AMBER, 3, 2, "mitte")
-        SCHRIFT.zeichnen(ziel, "WÄHLE EINEN BETRAG. BEZAHLT WIRD NICHTS - DIE KASSE IST NUR AUFGEMALT.", K.GAME_W // 2, 84,
+        SCHRIFT.zeichnen(ziel, "COINS HOLEN", K.GAME_W // 2, 56, K.C_AMBER, 3, 2, "mitte")
+        SCHRIFT.zeichnen(ziel, "WÄHLE EIN PAKET. BEZAHLT WIRD NICHTS - DIE KASSE IST NUR AUFGEMALT.", K.GAME_W // 2, 84,
                          K.C_MUTED, 1, 1, "mitte")
-        zeilen = ("GUTHABEN GILT NUR IN DIESEM SHOP UND LÄSST SICH NICHT AUSZAHLEN.",
+        zeilen = ("COINS BEKOMMST DU AUCH OHNE KASSE: FÜR JEDE ZU ENDE GESPIELTE RUNDE.",
                   "ES GIBT KEINE KARTE, KEIN KONTO UND KEINEN ANBIETER HINTER DIESER SEITE.")
         for i, z in enumerate(zeilen):
             SCHRIFT.zeichnen(ziel, z, K.GAME_W // 2, 266 + i * 12, K.C_MUTED, 1, 1, "mitte")
@@ -811,31 +827,30 @@ class Shop(Menue):
         ui.tafel(ziel, r)
         SCHRIFT.zeichnen(ziel, "BESTELLÜBERSICHT", r.centerx, r.y + 12, K.C_AMBER, 2, 2, "mitte")
         netto = int(round(betrag / 1.19))
-        zeilen = [("DEMO-GUTHABEN", laden.geld(betrag), K.C_CREAM)]
+        zeilen = [("COIN-PAKET", laden.coins(betrag), K.C_CREAM)]
         if dazu:
-            zeilen.append(("BONUS OBENDRAUF", "+" + laden.geld(dazu), K.C_TEAL))
+            zeilen.append(("BONUS OBENDRAUF", "+" + laden.coins(dazu), K.C_TEAL))
         zeilen += [None, ("NETTO", laden.geld(netto), K.C_MUTED), ("19 % MEHRWERTSTEUER", laden.geld(betrag - netto), K.C_MUTED),
                    ("GESAMT", laden.geld(betrag), K.C_CREAM), None, ("ZAHLUNGSART", "KEINE (DEMO)", K.C_AMBER)]
         y = self._rechnung(ziel, r, r.y + 38, zeilen)
         SCHRIFT.zeichnen(ziel, "HIER WIRD NACH KEINER KARTE UND KEINEM KONTO GEFRAGT.", r.centerx, y + 3, K.C_MUTED, 1, 1,
                          "mitte")
 
-    def _seite_schluss(self, ziel) -> None:
-        r = pygame.Rect(110, 84, 420, 220)
+    def _seite_gutschein(self, ziel) -> None:
+        r = self.GUTSCHEIN
         ui.tafel(ziel, r)
-        SCHRIFT.zeichnen(ziel, "HIER IST SCHLUSS", r.centerx, r.y + 18, K.C_AMBER, 3, 2, "mitte")
-        y = r.y + 56
-        for z in _umbrechen("DIESER SHOP IST EINE DEMO. ES GIBT KEINE BEZAHLUNG, ALSO WURDE AUCH NICHTS ABGEBUCHT, NICHTS "
-                            "BESTELLT UND NICHTS VERSCHICKT.", r.width - 50):
-            SCHRIFT.zeichnen(ziel, z, r.centerx, y, K.C_CREAM, 1, 1, "mitte")
-            y += 12
-        y += 8
-        for z in _umbrechen("IN EINEM FERTIGEN SPIEL STÜNDE HIER DIE BEZAHLUNG. SO WEISST DU SCHON EINMAL, WIE SICH DAS "
-                            "ANFÜHLT - UND DEIN GELD BLEIBT, WO ES IST.", r.width - 50):
+        SCHRIFT.zeichnen(ziel, "COINS KAUFEN GEHT NOCH NICHT", r.centerx, r.y + 14, K.C_AMBER, 2, 2, "mitte")
+        y = r.y + 42
+        for z in _umbrechen("DIESER SHOP IST EINE DEMO, DARUM WURDE AUCH NICHTS ABGEBUCHT. COINS VERDIENST DU, WENN DU "
+                            "RUNDEN ZU ENDE SPIELST.", r.width - 50):
             SCHRIFT.zeichnen(ziel, z, r.centerx, y, K.C_MUTED, 1, 1, "mitte")
             y += 12
-        y += 8
-        SCHRIFT.zeichnen(ziel, "ABGEBUCHT: %s" % laden.geld(0), r.centerx, y, K.C_TEAL, 1, 1, "mitte")
+        SCHRIFT.zeichnen(ziel, "MÖCHTEST DU EINEN GUTSCHEINCODE EINGEBEN?", r.centerx, y + 12, K.C_CREAM, 1, 1, "mitte")
+        SCHRIFT.zeichnen(ziel, "DEIN PAKET: " + laden.coins(laden.coin_paket(self.betrag)), r.centerx, y + 27, K.C_TEAL, 1, 1,
+                         "mitte")
+        if self.code_falsch:
+            SCHRIFT.zeichnen(ziel, "DIESEN CODE GIBT ES NICHT." if self.code else "GIB ERST EINEN CODE EIN.", r.centerx,
+                             r.bottom - 74, K.C_RED, 1, 1, "mitte")
 
     # ---- Ausgepackt --------------------------------------------------
     FALL = 0.75                                  # so lange faellt die Kapsel
@@ -900,7 +915,7 @@ class Shop(Menue):
 
 
 class Betrag(ui.Element):
-    """Ein Betrag auf der Seite GUTHABEN AUFLADEN."""
+    """Ein Coin-Paket auf der Seite COINS HOLEN."""
 
     def __init__(self, rect, seite, nr: int) -> None:
         super().__init__(rect, "betrag:%d" % nr)
@@ -922,10 +937,12 @@ class Betrag(ui.Element):
                 pygame.draw.ellipse(ziel, (112, 74, 22), (x - 10 + schwank, y, 20, 8))
                 pygame.draw.ellipse(ziel, (236, 180, 66), (x - 10 + schwank, y - 2, 20, 8))
                 pygame.draw.ellipse(ziel, (255, 220, 128), (x - 6 + schwank, y - 1, 12, 5), 1)
-        SCHRIFT.zeichnen(ziel, laden.geld(betrag), r.centerx, r.y + 92, K.C_CREAM, 2 if r.width > 100 else 1, 1, "mitte")
-        SCHRIFT.zeichnen(ziel, ("+%s BONUS" % laden.geld(dazu)) if dazu else "OHNE BONUS", r.centerx, r.y + 114,
+        SCHRIFT.zeichnen(ziel, laden.coins(betrag, False), r.centerx, r.y + 88, K.C_CREAM, 2, 1, "mitte")
+        SCHRIFT.zeichnen(ziel, "COINS", r.centerx, r.y + 105, K.C_CREAM, 1, 1, "mitte")
+        SCHRIFT.zeichnen(ziel, ("+%s BONUS" % laden.coins(dazu, False)) if dazu else "OHNE BONUS", r.centerx, r.y + 118,
                          K.C_TEAL if dazu else K.C_MUTED_DK, 1, 1, "mitte")
-        SCHRIFT.zeichnen(ziel, "NUR DEMO", r.centerx, r.y + 132, K.C_AMBER if self.hell > 0.5 else K.C_MUTED, 1, 1, "mitte")
+        SCHRIFT.zeichnen(ziel, laden.geld(betrag), r.centerx, r.y + 134, K.C_AMBER if self.hell > 0.5 else K.C_MUTED, 1, 1,
+                         "mitte")
 
 
 def laden_kapsel(lack: str) -> int:
