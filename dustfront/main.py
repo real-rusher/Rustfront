@@ -97,7 +97,7 @@ def starten(headless: bool = False, beenden: bool = True,
             app.schieben(sequenz.Kino(app, ["vorspann"], eigene_lage(app)))
         else:
             app.schieben(sequenz.Kino(app, sequenz.postkarten(app.opt), eigene_lage(app), taste_beendet=True))
-    elif app.auftrag.get("action") in ("einstellungen", "ausruestung", "konto", "shop", "kino"):
+    elif app.auftrag.get("action") in ("einstellungen", "ausruestung", "konto", "shop", "kino", "freunde"):
         # Seit 0.34.79 oeffnet das Hauptmenue die Menues des Spiels selbst,
         # statt eigene, kleinere zu haben: so gibt es jede Einstellung
         # genau einmal. Ist das Menue zu, ist der Stapel leer, und es geht
@@ -114,6 +114,9 @@ def starten(headless: bool = False, beenden: bool = True,
         elif art == "kino":
             from .kinoseite import KinoSeite
             app.schieben(KinoSeite(app))
+        elif art == "freunde":
+            from .freundeseite import Freunde
+            app.schieben(Freunde(app))
         else:
             app.schieben(menues.Anmeldung(app))
     else:

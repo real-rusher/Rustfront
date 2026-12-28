@@ -1008,6 +1008,12 @@ Funktion, die Sperre und den Zeilenschutz.
 
 ### 5.9 Die Serverliste (seit 0.34.155)
 
+Seit 0.34.240 liest auch die Seite FREUNDE (`dustfront/freunde.py`) diese
+Liste: ein eingetragener Freund ist da, wenn eine Lobby unter seinem Namen
+aushaengt. Den Namen schreibt der Klient des Gastgebers, der Server prueft
+ihn nicht gegen das Konto. Fuer echte Freundschaften (Anfrage, Zusage,
+Einladung) braucht es spaeter eigene Tabellen.
+
 Unter LOBBY BEITRETEN stehen seit 0.34.155 neben den Lobbys im eigenen Netz alle
 Lobbys mit Online-Code, deren Gastgeber angemeldet ist und IN DER
 SERVERLISTE eingeschaltet hat (`dustfront/serverliste.py`). Dafuer braucht

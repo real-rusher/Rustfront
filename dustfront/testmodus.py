@@ -2522,7 +2522,7 @@ class Testmodus(Gefecht):
     MENUE_BEREICHE = (
         ("SPIEL", ("karte", "match", "match_bots", "neu", "respawn", "wieder", "heilen", "einstellungen", "hauptmenue")),
         ("ZEIT / ANSICHT", ("zeit", "faktor", "lauftempo", "flug", "info", "sauber", "runde", "karte_alles",
-                            "nebel", "fernglas", "wasser", "ruecken", "laden", "coins", "kino", "funk", "marken", "bildrate", "blend", "ruckeln")),
+                            "nebel", "fernglas", "wasser", "ruecken", "laden", "coins", "kino", "freunde", "funk", "marken", "bildrate", "blend", "ruckeln")),
         ("GOTT", ("gott:",)),
         ("KI DER BOTS", ("ki", "ki_daten", "erzwingen", "innen", "verwundete", "sprint", "denktakt", "fliehen",
                          "uebermut", "vielfalt", "panzerjaeger", "vorstoss", "armee_modus")),
@@ -2847,6 +2847,8 @@ class Testmodus(Gefecht):
             ("coins", "COINS DER RUNDE (NUR ANZEIGE)", "ENTER"),
             # Seit 0.34.225: alle Zwischensequenzen, und die Funkbilder mitten in der Welt.
             ("kino", "KINO: ALLE ZWISCHENSEQUENZEN", "ENTER"),
+            # Seit 0.34.240: Freundesliste und Einladungen, mit Beispielfreunden.
+            ("freunde", "FREUNDE UND EINLADUNGEN", "ENTER"),
             ("funk", "FUNKBILD ZEIGEN (ENTER: NÄCHSTES)", self._funk_probe_text()),
             # Seit 0.34.227 (komfort.py): wie die Zeichen fuers Team aussehen.
             ("marken", "ZEICHEN: ORT, GEGNER, FAHRZEUG", "ENTER"),
@@ -3232,6 +3234,10 @@ class Testmodus(Gefecht):
             from .kinoseite import KinoSeite
             self.menue_offen = False
             self.app.schieben(KinoSeite(self.app))
+        elif schluessel == "freunde" and ausloesen:
+            from .freundeseite import Freunde
+            self.menue_offen = False
+            self.app.schieben(Freunde(self.app))
         elif schluessel == "funk":
             arten = list(FUNKBILDER)
             self.funk_probe = (self.funk_probe + schritt) % len(arten)
