@@ -5414,13 +5414,21 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         hinaus, nur ob eines gilt.
         """
         return {"name": self.name, "port": self.gastgeber.port,
-                "version": K.VERSION, "spieler": len(self.kaempfer),
+                "version": K.VERSION,
+                # Nur echte Spieler (seit 0.34.239): Bots belegen keinen Platz,
+                # und mit ihnen stand eine SCHLACHT in der Liste als VOLL.
+                "spieler": sum(1 for k in self.kaempfer.values() if not k.ist_bot),
                 # Der Gastgeber zaehlt mit: er ist einer der Spieler, aber
                 # keiner der K.NETZ["hoechstens"] Gaeste.
                 "hoechstens": K.NETZ["hoechstens"] + 1,
                 "lobby": bool(self.in_lobby),
                 "modus": K.MODI[self.modus]["name"],
                 "karte": self.karte, "passwort": bool(self.passwort)}
+
+    @property
+    def aufgenommen(self) -> bool:
+        """Beim Gast: hat der Gastgeber schon Willkommen gesagt?"""
+        return bool(self._kos_zugelassen)
 
     def melden(self, text: str, dauer: float = 4.0) -> None:
         """Ein Hinweis, der ein paar Sekunden stehen bleibt."""

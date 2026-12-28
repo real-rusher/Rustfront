@@ -80,6 +80,10 @@ def starten(headless: bool = False, beenden: bool = True,
             app.werfen()
         app.schieben(sitzung.LobbySuche(app, lobby))
         zeigen_wenn_noetig(app)
+    elif app.auftrag.get("action") == "mehrspieler_schnell":
+        # Ohne eigene Lobby darunter - warum, steht in schnellspiel.py.
+        from .schnellspiel import SchnellesSpiel
+        app.schieben(SchnellesSpiel(app))
     elif app.auftrag.get("action") == "testmodus":
         from . import testmodus
         if not testmodus.verfuegbar():

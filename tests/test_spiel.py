@@ -34297,6 +34297,156 @@ pruef("... und eine Munitionskiste fuellt ihn auf", _k237.auffuellen(K.MUNITION[
 _w237.verlassen()
 _g237.verlassen()
 
+print("\n-- 0.34.239: Schnelles Spiel")
+import time as _t239
+from dustfront import schnellspiel as _SS239, serverliste as _SV239
+from dustfront.core import App as _App239
+
+_leer239 = {"name": "X", "adresse": "x", "version": K.VERSION, "spieler": 1, "hoechstens": 9, "lobby": True,
+            "modus": "", "karte": "", "passwort": False}
+def _e239(name_, **k_):
+    return dict(_leer239, name=name_, adresse=name_.lower(), **k_)
+_liste239 = [_e239("ALLEIN"), _e239("VOLL", spieler=9), _e239("WORT", spieler=5, passwort=True),
+             _e239("ALT", spieler=5, version="0.0.1"), _e239("NURBOTS", spieler=0),
+             _e239("WARTET", spieler=3), _e239("LAEUFT", spieler=3, lobby=False)]
+pruef("Schnelles Spiel nimmt nur offene Runden mit echten Spielern, die vollste zuerst",
+      [e_["name"] for e_ in _SS239.reihenfolge(_liste239)] == ["LAEUFT", "WARTET", "ALLEIN"],
+      str([e_["name"] for e_ in _SS239.reihenfolge(_liste239)]))
+
+_neuer_port()
+_wb239 = Gefecht(app, "WIRT", gastgeber=netz.Gastgeber(_port[0]), regeln={"modus": "pvp"})
+_wb239._dazu(900, "BOT", 0, None).ist_bot = True
+pruef("Bots zaehlen in der Lobbysuche nicht als Spieler", len(_wb239.kaempfer) > 1
+      and _wb239._ansage()["spieler"] == 1, "%d da, %d gemeldet" % (len(_wb239.kaempfer), _wb239._ansage()["spieler"]))
+_wb239.verlassen()
+
+
+class _Suche239:
+    """Die Serverliste ohne Server."""
+    zeilen, geantwortet, gelesen, zustand = [], True, True, ""
+
+    def __init__(self, app_, ohne_code=""):
+        pass
+
+    def schritt(self, dt):
+        pass
+
+    def liste(self):
+        return list(self.zeilen)
+
+    def schliessen(self):
+        pass
+
+
+_echt239, _SV239.Suche = _SV239.Suche, _Suche239
+_wa239, _ga239 = _App239("W", None, headless=True), _App239("G", None, headless=True)
+_ga239.opt["lan_offen"] = False
+
+def _bis239(bedingung, sekunden=15.0):
+    ende_ = _t239.monotonic() + sekunden
+    while not bedingung() and _t239.monotonic() < ende_:
+        for a_ in (_wa239, _ga239):
+            for s_ in list(a_._aktive()):
+                s_.schritt(K.FIXED_DT)
+        _t239.sleep(0.001)
+    return bool(bedingung())
+
+_ss239 = _SS239.SchnellesSpiel(_ga239)
+_ga239.schieben(_ss239)
+_bis239(lambda: _ss239.gesucht > K.ONLINE["schnellspiel"]["warten"] + 0.5)
+pruef("Ist nichts offen, wird weiter gesucht: keine Runde mit Bots, keine eigene Lobby",
+      _ga239.stapel == [_ss239] and "KEINE RUNDE" in _ss239.stand()[0], _ss239.stand()[0])
+_ss239.zeichnen(pygame.Surface((K.GAME_W, K.GAME_H)), 1.0)
+
+# Erst eine, die absagt (Kennwort, in der Liste noch ohne), dann eine tote
+# Zeile, dann die richtige.
+_neuer_port(); _pz239 = _port[0]
+_zu239 = Gefecht(_wa239, "ZU", gastgeber=netz.Gastgeber(_pz239), lobby=True, passwort="GEHEIM")
+_neuer_port(); _tot239 = _port[0]
+_neuer_port(); _po239 = _port[0]
+_auf239 = Gefecht(_wa239, "OFFEN", gastgeber=netz.Gastgeber(_po239), lobby=True)
+_wa239.stapel[:] = [_zu239, _auf239]
+_lok239 = "127.0.0.1:%d"
+_Suche239.zeilen = [_e239("ZU", spieler=4), _e239("TOT", spieler=3), _e239("OFFEN", spieler=1)]
+for z_, p_ in zip(_Suche239.zeilen, (_pz239, _tot239, _po239)):
+    z_["adresse"] = _lok239 % p_
+_bis239(lambda: _ga239.stapel and _ga239.stapel[-1] is not _ss239 and len(_auf239.kaempfer) == 2)
+_g239 = _ga239.stapel[-1]
+pruef("Sagt eine Lobby ab oder ist sie weg, kommt von selbst die naechste dran",
+      len(_ga239.stapel) == 1 and _g239 is not _ss239 and _g239.aufgenommen and len(_auf239.kaempfer) == 2
+      and set(_ss239.gesperrt) == {_lok239 % _pz239, _lok239 % _tot239}, str(_ss239.gesperrt))
+pruef("... und danach ist alles wie nach jedem Beitritt (verlassen fuehrt in die eigene Lobby)",
+      _g239.heimkehr and "heim" not in _g239.__dict__ and "OFFEN" in _g239._meldung, _g239._meldung)
+_ga239.werfen()
+
+# Ein Gastgeber, der abnimmt, aber nie antwortet.
+import socket as _so239
+_stumm239 = _so239.socket()
+_stumm239.bind(("127.0.0.1", 0))
+_stumm239.listen(4)
+_Suche239.zeilen = [dict(_e239("STUMM"), adresse=_lok239 % _stumm239.getsockname()[1])]
+_ss239 = _SS239.SchnellesSpiel(_ga239)
+_ga239.schieben(_ss239)
+_bis239(lambda: _ss239._gefecht is not None)
+_da239 = len(_ga239.stapel)
+_ss239.zeichnen(pygame.Surface((K.GAME_W, K.GAME_H)), 1.0)
+pruef("Bis zum Willkommen bleibt die Tafel oben und die Figur ohne Eingaben",
+      _da239 == 2 and _ga239.stapel[-1] is _ss239 and _ss239._gefecht.pausiert and "STUMM" in _ss239.stand()[0])
+_ss239._wartet = K.ONLINE["schnellspiel"]["aufnahme"]
+_ss239.schritt(K.FIXED_DT)
+pruef("Antwortet ein Gastgeber nie, geht die Suche weiter", _ga239.stapel == [_ss239] and _ss239.ziel is None
+      and len(_ss239.gesperrt) == 1)
+_ss239.gesperrt.clear()
+_bis239(lambda: _ss239._gefecht is not None)
+_ss239.taste(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_ESCAPE, unicode="", mod=0))
+pruef("ESC bricht ab und laesst nichts liegen (zurueck ins Hauptmenue)", _ga239.stapel == [])
+_stumm239.close()
+
+# cloudflared kommt nicht an: anhalten statt es bei jeder Lobby neu zu laden.
+class _Zugang239:
+    laedt, fehler, bereit, adresse, code = True, "", False, "", "thermal-underlying-providers-toe"
+
+    def __init__(self, code_):
+        pass
+
+    def schritt(self):
+        self.fehler, self.laedt = "ABGEBROCHEN", False
+
+    def schliessen(self):
+        pass
+
+
+from dustfront import online as _ON239
+_zug239, _ON239.Zugang = _ON239.Zugang, _Zugang239
+_Suche239.zeilen = [dict(_e239("FERN"), adresse=_Zugang239.code, online=True)]
+_ss239 = _SS239.SchnellesSpiel(_ga239)
+_ga239.schieben(_ss239)
+_bis239(lambda: _ss239.angehalten)
+pruef("Laesst sich cloudflared nicht laden, haelt die Suche an und sagt warum",
+      _ss239.stand() == ("SUCHE ANGEHALTEN", "ABGEBROCHEN") and any(e_.name == "nochmal" for e_ in _ss239.elemente))
+_ON239.Zugang = _zug239
+_ga239.werfen()
+_SV239.Suche = _echt239
+while _wa239.stapel:
+    _wa239.werfen()
+
+import rustfront_menu as _RM239
+_mp239 = _RM239.MultiplayerPage.__new__(_RM239.MultiplayerPage)
+_mp239.build()
+_getan239 = []
+[i_ for i_ in _mp239.items if getattr(i_, "label", "") == "SCHNELLES SPIEL"][0].activate(
+    type("A", (), {"start_game": lambda self, was_: _getan239.append(was_)})())
+pruef("Das Hauptmenue hat unter MEHRSPIELER den Knopf SCHNELLES SPIEL", _getan239 == ["mehrspieler_schnell"], str(_getan239))
+from dustfront import main as _MA239
+_lauf239, _gesehen239 = _App239.laufen, []
+_App239.laufen = lambda self, *a_, **k_: (_gesehen239.append([type(s_).__name__ for s_ in self.stapel]), self.werfen())
+_SV239.Suche = _Suche239
+try:
+    _MA239.starten(headless=True, beenden=False, auftrag={"action": "mehrspieler_schnell"})
+finally:
+    _App239.laufen, _SV239.Suche = _lauf239, _echt239
+pruef("... und er oeffnet die Suche ohne eigene Lobby darunter", _gesehen239 == [["SchnellesSpiel"]], str(_gesehen239))
+
 print("\n-- 0.34.240: Freunde und Einladungen")
 from dustfront import freunde as _F240, freundeseite as _FS240, serverliste as _SV240, sitzung as _SI240, testmodus as _TM240
 _sich240 = {n_: app.opt[n_] for n_ in ("freunde", "freunde_beispiele")}
