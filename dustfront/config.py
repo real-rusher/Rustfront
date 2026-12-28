@@ -1195,6 +1195,11 @@ ONLINE = dict(
     # der Server nicht mehr (siehe docs/KONTO.md, Serverliste). Die Suche fragt
     # alle `suche_takt` s und zeigt hoechstens `hoechstens` Lobbys.
     serverliste=dict(takt=30.0, gilt=90, suche_takt=8.0, hoechstens=60),
+    # SCHNELLES SPIEL (seit 0.34.239, schnellspiel.py), alles in Sekunden:
+    # fruehestens nach `mindestens` beitreten, auf die Serverliste hoechstens
+    # `warten`, auf das Willkommen eines Gastgebers `aufnahme`; eine Lobby, die
+    # nicht ging, `sperre` lang auslassen.
+    schnellspiel=dict(mindestens=1.0, warten=5.0, aufnahme=12.0, sperre=60.0),
     version="2026.10.0",      # die Fassung von cloudflared, die das Spiel laedt
     # Seit 0.34.150 nicht mehr im Spiel mitgeliefert (das waren 58 MB fuer
     # drei Systeme, von denen jeder eines braucht), sondern beim ersten

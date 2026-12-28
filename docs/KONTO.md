@@ -1068,7 +1068,7 @@ grant select on public.lobby to anon, authenticated;
 grant insert, update, delete on public.lobby to authenticated;
 ```
 
-**Was dort steht:** Name, Version, Spieler und Plaetze, Lobby oder Runde,
+**Was dort steht:** Name, Version, echte Spieler (ohne Bots) und Plaetze, Lobby oder Runde,
 Spielart, Karte, ob ein Kennwort gilt, und der Online-Code - also genau das,
 was die LAN-Suche auch zeigt, plus der Code zum Beitreten. Das Kennwort
 selbst nie. Wer seine Lobby nicht fuer alle zeigen will, schaltet IN DER

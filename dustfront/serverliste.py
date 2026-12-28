@@ -201,11 +201,13 @@ class Suche:
         self._liste: list = []
         self.zustand = "SUCHE ONLINE ..."
         self.gelesen = False
+        self.geantwortet = False         # kam ueberhaupt etwas, auch ein Fehler?
 
     def schritt(self, dt: float) -> None:
         a = self._auftrag
         if a.ergebnis is not None and not a.laeuft:
             antwort, a.ergebnis = a.ergebnis, None
+            self.geantwortet = True
             if antwort and isinstance(antwort.daten, list):
                 liste = []
                 for z in antwort.daten[:K.ONLINE["serverliste"]["hoechstens"]]:
@@ -229,6 +231,7 @@ class Suche:
         ablage = _ablage()
         if ablage is None:
             self.zustand = "KEIN SERVER EINGETRAGEN"
+            self.geantwortet = True
             return
         a.starten(lambda: ablage._rufen(
             "/rest/v1/lobby?select=code,name,version,spieler,hoechstens,lobby,modus,karte,passwort"

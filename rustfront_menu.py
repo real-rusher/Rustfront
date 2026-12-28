@@ -47,7 +47,7 @@ SPIEL_TITEL = "DUSTFRONT"         # <- hier den Spielnamen ändern
 # Versionsnummer nach dem Schema in der README: MAJOR.MINOR.PATCH
 #   MINOR +1  etwas Neues kam dazu      PATCH +1  nur repariert oder justiert
 #   1.0.0     erstmals von vorn bis hinten spielbar
-VERSION = "0.34.238"
+VERSION = "0.34.239"
 PHASE = "PRE-ALPHA"        # PRE-ALPHA | ALPHA | BETA | RELEASE
 
 VW, VH = 480, 270                  # virtuelle Aufloesung (alles wird hochskaliert)
@@ -749,6 +749,13 @@ class MultiplayerPage(Page):
 
     def build(self):
         self.items = [
+            Action("SCHNELLES SPIEL", lambda a: a.start_game("mehrspieler_schnell"),
+                   info=("SOFORT MIT ANDEREN SPIELEN.",
+                         "SUCHT EINE OFFENE RUNDE MIT ECHTEN SPIELERN UND TRITT "
+                         "VON SELBST BEI. RUNDEN MIT KENNWORT UND VOLLE RUNDEN "
+                         "WERDEN AUSGELASSEN.",
+                         "> IST GERADE NICHTS OFFEN, WIRD WEITER GESUCHT."),
+                   accent=C_ORANGE),
             Action("LOBBY ERSTELLEN", lambda a: a.start_game("mehrspieler"),
                    info=("DU BIST DER GASTGEBER.",
                          "DEINE LOBBY BEKOMMT EINEN CODE AUS VIER WÖRTERN. "
