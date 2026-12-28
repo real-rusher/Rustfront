@@ -21,3 +21,4 @@ daten/
 /tests/spiel_*.png
 /tests/menue_*.png
 /tests/.verhalten_dauer.json
+/tests/.spiel_dauer.json

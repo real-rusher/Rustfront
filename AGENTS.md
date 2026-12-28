@@ -77,13 +77,27 @@ in `wesen/*.txt`, nicht in den Code.
 
 ```
 pip install pygame-ce
-python tests/test_spiel.py      # endet mit "FEHLER: keine"
+python tests/test_spiel.py      # endet mit "FEHLER: keine" (seit 0.34.238 in Teilen auf allen Kernen)
 python tests/test_verhalten.py  # ganze Szenen: was die Bots tun (seit 0.34.52; gleichzeitig auf allen Kernen, --seriell nacheinander)
 python tests/test_menues.py
 python -m dustfront --kontoseite && python tests/test_konto.py
 python tests/test_pruefung.py   # Syntax aller Dateien, Karten, Aufzuege
 python tests/test_gastspiegel.py  # Gastgeber und Gast nebeneinander (seit 0.34.235); vor einer Veroeffentlichung mit --lang
 ```
+
+Beim Arbeiten nur das Betroffene laufen lassen, alles erst am Schluss
+(seit 0.34.238):
+
+* `test_spiel.py --nur "0.34.138"` - die Abschnitte, deren Ueberschrift das
+  enthaelt, samt dem Vorlauf, den sie brauchen; `--liste` zeigt sie.
+* `test_verhalten.py marsch ueberfall_marsch` - nur diese Szenen; `--liste`.
+* `--saat N` wuerfelt anders. Mit derselben Saat kommt immer dasselbe heraus:
+  faellt eine Pruefung nur bei einer anderen Saat durch, ist sie trotzdem rot.
+
+Ein neuer Abschnitt in `test_spiel.py` beginnt mit `print("\n-- 0.34.x: Titel")`
+und legt an, was er braucht: er laeuft in einem eigenen Prozess, und
+`tests/teile.py` holt von weiter oben nur, was er beim Namen nennt. Auf
+Nebenwirkungen frueherer Abschnitte (`app.opt`, `K.…`, Ports) nie bauen.
 
 Alle sechs muessen mit `FEHLER: keine` enden. Fehler, die nur beim Gast
 auftreten, stellt `tests/gastprobe.py` nach (seit 0.34.181): Gastgeber und

@@ -335,6 +335,22 @@ def ein_fall(auftrag):
     return name, saat, funde, time.time() - t
 
 
+def _kerne() -> int:
+    """Alle Kerne, ab sechs einer weniger: der bleibt dem, der daran sitzt.
+    Bis 0.34.237 blieben immer zwei frei - auf vier Kernen die Haelfte."""
+    n = os.cpu_count() or 1
+    return n if n < 6 else n - 1
+
+
+# Was am laengsten dauert, zuerst: sonst rechnet am Ende ein Kern allein an
+# einem Wagen, und die anderen sind fertig.
+LANGE_FAELLE = ("runde:ueberfall", "runde:schlacht", "rolle:wagen", "rolle:waffe", "rolle:")
+
+
+def _zuerst(name: str) -> int:
+    return next((i for i, m in enumerate(LANGE_FAELLE) if name.startswith(m)), len(LANGE_FAELLE))
+
+
 def main() -> int:
     a = argparse.ArgumentParser()
     a.add_argument("--lang", action="store_true")
@@ -342,7 +358,7 @@ def main() -> int:
     a.add_argument("--nur", default="")
     a.add_argument("--saat", type=int, default=1)
     a.add_argument("--sek", type=float, default=0.0)
-    a.add_argument("--kerne", type=int, default=max(1, (os.cpu_count() or 2) - 2))
+    a.add_argument("--kerne", type=int, default=_kerne())
     a.add_argument("--bilder", default="")
     a.add_argument("--json", default="")
     o = a.parse_args()
@@ -359,7 +375,7 @@ def main() -> int:
         os.makedirs(o.bilder, exist_ok=True)
     saaten = range(o.saat, o.saat + (3 if o.lang else 1))
     auftraege = [(f, s, o.sek or (24.0 if o.lang else 12.0) if f.startswith("runde") else o.sek or 6.0,
-                  o.bilder or None) for s in saaten for f in alle]
+                  o.bilder or None) for s in saaten for f in sorted(alle, key=_zuerst)]
     beginn = time.time()
     gesamt: dict = {}
     fluechtig = 0

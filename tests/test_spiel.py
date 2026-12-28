@@ -1,6 +1,20 @@
 # -*- coding: utf-8 -*-
-"""Kurzer Funktionstest des Spiels: laeuft ohne Fenster, macht Bilder."""
+"""Funktionstest des Spiels: laeuft ohne Fenster, macht Bilder.
+
+    python tests/test_spiel.py               alles, in Teilen auf allen Kernen
+    python tests/test_spiel.py --nur Schild  nur Abschnitte mit diesem Titel
+    python tests/test_spiel.py --liste       die Abschnitte
+    python tests/test_spiel.py --seriell     alles in einem Stueck (langsam)
+
+Wie geteilt wird, steht in tests/teile.py. Ein neuer Abschnitt kommt mit
+einer Ueberschrift ans Ende, mehr braucht es nicht."""
 import os, sys, math, time, random
+if __name__ == "__main__" and "TEIL_NR" not in globals() and "--seriell" not in sys.argv:
+    import teile
+    sys.exit(teile.haupt(os.path.abspath(__file__)))
+if "TEIL_NR" not in globals():
+    import teile
+    teile.eigene_daten()      # nie in die Einstellungen des Spielers an diesem Rechner
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 # Die Pruefungen laden cloudflared nie aus dem Netz (seit 0.34.150) - wer
@@ -19,6 +33,19 @@ app.opt["eigene_standardrunde"] = {}
 # Die Runden hier fangen sofort an und hoeren sofort auf (seit 0.34.225); was
 # die Zwischensequenzen tun, prueft ihr eigener Abschnitt am Ende.
 app.opt["zwischensequenzen"] = "aus"
+# Weitere Apps ("zwei Rechner") lesen dieselben Einstellungen, und die Frage
+# nach dem Konto ist schon beantwortet: die Maske laege sonst vor dem Gefecht.
+app.opt.speichern()
+app.konto.werte["anmeldung_gefragt"] = True
+app.konto.profil_sichern()
+# Jeder Teil (teile.py) hat seine eigenen Ports, auch fuer den Testmodus.
+_port = [20000 + 200 * globals().get("TEIL_NR", 0)]
+K.TESTMODUS["port"] = _port[0] + 150
+# Seit 0.34.103 spielt der Gast Weltmeldungen gepuffert ab (gastseite.py) -
+# gewollt 30 bis 150 ms spaeter. Die Pruefungen hier fragen, ob etwas beim
+# Gast ankommt, und schauen dafuer nach wenigen Schritten nach; der Puffer
+# hat seinen eigenen Abschnitt (0.34.103), dort ist er an.
+K.NETZ["puffer_an"] = False
 # Fester Seed: sonst wuerfelt jede Runde eine andere Karte aus, und
 # Pruefungen wie "Rueckweg vorhanden" faellt mal so und mal so aus.
 szene = Spiel(app, seed=20250920)
@@ -878,13 +905,8 @@ finally:
 print()
 from dustfront import netz
 from dustfront.mehrspieler import Gefecht
-# Seit 0.34.103 spielt der Gast Weltmeldungen gepuffert ab (gastseite.py) -
-# gewollt 30 bis 150 ms spaeter. Die Pruefungen hier fragen, ob etwas beim
-# Gast ankommt, und schauen dafuer nach wenigen Schritten nach; der Puffer
-# hat seinen eigenen Abschnitt (0.34.103), dort ist er an.
-K.NETZ["puffer_an"] = False
-
-PORT = 51011
+_port[0] += 1
+PORT = _port[0]
 wirt = netz.Gastgeber(PORT)
 host = Gefecht(app, "ANGREIFER", gastgeber=wirt)
 pruef("Gastgeber macht auf", wirt.port == PORT)
@@ -1114,16 +1136,16 @@ if treppe:
 from dustfront.mehrspieler import KampfGegner
 from dustfront import entities as EN
 
-_port = [51300]
+# Der Seed zaehlt fuer sich: er soll nicht davon abhaengen, welcher Port
+# (_port, ganz oben) gerade frei war.
+_spiel_nr = [0]
 
 def _neuer_port():
     """Den naechsten freien Port fuer ein Testgefecht.
 
-    Die Testports liegen im Bereich, aus dem das System auch die Ports
-    fuer ausgehende Verbindungen nimmt. Haelt irgendein Programm auf dem
-    Rechner gerade eine Verbindung ueber genau diesen Port, scheitert das
-    Aufmachen mit "Address already in use" - ein Fehler des Rechners,
-    nicht des Spiels. Also: weiterzaehlen, bis einer frei ist.
+    Haelt irgendein Programm auf dem Rechner gerade genau diesen Port,
+    scheitert das Aufmachen mit "Address already in use" - ein Fehler des
+    Rechners, nicht des Spiels. Also: weiterzaehlen, bis einer frei ist.
     """
     import socket as _s
     while True:
@@ -1146,7 +1168,8 @@ def gefechtspaar(modus, **kw):
     und mal rot.
     """
     _neuer_port()
-    kw.setdefault("seed", 20240 + _port[0])
+    _spiel_nr[0] += 1
+    kw.setdefault("seed", 71540 + _spiel_nr[0])
     wirt_n = netz.Gastgeber(_port[0])
     wirt_s = Gefecht(app, "WIRT", gastgeber=wirt_n, modus=modus, **kw)
     gast_n = netz.Gast("127.0.0.1:%d" % _port[0])
@@ -4547,7 +4570,7 @@ _rnd59 = EN.RND.getstate()
 _zufall59 = random.getstate()
 # Aus demselben Grund eigene Ports: `gefechtspaar` zaehlt `_port` weiter,
 # und aus dem Port wird der Seed jedes spaeteren Gefechts.
-_port59 = [58900]
+_port59 = [_port[0] + 100]
 
 
 def _paar59(modus, **kw):
@@ -7301,6 +7324,8 @@ for karte_w, ebene_w in (("staubtal", 1), ("", 2)):
         for gg in laeufer_w:
             if gg.ebene == ebene_w and gg.pos.distance_to(ziel_w) < 60:
                 oben_w.add(id(gg))
+        if len(oben_w) == len(laeufer_w):
+            break
     titel_w = karte_w or "Testkarte"
     pruef("%s: Gegner gehen ueber Treppen zu einem Spieler auf Ebene %d"
           % (titel_w, ebene_w), len(oben_w) == len(laeufer_w),
@@ -7828,7 +7853,8 @@ pruef("Die Kommandozeile nimmt --modus lobby nicht an",
 def lobbypaar(**kw):
     """Wie gefechtspaar, aber der Gastgeber macht mit Lobby auf."""
     _neuer_port()
-    kw.setdefault("seed", 20240 + _port[0])
+    _spiel_nr[0] += 1
+    kw.setdefault("seed", 71540 + _spiel_nr[0])
     wirt = Gefecht(app, "WIRT", gastgeber=netz.Gastgeber(_port[0]),
                    lobby=True, **kw)
     gast = Gefecht(app, "BESUCH", gast=netz.Gast("127.0.0.1:%d" % _port[0]))
@@ -8946,7 +8972,8 @@ def stat_app(name):
 
 def stat_paar(modus, **kw):
     _neuer_port()
-    kw.setdefault("seed", 31000 + _port[0])
+    _spiel_nr[0] += 1
+    kw.setdefault("seed", 82300 + _spiel_nr[0])
     aw, ag = stat_app("STATW%d" % _port[0]), stat_app("STATG%d" % _port[0])
     w_ = Gefecht(aw, "WIRT", gastgeber=netz.Gastgeber(_port[0]), modus=modus, **kw)
     g_ = Gefecht(ag, "BESUCH", gast=netz.Gast("127.0.0.1:%d" % _port[0]))
@@ -9531,6 +9558,19 @@ def _beide45(n=20):
                 _sz.schritt(K.FIXED_DT)
         _t45.sleep(0.002)
 
+def _bis45(bedingung, sekunden=15.0):
+    """Beide laufen, bis es soweit ist: auf einem ausgelasteten Rechner
+    braucht die Leitung laenger als eine feste Zahl von Schritten."""
+    ende = _t45.monotonic() + sekunden
+    while not bedingung() and _t45.monotonic() < ende:
+        _beide45(1)
+    return bedingung()
+
+def _drin45(wirt_):
+    """B steht als Gast in der Lobby von `wirt_`, und beide wissen es."""
+    return (_app_b.stapel and not _app_b.stapel[-1].ist_gastgeber
+            and _app_b.stapel[-1].ich is not None and len(wirt_.kaempfer) == 2)
+
 _neuer_port(); _pa45 = _port[0]
 _neuer_port(); _pb45 = _port[0]
 _la45 = _s45.eigene_lobby(_app_a, headless_port=_pa45)
@@ -9546,7 +9586,7 @@ pruef("Die Lobby ist im Netz zu finden (sie hat einen Ansager)",
 
 _grund45 = _s45.beitreten(_app_b, "127.0.0.1:%d" % _pa45)
 _gast45 = _app_b.stapel[-1]
-_beide45(40)
+_bis45(lambda: _drin45(_la45))
 pruef("Beitreten: B steigt aus seiner Lobby in die von A um",
       not _grund45 and not _gast45.ist_gastgeber and len(_la45.kaempfer) == 2
       and _lb45 not in _app_b.stapel, _grund45)
@@ -9558,20 +9598,20 @@ pruef("Im Menue: anderer Lobby beitreten, Lobby verlassen, Spiel beenden",
 _gast45._menue_auf()
 _gast45._menue_wirken("raus", True, True)
 _heim45 = _app_b.stapel[-1]
-_beide45(20)
+_bis45(lambda: len(_la45.kaempfer) == 1)
 pruef("Lobby verlassen fuehrt in die eigene Lobby, nicht hinaus",
       _app_b.laeuft and _heim45.ist_gastgeber and _heim45.in_lobby
       and len(_la45.kaempfer) == 1, "%d bei A" % len(_la45.kaempfer))
 
 # Der Gastgeber hoert auf: der Gast landet von selbst wieder daheim.
 _s45.beitreten(_app_b, "127.0.0.1:%d" % _pa45)
-_beide45(30)
+_bis45(lambda: _drin45(_la45))
 _la45.plan_starten(0)
-_beide45(20)
+_bis45(lambda: not _app_b.stapel[-1].in_lobby)
 pruef("Mitten in einer fremden Runde", not _app_b.stapel[-1].in_lobby
       and not _app_b.stapel[-1].ist_gastgeber)
 _app_a.werfen()
-_beide45(10)
+_bis45(lambda: _app_b.stapel[-1].ist_gastgeber)
 _daheim45 = _app_b.stapel[-1]
 pruef("Hoert der Gastgeber auf, geht es zurueck in die eigene Lobby",
       _app_b.laeuft and _daheim45.ist_gastgeber and _daheim45.in_lobby)
@@ -9587,7 +9627,7 @@ _wk45 = Gefecht(_app_a, "WIRT", gastgeber=netz.Gastgeber(_port[0]),
                 lobby=True, passwort="GEHEIM", ansagen=True)
 _app_a.schieben(_wk45)
 _s45.beitreten(_app_b, "127.0.0.1:%d" % _port[0], "falsch")
-_beide45(30)
+_bis45(lambda: _app_b.stapel[-1].ist_gastgeber)
 pruef("Abgewiesen: zurueck in die eigene Lobby, mit dem Grund",
       _app_b.stapel[-1].ist_gastgeber
       and "KENNWORT" in _app_b.stapel[-1].hinweis, _app_b.stapel[-1].hinweis)
@@ -9596,11 +9636,7 @@ pruef("Abgewiesen: zurueck in die eigene Lobby, mit dem Grund",
 # die eigene.
 _such45 = _s45.LobbySuche(_app_b, _app_b.stapel[-1])
 _app_b.schieben(_such45)
-for _ in range(80):
-    _beide45(1)
-    _t45.sleep(0.01)
-    if any(e["port"] == _port[0] for e in _such45._liste()):
-        break
+_bis45(lambda: any(e["port"] == _port[0] for e in _such45._liste()))
 _gef45 = [e for e in _such45._liste() if e["port"] == _port[0]]
 pruef("Die Lobbysuche findet die Lobby im Netz",
       len(_gef45) == 1 and _gef45[0]["name"] == "WIRT" and _gef45[0]["passwort"],
@@ -9610,7 +9646,9 @@ pruef("Die eigene Lobby steht nicht in der Liste",
               for e in _such45._liste()))
 pruef("Unter der Suche laeuft die eigene Lobby weiter, ohne Eingaben",
       _app_b.stapel[0].pausiert and _app_b.stapel[0] in _app_b._aktive())
-_btn45 = [el for el in _such45.elemente if el.name.startswith("lobby:")]
+# Nur der Knopf dieser Lobby: im selben Netz (oder in einem zweiten
+# Testlauf auf diesem Rechner) kann noch eine andere offen sein.
+_btn45 = [el for el in _such45.elemente if el.name.startswith("lobby:") and el.name.endswith(":%d" % _port[0])]
 pruef("Jede gefundene Lobby ist ein Knopf", bool(_btn45))
 if _btn45:
     _such45.ausloesen(_btn45[0])
@@ -11631,7 +11669,8 @@ def _ausgeruestet85(k_):
     schuss_ = [n_ for n_ in k_.waffen if K.WAFFEN[n_].get("art") == "schuss"]
     return (len(wuerfe_) == 1 and k_.magazin[wuerfe_[0]] == 1
             and k_.vorrat.get(wuerfe_[0], 0) == 0 and len(schuss_) == 2
-            and all(k_.vorrat[n_] > 0 for n_ in schuss_)
+            # Was heiss wird statt nachzuladen (Spiegellaser), hat nie Vorrat.
+            and all(k_.vorrat[n_] > 0 for n_ in schuss_ if not K.WAFFEN[n_].get("kuehlt"))
             and k_.medkits == 0 and k_.knapp)
 
 
@@ -12735,8 +12774,13 @@ pruef("... aus: Funk und Nebel wie vorher", _tm._funk_hoerbar(_bot91) and _tm.si
 _tm.verlassen()
 
 import werkzeug_aufnahme as _WA91
-_fehler91 = []
-for n_, (datei_, szene_) in _WA91.SZENEN.items():
+def _szenen91(nr_):
+    """Jede dritte Szene ab der `nr_`-ten. Gibt die Fehler zurueck."""
+    raus_ = []
+    for n_, (datei_, szene_) in list(_WA91.SZENEN.items())[nr_::3]:
+        _szene91(n_, szene_, raus_)
+    return raus_
+def _szene91(n_, szene_, _fehler91):
     try:
         tm_ = _WA91.testmodus_fuer_aufnahme(app, 1.0)
         titel_, wer_, ende_, sek_, zoom_, *rest_ = szene_(tm_, random.Random(91))
@@ -12752,8 +12796,23 @@ for n_, (datei_, szene_) in _WA91.SZENEN.items():
         tm_.verlassen()
     except Exception as err_:
         _fehler91.append("%s: %r" % (n_, err_))
-pruef("werkzeug_aufnahme.py: jede Szene baut sich auf, laeuft und zeichnet (ohne ffmpeg)",
+_fehler91 = _szenen91(0)
+pruef("werkzeug_aufnahme.py: jede Szene baut sich auf, laeuft und zeichnet (ohne ffmpeg), Drittel 1",
       not _fehler91 and len(_WA91.SZENEN) >= 5, str(_fehler91))
+
+# Drei Abschnitte, damit sie gleichzeitig laufen: jede Szene laedt eine Karte.
+# teile.py: eigener Teil
+print("\n-- Aufnahmen: Szenen, Drittel 2")
+_fehler91 = _szenen91(1)
+pruef("werkzeug_aufnahme.py: Drittel 2", not _fehler91, str(_fehler91))
+
+# teile.py: eigener Teil
+print("\n-- Aufnahmen: Szenen, Drittel 3")
+_fehler91 = _szenen91(2)
+pruef("werkzeug_aufnahme.py: Drittel 3", not _fehler91, str(_fehler91))
+
+# teile.py: eigener Teil
+print("\n-- Aufnahmen: das Tempo der Videos")
 pruef("... 30 Bilder je Sekunde aus 120 Rechenschritten",
       _WA91.SCHRITTE_JE_BILD == 4, str(_WA91.SCHRITTE_JE_BILD))
 # Und so wird auch wirklich aufgenommen (bis 0.34.127 rechnete jedes Bild
@@ -20404,6 +20463,7 @@ if _bot138 is not None:
     _orte138 = []
     for _ in range(40):
         _bot138.ziel = pygame.Vector2(_lz138.bild_pos)
+        w138.welt.zeit += K.BOTS["luft_fehler_takt"]      # sonst ist es 40-mal derselbe Wurf
         w138.luft_zielen(_bot138)
         _orte138.append(pygame.Vector2(_bot138.ziel))
     _weit138 = [o_.distance_to(_lz138.pos) for o_ in _orte138]
@@ -20568,10 +20628,13 @@ _besetzt140 = {b_.art for b_ in _basis140 if b_.fahrer is not None}
 pruef("... und Bot-Fahrer sitzen gleich darin, die wertvollen zuerst (Werfer, Funkwagen, Flakwagen ...)",
       {"werfer", "funkwagen", "flakwagen", "panzer"} <= _besetzt140, str(sorted(_besetzt140)))
 _start140 = {id(b_): pygame.Vector2(b_.pos) for b_ in _basis140 if b_.fahrer is not None}
-for _ in range(int(15 / K.FIXED_DT)):
+for _i140 in range(int(15 / K.FIXED_DT)):
     w140.schritt(K.FIXED_DT)
-_still140 = [b_.art for b_ in _basis140 if id(b_) in _start140 and b_.fahrer is not None
-             and b_.pos.distance_to(_start140[id(b_)]) < 60]
+    if _i140 % 60 == 59:              # hoechstens 15 s, meist sind sie frueher weg
+        _still140 = [b_.art for b_ in _basis140 if id(b_) in _start140 and b_.fahrer is not None
+                     and b_.pos.distance_to(_start140[id(b_)]) < 60]
+        if len(_still140) <= 2:
+            break
 pruef("... und sie fahren los (auch der Flakwagen ohne Konvoi)", len(_still140) <= 2, str(_still140))
 _bb140 = next((b_ for b_ in w140.fahrzeuge if b_.art == "buggy" and b_.fahrer is not None
                and getattr(b_.fahrer, "ist_bot", False)), None)
