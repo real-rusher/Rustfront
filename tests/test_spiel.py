@@ -34447,6 +34447,93 @@ finally:
     _App239.laufen, _SV239.Suche = _lauf239, _echt239
 pruef("... und er oeffnet die Suche ohne eigene Lobby darunter", _gesehen239 == [["SchnellesSpiel"]], str(_gesehen239))
 
+print("\n-- 0.34.240: Freunde und Einladungen")
+from dustfront import freunde as _F240, freundeseite as _FS240, serverliste as _SV240, sitzung as _SI240, testmodus as _TM240
+_sich240 = {n_: app.opt[n_] for n_ in ("freunde", "freunde_beispiele")}
+_ks240, app.konto_sichern = app.konto_sichern, lambda: None
+_schritt240, _SV240.Suche.schritt = _SV240.Suche.schritt, lambda s_, dt_: None
+_zeile240 = dict(code="thermal-underlying-providers-toe", name="MARLON", version=K.VERSION, spieler=3,
+                 hoechstens=9, lobby=False, modus="SCHLACHT", karte="STAUBTAL", passwort=False)
+app.opt["freunde"], app.opt["freunde_beispiele"] = "", True
+pruef("Freunde eintragen: gesaeubert, nicht doppelt, nicht leer, nicht man selbst",
+      _F240.hinzufuegen(app.opt, "marlon", "ICH") == "" and _F240.hinzufuegen(app.opt, "MARLON", "ICH")
+      and _F240.hinzufuegen(app.opt, " - ", "ICH") and _F240.hinzufuegen(app.opt, "ich", "ICH")
+      and _F240.namen(app.opt) == ["MARLON"], app.opt["freunde"])
+_lob240 = [_SV240.eintrag_aus_zeile(_zeile240)]
+_da240 = _F240.liste(app.opt, _lob240, 1000.0)
+_weg240 = _F240.liste(app.opt, [], 1000.0)
+pruef("Haengt die Lobby eines Freundes aus, steht er mit Runde und Code da - sonst wird nichts behauptet",
+      _da240[0]["name"] == "MARLON" and _da240[0]["zustand"] == "runde" and _da240[0]["lobby"] is _lob240[0]
+      and _weg240[0]["zustand"] == "unbekannt" and "OFFLINE" not in _F240.zustand_text(_weg240[0]), str(_da240[0]))
+pruef("Beispielfreunde sind als Test markiert, haben nie eine echte Lobby und sind abschaltbar",
+      all(e_["test"] and e_["lobby"] is None for e_ in _da240[1:]) and len(_da240) == 1 + len(K.FREUNDE["beispiele"])
+      and {"lobby", "runde", "online"} <= {e_["zustand"] for e_ in _da240[1:]})
+pruef("Falsche Version und volle Lobby: kein Beitreten",
+      _F240.hindernis(dict(_da240[0], lobby=dict(_lob240[0], version="0.1"))) == "VERSION 0.1"
+      and _F240.hindernis(dict(_da240[0], lobby=dict(_lob240[0], spieler=9))) == "VOLL" and not _F240.hindernis(_da240[0]))
+
+_F240.SITZUNG = _F240.Einladungen()
+import types as _ty240
+_FS240.time = _ty240.SimpleNamespace(time=lambda: 1000.0)      # kein Taktwechsel mitten in der Pruefung
+_s240 = _FS240.Freunde(app)
+_s240.suche._liste = list(_lob240)
+app.schieben(_s240)
+_s240.schritt(K.FIXED_DT)
+def _druck240(name_):
+    _s240.ausloesen(next(e_ for e_ in _s240.elemente if e_.name == name_))
+_druck240("beitreten:test:ROSTLOTTE")
+pruef("Beispiel: BEITRETEN sagt, dass es ein Test ist, und bleibt auf der Seite",
+      app.oben is _s240 and _s240.meldung.startswith("TEST"), _s240.meldung)
+_druck240("einladen:test:FUNKER_FIN")
+_warten240 = "FUNKER_FIN" in _F240.SITZUNG.offen
+_gesagt240 = []
+_sagen240, _s240.sagen = _s240.sagen, lambda t_, d_=0: _gesagt240.append(t_)
+for _ in range(int(K.FREUNDE["antwort"][1] / K.FIXED_DT) + 2):
+    _s240.schritt(K.FIXED_DT)
+_s240.sagen = _sagen240
+pruef("Beispiel: eine Einladung bekommt nach ein paar Sekunden genau eine Antwort (TEST)",
+      _warten240 and not _F240.SITZUNG.offen and len(_gesagt240) == 1 and _gesagt240[0].startswith("TEST: FUNKER_FIN"), str(_gesagt240))
+_druck240("reiter:post")
+_vor240 = len(_s240.zeilen)
+_druck240("ablehnen:test:ROSTLOTTE")
+pruef("EINLADUNGEN: zwei Beispiele, eine abgelehnte ist weg", _vor240 == 2 and [e_["name"] for e_ in _s240.zeilen] == ["KOLBEN_KAI"])
+_druck240("reiter:liste")
+_druck240("weg:echt:MARLON")
+_noch240 = _F240.namen(app.opt)
+_druck240("weg:echt:MARLON")
+pruef("Austragen erst beim zweiten Druck", _noch240 == ["MARLON"] and _F240.namen(app.opt) == [])
+_s240._tippen_setzen(True)
+for z_ in "marlon":
+    _s240.taste(pygame.event.Event(pygame.KEYDOWN, key=ord(z_), mod=0, unicode=z_, scancode=0))
+_s240.taste(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RETURN, mod=0, unicode="", scancode=0))
+pruef("Eintragen mit der Tastatur", _F240.namen(app.opt) == ["MARLON"] and _s240.feld.wert == "", app.opt["freunde"])
+_s240.zeichnen(app.flaeche, 0.0)
+_verb240, _wo240 = _SI240.LobbySuche.verbinden, []
+_SI240.LobbySuche.verbinden = lambda s_, a_, p_="": _wo240.append(a_)
+_druck240("beitreten:echt:MARLON")
+pruef("Echter Freund: BEITRETEN geht ueber die Lobbysuche mit seinem Code",
+      type(app.oben).__name__ == "LobbySuche" and _s240 not in app.stapel and _wo240 == [_zeile240["code"]], str(_wo240))
+app.werfen()
+_s240 = _FS240.Freunde(app)
+_s240.suche._liste = [dict(_lob240[0], passwort=True)]
+app.schieben(_s240)
+_s240.schritt(K.FIXED_DT)
+_druck240("beitreten:echt:MARLON")
+pruef("... mit Kennwort fragt sie erst danach", len(_wo240) == 1 and app.oben.felder[app.oben.tippt].name == "wort")
+app.werfen()
+_SI240.LobbySuche.verbinden = _verb240
+_tm240 = _TM240.Testmodus(app, karte="staubtal")
+_da_vor240 = len(app.stapel)
+_tm240.menue_wirken("freunde", 1, True)
+pruef("Testmenue: FREUNDE UND EINLADUNGEN oeffnet die Seite", "freunde" in [z_[0] for z_ in _tm240._menue_zeilen()]
+      and len(app.stapel) == _da_vor240 + 1 and isinstance(app.oben, _FS240.Freunde))
+app.werfen()
+_tm240.verlassen()
+_SV240.Suche.schritt, app.konto_sichern = _schritt240, _ks240
+_FS240.time = time
+for _n240, _v240 in _sich240.items():
+    app.opt[_n240] = _v240
+
 print()
 print("FEHLER:", fails or "keine")
 pygame.quit()

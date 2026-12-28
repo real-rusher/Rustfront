@@ -86,6 +86,10 @@ VORGABE = {
     # Seit 0.34.155: die eigene Lobby (mit Code, angemeldet) in der Serverliste.
     "serverliste": True,
     "lan_offen": False,
+    # Freunde (seit 0.34.240, freunde.py): Namen mit Komma, und ob die
+    # erfundenen Beispielfreunde (TEST) mit in der Liste stehen.
+    "freunde": "",
+    "freunde_beispiele": True,
     # Die Rundentafel zeigt erst die einfache Ansicht (regeln.EINFACH).
     # Wer einmal ERWEITERT gewaehlt hat, bekommt sie beim naechsten Mal
     # wieder - wer viel einstellt, soll nicht jedes Mal umschalten.
@@ -156,7 +160,8 @@ VORGABE = {
 # gekauft hatte, das eigene Aussehen, der Name und die Standardrunde.
 KEINE_EINSTELLUNG = ("spielername", "aussehen", "eigene_standardrunde", "guthaben", "gekauft",
                      "zier_spur", "zier_lack", "zier_auftritt", "zier_titel", "kino_gesehen",
-                     "letzter_code", "letzter_code_zeit", "runden_erweitert")
+                     "letzter_code", "letzter_code_zeit", "runden_erweitert",
+                     "freunde", "freunde_beispiele")
 
 # Welche Einstellungen zum **Spieler** gehoeren und nicht zum Geraet.
 #
@@ -173,7 +178,7 @@ KONTO_WERTE = ("bildschirm_ruckeln", "vignette", "partikel",
                "zier_lack", "zier_auftritt", "zier_titel",
                "zwischensequenzen", "funkbilder", "kino_gesehen",
                "fadenkreuz", "fadenkreuz_farbe", "fadenkreuz_groesse",
-               "ton_hintergrund")
+               "ton_hintergrund", "freunde", "freunde_beispiele")
 
 AUFLOESUNGEN = ["960x540", "1280x720", "1600x900", "1920x1080", "2560x1440"]
 FENSTERMODI = ["fenster", "randlos", "vollbild"]

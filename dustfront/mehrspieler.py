@@ -8440,6 +8440,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             # Von Lobby zu Lobby (seit 0.32): beitreten geht aus jeder
             # Lobby, auch aus einer fremden - man steigt dann direkt um.
             eintraege.append(("suchen", "ANDERER LOBBY BEITRETEN", ""))
+            eintraege.append(("freunde", "FREUNDE", ""))
             if not self.ist_gastgeber:
                 eintraege.append(("raus", "LOBBY VERLASSEN",
                                   "IN DEINE LOBBY" if self.heimkehr else ""))
@@ -8659,7 +8660,8 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
     # gefaehrlich: ein Druck daneben haette das Gefecht beendet.
     TATEN = ("weiter", "raus", "teams", "neu", "ausruestung", "konto", "kosmetik",
              "planen", "starten", "starten_kos", "lobby", "suchen",
-             "beenden", "einstellungen", "code", "respawn", "shop", "kino")
+             "beenden", "einstellungen", "code", "respawn", "shop", "kino",
+             "freunde")
 
     def _menue_wirken(self, schluessel: str, vor: bool, waehlen: bool) -> None:
         if schluessel in self.TATEN and not waehlen:
@@ -8694,6 +8696,12 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             from .sitzung import LobbySuche
             self._menue_zu()
             self.app.schieben(LobbySuche(self.app, self))
+            return
+        if schluessel == "freunde":
+            # Seit 0.34.240: einladen und beitreten; die Lobby laeuft darunter weiter.
+            from .freundeseite import Freunde
+            self._menue_zu()
+            self.app.schieben(Freunde(self.app, self))
             return
         if schluessel == "einstellungen":
             # Als Szene darueber, wie die Ausruestung: das Gefecht laeuft
@@ -10793,6 +10801,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         "einstellungen": "BILD, TON, TASTEN, BARRIEREFREIHEIT UND NETZ.",
         "code": "KOPIERT DEN CODE. WER IHN UNTER LOBBY BEITRETEN EINGIBT, KOMMT ZU DIR.",
         "suchen": "OFFENE LOBBYS ANSEHEN ODER EINEN CODE EINGEBEN.",
+        "freunde": "FREUNDE IN DEINE LOBBY EINLADEN ODER ZU IHNEN GEHEN.",
         "raus": "ZURÜCK IN DEINE EIGENE LOBBY.",
         "respawn": "DU STIRBST UND STEIGST NEU EIN. HAT DICH GERADE EIN GEGNER GETROFFEN, ZÄHLT DER ABSCHUSS FÜR IHN.",
         "lobby": "BEENDET DIE RUNDE. ALLE GEHEN ZURÜCK IN DIE LOBBY.",

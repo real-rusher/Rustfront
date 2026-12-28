@@ -1248,6 +1248,17 @@ ONLINE = dict(
     ws_block=16384,           # so viele Bytes liest der Weg je Durchgang
 )
 
+# Freunde und Einladungen (seit 0.34.240, freunde.py). `beispiele` sind
+# erfundene Mitspieler, im Spiel ueberall mit TEST beschriftet; `takt`: so
+# lange (s) behaelt einer seinen Zustand; `antwort`: nach so vielen Sekunden
+# antwortet er auf eine Einladung.
+FREUNDE = dict(
+    hoechstens=40,
+    beispiele=("ROSTLOTTE", "KOLBEN_KAI", "FUNKER_FIN", "STAUBMAUS", "DIESEL-DORA"),
+    takt=240.0,
+    antwort=(1.5, 4.0),
+)
+
 # Touch-Steuerung (seit 0.34.20, dustfront/touch.py). An auf iOS, auf dem
 # Rechner mit DUSTFRONT_TOUCH=1 zum Ausprobieren. Masse in Pixeln der
 # Spielflaeche (640 x 360); auf einem iPhone ist ein Pixel davon etwa ein
