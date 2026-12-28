@@ -35,6 +35,9 @@ from pathlib import Path
 
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
+# SDL faengt sonst SIGTERM ab: der Pool konnte seine Prozesse am Ende nicht
+# beenden und wartete ewig, wenn einer noch lebte (seit 0.34.237).
+os.environ.setdefault("SDL_NO_SIGNAL_HANDLERS", "1")
 os.environ["DUSTFRONT_OHNE_LADEN"] = "1"
 WURZEL = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(WURZEL), str(WURZEL / "tests")]
@@ -194,7 +197,10 @@ def ablauf(sorte: str, was: str) -> tuple:
         p += _tippen(0.3, "nutzen", 0.2)
         p += [(1.2, "vor", True), (2.4, "rechts", True), (3.0, "rechts", False), (4.6, "vor", False)]
         p += _tippen(3.6, "feuer") + [(4.0, "feuer", True), (5.6, "feuer", False)]
-        p += [(6.4, "zweit", True), (6.9, "zweit", False)]       # der Wagen steht dann
+        # Der Wagen steht dann. Eine ganze Sekunde: der Schild des Bollwerks
+        # war nach einer halben gerade erst oben, und "OBEN" stand so kurz da,
+        # dass die Bilder des Gasts es verfehlten (seit 0.34.237).
+        p += [(5.9, "zweit", True), (6.9, "zweit", False)]
         p += _tippen(7.0, "faehigkeit") + _tippen(7.6, "werkzeug") + _tippen(8.2, "feuermodus")
         p += [(8.6, "zurueck", True), (9.4, "zurueck", False)] + _tippen(9.8, "dash", 0.4)
         p += _tippen(11.2, "nutzen", 0.2)
@@ -245,10 +251,19 @@ def rolle_einmal(name: str, saat: int, als_gast: bool, bilder):
         texte: dict = {}
         beginn = s.uhr
         n = 0
+        # Waffen, die heiss werden: der erste Schuss des langen Haltens
+        # ueberhitzt sie, auf beiden Seiten. Von allein lag der Spiegellaser
+        # genau auf der Grenze - ob vor dem zehnten Schuss noch ein Teil
+        # abgekuehlt war, entschied eine Leitungslaenge, und Kuehlton und
+        # KUEHLT kamen mal nur beim Gast (seit 0.34.237).
+        heiss_ab = 1.7 if sorte == "waffe" and K.WAFFEN[was].get("kuehlt") else None
         while s.uhr < beginn + dauer:
             while plan and plan[0][0] <= s.uhr - beginn:
                 _t, taste, an = plan.pop(0)
                 r.taste(taste, an)
+            if heiss_ab is not None and s.uhr - beginn >= heiss_ab:
+                heiss_ab = None
+                ich.magazin[was] = 1
             if sorte != "wagen":
                 r.maus_auf(ziel)
                 du.leben = du.max_leben

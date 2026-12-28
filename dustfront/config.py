@@ -5459,7 +5459,12 @@ MUNITION = dict(
             "autoschrot": 24, "minigun": 240, "granatwerfer": 6,
             "einwegwerfer": 0, "raketenbuendel": 12,
             # Seit 0.34.155: ein Tank Vorrat, damit Kisten auch ihn fuellen.
-            "flammenwerfer": 240},
+            "flammenwerfer": 240,
+            # Seit 0.34.237, bis dahin vergessen: ohne Eintrag gab es mit
+            # begrenzter Munition ein einziges Magazin und nie Nachschub - Bots
+            # (immer knapp) hatten mit dem Bolzer genau einen Schuss. Der
+            # Bolzer wie die anderen mit einem Schuss im Lauf.
+            "bolzer": 6, "nagler": 108},
     kiste_takt=14.0,          # Sekunden zwischen zwei Munitionskisten
     kiste_hoechstens=4,
     kiste_gibt=0.5,           # so viel vom vollen Vorrat gibt eine Kiste

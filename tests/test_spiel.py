@@ -34212,6 +34212,28 @@ pruef("Testmenue: COINS DER RUNDE zeigt nur", "coins" in [z_[0] for z_ in _tm236
 _tm236.verlassen()
 app.opt["guthaben"], app.konto_sichern = _geld236, _sich236
 
+print("\n-- 0.34.237: Vorrat fuer jede Waffe")
+_ohne237 = [n_ for n_ in K.LOADOUT["auswahl_waffen"] if K.WAFFEN[n_].get("nachladen", 0.0) > 0.0
+            and not K.WAFFEN[n_].get("kuehlt") and K.vorrat_voll(n_) < K.WAFFEN[n_]["magazin"]]
+pruef("Jede waehlbare Waffe, die man nachlaedt, hat mindestens ein Magazin Vorrat (Bolzer und Nagler hatten keinen)",
+      not _ohne237, str(_ohne237))
+_w237, _g237 = gefechtspaar("pvp", knapp=True)
+_k237 = _w237.ich
+_k237.waffen = ["bolzer"] + [n_ for n_ in _k237.waffen if n_ != "bolzer"]
+_k237.waffe = 0
+_k237.magazin["bolzer"], _k237.vorrat["bolzer"] = 0, _k237.vorrat_voll("bolzer")
+_k237.nachladen()
+for _ in range(int(2.0 / K.FIXED_DT)):
+    _k237.schritt(K.FIXED_DT)
+pruef("... und laedt mit begrenzter Munition nach, aus dem Vorrat",
+      _k237.magazin["bolzer"] == 1 and _k237.vorrat["bolzer"] == 5,
+      "%s + %s" % (_k237.magazin["bolzer"], _k237.vorrat["bolzer"]))
+_k237.vorrat["bolzer"] = 0
+pruef("... und eine Munitionskiste fuellt ihn auf", _k237.auffuellen(K.MUNITION["kiste_gibt"]) and _k237.vorrat["bolzer"] > 0,
+      str(_k237.vorrat["bolzer"]))
+_w237.verlassen()
+_g237.verlassen()
+
 print()
 print("FEHLER:", fails or "keine")
 pygame.quit()
