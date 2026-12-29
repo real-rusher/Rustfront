@@ -6,7 +6,7 @@ Ausrüstung, Steuerung und Darstellung an.
 
 Geschrieben in Python mit pygame-ce. Schulprojekt, in Arbeit.
 
-**Aktuell: Version 0.34.251, PRE-ALPHA.** Was das heisst, steht weiter unten
+**Aktuell: Version 0.34.252, PRE-ALPHA.** Was das heisst, steht weiter unten
 unter [Versionsnummern](#versionsnummern).
 
 ## Mitwirkende
@@ -961,6 +961,7 @@ Die Phase hängt nur davon ab, wie weit das Spiel ist, nicht von der Nummer.
 
 | Version | Was dazukam |
 | --- | --- |
+| 0.34.252 | **Der Atomschlag haelt das Bild beim Einschlag kuerzer an.** Er faellt auf manchen Karten Hunderte Mauern, Kisten und Straeucher im selben Augenblick, und fuer jede einzelne wurden die Wegenetze der Bots neu gerechnet. Jetzt geschieht das je Ebene einmal, mit demselben Ergebnis (`World.kacheln_aendern`). Beim Gast genauso, wenn die Aenderungen gesammelt ankommen; am Netz selbst aendert sich nichts |
 | 0.34.251 | **Der Countdown des ersten Atomschlags laeuft fluessiger.** Die 28 Bilder der fallenden Bombe hat das Spiel bisher selbst ausgerechnet, Punkt fuer Punkt, und zwar in den ersten Sekunden der ersten Rueckzaehlung nach dem Programmstart. Jetzt liegen sie fertig bei (`assets/gebaut`, 49 KB) und sind in wenigen Millisekunden geladen; sie sehen Pixel fuer Pixel gleich aus. Wer die Zahlen in `K.ATOMBOMBE` aendert, fuer den rechnet das Spiel wie bisher; neue Dateien schreibt `python tools/atombombe_bilder.py`. Am Netz aendert sich nichts |
 | 0.34.250 | **Szenen beginnen schneller:** der Aufbau jeder Zwischensequenz und jeder Vorschau (KINO, MUSIK-STUDIO, Vorspann der Runde) baute ein Wegenetz auf Vorrat, das die Szene gleich wieder wegwarf. Es entsteht jetzt erst, wenn eine Szene danach fragt (`Buehne.wege_beim_laden`); der Aufbau dauert gemessen noch etwa ein Drittel. In den Szenen, in denen Zombies, Bots oder Kapseln einen Weg suchen, entsteht es hinter dem schwarzen Bild am Anfang (`szene(..., wege=True)`) - vorher stand das Bild dort mitten in der Szene kurz still. Am Ablauf der Szenen aendert sich nichts, am Netz aendert sich nichts, Gastgeber und Gast brauchen aber wie immer dieselbe Version. |
 | 0.34.249 | **Der Atompilz kostet noch einmal weniger.** Waehrend der Rueckzaehlung wird, gleichmaessig verteilt, fuer die ersten 8 s je 1/60 s aufgeschrieben, welche Ballen man ueberhaupt sieht und wohin sie kommen (`Atompilz.film_weiter`, `K.ATOMPILZ` `film`): ein Drittel bis drei Viertel liegen ganz hinter anderen und werden nicht mehr gezeichnet, und beim Zeichnen faellt die Rechnung je Ballen weg. Zu denselben Zeitpunkten ist der Pilz Pixel fuer Pixel derselbe, nur am linken und oberen Bildrand liegen angeschnittene Ballen jetzt genau (vorher bis zu einen Punkt daneben). Mit mehr als 60 Bildern je Sekunde bewegen sich die Ballen 60-mal je Sekunde statt in jedem Rechenschritt. Was ein langsamer Rechner in der Rueckzaehlung nicht schafft, wird wie vorher gerechnet. Am Netz aendert sich nichts. |

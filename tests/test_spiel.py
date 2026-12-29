@@ -35168,6 +35168,67 @@ finally:
     _AB251.datei = _datei251
     _leer251()
 
+
+# ── 0.34.252: Viele Kacheln auf einmal, die Wegenetze nur einmal ──
+print("\n-- 0.34.252: Der Atomschlag aendert die Wegenetze einmal statt je Mauer")
+from dustfront import testmodus as _TM252, schlaege as _SL252, kartenbild as _KB252, wege as _WE252
+
+
+def _schlag252(einzeln_):
+    """Zerstoert denselben Kreis und gibt zurueck, was danach gilt."""
+    _KB252._gross.clear()
+    _KB252._klein.clear()
+    tm_ = _TM252.Testmodus(app, karte="flusstal")
+    w_ = tm_.welt
+    netze_ = (w_.wege, w_.fahrwege)
+    for n_ in netze_:
+        for nr_ in range(len(w_.ebenen)):
+            n_._nachbarn(nr_)
+    for e_ in w_.ebenen:
+        _KB252.bild(e_)
+    if einzeln_:
+        w_.kacheln_aendern = lambda liste_: [w_.kachel_aendern(*z_) for z_ in liste_]
+    vorher_, rufe_ = len(w_.kachel_log), [0]
+    echt_ = _WE252.Wegenetz.kacheln_geaendert
+
+    def zaehlt_(*a_):
+        rufe_[0] += 1
+        return echt_(*a_)
+    _WE252.Wegenetz.kacheln_geaendert = zaehlt_
+    try:
+        _SL252._zerstoeren(w_, pygame.Vector2(w_.ebene(0).pixel_breite // 2, w_.ebene(0).pixel_hoehe // 2),
+                           float(K.ATOMSCHLAG["zerstoeren"]))
+    finally:
+        _WE252.Wegenetz.kacheln_geaendert = echt_
+
+    def gebiete_(n_):
+        # Die Nummern selbst sind beliebig: verglichen wird, was zusammengehoert.
+        raus_ = []
+        for g_ in n_.gebiet:
+            erst_ = {}
+            raus_.append([-1 if v_ < 0 else erst_.setdefault(v_, len(erst_)) for v_ in g_])
+        return raus_
+    stand_ = dict(log=[list(z_) for z_ in w_.kachel_log[vorher_:]],
+                  frei=[[list(b_) for b_ in n_.begehbar] for n_ in netze_],
+                  nachbarn=[{k_: list(v_) for k_, v_ in n_._nachbar_listen.items()} for n_ in netze_],
+                  gebiete=[gebiete_(n_) for n_ in netze_],
+                  karte=[pygame.image.tobytes(_KB252.bild(e_), "RGBA") for e_ in w_.ebenen])
+    # Und ganz neu gerechnet, wie beim Laden der Karte.
+    frisch_ = [_WE252.Wegenetz(w_), _WE252.Fahrwegenetz(w_, K.BOTS["fahren"]["weg_rand"])]
+    stimmt_ = [[list(b_) for b_ in n_.begehbar] for n_ in frisch_] == stand_["frei"]
+    tm_.verlassen()
+    return stand_, rufe_[0], stimmt_
+
+
+_einzeln252, _rufe_e252, _ = _schlag252(True)
+_auf_einmal252, _rufe_a252, _frisch252 = _schlag252(False)
+pruef("Der Atomschlag faellt viele Kacheln und fragt die Wegenetze dafuer nur einmal je Ebene",
+      len(_auf_einmal252["log"]) > 100 and _rufe_a252 <= 2 * len(_TM252.Testmodus(app, karte="flusstal").welt.ebenen)
+      and _rufe_e252 > 100, "%d Kacheln, %d statt %d Aufrufe" % (len(_auf_einmal252["log"]), _rufe_a252, _rufe_e252))
+for _was252 in ("log", "frei", "nachbarn", "gebiete", "karte"):
+    pruef("... %s: genau wie eine nach der anderen" % _was252, _auf_einmal252[_was252] == _einzeln252[_was252])
+pruef("... und begehbar ist dasselbe wie in einem ganz neu gerechneten Netz", _frisch252)
+
 print()
 print("FEHLER:", fails or "keine")
 pygame.quit()

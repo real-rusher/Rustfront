@@ -1709,6 +1709,12 @@ class Welt:
         """Eine Kachel wird eine andere (zerstoert, geschoben). Merkt es fuer
         Netz und Rundenwechsel und haelt Wegenetze und Kartenbild aktuell.
         Gibt zurueck, ob sich etwas geaendert hat."""
+        if not self._kachel_setzen(ebene, tx, ty, neu):
+            return False
+        self._kacheln_geaendert(ebene, [(tx, ty)])
+        return True
+
+    def _kachel_setzen(self, ebene: int, tx: int, ty: int, neu: int) -> bool:
         e = self.ebene(ebene)
         if not (0 <= tx < e.breite and 0 <= ty < e.hoehe):
             return False
@@ -1717,8 +1723,23 @@ class Welt:
             return False
         e.setzen(tx, ty, neu)
         self.kachel_log.append([int(ebene), int(tx), int(ty), int(neu), int(alt)])
-        self._kacheln_geaendert(ebene, [(tx, ty)])
         return True
+
+    def kacheln_aendern(self, liste) -> int:
+        """Viele auf einmal, je (ebene, tx, ty, neu) (seit 0.34.252). Einzeln
+        rechnete jede die Wegenetze um sich herum neu, und ein Atomschlag
+        faellt Hunderte im selben Augenblick: das hielt das Bild an. So
+        geschieht es je Ebene einmal, mit demselben Ergebnis. Gibt zurueck,
+        wie viele sich geaendert haben."""
+        anders: dict = {}
+        n = 0
+        for ebene, tx, ty, neu in liste:
+            if self._kachel_setzen(ebene, tx, ty, neu):
+                anders.setdefault(ebene, {})[(tx, ty)] = True
+                n += 1
+        for ebene, zellen in anders.items():
+            self._kacheln_geaendert(ebene, zellen)
+        return n
 
     def _kacheln_geaendert(self, ebene: int, zellen) -> None:
         for name in ("_wege", "_fahrwege"):
@@ -1737,7 +1758,7 @@ class Welt:
     def kacheln_uebernehmen(self, liste) -> int:
         """Beim Gast: die gemeldeten Aenderungen anwenden (ohne Log-Pruefung
         des Absenders). Gibt die Zahl der angewandten zurueck."""
-        n = 0
+        gut = []
         for eintrag in liste:
             try:
                 ebene, tx, ty, neu = (int(eintrag[0]), int(eintrag[1]), int(eintrag[2]),
@@ -1746,9 +1767,9 @@ class Welt:
                 continue
             if neu not in K.KACHELN or not (0 <= ebene < len(self.ebenen)):
                 continue
-            self.kachel_aendern(ebene, tx, ty, neu)
-            n += 1
-        return n
+            gut.append((ebene, tx, ty, neu))
+        self.kacheln_aendern(gut)
+        return len(gut)
 
     def kacheln_zuruecksetzen(self) -> None:
         """Alles Zerstoerte wieder wie auf der Karte (neue Runde). Die
