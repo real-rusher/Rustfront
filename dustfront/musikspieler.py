@@ -55,8 +55,18 @@ def filter_moeglich() -> bool:
     return _np is not None
 
 
+_ffmpeg_merk = [-1e9, ""]               # (wann gesucht, Pfad)
+
+
 def ffmpeg_pfad() -> str:
-    return shutil.which("ffmpeg") or ""
+    """Wo ffmpeg liegt, oder "". Gemerkt (seit 0.34.243): gefragt wird je Bild
+    im MUSIK-STUDIO und je Datei beim Einlesen, und die Suche durch alle
+    Ordner des PATH kostete auf Windows gemessen 12 ms je Bild. Ab und zu neu
+    gesucht: wer ffmpeg nachtraeglich installiert, braucht keinen Neustart."""
+    jetzt = time.monotonic()
+    if jetzt - _ffmpeg_merk[0] > _E["ffmpeg_suche_alle"]:
+        _ffmpeg_merk[:] = [jetzt, shutil.which("ffmpeg") or ""]
+    return _ffmpeg_merk[1]
 
 
 def endungen() -> tuple:

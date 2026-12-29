@@ -34735,6 +34735,105 @@ pruef("... und `vorher` umfasst den ganzen Schritt (sonst ruckte das Bild)",
 _w242.welt.wesen = _andere242
 _w242.verlassen(); _g242.verlassen()
 
+print("\n-- 0.34.243: Was beim ersten Gebrauch anhielt, entsteht beim Laden")
+from dustfront import kartenbild as _KB243, musikspieler as _MS243, musikstudio as _ST243
+from dustfront import regeln as _R243, testmodus as _TM243, wege as _WE243
+
+# ffmpeg: einmal gesucht, dann gemerkt - und spaeter wieder gesucht.
+_sucht243, _pfad243, _which243 = [0], [""], _MS243.shutil.which
+
+
+def _zaehl243(*a_, **k_):
+    _sucht243[0] += 1
+    return _pfad243[0] or None
+
+
+_MS243.shutil.which = _zaehl243
+_merk243 = list(_MS243._ffmpeg_merk)
+_studio243 = None
+try:
+    _MS243._ffmpeg_merk[:] = [-1e9, ""]
+    _studio243 = _ST243.MusikStudio(app)
+    for _ in range(12):
+        _studio243._links_zeichnen(app.flaeche)
+        _studio243._stuecke_zeichnen(app.flaeche)
+    pruef("MUSIK-STUDIO: 12 Bilder suchen hoechstens einmal nach ffmpeg (vorher dreimal je Bild)",
+          _sucht243[0] == 1, "%d x" % _sucht243[0])
+    _pfad243[0] = "/neu/ffmpeg"
+    pruef("... solange gilt die gemerkte Antwort", _MS243.ffmpeg_pfad() == "" and ".m4a" not in _MS243.endungen())
+    _MS243._ffmpeg_merk[0] -= K.MUSIK_EIGEN["ffmpeg_suche_alle"] + 1.0
+    pruef("... danach wird neu gesucht: ein nachgeruestetes ffmpeg zaehlt ohne Neustart",
+          _MS243.ffmpeg_pfad() == "/neu/ffmpeg" and ".m4a" in _MS243.endungen())
+finally:
+    _MS243.shutil.which = _which243
+    _MS243._ffmpeg_merk[:] = _merk243
+    app.klaenge.lautstaerke_setzen(app.opt["ton_gesamt"] / 100.0, app.opt["ton_effekte"] / 100.0)
+
+
+def _fehlt243(welt_, fahr_=True):
+    """Was in dieser Welt noch nicht gebaut ist."""
+    raus_ = ["Minikarte %d" % i_ for i_, e_ in enumerate(welt_.ebenen) if id(e_) not in _KB243._gross]
+    for name_ in ("_wege", "_fahrwege") if fahr_ else ("_wege",):
+        netz_ = welt_.__dict__.get(name_)
+        if netz_ is None:
+            raus_.append(name_)
+        else:
+            raus_ += ["%s %d" % (name_, i_) for i_ in (range(netz_.ebenen) if name_ == "_wege" else (0,))
+                      if i_ not in netz_._nachbar_listen]
+    return raus_
+
+
+# Der Testmodus mit Fenster: nach dem Laden ist alles da.
+_kopflos243 = app.headless
+app.headless = False
+try:
+    _tm243 = _TM243.Testmodus(app, karte="staubtal")
+finally:
+    app.headless = _kopflos243
+pruef("Testmodus: nach dem Laden stehen beide Wegenetze und die Minikarte jeder Ebene",
+      len(_tm243.welt.ebenen) == 3 and not _fehlt243(_tm243.welt), str(_fehlt243(_tm243.welt)))
+_vor243, _frisch243 = _tm243.welt.fahrwege, _WE243.Fahrwegenetz(_tm243.welt, K.BOTS["fahren"]["weg_rand"])
+pruef("... und die vorgebauten Listen sind dieselben wie beim ersten Gebrauch gerechnet",
+      all(_vor243._nachbar_listen[i_] == _frisch243._nachbarn(i_) for i_ in range(_vor243.ebenen)))
+_tm243.verlassen()
+
+# Eine Runde mit Bots und Fahrzeugen, aus der Lobby und als naechste im Plan.
+wl243, gl243 = lobbypaar(modus="pvp")
+_runde243 = dict(_R243.vorgabe(modus="schlacht"), karte="flusstal", bots=2)
+wl243.plan = [dict(_runde243), dict(_runde243)]
+wl243.plan_starten_bald(0)
+wl243.zeichnen(pygame.Surface((K.GAME_W, K.GAME_H)), 0.0)
+wl243.schritt(K.FIXED_DT)
+pruef("Rundenstart: die Wegenetze samt Nachbarlisten entstehen im Ladebild",
+      wl243.modus == "schlacht" and not _fehlt243(wl243.welt), str(_fehlt243(wl243.welt)))
+for name_ in ("_wege", "_fahrwege"):
+    wl243.welt.__dict__.pop(name_, None)
+_KB243._gross.clear()
+wl243.vorbei = True
+wl243._schluss_haelt = lambda dt_: False
+wl243.plan_weiter = 0.001
+app._rest = 0.5
+wl243._plan_fuehren(K.FIXED_DT)
+pruef("... auch vor der naechsten Runde im Plan, und die Zeit des Aufbaus zaehlt nicht",
+      wl243.plan_pos == 1 and not _fehlt243(wl243.welt) and app._rest == 0.0,
+      "%d %s %.2f" % (wl243.plan_pos, _fehlt243(wl243.welt), app._rest))
+wl243.verlassen(); gl243.verlassen()
+
+# Der Merkzettel der Minikarten: voll geht nur das aelteste Bild.
+class _Ebene243:
+    breite = hoehe = 4
+    satz = ""
+
+    def kachel(self, tx, ty):
+        return K.LEER
+
+
+_eb243 = [_Ebene243() for _ in range(12)]
+for e_ in _eb243:
+    _KB243.bild(e_)
+pruef("Minikarten: ist der Merkzettel voll, bleiben die zuletzt gemalten Ebenen",
+      all(id(e_) in _KB243._gross for e_ in _eb243[-6:]) and len(_KB243._gross) <= 9, str(len(_KB243._gross)))
+
 print()
 print("FEHLER:", fails or "keine")
 pygame.quit()

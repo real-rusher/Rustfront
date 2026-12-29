@@ -9269,6 +9269,7 @@ MUSIK_EIGEN = dict(
     # beim Abspielen in den Speicher dekodiert, die Datei bleibt, wie sie ist).
     direkt=(".mp3", ".ogg", ".oga", ".wav", ".flac", ".opus", ".aif", ".aiff"),
     mit_ffmpeg=(".m4a", ".aac", ".wma", ".webm", ".mka", ".mp4", ".ac3", ".amr", ".3gp"),
+    ffmpeg_suche_alle=30.0,      # so lange gilt, ob ffmpeg da ist (s; gesucht wird im ganzen PATH)
     kanaele=4,                   # so viele Stuecke koennen zugleich klingen (Ueberblenden)
     takt=0.02,                   # so oft regelt der Faden die Lautstaerke (s)
     speicher_mb=700,             # so viel duerfen fertig geladene Stuecke belegen
