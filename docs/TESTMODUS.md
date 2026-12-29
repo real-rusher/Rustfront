@@ -129,6 +129,7 @@ Testmodus). Diese Seite bekommt dazu eine Zeile:
 
 | Seit | Was im Testmodus dazukam |
 | --- | --- |
+| 0.34.247 | Nichts Neues zum Einschalten - fahrende Panzer kosten weniger Bildrate, das Bild ist dasselbe. Ausprobieren: Spawner, ÜBERFALL: KOLONNE mit vollem Umfang, daneben mitlaufen. Pruefungen: Abschnitt 0.34.247 in `tests/test_spiel.py`. |
 | 0.34.243 | Nichts Neues zum Einschalten - Wegenetze und die Minikarte aller Ebenen entstehen beim Laden (`_alles_vorbauen`). Ausprobieren: STAUBTAL laden, einen fahrenden Bot setzen und die Ebene wechseln, das Bild bleibt nicht mehr stehen. Pruefungen: Abschnitt 0.34.243 in `tests/test_spiel.py`. |
 | 0.34.242 | Nichts Neues zum Einschalten - der grobe Takt grosser Schlachten gilt im Testmodus nicht (der Zeitfaktor zaehlt selbst in feinen Schritten). Pruefungen: Abschnitt 0.34.242 in `tests/test_spiel.py`. |
 | 0.34.241 | Nichts Neues zum Einschalten - herausgezoomt laeuft es fluessiger, das Bild ist dasselbe. Ausprobieren: BESTE QUALITAET BEIM ZOOM an, viele Trupps setzen, ganz herauszoomen, die Bildrate faellt kaum noch. Pruefungen: Abschnitt 0.34.241 in `tests/test_spiel.py`. |

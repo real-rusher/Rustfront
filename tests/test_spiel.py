@@ -34834,6 +34834,81 @@ for e_ in _eb243:
 pruef("Minikarten: ist der Merkzettel voll, bleiben die zuletzt gemalten Ebenen",
       all(id(e_) in _KB243._gross for e_ in _eb243[-6:]) and len(_KB243._gross) <= 9, str(len(_KB243._gross)))
 
+# ══════════════════════════════════════════════════════════════════
+print("\n-- 0.34.247: Laufende Ketten - linke und rechte Seite getrennt gemerkt, das Bild bleibt gleich")
+# Bis 0.34.246 wurde jede Verbindung aus linker Phase, rechter Phase und
+# Winkel einzeln gedreht (12 x 12 x 120).
+from dustfront import core as _CO247, art_fahrzeuge as _AFZ247
+from dustfront import art_neue_fahrzeuge as _ANF247, art_flakpanzer as _AFP247
+_b247 = _CO247.Bilder(None)
+
+
+def _pixel247(s_):
+    f_ = pygame.Surface((201, 201), pygame.SRCALPHA)
+    f_.blit(s_, s_.get_rect(center=(100, 100)), special_flags=pygame.BLEND_RGBA_ADD)
+    return pygame.image.tobytes(f_, "RGBA")
+
+
+_wr247, _anders247, _zahl247 = random.Random(247), [], 0
+for _n247, _z247 in (("panzer", _AFZ247.panzer_wanne), ("jagdpanzer", _ANF247.jagdpanzer_wanne),
+                     ("flakpanzer", _AFP247.flakpanzer_wanne)):
+    for _w247 in range(0, 360, 15):
+        _l247, _r247 = _wr247.sample(range(12), 2)
+        _ist247 = _AFZ247.wanne_bild(_b247, _n247, _w247, _l247 / 12.0, _r247 / 12.0)
+        _soll247 = _CO247.drehen_mittig(_z247(_l247 / 12.0, _r247 / 12.0), -_w247)
+        _zahl247 += 1
+        if (_pixel247(_ist247) != _pixel247(_soll247)
+                or _ist247.get_width() % 2 == 0 or _ist247.get_height() % 2 == 0):
+            _anders247.append((_n247, _w247, _l247, _r247))
+pruef("Zusammengesetzt ist die Wanne Pixel fuer Pixel wie im Ganzen gedreht (ungerade Masse)",
+      not _anders247, "%d verglichen, anders: %s" % (_zahl247, _anders247[:3]))
+
+_rufe247, _dm247 = [], _AFZ247.drehen_mittig
+_AFZ247._PHASEN.clear()
+_AFZ247._GEDREHT.clear()
+_AFZ247._HAELFTEN.clear()
+_AFZ247.drehen_mittig = lambda b_, g_: (_rufe247.append(1), _dm247(b_, g_))[1]
+try:
+    for _l247 in range(12):
+        for _r247 in range(12):
+            _AFZ247.wanne_bild(_b247, "panzer", 45.0, _l247 / 12.0, _r247 / 12.0)
+    _je247 = len(_rufe247)
+    # Ist die Grenze je Bild erreicht, steht die Kette - auch wenn nur eine Seite fehlt.
+    _rufe247.clear()
+    _CO247.SPARSAM.update(an=True, neu=K.FAHRZEUG_BILD["neu_je_bild"] - 1, neu_bilder=0)
+    _AFZ247.wanne_bild(_b247, "panzer", 48.0, 0.25, 0.5)
+    _CO247.SPARSAM["an"] = False
+    _halb247 = len(_rufe247)
+finally:
+    _CO247.SPARSAM["an"] = False
+    _AFZ247.drehen_mittig = _dm247
+pruef("Alle 144 Kettenstellungen eines Winkels brauchen 12 Drehungen und eine Maske, nicht 143",
+      _je247 == 13, "%d" % _je247)
+pruef("Mehr als neu_je_bild wird auch fuer zwei Seiten nicht gedreht", _halb247 == 1, "%d" % _halb247)
+
+# Leerer Rand wird nicht mitgedreht. Geprueft gegen das Drehen im Ganzen:
+# hoechstens Pixel genau auf der Kante zwischen zwei Quellpixeln duerfen
+# anders fallen (Festkomma in transform.rotate).
+_zu247, _kleiner247 = _CO247._dreh_zuschnitt, 0
+_falsch247 = []
+for _n247 in ("panzer", "panzer_turm", "schreiter", "panzerwagen_schatten", "wand"):
+    _q247 = _b247.bild(_n247)
+    for _w247 in range(0, 360, 15):
+        _kurz247 = _CO247.drehen_mittig(_q247, -_w247)
+        _kleiner247 += _zu247(_q247.get_width(), _q247.get_height(), _q247.get_bounding_rect(), -_w247 % 360, 4) is not None
+        _CO247._dreh_zuschnitt = lambda *a_: None
+        try:
+            _lang247 = _CO247.drehen_mittig(_q247, -_w247)
+        finally:
+            _CO247._dreh_zuschnitt = _zu247
+        _x247, _y247 = _pixel247(_kurz247), _pixel247(_lang247)
+        _d247 = 0 if _x247 == _y247 else sum(_x247[i_:i_ + 4] != _y247[i_:i_ + 4] for i_ in range(0, len(_x247), 4))
+        _deckt247 = pygame.mask.from_surface(_lang247, 0).count()
+        if _d247 > max(2, _deckt247 // 500):
+            _falsch247.append((_n247, _w247, _d247, _deckt247))
+pruef("Ohne den leeren Rand gedreht ist ein Bild dasselbe (hoechstens 0,2 % Grenzpixel)",
+      not _falsch247 and _kleiner247 > 60, "%d zugeschnitten, anders: %s" % (_kleiner247, _falsch247[:3]))
+
 print()
 print("FEHLER:", fails or "keine")
 pygame.quit()
