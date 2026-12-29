@@ -228,11 +228,6 @@ DREHEN = dict(
     neu_je_bild=4, naechster=12,
 )
 
-# BESTE QUALITAET (core._welt_hoch_auflegen): die Anzeige wird in so vielen
-# Stuecken hochgezogen, wie sie zusammenhaengende Flecken hat; sind es mehr,
-# auf einmal das ganze Bild (seit 0.34.141).
-ANZEIGE_STUECKE = 400
-
 FIGUR_DREH_RUHE = 2.6
 
 # Was hoch ueber allem fliegt (seit 0.34.96, die Spaehdrohne): so viele

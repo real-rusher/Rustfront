@@ -341,23 +341,78 @@ def drehen_mittig(bild: pygame.Surface, grad: float) -> pygame.Surface:
     return klein
 
 
-def _zusammenfassen(stuecke: list, abstand: int = 6) -> list:
-    """Nahe beieinander liegende Rechtecke zu einem (Buchstaben eines Worts,
-    Felder einer Leiste): weniger, groessere Stuecke sind schneller
-    hochzuziehen als viele kleine."""
-    rest = sorted(stuecke, key=lambda r: (r.y, r.x))
-    fertig = []
-    while rest:
-        r = rest.pop(0)
-        wachsen = True
-        while wachsen:
-            wachsen = False
-            gross = r.inflate(abstand * 2, abstand * 2)
-            for i in range(len(rest) - 1, -1, -1):
-                if gross.colliderect(rest[i]):
-                    r = r.union(rest.pop(i))
-                    wachsen = True
-        fertig.append(r)
+def _geaenderte_stuecke(jetzt, vorher):
+    """Rechtecke, ausserhalb derer beide Flaechen Byte fuer Byte gleich sind,
+    oder None, wenn sich das nicht sagen laesst (seit 0.34.241).
+
+    So muss der Vergleich Pixel fuer Pixel (Farbe, mit Spielraum) nur dort
+    laufen, wo die Anzeige liegt. Erst je Streifen von acht Zeilen, dann je
+    Zeile, dann je Feld von 32 Pixeln - gleiche Bytes vergleicht der Rechner
+    fast umsonst."""
+    b, h = jetzt.get_size()
+    zeile = jetzt.get_pitch()
+    if (jetzt.get_bytesize() != 4 or vorher.get_bytesize() != 4 or vorher.get_size() != (b, h)
+            or vorher.get_pitch() != zeile or jetzt.get_parent() or vorher.get_parent()):
+        return None
+    neu, alt = jetzt.get_buffer().raw, vorher.get_buffer().raw
+    felder = [(x, x * 4, min(x + 32, b) * 4) for x in range(0, b, 32)]
+    stuecke = []
+    for y in range(0, h, _RASTER):
+        unten = min(y + _RASTER, h)
+        if neu[y * zeile:unten * zeile] == alt[y * zeile:unten * zeile]:
+            continue
+        offen, da = felder, []
+        for y_ in range(y, unten):
+            o = y_ * zeile
+            if neu[o:o + zeile] == alt[o:o + zeile]:
+                continue
+            rest = []
+            for feld in offen:
+                if neu[o + feld[1]:o + feld[2]] == alt[o + feld[1]:o + feld[2]]:
+                    rest.append(feld)
+                else:
+                    da.append(feld)
+            offen = rest
+            if not offen:
+                break
+        stuecke.extend((x, y, min(32, b - x), unten - y) for x, _a, _e in da)
+    return [pygame.Rect(s) for s in stuecke]
+
+
+# Rastergroesse in Spielpixeln, siehe _zusammenfassen (teilt 640 und 360).
+_RASTER = 8
+
+
+def _zusammenfassen(stuecke: list) -> list:
+    """Viele kleine Rechtecke (Buchstaben, Felder einer Leiste) zu wenigen
+    groesseren, die sie ganz decken: wenige sind schneller hochzuziehen.
+
+    Seit 0.34.241 auf einem festen Raster, je Zeile eine Zahl als Bitmaske.
+    Vorher wurde jedes Rechteck mit jedem verglichen - mit vielen Namen und
+    Balken im Bild, also gerade herausgezoomt, gemessen ueber 2 ms je Bild."""
+    zeilen: dict = {}
+    for r in stuecke:
+        x0 = r.left // _RASTER
+        maske = ((1 << ((r.right - 1) // _RASTER - x0 + 1)) - 1) << x0
+        for y in range(r.top // _RASTER, (r.bottom - 1) // _RASTER + 1):
+            zeilen[y] = zeilen.get(y, 0) | maske
+    fertig, offen, vorige = [], {}, None
+    for y in sorted(zeilen):
+        maske, laeufe = zeilen[y], {}
+        while maske:
+            x0 = (maske & -maske).bit_length() - 1
+            rest = maske >> x0
+            breit = (~rest & (rest + 1)).bit_length() - 1
+            maske &= ~(((1 << breit) - 1) << x0)
+            # Derselbe Lauf wie in der Zeile darueber: das Stueck waechst.
+            r = offen.get((x0, breit)) if vorige == y - 1 else None
+            if r is None:
+                r = pygame.Rect(x0 * _RASTER, y * _RASTER, breit * _RASTER, _RASTER)
+                fertig.append(r)
+            else:
+                r.height += _RASTER
+            laeufe[(x0, breit)] = r
+        offen, vorige = laeufe, y
     return fertig
 
 
@@ -1400,14 +1455,36 @@ class App:
         """Was die Anzeige ueber das Weltbild gemalt hat - jedes Pixel der
         Spielflaeche, das sich vom reinen Weltbild unterscheidet; der Rest
         durchsichtig (Farbschluessel). None, wenn nichts darueber liegt."""
-        jetzt = self.flaeche
-        gleich = pygame.mask.from_threshold(jetzt, (0, 0, 0, 0), (3, 3, 3, 255), flach)
-        if gleich.count() == gleich.get_size()[0] * gleich.get_size()[1]:
+        stuecke = self._anzeige_stuecke(flach)
+        if not stuecke:
             return None
-        schicht = jetzt.copy()
-        gleich.to_surface(schicht, setcolor=self._LEER, unsetcolor=None)
+        schicht = pygame.Surface(self.flaeche.get_size(), 0, self.flaeche)
+        schicht.fill(self._LEER)
+        for r, teil in stuecke:
+            schicht.blit(teil, r.topleft)
         schicht.set_colorkey(self._LEER)
         return schicht
+
+    def _anzeige_stuecke(self, flach) -> list:
+        """[(Rechteck, Flaeche)]: was sich auf der Spielflaeche vom reinen
+        Weltbild unterscheidet, in Stuecken; gleiche Pixel haben die Farbe
+        _LEER. Pixel fuer Pixel verglichen wird nur, wo sich ueberhaupt etwas
+        geaendert hat (seit 0.34.241, vorher das ganze Bild)."""
+        jetzt = self.flaeche
+        rand = jetzt.get_rect()
+        geaendert = _geaenderte_stuecke(jetzt, flach)
+        raus = []
+        for r in [rand] if geaendert is None else _zusammenfassen(geaendert):
+            r = r.clip(rand)
+            teil = jetzt.subsurface(r)
+            gleich = pygame.mask.from_threshold(teil, (0, 0, 0, 0), (3, 3, 3, 255),
+                                                flach.subsurface(r))
+            if gleich.count() == r.width * r.height:
+                continue
+            schicht = teil.copy()
+            gleich.to_surface(schicht, setcolor=self._LEER, unsetcolor=None)
+            raus.append((r, schicht))
+        return raus
 
     @staticmethod
     def _rand_fuellen(f, vp, fb, fh) -> None:
@@ -1419,6 +1496,80 @@ class App:
 
     # Die Farbe, die in der Anzeige-Schicht "hier nichts" heisst.
     _LEER = (255, 0, 254)
+
+    # ---- Die Leinwand nebenher vergroessern (seit 0.34.241) ------------------
+    def hoch_abwarten(self) -> None:
+        """Wartet, bis niemand mehr aus der Leinwand liest. Vor jedem neuen
+        Bild der Welt aufgerufen, sonst mischten sich zwei Bilder."""
+        lauf = self.__dict__.get("_hoch_lauf")
+        if lauf is not None:
+            self._hoch_lauf = None
+            try:
+                lauf.result()
+            except (pygame.error, ValueError):
+                pass                      # dann zieht _hoch_gross sie selbst hoch
+
+    @staticmethod
+    def _hoch_masse(hoch, vp) -> tuple:
+        lw, sk, z = hoch["leinwand"], vp.width / float(K.GAME_W), hoch["zoom"]
+        return (max(1, int(round(lw.get_width() * sk / z))),
+                max(1, int(round(lw.get_height() * sk / z))))
+
+    def hoch_vorziehen(self, hoch) -> None:
+        """Die fertige Leinwand schon auf Fenstergroesse bringen, waehrend der
+        Hauptfaden die Anzeige malt. GRUND: das ist der groesste Posten beim
+        Zeichnen mit BESTE QUALITAET, und pygame gibt dabei Pythons Sperre
+        frei - auf einem zweiten Kern kostet es fast nichts. Das Bild ist
+        Pixel fuer Pixel dasselbe."""
+        vp = getattr(self, "viewport", None)
+        if getattr(self, "gpu", False) or vp is None or vp.width <= 0 or vp.height <= 0:
+            return
+        self.hoch_abwarten()
+        faden = self.__dict__.get("_hoch_faden")
+        if faden is None:
+            from concurrent.futures import ThreadPoolExecutor
+            faden = self._hoch_faden = ThreadPoolExecutor(1, "hochziehen")
+        import threading
+        los = threading.Event()
+
+        def ziehen():
+            los.set()
+            return self._hochziehen(hoch["leinwand"], masse)
+
+        masse = self._hoch_masse(hoch, vp)
+        self._hoch_lauf = hoch["lauf"] = faden.submit(ziehen)
+        # Kurz abgeben, damit der Faden wirklich anfaengt: sonst bekommt er
+        # Pythons Sperre erst nach bis zu 5 ms (sys.getswitchinterval).
+        los.wait(0.05)
+
+    def _hochziehen(self, lw, masse):
+        # In eine gemerkte Flaeche: jedes Bild eine neue mit 8 MB kostete
+        # gemessen noch einmal ein Drittel der Zeit. Etwas groesser angelegt,
+        # weil die Masse beim Zoomen jedes Bild um ein paar Pixel wechseln.
+        puffer = self.__dict__.get("_hoch_puffer")
+        if (puffer is None or puffer.get_width() < masse[0] or puffer.get_height() < masse[1]
+                or puffer.get_masks() != lw.get_masks() or puffer.get_bitsize() != lw.get_bitsize()
+                or puffer.get_width() > masse[0] + 256 or puffer.get_height() > masse[1] + 256):
+            puffer = self._hoch_puffer = pygame.Surface((masse[0] + 32, masse[1] + 32), 0, lw)
+        gross = puffer.subsurface((0, 0) + tuple(masse))
+        # Groesser: hart, solange es mindestens doppelt ist (scharfe
+        # Pixel); sonst weich (kein Flimmern bei krummen Faktoren).
+        if masse[0] >= 2 * lw.get_width():
+            pygame.transform.scale(lw, masse, gross)
+        else:
+            pygame.transform.smoothscale(lw, masse, gross)
+        return gross
+
+    def _hoch_gross(self, hoch, vp):
+        masse = self._hoch_masse(hoch, vp)
+        lauf = hoch.get("lauf")
+        if lauf is not None and lauf is self.__dict__.get("_hoch_lauf"):
+            self._hoch_lauf = None
+            gross = lauf.result()
+            if gross.get_size() == masse:
+                return gross
+        self.hoch_abwarten()
+        return self._hochziehen(hoch["leinwand"], masse)
 
     def _welt_hoch_auflegen(self, f, vp) -> bool:
         """BESTE QUALITAET BEIM ZOOM (seit 0.34.138, gewuenscht: "dass das
@@ -1433,40 +1584,23 @@ class App:
         if not hoch or vp.width <= 0 or vp.height <= 0:
             return False
         try:
-            lw, z = hoch["leinwand"], hoch["zoom"]
             sk = vp.width / float(K.GAME_W)
             ox, oy = hoch["ecke"]
-            b = max(1, int(round(lw.get_width() * sk / z)))
-            h = max(1, int(round(lw.get_height() * sk / z)))
-            # Groesser: hart, solange es mindestens doppelt ist (scharfe
-            # Pixel); sonst weich (kein Flimmern bei krummen Faktoren).
-            if b >= 2 * lw.get_width():
-                gross = pygame.transform.scale(lw, (b, h))
-            else:
-                gross = pygame.transform.smoothscale(lw, (b, h))
+            # Erst die Anzeige vergleichen, dann auf die Leinwand warten: die
+            # wird nebenher noch gross gezogen (hoch_vorziehen).
+            anzeige = self._anzeige_stuecke(hoch["flach"])
+            gross = self._hoch_gross(hoch, vp)
             alt = f.get_clip()
             f.set_clip(vp)
             f.blit(gross, (vp.x + int(round(ox * sk)), vp.y + int(round(oy * sk))))
             # Die Anzeige: was sich vom reinen Weltbild unterscheidet.
-            flach, jetzt = hoch["flach"], self.flaeche
-            # Pixel fuer Pixel gegen das Weltbild (seit 0.34.141 in einem Schritt).
-            gleich = pygame.mask.from_threshold(jetzt, (0, 0, 0, 0), (3, 3, 3, 255), flach)
-            schicht = jetzt.copy()
-            gleich.to_surface(schicht, setcolor=self._LEER, unsetcolor=None)
-            schicht.set_colorkey(self._LEER)
-            # Nur wo Anzeige liegt (seit 0.34.141): je Stueck vergroessern statt
-            # das ganze Bild - die Anzeige deckt meist wenig.
-            gleich.invert()
-            stuecke = _zusammenfassen(gleich.get_bounding_rects() if gleich.count() else [])
-            if len(stuecke) > K.ANZEIGE_STUECKE:
-                stuecke = [schicht.get_rect()]
             sy = vp.height / float(K.GAME_H)
-            for r in stuecke:
+            for r, schicht in anzeige:
                 x0, x1 = int(round(r.left * sk)), int(round(r.right * sk))
                 y0, y1 = int(round(r.top * sy)), int(round(r.bottom * sy))
                 if x1 <= x0 or y1 <= y0:
                     continue
-                teil = pygame.transform.scale(schicht.subsurface(r), (x1 - x0, y1 - y0))
+                teil = pygame.transform.scale(schicht, (x1 - x0, y1 - y0))
                 teil.set_colorkey(self._LEER)
                 f.blit(teil, (vp.x + x0, vp.y + y0))
             f.set_clip(alt)

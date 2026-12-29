@@ -129,6 +129,7 @@ Testmodus). Diese Seite bekommt dazu eine Zeile:
 
 | Seit | Was im Testmodus dazukam |
 | --- | --- |
+| 0.34.241 | Nichts Neues zum Einschalten - herausgezoomt laeuft es fluessiger, das Bild ist dasselbe. Ausprobieren: BESTE QUALITAET BEIM ZOOM an, viele Trupps setzen, ganz herauszoomen, die Bildrate faellt kaum noch. Pruefungen: Abschnitt 0.34.241 in `tests/test_spiel.py`. |
 | 0.34.240 | Testmenue (ZEIT / ANSICHT): **FREUNDE UND EINLADUNGEN** - ENTER oeffnet die Seite FREUNDE mit den Beispielfreunden (TEST). Pruefungen: Abschnitt 0.34.240 in `tests/test_spiel.py`. |
 | 0.34.236 | Testmenue (ZEIT / ANSICHT): **COINS DER RUNDE (NUR ANZEIGE)** - ENTER meldet, was die Runde bis hierher an Coins braechte und wofuer (mit Figur). Gutgeschrieben wird im Testmodus nichts. Pruefungen: Abschnitt 0.34.236 in `tests/test_spiel.py`. |
 | 0.34.234 | Keine neuen Eintraege. Spawner NACHSCHUB > **ATOMSCHLAG** zeigt den neuen Ablauf: das Flugzeug hoert man nur, die Bombe faellt in den letzten 1,6 s; danach der Staub mit Hoehe und Schatten (Fahrzeuge hindurchfahren lassen) und der Boden von 0.34.230. Mit ZEIT- laesst sich der Fall langsam ansehen. Pruefungen: Abschnitt 0.34.234 in `tests/test_spiel.py`. |

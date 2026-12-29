@@ -34534,6 +34534,136 @@ _FS240.time = time
 for _n240, _v240 in _sich240.items():
     app.opt[_n240] = _v240
 
+# ══════════════════════════════════════════════════════════════════
+# Gemeldet: "Wenn man gerade rauszoomt, fallen die FPS bei mir in einer
+# Schlacht von 80 auf unter 30." Geprueft wird, was dafuer gebaut wurde -
+# keine Zeiten: die haengen am Rechner.
+print("\n-- 0.34.241: Herausgezoomt zeichnet das Gelaende einmal, das Bild bleibt gleich")
+from dustfront import core as _CO241, render as _RE241, testmodus as _TM241
+from dustfront.entities import Partikel as _PA241
+_hoch241 = app.opt["zoom_hochaufloesend"]
+_tm241 = _TM241.Testmodus(app, karte="staubtal")
+_welt241 = _tm241.welt
+_tm241.sicht_welt = lambda: _sicht241[0]
+_zahl241 = {"ebene": 0}
+_ez241 = _RE241.Renderer.ebene_zeichnen
+
+
+def _zaehl241(self, *a_, **k_):
+    _zahl241["ebene"] += 1
+    return _ez241(self, *a_, **k_)
+
+
+def _bild241(zoom_, sicht_):
+    """Ein Bild der Welt bei diesem Zoom; `sicht_`: der klare Bereich."""
+    _sicht241[0] = sicht_
+    _tm241.zoom_ziel = _tm241._zoom_weich = _tm241.kamera.zoom = zoom_
+    _zahl241["ebene"] = 0
+    app.flaeche.fill(K.C_VOID)
+    _tm241._zoom_zeichnen(app.flaeche, 0.0)
+    app.hoch_abwarten()
+    return _tm241._leinwand.copy(), _zahl241["ebene"]
+
+
+_sicht241 = [None]
+for _ in range(30):
+    _tm241.schritt(K.FIXED_DT)
+app.opt["zoom_hochaufloesend"] = True
+_RE241.Renderer.ebene_zeichnen = _zaehl241
+try:
+    _m241 = _tm241.kamera.mitte
+    _r241 = pygame.Rect(0, 0, 400, 240)
+    _r241.center = (round(_m241.x), round(_m241.y))
+    # Zwei Leuchtpunkte: einer im klaren Bereich, einer im Nebel.
+    _eb241 = _tm241.blick
+    _da241, _weg241 = pygame.Vector2(_r241.center) + (60, 40), pygame.Vector2(_r241.center) + (320, 40)
+    _verd241 = _RE241.Renderer.verdeckt
+    _RE241.Renderer.verdeckt = lambda *a_: False
+    for _p241 in (_da241, _weg241):
+        _welt241.partikel.append(_PA241(_p241, (0, 0), 9.0, (255, 0, 255), 6, "staub", 0.0, _eb241))
+    _klar241, _n_klar241 = _bild241(2.0, None)
+    _nebel241, _n_nebel241 = _bild241(2.0, _r241)
+    _RE241.Renderer.verdeckt = _verd241
+finally:
+    _RE241.Renderer.ebene_zeichnen = _ez241
+_ecke241 = _tm241.kamera.ecke - pygame.Vector2(K.TIEFENRASTER["hoch_rand"], K.TIEFENRASTER["hoch_rand"])
+
+
+def _rosa241(bild_, ort_):
+    q_ = ort_ - _ecke241
+    return any(tuple(bild_.get_at((int(q_.x) + i_, int(q_.y) + j_)))[:3] == (255, 0, 255)
+               for i_ in range(-2, 6) for j_ in range(-2, 6))
+
+
+pruef("Mit Nebel wird jede Ebene genau so oft gezeichnet wie ohne (vorher doppelt)",
+      _n_klar241 == _n_nebel241 >= 1, "%d ohne, %d mit" % (_n_klar241, _n_nebel241))
+pruef("Ohne Nebel sind beide Punkte zu sehen", _rosa241(_klar241, _da241) and _rosa241(_klar241, _weg241))
+pruef("... im Nebel nur der im klaren Bereich: der Nebel verraet nichts",
+      _rosa241(_nebel241, _da241) and not _rosa241(_nebel241, _weg241))
+_im241 = _r241.move(-int(_ecke241.x), -int(_ecke241.y)).inflate(-4, -4)
+pruef("... und im klaren Bereich steht Pixel fuer Pixel dasselbe wie ohne Nebel",
+      pygame.image.tobytes(_nebel241.subsurface(_im241), "RGB")
+      == pygame.image.tobytes(_klar241.subsurface(_im241), "RGB"))
+
+# Die Leinwand nebenher hochgezogen: dasselbe Bild wie im Hauptfaden.
+_bild241(1.75, None)
+_h241 = app.welt_hoch
+_masse241 = app._hoch_masse(_h241, app.viewport)
+app.hoch_vorziehen(_h241)
+_neben241 = _h241["lauf"].result().copy()
+_soll241 = (pygame.transform.scale if _masse241[0] >= 2 * _h241["leinwand"].get_width()
+            else pygame.transform.smoothscale)(_h241["leinwand"], _masse241)
+pruef("Nebenher hochgezogen ist die Welt Pixel fuer Pixel dieselbe",
+      pygame.image.tobytes(_neben241, "RGB") == pygame.image.tobytes(_soll241, "RGB"), str(_masse241))
+app.hoch_abwarten()
+app.__dict__.pop("welt_hoch", None)
+
+# Die Anzeige: nur dort verglichen, wo sie liegt - und nichts geht verloren.
+_wr241 = random.Random(241)
+_alt241 = pygame.Surface((K.GAME_W, K.GAME_H), 0, app.flaeche)
+_alt241.fill((90, 70, 50))
+_neu241, _soll_rects241 = _alt241.copy(), []
+for _ in range(60):
+    _q241 = pygame.Rect(_wr241.randrange(K.GAME_W), _wr241.randrange(K.GAME_H), _wr241.randrange(1, 40),
+                        _wr241.randrange(1, 9)).clip(_alt241.get_rect())
+    _neu241.fill((_wr241.randrange(120, 256), 200, 30), _q241)
+    _soll_rects241.append(_q241)
+_st241 = _CO241._geaenderte_stuecke(_neu241, _alt241)
+_zu241 = _CO241._zusammenfassen(_st241)
+_probe241 = _neu241.copy()
+for _q241 in _zu241:
+    _probe241.blit(_alt241, _q241, _q241)
+pruef("Die geaenderten Stuecke decken jede Aenderung, zusammengefasst ueberschneiden sie sich nicht",
+      pygame.image.tobytes(_probe241, "RGB") == pygame.image.tobytes(_alt241, "RGB")
+      and all(q_.collidelist(_zu241[:i_]) < 0 for i_, q_ in enumerate(_zu241)), "%d Stuecke" % len(_zu241))
+pruef("... ohne Aenderung gibt es keine", _CO241._geaenderte_stuecke(_alt241, _alt241.copy()) == [])
+
+# Mauern: mitten im Block faellt der Schatten weg - das Bild muss gleich bleiben.
+_mitte241 = sum(1 for _s in _tm241.renderer._boden_stuecke.values() for f_ in _s[2]
+                 if f_[3][0] is not None and f_[3][14])
+_mit241, _ = _bild241(2.0, _r241)
+_sf241 = _RE241.Renderer._stehend_fest
+_RE241.Renderer._stehend_fest = lambda *a_: (lambda i_: i_ if i_[0] is None else i_[:14] + (False,))(_sf241(*a_))
+_tm241.renderer._boden_stuecke.clear()
+try:
+    _alle241, _ = _bild241(2.0, _r241)
+finally:
+    _RE241.Renderer._stehend_fest = _sf241
+    _tm241.renderer._boden_stuecke.clear()
+pruef("Mitten in einer Mauer fehlt der Schatten, und kein Pixel wird anders", _mitte241 > 0
+      and pygame.image.tobytes(_mit241, "RGB") == pygame.image.tobytes(_alle241, "RGB"),
+      "%d Kacheln" % _mitte241)
+
+# Flecken: der gemerkte Rahmen deckt alles, was auf der Flaeche liegt.
+_e241 = _welt241.ebene(0)
+for _ in range(25):
+    _e241.dekal(_tm241.renderer.blutfleck(9), _wr241.uniform(300, 1400), _wr241.uniform(300, 1400))
+pruef("Der Rahmen der Flecken deckt jeden Fleck",
+      bool(_e241.dekale) and all(_e241.dekal_rahmen[k_].contains(f_.get_bounding_rect())
+                                 for k_, f_ in _e241.dekale.items()), "%d Flaechen" % len(_e241.dekale))
+_tm241.verlassen()
+app.opt["zoom_hochaufloesend"] = _hoch241
+
 print()
 print("FEHLER:", fails or "keine")
 pygame.quit()
