@@ -517,15 +517,19 @@ def zeichnen(g, ziel) -> None:
         pygame.draw.rect(ziel, (30, 40, 30), (m[0] - 6, m[1] - 6, 12, 12))
         pygame.draw.rect(ziel, (120, 240, 140), (m[0] - 1, m[1] - 4, 3, 9))
         pygame.draw.rect(ziel, (120, 240, 140), (m[0] - 4, m[1] - 1, 9, 3))
+    # Vorgebaut wird nur fuer den, der als erster zuendet: laufen zwei zugleich
+    # (je Mannschaft einer), verwuerfen sie sonst jedes Bild den Pilz des anderen.
+    naechster = max((a for a in schlaege if not a.gezuendet), key=lambda a: a.alter, default=None)
     for a in schlaege:
         if a.gezuendet:
             continue
+        alter = _alter(g, a)
         # Die Bilder des Pilzes schon jetzt malen, je Bild ein wenig: sonst
         # stockte das Spiel genau im Augenblick der Explosion.
-        # Der Pilz zuerst, er ist schnell fertig; danach die Bombe.
-        if atompilz.vorbauen():
-            atombombe.vorbauen()
-        alter = _alter(g, a)
+        # Der Pilz zuerst, er ist schnell fertig; danach die Bombe, zuletzt die
+        # selteneren Ballen des Pilzes genau an diesem Ort (seit 0.34.248).
+        if a is naechster and atompilz.vorbauen() and atombombe.vorbauen():
+            atompilz.vorausbauen(a.pos, K.ATOMSCHLAG["radius"], rest=K.ATOMSCHLAG["vorlauf"] - alter)
         m = (int(a.pos.x - ecke.x), int(a.pos.y - ecke.y))
         _warnung_zeichnen(ziel, a, m, alter)
     for a in schlaege:
@@ -588,10 +592,15 @@ def blitz_zeichnen(g, ziel) -> None:
     if alter > dauer or alter < 0.0:
         return
     hell = 1.0 - alter / dauer
-    schleier = pygame.Surface(ziel.get_size())
+    # Ein schmales Band, Streifen fuer Streifen aufgelegt (seit 0.34.248): es ist
+    # ueberall dieselbe Farbe. Eine Flaeche in Bildgroesse musste jedes Bild neu
+    # angelegt, gefuellt und ganz aus dem Speicher geholt werden.
+    breite, hoehe = ziel.get_size()
+    band = 16
+    schleier = pygame.Surface((breite, band))
     # Wer in den Optionen BLENDUNG auf SCHWARZ hat, vertraegt kein grelles Bild.
     opt = getattr(getattr(g, "app", None), "opt", None)
     schwarz = opt is not None and opt["blendung"] == "schwarz"
     schleier.fill((0, 0, 0) if schwarz else (255, 250, 235))
     schleier.set_alpha(int(255 * hell * hell))
-    ziel.blit(schleier, (0, 0))
+    ziel.blits([(schleier, (0, y)) for y in range(0, hoehe, band)], False)

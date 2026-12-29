@@ -654,7 +654,7 @@ def _beutezug(r):
        karte="", dauer=12, fuer="sturmlandung", wege=True)
 def _sturmlandung(r):
     from . import sequenz_ende
-    # Das Feld vor dem Blick ins Innere (seit 0.34.245): danach gesucht und
+    # Das Feld vor dem Blick ins Innere (seit 0.34.250): danach gesucht und
     # gebaut, stand das Bild beim Schnitt nach draussen.
     f = r.feld(24, 13).kulisse()
     yield from sequenz_ende.kapsel_innen(r, 4.2)

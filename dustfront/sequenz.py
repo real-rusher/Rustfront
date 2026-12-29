@@ -98,7 +98,7 @@ def szene(kennung: str, gruppe: str, name: str, text: str = "", karte: str = "st
     """Traegt eine Szene ein. `karte` leer: die Karte der Runde (oder eine
     Vorgabe). `dauer` ist die gewollte Laenge in Sekunden - sie steht im KINO,
     und ein Test vergleicht sie mit der gespielten. `fuer`: Spielart oder Karte,
-    zu der die Szene gehoert. `wege` (seit 0.34.245): in ihr sucht jemand einen
+    zu der die Szene gehoert. `wege` (seit 0.34.250): in ihr sucht jemand einen
     Weg - Zombies, Bots, eine Kapsel ihren Platz. Das Netz entsteht dann hinter
     dem schwarzen Bild am Anfang statt mitten in der Szene."""
     def merken(tun):
@@ -195,7 +195,7 @@ class Buehne(Testmodus):
     """Die Welt einer Szene. Kein Port, keine Anzeige, keine Eingabe."""
 
     funkbild_moeglich = False
-    # Kein Wegenetz auf Vorrat (seit 0.34.245): Feld.bauen und Feld.kulisse
+    # Kein Wegenetz auf Vorrat (seit 0.34.250): Feld.bauen und Feld.kulisse
     # werfen es gleich wieder weg, und kaum eine Szene fragt danach - es war
     # der groesste Teil des Aufbaus, jedes Mal, wenn eine Szene beginnt.
     wege_beim_laden = False

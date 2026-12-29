@@ -2552,8 +2552,12 @@ FAHRZEUG_BILD = dict(
     # je Sekunde - bei 96 flog jedes heraus, bevor es wieder dran war, und
     # wurde je Bild neu gedreht.
     gedreht_speicher=768,
+    # Und so viele gedrehte Wannen mit beiden Ketten in derselben Phase (je
+    # etwa 40 KB, seit 0.34.247): 12 je Winkel und Art, daraus wird jede
+    # Verbindung von links und rechts ohne neues Drehen zusammengesetzt.
+    phasen_speicher=1536,
     # Hoechstens so viele laufende Wannen und Beine werden je Bild der Welt
-    # neu gedreht (je etwa 1 ms); die uebrigen zeigen fuer ein Bild die
+    # neu gedreht (je etwa 0,4 ms); die uebrigen zeigen fuer ein Bild die
     # letzte Fassung im selben Winkel (seit 0.34.207, core.SPARSAM).
     neu_je_bild=2,
 )
@@ -8105,6 +8109,9 @@ ATOMPILZ = dict(je_radius=700.0, hoehe=318.0, ring=122.0, dick=92.0, stiel=56.0,
                 fuss_steht=4.0, fuss_legt=5.5, fuss_hoehe=62.0, fuss_walze=27.0, fuss_dreht=1.5, fuss_dunkel=150,
                 wind=(1.2, 2.6),
                 ballen=dict(kappe=520, kuppel=250, stiel=360, fuss=580), koerner=900, asche=420, nester=170,
+                film=8.0,                # so viele s stehen schon vor der Explosion fest (seit 0.34.249): solange
+                # das Bild weit draussen ist; danach kostet der Pilz wenig
+                film_reserve=0.8,        # so viele s vor der Explosion soll das fertig sein
                 grollt=4.5, schauen=8.0, zoom=2.0, zoom_weite=1500.0,
                 # So weit (px) rueckt das Bild dabei zum Pilz hin, in der Hoehe zu seiner Kappe:
                 # genau so viel, dass man noch alles sieht, was man ohne Zoom auch saehe.

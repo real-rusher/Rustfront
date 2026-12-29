@@ -34834,50 +34834,277 @@ for e_ in _eb243:
 pruef("Minikarten: ist der Merkzettel voll, bleiben die zuletzt gemalten Ebenen",
       all(id(e_) in _KB243._gross for e_ in _eb243[-6:]) and len(_KB243._gross) <= 9, str(len(_KB243._gross)))
 
-print("\n-- 0.34.245: Eine Szene baut kein Wegenetz auf Vorrat")
-from dustfront import sequenz as _SQ245, testmodus as _TM245
-_bu245 = _SQ245.Buehne(app, "staubtal_offen")
-pruef("Szene: nach dem Aufbau steht noch kein Wegenetz (vorher der groesste Teil der Wartezeit)",
-      _bu245.welt.__dict__.get("_wege") is None)
-pruef("... wer danach fragt, bekommt es trotzdem", bool(_bu245.welt.wege.begehbar)
-      and _bu245.welt.__dict__.get("_wege") is not None)
-_bu245.abbauen()
-_tm245 = _TM245.Testmodus(app, karte="staubtal_offen")
-pruef("... der Testmodus selbst baut es weiter beim Laden (dort kommen Wellen)",
-      _tm245.welt.__dict__.get("_wege") is not None)
-_tm245.verlassen()
-# In Szenen, in denen jemand einen Weg sucht, entsteht es ganz am Anfang.
-from dustfront import wege as _WE245
-_bau245, _jetzt245 = [], [0]
-_init245, _nachb245 = _WE245.Wegenetz.__init__, _WE245.Wegenetz._nachbarn
+# ══════════════════════════════════════════════════════════════════
+print("\n-- 0.34.247: Laufende Ketten - linke und rechte Seite getrennt gemerkt, das Bild bleibt gleich")
+# Bis 0.34.246 wurde jede Verbindung aus linker Phase, rechter Phase und
+# Winkel einzeln gedreht (12 x 12 x 120).
+from dustfront import core as _CO247, art_fahrzeuge as _AFZ247
+from dustfront import art_neue_fahrzeuge as _ANF247, art_flakpanzer as _AFP247
+_b247 = _CO247.Bilder(None)
 
 
-def _zaehl_init245(self, *a_, **k_):
-    _bau245.append((_jetzt245[0], "netz"))
-    return _init245(self, *a_, **k_)
+def _pixel247(s_):
+    f_ = pygame.Surface((201, 201), pygame.SRCALPHA)
+    f_.blit(s_, s_.get_rect(center=(100, 100)), special_flags=pygame.BLEND_RGBA_ADD)
+    return pygame.image.tobytes(f_, "RGBA")
 
 
-def _zaehl_nachb245(self, ebene):
-    if ebene not in self._nachbar_listen:
-        _bau245.append((_jetzt245[0], "nachbarn"))
-    return _nachb245(self, ebene)
+_wr247, _anders247, _zahl247 = random.Random(247), [], 0
+for _n247, _z247 in (("panzer", _AFZ247.panzer_wanne), ("jagdpanzer", _ANF247.jagdpanzer_wanne),
+                     ("flakpanzer", _AFP247.flakpanzer_wanne)):
+    for _w247 in range(0, 360, 15):
+        _l247, _r247 = _wr247.sample(range(12), 2)
+        _ist247 = _AFZ247.wanne_bild(_b247, _n247, _w247, _l247 / 12.0, _r247 / 12.0)
+        _soll247 = _CO247.drehen_mittig(_z247(_l247 / 12.0, _r247 / 12.0), -_w247)
+        _zahl247 += 1
+        if (_pixel247(_ist247) != _pixel247(_soll247)
+                or _ist247.get_width() % 2 == 0 or _ist247.get_height() % 2 == 0):
+            _anders247.append((_n247, _w247, _l247, _r247))
+pruef("Zusammengesetzt ist die Wanne Pixel fuer Pixel wie im Ganzen gedreht (ungerade Masse)",
+      not _anders247, "%d verglichen, anders: %s" % (_zahl247, _anders247[:3]))
 
-
-_WE245.Wegenetz.__init__, _WE245.Wegenetz._nachbarn = _zaehl_init245, _zaehl_nachb245
+_rufe247, _dm247 = [], _AFZ247.drehen_mittig
+_AFZ247._PHASEN.clear()
+_AFZ247._GEDREHT.clear()
+_AFZ247._HAELFTEN.clear()
+_AFZ247.drehen_mittig = lambda b_, g_: (_rufe247.append(1), _dm247(b_, g_))[1]
 try:
-    for _k245 in ("m_pve", "e_kapsel"):
-        del _bau245[:]
-        _ab245 = _SQ245.Abspieler(app, [_k245], {"karte": "staubtal_offen"}, saat=1, stumm=True)
-        _ab245._bauen()
-        for _jetzt245[0] in range(1, 1201):
-            _ab245.schritt(K.FIXED_DT)
-            if _ab245.fertig:
-                break
-        _ab245.abbrechen()
-        pruef("Szene %s: das Wegenetz entsteht im ersten Schritt, danach nie wieder" % _k245,
-              bool(_bau245) and all(n_ == 1 for n_, _w in _bau245), str(_bau245[:6]))
+    for _l247 in range(12):
+        for _r247 in range(12):
+            _AFZ247.wanne_bild(_b247, "panzer", 45.0, _l247 / 12.0, _r247 / 12.0)
+    _je247 = len(_rufe247)
+    # Ist die Grenze je Bild erreicht, steht die Kette - auch wenn nur eine Seite fehlt.
+    _rufe247.clear()
+    _CO247.SPARSAM.update(an=True, neu=K.FAHRZEUG_BILD["neu_je_bild"] - 1, neu_bilder=0)
+    _AFZ247.wanne_bild(_b247, "panzer", 48.0, 0.25, 0.5)
+    _CO247.SPARSAM["an"] = False
+    _halb247 = len(_rufe247)
 finally:
-    _WE245.Wegenetz.__init__, _WE245.Wegenetz._nachbarn = _init245, _nachb245
+    _CO247.SPARSAM["an"] = False
+    _AFZ247.drehen_mittig = _dm247
+pruef("Alle 144 Kettenstellungen eines Winkels brauchen 12 Drehungen und eine Maske, nicht 143",
+      _je247 == 13, "%d" % _je247)
+pruef("Mehr als neu_je_bild wird auch fuer zwei Seiten nicht gedreht", _halb247 == 1, "%d" % _halb247)
+
+# Leerer Rand wird nicht mitgedreht. Geprueft gegen das Drehen im Ganzen:
+# hoechstens Pixel genau auf der Kante zwischen zwei Quellpixeln duerfen
+# anders fallen (Festkomma in transform.rotate).
+_zu247, _kleiner247 = _CO247._dreh_zuschnitt, 0
+_falsch247 = []
+for _n247 in ("panzer", "panzer_turm", "schreiter", "panzerwagen_schatten", "wand"):
+    _q247 = _b247.bild(_n247)
+    for _w247 in range(0, 360, 15):
+        _kurz247 = _CO247.drehen_mittig(_q247, -_w247)
+        _kleiner247 += _zu247(_q247.get_width(), _q247.get_height(), _q247.get_bounding_rect(), -_w247 % 360, 4) is not None
+        _CO247._dreh_zuschnitt = lambda *a_: None
+        try:
+            _lang247 = _CO247.drehen_mittig(_q247, -_w247)
+        finally:
+            _CO247._dreh_zuschnitt = _zu247
+        _x247, _y247 = _pixel247(_kurz247), _pixel247(_lang247)
+        _d247 = 0 if _x247 == _y247 else sum(_x247[i_:i_ + 4] != _y247[i_:i_ + 4] for i_ in range(0, len(_x247), 4))
+        _deckt247 = pygame.mask.from_surface(_lang247, 0).count()
+        if _d247 > max(2, _deckt247 // 500):
+            _falsch247.append((_n247, _w247, _d247, _deckt247))
+pruef("Ohne den leeren Rand gedreht ist ein Bild dasselbe (hoechstens 0,2 % Grenzpixel)",
+      not _falsch247 and _kleiner247 > 60, "%d zugeschnitten, anders: %s" % (_kleiner247, _falsch247[:3]))
+
+
+# Leistungssuche: nach einem Atomschlag kostete ein Bild rund das Neunfache.
+print("\n-- 0.34.248: Atomschlag schneller, Pixel fuer Pixel dasselbe Bild")
+from dustfront import testmodus as _TM248, atompilz as _AP248, schlaege as _SL248, render as _RE248
+_tm248 = _TM248.Testmodus(app, karte="staubtal_offen")
+# Fester Ort mitten auf der Karte: die Figur steht mal am Rand, dort sind nur zwei Bloecke im Bild.
+_ort248 = pygame.Vector2(_tm248.welt.ebene(0).pixel_breite // 2, _tm248.welt.ebene(0).pixel_hoehe // 2)
+_r248 = float(K.ATOMSCHLAG["radius"])
+while not _AP248.vorbauen(1.0):
+    pass
+_lauf248 = 0
+while not _AP248.vorausbauen(_ort248, _r248):
+    _lauf248 += 1
+_voraus248 = next(iter(_AP248._VORAUS.values()))["pilz"]
+_pilz248 = _AP248._pilz_holen(_ort248, 0, _r248)
+_neu248 = _AP248.Atompilz(_ort248, 0, _r248)
+pruef("Der Pilz entsteht schon waehrend der Rueckzaehlung, in kleinen Stuecken, und ist derselbe wie ein neuer",
+      _pilz248 is _voraus248 and _lauf248 > 20 and not _AP248._VORAUS and _pilz248.alter == 0.0
+      and all(getattr(_pilz248, n_) == getattr(_neu248, n_) for n_ in _AP248.Atompilz.__slots__ if n_ != "film"),
+      "%d Stuecke" % _lauf248)
+_vorher248 = len(_AP248._BALLEN)
+for _i248 in range(60):
+    _pilz248.alter = (_i248 + 1) / 60.0
+    _pilz248.ballen_liste()
+pruef("... in der ersten Sekunde nach der Explosion fehlt fast kein Bild mehr (vorher rund 1400)",
+      len(_AP248._BALLEN) - _vorher248 < 150, str(len(_AP248._BALLEN) - _vorher248))
+
+
+def _pilzbild248(rle_):
+    """Der Pilz auf einem deckenden Bild, seine Ballen mit oder ohne RLE."""
+    for b_ in _AP248._BALLEN.values():
+        b_.set_alpha(255, pygame.RLEACCEL if rle_ else 0)
+    f_ = pygame.Surface((640, 360))
+    f_.fill((92, 74, 52))
+    _pilz248.zeichnen(f_, _pilz248.x - 320, _pilz248.y - 260)
+    return pygame.image.tobytes(f_, "RGB")
+
+
+_gleich248 = []
+for _t248 in (0.4, 3.0, 13.0):
+    _pilz248.alter = _t248
+    _gleich248.append(_pilzbild248(False) == _pilzbild248(True))
+pruef("Mit RLE liegen die Ballen genau wie vorher", all(_gleich248), str(_gleich248))
+
+# Zwei Schlaege zugleich (je Mannschaft einer): vorgebaut wird der, der zuerst zuendet.
+_zwei248 = [_SL248.Atomschlag(_ort248 + pygame.Vector2(300 * i_, 0), i_) for i_ in (0, 1)]
+_zwei248[0].alter, _zwei248[1].alter = 3.0, 1.0
+_tm248.atomschlaege = _zwei248
+while not _SL248.atombombe.vorbauen():
+    pass
+_bauten248 = set()
+for _ in range(6):
+    _SL248.zeichnen(_tm248, pygame.Surface((640, 360)))
+    _bauten248.update(id(v_["pilz"]) for v_ in _AP248._VORAUS.values())
+pruef("Zwei Atomschlaege zugleich bauen nicht jedes Bild einen neuen Pilz",
+      len(_bauten248) == 1 and list(_AP248._VORAUS) == [_AP248._voraus_schluessel(_zwei248[0].pos, _r248)],
+      str(len(_bauten248)))
+_tm248.atomschlaege = []
+_AP248._VORAUS.clear()
+
+# Ruhende Flecken stehen im Bodenblock; ein neuer ist sofort zu sehen.
+_tm248.welt.ebene(0).dekal(_AP248._brandboden(int(_r248)), _ort248.x, _ort248.y)
+
+
+def _boden248(ruht_):
+    """Der Boden mit den Flecken; ruht_: nach so vielen Bildern wird gemerkt."""
+    alt_, _RE248.DEKAL_RUHT = _RE248.DEKAL_RUHT, ruht_
+    f_ = pygame.Surface((1280, 720))
+    try:
+        for _ in range(40):
+            f_.fill(K.C_VOID)
+            _tm248.renderer.ebene_zeichnen(f_, _tm248.welt, 0, pygame.Vector2(int(_ort248.x) - 640,
+                                                                             int(_ort248.y) - 360), None)
+    finally:
+        _RE248.DEKAL_RUHT = alt_
+    return pygame.image.tobytes(f_, "RGB")
+
+
+def _gebacken248():
+    return sum(1 for h_ in _tm248.renderer._dekal_boden.values() if h_[4] is not None)
+
+
+_misch248 = _boden248(10 ** 9)
+_ohne248 = _gebacken248()
+_fest248 = _boden248(2)
+pruef("Ruhende Flecken werden mit dem Boden gemerkt, und kein Pixel wird anders",
+      _ohne248 == 0 and _gebacken248() >= 6 and _misch248 == _fest248, "%d Bloecke" % _gebacken248())
+_tm248.welt.ebene(0).dekal(_tm248.renderer.brandfleck(20), _ort248.x + 200, _ort248.y)
+_mit248 = _boden248(10 ** 9)
+pruef("... ein neuer Fleck darauf ist sofort da", _mit248 != _fest248 and _mit248 == _boden248(2))
+_tm248.welt.ebene(0).dekale.clear()
+_leer248 = _boden248(2)
+pruef("... und nach LEEREN ist der Boden wieder sauber", _leer248 != _mit248 and _leer248 == _boden248(10 ** 9))
+
+# Der Blitz: ein Band Streifen fuer Streifen deckt das ganze Bild gleich.
+_pilz248.alter = 0.2
+_tm248.welt.atompilze = [_pilz248]
+_tm248.ich.pos.update(_ort248)          # wer weit weg steht, sieht ihn kuerzer
+_b248 = pygame.Surface((641, 363))
+_b248.fill((60, 50, 40))
+_SL248.blitz_zeichnen(_tm248, _b248)
+_f248 = set(tuple(_b248.get_at((x_, y_))) for x_ in (0, 320, 640) for y_ in range(363))
+pruef("Der Blitz liegt ueberall gleich hell ueber dem Bild, ohne Naht",
+      len(_f248) == 1 and min(_f248)[0] > 150, str(_f248))
+_tm248.welt.atompilze = []
+_tm248.verlassen()
+
+# ══════════════════════════════════════════════════════════════════
+# Leistungssuche: auch mit 0.34.248 blieben auf dem PC rund 13 ms je Bild.
+print("\n-- 0.34.249: Der Atompilz steht vor der Explosion fest")
+from dustfront import atompilz as _AP249
+_ort249, _r249 = (3000.0, 3000.0), float(K.ATOMSCHLAG["radius"])
+while not _AP249.vorausbauen(_ort249, _r249, 1.0):
+    pass
+_film249 = _AP249._pilz_holen(_ort249, 0, _r249)
+_live249 = _AP249.Atompilz(_ort249, 0, _r249)
+pruef("Der Film reicht ueber die teuren Sekunden",
+      len(_film249.film) == int(K.ATOMPILZ["film"] * _AP249.FILM_TAKT) >= 8 * _AP249.FILM_TAKT, str(len(_film249.film)))
+
+
+def _bild249(pilz_, alter_):
+    pilz_.alter = alter_
+    b_ = pygame.Surface((1700, 1300))
+    b_.fill((92, 74, 52))
+    pilz_.zeichnen(b_, _ort249[0] - 850, _ort249[1] - 950)
+    return pygame.image.tobytes(b_, "RGB")
+
+
+_zeiten249 = (0, 6, 30, 61, 150, 299, 479, 480, 660)
+_anders249 = [n_ for n_ in _zeiten249 if _bild249(_film249, n_ / 60.0) != _bild249(_live249, n_ / 60.0)]
+pruef("Mit dem Film ist der Pilz Pixel fuer Pixel derselbe, auch wo er endet", not _anders249, str(_anders249))
+_live249.alter = 3.0
+_alle249, _sicht249 = len(_live249.ballen_liste()), len(_film249.film[180][0])
+pruef("... gezeichnet wird nur, was man sieht", 300 < _sicht249 < _alle249 * 0.75, "%d von %d" % (_sicht249, _alle249))
+_AP249._VORAUS.clear()
+_gang249, _rest249 = [], 8.0
+while _rest249 > 0.0:                  # 60 Bilder je s, ohne Grenze je Bild
+    _AP249.vorausbauen(_ort249, _r249, 1.0, _rest249)
+    _gang249.append(len(next(iter(_AP249._VORAUS.values()))["pilz"].film))
+    _rest249 -= 1.0 / 60.0
+_je249 = [b_ - a_ for a_, b_ in zip(_gang249, _gang249[1:])]
+pruef("Der Vorlauf verteilt sich gleichmaessig ueber die Rueckzaehlung und ist vor der Explosion fertig",
+      max(_je249) <= 3 and _gang249[len(_gang249) // 2] < 0.75 * _gang249[-1]
+      and _gang249[-30] == int(K.ATOMPILZ["film"] * _AP249.FILM_TAKT),
+      "hoechstens %d je Bild, zur Haelfte %d, am Ende %d" % (max(_je249), _gang249[len(_gang249) // 2], _gang249[-1]))
+_AP249._VORAUS.clear()
+_kurz249 = _AP249.Atompilz(_ort249, 0, _r249)
+for _ in range(41):                    # zwanzig ganze Bilder und ein halbes
+    _kurz249.film_weiter()
+pruef("Schafft der Vorlauf nicht alles, rechnet der Rest wie sonst",
+      _bild249(_kurz249, 10 / 60.0) == _bild249(_live249, 10 / 60.0) and _bild249(_kurz249, 0.5) == _bild249(_live249, 0.5))
+
+print("\n-- 0.34.250: Eine Szene baut kein Wegenetz auf Vorrat")
+from dustfront import sequenz as _SQ250, testmodus as _TM250
+_bu250 = _SQ250.Buehne(app, "staubtal_offen")
+pruef("Szene: nach dem Aufbau steht noch kein Wegenetz (vorher der groesste Teil der Wartezeit)",
+      _bu250.welt.__dict__.get("_wege") is None)
+pruef("... wer danach fragt, bekommt es trotzdem", bool(_bu250.welt.wege.begehbar)
+      and _bu250.welt.__dict__.get("_wege") is not None)
+_bu250.abbauen()
+_tm250 = _TM250.Testmodus(app, karte="staubtal_offen")
+pruef("... der Testmodus selbst baut es weiter beim Laden (dort kommen Wellen)",
+      _tm250.welt.__dict__.get("_wege") is not None)
+_tm250.verlassen()
+# In Szenen, in denen jemand einen Weg sucht, entsteht es ganz am Anfang.
+from dustfront import wege as _WE250
+_bau250, _jetzt250 = [], [0]
+_init250, _nachb250 = _WE250.Wegenetz.__init__, _WE250.Wegenetz._nachbarn
+
+
+def _zaehl_init250(self, *a_, **k_):
+    _bau250.append((_jetzt250[0], "netz"))
+    return _init250(self, *a_, **k_)
+
+
+def _zaehl_nachb250(self, ebene):
+    if ebene not in self._nachbar_listen:
+        _bau250.append((_jetzt250[0], "nachbarn"))
+    return _nachb250(self, ebene)
+
+
+_WE250.Wegenetz.__init__, _WE250.Wegenetz._nachbarn = _zaehl_init250, _zaehl_nachb250
+try:
+    for _k250 in ("m_pve", "e_kapsel"):
+        del _bau250[:]
+        _ab250 = _SQ250.Abspieler(app, [_k250], {"karte": "staubtal_offen"}, saat=1, stumm=True)
+        _ab250._bauen()
+        for _jetzt250[0] in range(1, 1201):
+            _ab250.schritt(K.FIXED_DT)
+            if _ab250.fertig:
+                break
+        _ab250.abbrechen()
+        pruef("Szene %s: das Wegenetz entsteht im ersten Schritt, danach nie wieder" % _k250,
+              bool(_bau250) and all(n_ == 1 for n_, _w in _bau250), str(_bau250[:6]))
+finally:
+    _WE250.Wegenetz.__init__, _WE250.Wegenetz._nachbarn = _init250, _nachb250
 
 print()
 print("FEHLER:", fails or "keine")
