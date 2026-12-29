@@ -28,7 +28,7 @@ laufen sie scheinbar rueckwaerts wie Speichen im Film.
 (`panzer`, `panzer_turm`, ...). Die Zwischenstufen der Ketten und des
 Rohrruecklaufs kommen aus `wanne_bild` und `aufbau_bild` mit eigenem
 Zwischenspeicher: 12 x 12 Kettenphasen mal 120 Winkel waeren ueber 17 000
-Flaechen. Liegt eine Datei da, gilt sie, und die Kette steht still.
+Flaechen, darum werden linke und rechte Haelfte getrennt gemerkt (0.34.247). Liegt eine Datei da, gilt sie, und die Kette steht still.
 """
 
 from __future__ import annotations
@@ -612,8 +612,8 @@ for _kombi in K.TEAMS["kombi"]:
 #
 # Stolperfalle aus dem Paket: `Bilder.gedreht` merkt sich jede Fassung je
 # (Name, Winkel). Mit 12 x 12 Kettenphasen und 120 Winkeln waeren das ueber
-# 17 000 Flaechen. Darum hier: ungedrehte Wannen je Phasenpaar (hoechstens
-# 144 zu je 64 KB) und die gedrehten nur in einem kleinen Speicher, der
+# 17 000 Flaechen. Darum hier: ungedrehte Wannen je Phase (12 zu je 64 KB,
+# bis 0.34.246 je Phasenpaar) und die gedrehten nur in einem Speicher, der
 # das am laengsten Ungenutzte vergisst. Im Stand aendert sich die Phase
 # nicht, dann trifft er immer.
 
@@ -646,6 +646,7 @@ def _merken(schluessel, bauen):
 # zwanzig fahrende Ketten im ersten Moment je Bild ein Dutzend Drehungen.
 from .core import SPARSAM
 _LETZTER: dict = {}          # (Art, Winkel) -> Schluessel der letzten Drehung
+_LETZTER_WANNE: dict = {}    # (Art, unscharf, Winkel) -> zuletzt gezeigte Wanne
 
 
 def _merken_sparsam(schluessel, art, k: int, bauen, ersatz):
@@ -667,6 +668,92 @@ def _raster(winkel: float) -> int:
     return int(round(winkel / schritt)) * schritt % 360
 
 
+# Ketten links und rechts getrennt (seit 0.34.247): gedreht wird nur noch
+# die Wanne, auf der beide Ketten in DERSELBEN Phase stehen - 12 je Winkel
+# statt 12 x 12. Laufen sie verschieden (in und nach jeder Kurve), kommt die
+# linke Haelfte aus der einen, die rechte aus der anderen. Das ist Pixel fuer
+# Pixel dasselbe Bild: die Phase aendert nur ihre eigene Haelfte, und beide
+# sind gleich abgetastet. In UEBERFALL wurden vorher in 1.800 Bildern rund
+# 2.700 Wannen neu gedreht, mehr als die Haelfte der Zeichenzeit.
+_KETTEN = ("panzer", "jagdpanzer", "flakpanzer")
+_PHASEN: "OrderedDict[tuple, pygame.Surface]" = OrderedDict()
+_HAELFTEN: dict = {}         # (Art, Winkel) -> gedrehte Maske der linken Haelfte
+
+
+def _wanne_roh(art_name: str, st: int, unscharf: bool) -> pygame.Surface:
+    """Die ungedrehte Wanne, beide Seiten in Phase `st`. Sie kostet einige ms
+    und wird erst gezeichnet, wenn sie gebraucht und nicht gespart wird."""
+    schluessel = (art_name, st, unscharf)
+    roh = _WANNEN.get(schluessel)
+    if roh is None:
+        ph = st / float(_FB["phasen"])
+        if art_name == "panzer":
+            roh = panzer_wanne(ph, ph)
+        elif art_name == "jagdpanzer":
+            from .art_neue_fahrzeuge import jagdpanzer_wanne
+            roh = jagdpanzer_wanne(ph, ph)
+        elif art_name == "flakpanzer":
+            from .art_flakpanzer import flakpanzer_wanne      # seit 0.34.203
+            roh = flakpanzer_wanne(ph, ph)
+        else:
+            roh = panzerwagen_wanne(ph, ph, unscharf)
+        _WANNEN[schluessel] = roh
+    return roh
+
+
+def _wanne_phase(art_name: str, st: int, unscharf: bool, k: int):
+    """Die gedrehte Wanne, beide Seiten in Phase `st` - oder None, wenn in
+    diesem Bild der Welt schon genug neu gedreht wurde (SPARSAM)."""
+    schluessel = (art_name, st, unscharf, k)
+    hit = _PHASEN.get(schluessel)
+    if hit is not None:
+        _PHASEN.move_to_end(schluessel)
+        return hit
+    if SPARSAM["an"]:
+        if SPARSAM["neu"] >= _FB["neu_je_bild"]:
+            return None
+        SPARSAM["neu"] += 1
+    hit = drehen_mittig(_wanne_roh(art_name, st, unscharf), -k)
+    _PHASEN[schluessel] = hit
+    while len(_PHASEN) > _FB["phasen_speicher"]:
+        _PHASEN.popitem(last=False)
+    return hit
+
+
+def _haelfte(art_name: str, k: int) -> pygame.Surface:
+    """Weiss, wo in der gedrehten Wanne ihre linke Haelfte (-y) liegt, sonst
+    leer. Aus demselben Mass gedreht wie die Wanne, also gleich abgetastet."""
+    hit = _HAELFTEN.get((art_name, k))
+    if hit is None:
+        roh = _wanne_roh(art_name, 0, False)
+        w, h = roh.get_size()
+        # Etwas Rand: je nach Phase reicht die Kette einen Pixel weiter.
+        r = roh.get_bounding_rect().inflate(6, 6).clip((0, 0, w, h // 2))
+        flaeche = pygame.Surface((w, h), pygame.SRCALPHA)
+        flaeche.fill((255, 255, 255, 255), r)
+        hit = _HAELFTEN[(art_name, k)] = drehen_mittig(flaeche, -k)
+    return hit
+
+
+def _zusammensetzen(links: pygame.Surface, rechts: pygame.Surface,
+                    maske: pygame.Surface) -> pygame.Surface:
+    """Die linke Haelfte aus `links`, die rechte aus `rechts`. Alle drei haben
+    ungerade Masse und dieselbe Mitte (core.drehen_mittig)."""
+    masse = (max(links.get_width(), rechts.get_width()),
+             max(links.get_height(), rechts.get_height()))
+    raus = pygame.Surface(masse, pygame.SRCALPHA)
+    teil = pygame.Surface(masse, pygame.SRCALPHA)
+    mitte = raus.get_rect().center
+    # Zum Addieren auf leerem Grund: so bleiben halb durchsichtige Pixel genau.
+    raus.blit(rechts, rechts.get_rect(center=mitte), special_flags=pygame.BLEND_RGBA_ADD)
+    teil.blit(links, links.get_rect(center=mitte), special_flags=pygame.BLEND_RGBA_ADD)
+    wo = maske.get_rect(center=mitte)
+    raus.blit(maske, wo, special_flags=pygame.BLEND_RGBA_SUB)
+    teil.blit(maske, wo, special_flags=pygame.BLEND_RGBA_MIN)
+    raus.blit(teil, (0, 0), special_flags=pygame.BLEND_RGBA_ADD)
+    return raus
+
+
 def wanne_bild(bilder, art_name: str, winkel: float, ph_links: float,
                ph_rechts: float, unscharf: bool = False) -> pygame.Surface:
     """Die gedrehte Wanne mit laufender Kette oder laufenden Reifen.
@@ -677,37 +764,36 @@ def wanne_bild(bilder, art_name: str, winkel: float, ph_links: float,
         return bilder.gedreht(art_name, winkel)
     if art_name == "flakwagen":
         return bilder.gedreht(art_name, winkel)      # Reifen ohne Phasen
-    if art_name in ("panzer", "jagdpanzer", "flakpanzer"):
-        schluessel = (art_name, _stufe(ph_links), _stufe(ph_rechts), False)
+    if art_name in _KETTEN:
+        unscharf = False
+        links, rechts = _stufe(ph_links), _stufe(ph_rechts)
     else:
         # Der Panzerwagen hat keine Kette: alle Reifen laufen gleich, und
         # verwischt gibt es keine Phase mehr.
-        st = 0 if unscharf else _stufe(ph_links)
-        schluessel = (art_name, st, st, bool(unscharf))
-    if schluessel == (art_name, 0, 0, False):
+        unscharf = bool(unscharf)
+        links = rechts = 0 if unscharf else _stufe(ph_links)
+    if links == rechts == 0 and not unscharf:
         return bilder.gedreht(art_name, winkel)
     k = _raster(winkel)
-
-    def bauen():
-        # Auch die ungedrehte Wanne einer neuen Phase kostet einige ms: sie
-        # wird erst gezeichnet, wenn sie gebraucht und nicht gespart wird.
-        roh = _WANNEN.get(schluessel)
-        if roh is None:
-            q = float(_FB["phasen"])
-            if art_name == "panzer":
-                roh = panzer_wanne(schluessel[1] / q, schluessel[2] / q)
-            elif art_name == "jagdpanzer":
-                from .art_neue_fahrzeuge import jagdpanzer_wanne
-                roh = jagdpanzer_wanne(schluessel[1] / q, schluessel[2] / q)
-            elif art_name == "flakpanzer":
-                from .art_flakpanzer import flakpanzer_wanne      # seit 0.34.203
-                roh = flakpanzer_wanne(schluessel[1] / q, schluessel[2] / q)
-            else:
-                roh = panzerwagen_wanne(schluessel[1] / q, schluessel[2] / q, unscharf)
-            _WANNEN[schluessel] = roh
-        return drehen_mittig(roh, -k)
-    return _merken_sparsam(schluessel + (k,), (art_name, schluessel[3]), k, bauen,
-                           lambda: bilder.gedreht(art_name, winkel))
+    letzter = (art_name, unscharf, k)
+    if links == rechts:
+        hit = _wanne_phase(art_name, links, unscharf, k)
+    else:
+        schluessel = (art_name, links, rechts, k)
+        hit = _GEDREHT.get(schluessel)
+        if hit is not None:
+            _GEDREHT.move_to_end(schluessel)
+        else:
+            a = _wanne_phase(art_name, links, False, k)
+            b = _wanne_phase(art_name, rechts, False, k)
+            if a is not None and b is not None:
+                hit = _merken(schluessel, lambda: _zusammensetzen(a, b, _haelfte(art_name, k)))
+    if hit is None:
+        # Fuer dieses eine Bild steht die Kette (siehe oben, neu_je_bild).
+        hit = _LETZTER_WANNE.get(letzter)
+        return hit if hit is not None else bilder.gedreht(art_name, winkel)
+    _LETZTER_WANNE[letzter] = hit
+    return hit
 
 
 # Wer im Aufbau sitzt: Name des Bildes -> Farben.
