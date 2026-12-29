@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import math
 import random
+from array import array
 from bisect import bisect_left
 from operator import itemgetter
 
@@ -61,6 +62,8 @@ _GLUT = ((74, 22, 14), (128, 36, 16), (184, 60, 18), (228, 96, 26), (250, 146, 4
          (255, 230, 150), (255, 248, 214))
 _LICHT = (-0.50, -0.38, 0.78)            # woher das Licht kommt (x, y, z)
 
+FILM_TAKT = 60.0                         # Bilder je s im Film (film_weiter)
+SCHATTEN_TEILER = 4                      # so viel kleiner entsteht der Schatten des Staubs
 LICHTSTUFEN = 9
 HITZESTUFEN = 8
 ZERFALL = 6                              # Stufen, in denen ein Ballen in Teilchen zerfaellt
@@ -76,6 +79,7 @@ def _misch(a, b, f: float) -> tuple:
 
 _GESTALT: dict = {}
 _BALLEN: dict = {}
+_MASKEN: dict = {}                       # id des Ballens -> (Maske, Punkte, Ballen)
 _GROESSEN = (5, 7, 9, 11, 14, 17, 20, 24, 28, 33, 39, 46)
 _GRENZEN = [g + 1.5 for g in _GROESSEN[:-1]]     # bis zu diesem Radius gilt die Groesse (_groesse_fuer)
 
@@ -349,7 +353,8 @@ class Atompilz:
     folgt aus seinem Alter."""
 
     __slots__ = ("x", "y", "ebene", "alter", "masse", "kappe", "kuppel", "stiel", "fuss", "koerner", "asche",
-                 "nester", "wind", "nachbeben", "fuss_schatten", "liste", "koerner_da")
+                 "nester", "wind", "nachbeben", "fuss_schatten", "liste", "koerner_da",
+                 "film", "film_halb")
 
     def __init__(self, pos, ebene: int, radius: float) -> None:
         P = K.ATOMPILZ
@@ -364,6 +369,8 @@ class Atompilz:
         self.nachbeben = 0.0
         self.fuss_schatten = []          # (x, y, Radius, Deckung) je Staubballen, aus ballen_liste
         self.liste = None                # (Alter, Ballen) vom letzten Bild
+        self.film = []                   # je 1/60 s, was zu sehen ist (film_weiter), sonst leer
+        self.film_halb = None            # (Ballen, was davon noch zu malen ist)
         self.koerner_da = (-1, [])       # (Viertelsekunde, Koerner, die noch zu sehen sind)
         z = P["ballen"]
         # Kappe: Winkel um die Achse, Winkel im Ring, Tiefe im Ring, Groesse,
@@ -597,6 +604,71 @@ class Atompilz:
         self.liste = (self.alter, raus)
         return raus
 
+    # ---- Der Film ------------------------------------------------------
+    # Seit 0.34.249: wo jeder Ballen ist, steht mit dem Ort fest. In der
+    # Rueckzaehlung wird darum fuer die ersten Sekunden je 1/60 s aufgeschrieben,
+    # welche Ballen man ueberhaupt sieht - ein Drittel bis drei Viertel liegen
+    # ganz hinter anderen - und wohin sie kommen. Beim Zeichnen faellt die
+    # Rechnung weg. Was der Vorlauf nicht schafft, wird wie sonst gerechnet.
+    def film_weiter(self) -> bool:
+        """Einen halben Schritt weiter: erst die Ballen eines Bildes, beim
+        naechsten Aufruf, welche davon man sieht. So bleibt ein Aufruf kurz.
+        True: der Film ist fertig."""
+        if self.film_halb is None:
+            if len(self.film) >= int(K.ATOMPILZ["film"] * FILM_TAKT):
+                return True
+            self.alter = len(self.film) / FILM_TAKT
+            # Statt eines fehlenden Bildes steht erst einmal da, welches es ist.
+            fehlt = {}
+            liste = self.ballen_liste(lambda *was: fehlt.setdefault(was, was))
+            self.liste = None
+            self.film_halb = (liste, fehlt)
+            return False
+        ab = math.floor
+        voll = [(_ballen(*b) if type(b) is tuple else b, ab(x - h), ab(y - h))
+                for _tief, x, y, b, h in self.film_halb[0]]
+        links = min([e[1] for e in voll])
+        oben = min([e[2] for e in voll])
+        deckt = pygame.mask.Mask((max([e[1] for e in voll]) - links + 2 * int(_HALB[-1]),
+                                  max([e[2] for e in voll]) - oben + 2 * int(_HALB[-1])))
+        # Von vorn nach hinten: wovon kein Punkt mehr frei ist, das sieht man nie.
+        voll.reverse()
+        bilder, xs, ys = [], [], []
+        for b, x, y in voll:
+            m = _MASKEN.get(id(b))
+            if m is None:
+                m = pygame.mask.from_surface(b)
+                m = _MASKEN[id(b)] = (m, m.count(), b)
+            ort = (x - links, y - oben)
+            if deckt.overlap_area(m[0], ort) < m[1]:
+                deckt.draw(m[0], ort)
+                bilder.append(b)
+                xs.append(x)
+                ys.append(y)
+        bilder.reverse()
+        xs.reverse()
+        ys.reverse()
+        tupfer, dick = self._tupfer_liste()
+        self.film.append((bilder, array("i", xs), array("i", ys),
+                          [q[0] for q in tupfer], array("d", [q[1] for q in tupfer]),
+                          array("d", [q[2] for q in tupfer]), dick))
+        self.film_halb = None
+        return False
+
+    def _tupfer_liste(self) -> tuple:
+        """Die Schatten des Staubs in Bildpunkten der kleinen Flaeche:
+        ([(Bild, links, oben)], groesster Radius)."""
+        holen = _SCHEIN.get
+        raus, dick = [], 0
+        for x, y, r, deck in self.fuss_schatten:
+            radius, stufe = int(r / SCHATTEN_TEILER * 1.12 + 0.5), int(deck * 3.99)
+            radius = 1 if radius < 1 else radius
+            if radius > dick:
+                dick = radius
+            raus.append((holen(("tupfer", radius, stufe)) or _tupfer(radius, stufe),
+                         x / SCHATTEN_TEILER - radius - 0.5, y / SCHATTEN_TEILER - radius - 0.5))
+        return raus, dick
+
     # ---- Bild ----------------------------------------------------------
     def zeichnen(self, ziel, ex: float, ey: float) -> None:
         P = K.ATOMPILZ
@@ -609,8 +681,15 @@ class Atompilz:
         self._boden_malen(ziel, ex, ey, g)
         # Was neben dem Bild liegt, laesst der Blit selbst aus - schneller, als
         # hier jeden Ballen danach zu fragen.
-        blits = [(b, (x - ex - halb, y - ey - halb)) for _tief, x, y, b, halb in self.ballen_liste()]
-        self._fuss_schatten_malen(ziel, ex, ey)
+        nr = int(t * FILM_TAKT + 1e-6)
+        if nr < len(self.film) and ex == int(ex) and ey == int(ey):
+            bild = self.film[nr]
+            ix, iy = int(ex), int(ey)
+            blits = [(b, (x - ix, y - iy)) for b, x, y in zip(bild[0], bild[1], bild[2])]
+            self._schatten_legen(ziel, ex, ey, *bild[3:])
+        else:
+            blits = [(b, (x - ex - halb, y - ey - halb)) for _tief, x, y, b, halb in self.ballen_liste()]
+            self._fuss_schatten_malen(ziel, ex, ey)
         _legen(ziel, blits)
         self._koerner_malen(ziel, ex, ey, g)
         self._schein_malen(ziel, ex, ey, g)
@@ -620,21 +699,19 @@ class Atompilz:
         auf alles, was sich dort bewegt: so sieht man, dass er darueber steht und
         nicht als Bild auf dem Boden liegt. Klein gemalt, in Stufen vergroessert
         - Hunderte grosse Schatten einzeln kosteten zu viel."""
-        if not self.fuss_schatten:
+        tupfer, dick = self._tupfer_liste()
+        self._schatten_legen(ziel, ex, ey, [q[0] for q in tupfer], [q[1] for q in tupfer],
+                             [q[2] for q in tupfer], dick)
+
+    def _schatten_legen(self, ziel, ex, ey, bilder, links, oben, dick) -> None:
+        if not bilder:
             return
-        T = 4
+        T = SCHATTEN_TEILER
         breite, hoehe = ziel.get_size()
         kb, kh = breite // T + 1, hoehe // T + 1
-        bilder, xs, ys, dick = [], [], [], 0
-        holen = _SCHEIN.get
-        for x, y, r, deck in self.fuss_schatten:
-            radius, stufe = int(r / T * 1.12 + 0.5), int(deck * 3.99)
-            radius = 1 if radius < 1 else radius
-            if radius > dick:
-                dick = radius
-            bilder.append(holen(("tupfer", radius, stufe)) or _tupfer(radius, stufe))
-            xs.append(int((x - ex) / T - radius - 0.5))
-            ys.append(int((y - ey) / T - radius - 0.5))
+        kx, ky = ex / T, ey / T
+        xs = [int(x - kx) for x in links]
+        ys = [int(y - ky) for y in oben]
         x0, y0 = min(xs), min(ys)
         breit = 2 * dick + 1
         rahmen = pygame.Rect(x0, y0, max(xs) + breit - x0, max(ys) + breit - y0).clip((0, 0, kb, kh))
@@ -658,6 +735,7 @@ class Atompilz:
         breite, hoehe = ziel.get_size()
         if t > 0.3:
             punkte = []
+            holen = _PUNKTE.get
             for x, y, aus, phase, teile in self.nester:
                 px, py = self.x + x - ex, self.y + y - ey
                 if t > aus or not (0 <= px < breite and 0 <= py < hoehe):
@@ -666,7 +744,8 @@ class Atompilz:
                 for dx, dy, k in teile:
                     i = int(heiss - abs(dx) * 0.35)
                     if i >= 0:
-                        punkte.append((_punkt(_GLUT[min(6, i)], k), (int(px + dx), int(py + dy))))
+                        farbe = _GLUT[i if i < 6 else 6]
+                        punkte.append((holen((farbe, k)) or _punkt(farbe, k), (int(px + dx), int(py + dy))))
             _legen(ziel, punkte)
         stark = _weich((self.alter - 1.2) / 1.6) * (1.0 - _weich(g["zerfall"] * 1.4))
         if stark <= 0.03:
@@ -683,6 +762,7 @@ class Atompilz:
         # Alle in einem Aufruf (seit 0.34.248), in derselben Folge.
         punkte = []
         an = punkte.append
+        holen = _PUNKTE.get
         x0, y0 = self.x - ex, self.y - ey
         if t < 5.0:
             brems = 0.55
@@ -710,11 +790,12 @@ class Atompilz:
                 if glueht:
                     farbe = _GLUT[max(0, 7 - int(a * 2.4))]
                     # Ein kurzer Schweif, der zeigt, wohin es fliegt.
-                    an((_punkt(_GLUT[max(0, 4 - int(a * 2.0))], k),
+                    schweif = _GLUT[max(0, 4 - int(a * 2.0))]
+                    an((holen((schweif, k)) or _punkt(schweif, k),
                         (int(px - vx * 0.02), int(py - vy * 0.02 + (vz - 300.0 * a) * 0.022))))
                 else:
                     farbe = ton
-                an((_punkt(farbe, k), (int(px), int(py))))
+                an((holen((farbe, k)) or _punkt(farbe, k), (int(px), int(py))))
         # Asche und Glut, die lange aus der Kappe rieseln.
         ab = K.ATOMPILZ["steigt"] * 0.9
         ende = 1.0 - g["zerfall"]
@@ -829,34 +910,55 @@ def _voraus_schluessel(pos, radius: float) -> tuple:
     return ort_saat(pos), float(radius)       # daraus wuerfelt Atompilz alles
 
 
-def vorausbauen(pos, radius: float, sekunden: float = 0.004) -> bool:
-    """Den Pilz an diesem Ort schon bauen und die Bilder malen, die `vorbauen`
-    auslaesst (seit 0.34.248), hoechstens etwa `sekunden` lang je Aufruf. Sein
-    Ablauf steht mit dem Ort fest: also einmal durchgehen und merken, welche
-    Ballen er braucht. Vorher entstanden rund 1400 davon in der ersten Sekunde
-    nach der Explosion. True: fertig."""
+def vorausbauen(pos, radius: float, sekunden: float = 0.004, rest=None) -> bool:
+    """Den Pilz an diesem Ort schon bauen (seit 0.34.248): sein Ablauf steht
+    mit dem Ort fest. Erst der Film (Atompilz.film_weiter) samt den Bildern der
+    Ballen, dann die Bilder fuer die Zeit danach. Vorher entstanden rund 1400
+    davon in der ersten Sekunde nach der Explosion.
+
+    `rest`: so viele s sind es bis zur Explosion. Damit verteilt sich die Arbeit
+    gleichmaessig bis kurz davor (seit 0.34.249) - alles hintereinander weg hat
+    die Rueckzaehlung sekundenlang gebremst. Je Aufruf hoechstens etwa
+    `sekunden`; was dann fehlt, rechnet der Pilz selbst. True: fertig."""
     import time
     ab = time.perf_counter()
     schluessel = _voraus_schluessel(pos, radius)
     v = _VORAUS.get(schluessel)
+    P = K.ATOMPILZ
     if v is None:
         _VORAUS.clear()
-        # Am Anfang aendert sich alles schnell, spaeter langsam.
-        zeiten = [0.01 + i * 0.04 for i in range(25)]
-        zeiten += [1.0 + i * 0.1 for i in range(int((K.ATOMPILZ["dauer"] - 1.0) * 10.0))]
+        zeiten = [P["film"] + i * 0.1 for i in range(int((P["dauer"] - P["film"]) * 10.0))]
         zeiten.reverse()
-        v = _VORAUS[schluessel] = dict(pilz=Atompilz(pos, 0, radius), zeiten=zeiten, fehlt={})
+        _VORAUS[schluessel] = dict(pilz=Atompilz(pos, 0, radius), zeiten=zeiten, fehlt={}, rest=rest, faellig=0.0)
         return False
     pilz, zeiten, fehlt = v["pilz"], v["zeiten"], v["fehlt"]
-    while fehlt or zeiten:
-        if fehlt:
+    if rest is not None:
+        # Was noch offen ist, geteilt durch die Zeit, die noch bleibt.
+        offen = 2 * (int(P["film"] * FILM_TAKT) - len(pilz.film)) + len(zeiten)
+        alt = rest if v["rest"] is None else v["rest"]
+        v["faellig"] += offen * max(0.0, alt - rest) / max(0.05, alt - P["film_reserve"])
+        v["rest"] = rest
+    while True:
+        if rest is not None:
+            if v["faellig"] < 1.0:
+                return False
+        halb = pilz.film_halb
+        if halb is not None and halb[1]:
+            _ballen(*halb[1].popitem()[0])
+        elif fehlt:
             _ballen(*fehlt.popitem()[0])
         else:
-            pilz.alter = zeiten.pop()
-            pilz.ballen_liste(lambda *was: fehlt.setdefault(was))
+            v["faellig"] = max(0.0, v["faellig"] - 1.0)
+            if pilz.film_weiter():
+                if not zeiten:
+                    return True
+                pilz.alter = zeiten.pop()
+                pilz.ballen_liste(lambda *was: fehlt.setdefault(was, was))
+                pilz.liste = None
         if time.perf_counter() - ab > sekunden:
+            # Rueckstand nicht auftuermen: ein langsamer Rechner laesst aus.
+            v["faellig"] = min(v["faellig"], 4.0)
             return False
-    return True
 
 
 def _pilz_holen(pos, ebene: int, radius: float) -> Atompilz:
@@ -866,7 +968,7 @@ def _pilz_holen(pos, ebene: int, radius: float) -> Atompilz:
         return Atompilz(pos, ebene, radius)
     pilz = v["pilz"]
     pilz.x, pilz.y, pilz.ebene = float(pos[0]), float(pos[1]), int(ebene)
-    pilz.alter, pilz.liste, pilz.fuss_schatten = 0.0, None, []
+    pilz.alter, pilz.liste, pilz.fuss_schatten, pilz.film_halb = 0.0, None, [], None
     return pilz
 
 

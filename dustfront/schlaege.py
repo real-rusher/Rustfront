@@ -523,13 +523,13 @@ def zeichnen(g, ziel) -> None:
     for a in schlaege:
         if a.gezuendet:
             continue
+        alter = _alter(g, a)
         # Die Bilder des Pilzes schon jetzt malen, je Bild ein wenig: sonst
         # stockte das Spiel genau im Augenblick der Explosion.
         # Der Pilz zuerst, er ist schnell fertig; danach die Bombe, zuletzt die
         # selteneren Ballen des Pilzes genau an diesem Ort (seit 0.34.248).
         if a is naechster and atompilz.vorbauen() and atombombe.vorbauen():
-            atompilz.vorausbauen(a.pos, K.ATOMSCHLAG["radius"])
-        alter = _alter(g, a)
+            atompilz.vorausbauen(a.pos, K.ATOMSCHLAG["radius"], rest=K.ATOMSCHLAG["vorlauf"] - alter)
         m = (int(a.pos.x - ecke.x), int(a.pos.y - ecke.y))
         _warnung_zeichnen(ziel, a, m, alter)
     for a in schlaege:

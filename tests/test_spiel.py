@@ -34927,7 +34927,7 @@ _pilz248 = _AP248._pilz_holen(_ort248, 0, _r248)
 _neu248 = _AP248.Atompilz(_ort248, 0, _r248)
 pruef("Der Pilz entsteht schon waehrend der Rueckzaehlung, in kleinen Stuecken, und ist derselbe wie ein neuer",
       _pilz248 is _voraus248 and _lauf248 > 20 and not _AP248._VORAUS and _pilz248.alter == 0.0
-      and all(getattr(_pilz248, n_) == getattr(_neu248, n_) for n_ in _AP248.Atompilz.__slots__),
+      and all(getattr(_pilz248, n_) == getattr(_neu248, n_) for n_ in _AP248.Atompilz.__slots__ if n_ != "film"),
       "%d Stuecke" % _lauf248)
 _vorher248 = len(_AP248._BALLEN)
 for _i248 in range(60):
@@ -35015,6 +35015,51 @@ pruef("Der Blitz liegt ueberall gleich hell ueber dem Bild, ohne Naht",
       len(_f248) == 1 and min(_f248)[0] > 150, str(_f248))
 _tm248.welt.atompilze = []
 _tm248.verlassen()
+
+# ══════════════════════════════════════════════════════════════════
+# Leistungssuche: auch mit 0.34.248 blieben auf dem PC rund 13 ms je Bild.
+print("\n-- 0.34.249: Der Atompilz steht vor der Explosion fest")
+from dustfront import atompilz as _AP249
+_ort249, _r249 = (3000.0, 3000.0), float(K.ATOMSCHLAG["radius"])
+while not _AP249.vorausbauen(_ort249, _r249, 1.0):
+    pass
+_film249 = _AP249._pilz_holen(_ort249, 0, _r249)
+_live249 = _AP249.Atompilz(_ort249, 0, _r249)
+pruef("Der Film reicht ueber die teuren Sekunden",
+      len(_film249.film) == int(K.ATOMPILZ["film"] * _AP249.FILM_TAKT) >= 8 * _AP249.FILM_TAKT, str(len(_film249.film)))
+
+
+def _bild249(pilz_, alter_):
+    pilz_.alter = alter_
+    b_ = pygame.Surface((1700, 1300))
+    b_.fill((92, 74, 52))
+    pilz_.zeichnen(b_, _ort249[0] - 850, _ort249[1] - 950)
+    return pygame.image.tobytes(b_, "RGB")
+
+
+_zeiten249 = (0, 6, 30, 61, 150, 299, 479, 480, 660)
+_anders249 = [n_ for n_ in _zeiten249 if _bild249(_film249, n_ / 60.0) != _bild249(_live249, n_ / 60.0)]
+pruef("Mit dem Film ist der Pilz Pixel fuer Pixel derselbe, auch wo er endet", not _anders249, str(_anders249))
+_live249.alter = 3.0
+_alle249, _sicht249 = len(_live249.ballen_liste()), len(_film249.film[180][0])
+pruef("... gezeichnet wird nur, was man sieht", 300 < _sicht249 < _alle249 * 0.75, "%d von %d" % (_sicht249, _alle249))
+_AP249._VORAUS.clear()
+_gang249, _rest249 = [], 8.0
+while _rest249 > 0.0:                  # 60 Bilder je s, ohne Grenze je Bild
+    _AP249.vorausbauen(_ort249, _r249, 1.0, _rest249)
+    _gang249.append(len(next(iter(_AP249._VORAUS.values()))["pilz"].film))
+    _rest249 -= 1.0 / 60.0
+_je249 = [b_ - a_ for a_, b_ in zip(_gang249, _gang249[1:])]
+pruef("Der Vorlauf verteilt sich gleichmaessig ueber die Rueckzaehlung und ist vor der Explosion fertig",
+      max(_je249) <= 3 and _gang249[len(_gang249) // 2] < 0.75 * _gang249[-1]
+      and _gang249[-30] == int(K.ATOMPILZ["film"] * _AP249.FILM_TAKT),
+      "hoechstens %d je Bild, zur Haelfte %d, am Ende %d" % (max(_je249), _gang249[len(_gang249) // 2], _gang249[-1]))
+_AP249._VORAUS.clear()
+_kurz249 = _AP249.Atompilz(_ort249, 0, _r249)
+for _ in range(41):                    # zwanzig ganze Bilder und ein halbes
+    _kurz249.film_weiter()
+pruef("Schafft der Vorlauf nicht alles, rechnet der Rest wie sonst",
+      _bild249(_kurz249, 10 / 60.0) == _bild249(_live249, 10 / 60.0) and _bild249(_kurz249, 0.5) == _bild249(_live249, 0.5))
 
 print()
 print("FEHLER:", fails or "keine")
