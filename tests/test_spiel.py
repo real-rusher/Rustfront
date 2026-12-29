@@ -34708,6 +34708,22 @@ for _t244 in (0.4, 3.0, 13.0):
     _gleich244.append(_pilzbild244(False) == _pilzbild244(True))
 pruef("Mit RLE liegen die Ballen genau wie vorher", all(_gleich244), str(_gleich244))
 
+# Zwei Schlaege zugleich (je Mannschaft einer): vorgebaut wird der, der zuerst zuendet.
+_zwei244 = [_SL244.Atomschlag(_ort244 + pygame.Vector2(300 * i_, 0), i_) for i_ in (0, 1)]
+_zwei244[0].alter, _zwei244[1].alter = 3.0, 1.0
+_tm244.atomschlaege = _zwei244
+while not _SL244.atombombe.vorbauen():
+    pass
+_bauten244 = set()
+for _ in range(6):
+    _SL244.zeichnen(_tm244, pygame.Surface((640, 360)))
+    _bauten244.update(id(v_["pilz"]) for v_ in _AP244._VORAUS.values())
+pruef("Zwei Atomschlaege zugleich bauen nicht jedes Bild einen neuen Pilz",
+      len(_bauten244) == 1 and list(_AP244._VORAUS) == [_AP244._voraus_schluessel(_zwei244[0].pos, _r244)],
+      str(len(_bauten244)))
+_tm244.atomschlaege = []
+_AP244._VORAUS.clear()
+
 # Ruhende Flecken stehen im Bodenblock; ein neuer ist sofort zu sehen.
 _tm244.welt.ebene(0).dekal(_AP244._brandboden(int(_r244)), _ort244.x, _ort244.y)
 

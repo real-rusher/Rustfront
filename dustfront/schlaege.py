@@ -517,6 +517,9 @@ def zeichnen(g, ziel) -> None:
         pygame.draw.rect(ziel, (30, 40, 30), (m[0] - 6, m[1] - 6, 12, 12))
         pygame.draw.rect(ziel, (120, 240, 140), (m[0] - 1, m[1] - 4, 3, 9))
         pygame.draw.rect(ziel, (120, 240, 140), (m[0] - 4, m[1] - 1, 9, 3))
+    # Vorgebaut wird nur fuer den, der als erster zuendet: laufen zwei zugleich
+    # (je Mannschaft einer), verwuerfen sie sonst jedes Bild den Pilz des anderen.
+    naechster = max((a for a in schlaege if not a.gezuendet), key=lambda a: a.alter, default=None)
     for a in schlaege:
         if a.gezuendet:
             continue
@@ -524,7 +527,7 @@ def zeichnen(g, ziel) -> None:
         # stockte das Spiel genau im Augenblick der Explosion.
         # Der Pilz zuerst, er ist schnell fertig; danach die Bombe, zuletzt die
         # selteneren Ballen des Pilzes genau an diesem Ort (seit 0.34.244).
-        if atompilz.vorbauen() and atombombe.vorbauen():
+        if a is naechster and atompilz.vorbauen() and atombombe.vorbauen():
             atompilz.vorausbauen(a.pos, K.ATOMSCHLAG["radius"])
         alter = _alter(g, a)
         m = (int(a.pos.x - ecke.x), int(a.pos.y - ecke.y))
