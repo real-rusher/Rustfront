@@ -34716,6 +34716,29 @@ pruef("Alle 144 Kettenstellungen eines Winkels brauchen 12 Drehungen und eine Ma
       _je247 == 13, "%d" % _je247)
 pruef("Mehr als neu_je_bild wird auch fuer zwei Seiten nicht gedreht", _halb247 == 1, "%d" % _halb247)
 
+# Leerer Rand wird nicht mitgedreht. Geprueft gegen das Drehen im Ganzen:
+# hoechstens Pixel genau auf der Kante zwischen zwei Quellpixeln duerfen
+# anders fallen (Festkomma in transform.rotate).
+_zu247, _kleiner247, _ab247, _flaeche247 = _CO247._dreh_zuschnitt, 0, 0, 0
+_falsch247 = []
+for _n247 in ("panzer", "panzer_turm", "schreiter", "panzerwagen_schatten", "wand"):
+    _q247 = _b247.bild(_n247)
+    for _w247 in range(0, 360, 15):
+        _kurz247 = _CO247.drehen_mittig(_q247, -_w247)
+        _kleiner247 += _zu247(_q247.get_width(), _q247.get_height(), _q247.get_bounding_rect(), -_w247 % 360, 4) is not None
+        _CO247._dreh_zuschnitt = lambda *a_: None
+        try:
+            _lang247 = _CO247.drehen_mittig(_q247, -_w247)
+        finally:
+            _CO247._dreh_zuschnitt = _zu247
+        _x247, _y247 = _pixel247(_kurz247), _pixel247(_lang247)
+        _d247 = 0 if _x247 == _y247 else sum(_x247[i_:i_ + 4] != _y247[i_:i_ + 4] for i_ in range(0, len(_x247), 4))
+        _deckt247 = pygame.mask.from_surface(_lang247, 0).count()
+        if _d247 > max(2, _deckt247 // 500):
+            _falsch247.append((_n247, _w247, _d247, _deckt247))
+pruef("Ohne den leeren Rand gedreht ist ein Bild dasselbe (hoechstens 0,2 % Grenzpixel)",
+      not _falsch247 and _kleiner247 > 60, "%d zugeschnitten, anders: %s" % (_kleiner247, _falsch247[:3]))
+
 print()
 print("FEHLER:", fails or "keine")
 pygame.quit()

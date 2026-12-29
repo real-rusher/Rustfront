@@ -275,6 +275,38 @@ def platzhalter_muster(anfang: str, zeichner, mass=None) -> None:
 SPARSAM = {"an": False, "neu": 0, "neu_bilder": 0}
 
 
+def _dreh_mass(w: int, h: int, grad: float) -> tuple:
+    """So gross macht pygame.transform.rotate ein Bild von w x h."""
+    bogen = math.radians(grad)
+    c, s = abs(math.cos(bogen)), abs(math.sin(bogen))
+    return int(w * c + h * s), int(w * s + h * c)
+
+
+def _dreh_zuschnitt(w: int, h: int, quelle: pygame.Rect, k: float, f: int):
+    """Der kleinste Ausschnitt um die Bildmitte, der fuer die Drehung reicht
+    (seit 0.34.247). Rings um `quelle` bleibt ein leerer Rand, und gedreht hat
+    er (`f`-fach) in Breite und Hoehe dieselbe Paritaet wie das ganze Bild:
+    nur dann wird er an denselben Stellen abgetastet."""
+    rand = 3
+    rx = min(quelle.left, w - quelle.right) - rand
+    ry = min(quelle.top, h - quelle.bottom) - rand
+    rx, ry = max(0, rx), max(0, ry)
+    if rx + ry == 0:
+        return None
+    if k % 90 == 0:
+        return pygame.Rect(rx, ry, w - 2 * rx, h - 2 * ry)
+    gw, gh = _dreh_mass(w * f, h * f, k)
+    for weniger in range(8):
+        for i in range(weniger + 1):
+            x, y = rx - i, ry - (weniger - i)
+            if x < 0 or y < 0:
+                continue
+            zw, zh = _dreh_mass((w - 2 * x) * f, (h - 2 * y) * f, k)
+            if (zw - gw) % 2 == 0 and (zh - gh) % 2 == 0:
+                return pygame.Rect(x, y, w - 2 * x, h - 2 * y)
+    return None
+
+
 def drehen_mittig(bild: pygame.Surface, grad: float) -> pygame.Surface:
     """Wie pygame.transform.rotate(bild, grad), aber die Mitte des Bildes
     liegt bei jedem Winkel genau auf dem mittleren Pixel, und Breite und Hoehe
@@ -295,6 +327,15 @@ def drehen_mittig(bild: pygame.Surface, grad: float) -> pygame.Surface:
     quelle = bild.get_bounding_rect()
     if quelle.width == 0 or quelle.height == 0:
         return pygame.transform.rotate(bild, grad)
+    # Leerer Rand wird nicht mitgedreht (seit 0.34.247): die Wanne eines
+    # Panzers fuellt nur ein Drittel ihrer Flaeche, und das Drehen im
+    # 16-mal groesseren Bild war der teuerste Schritt.
+    ganz = bild
+    enger = _dreh_zuschnitt(w, h, quelle, k, f)
+    if enger is not None:
+        bild = bild.subsurface(enger)
+        quelle = quelle.move(-enger.x, -enger.y)
+        w, h = enger.size
     gross = pygame.transform.scale(bild, (w * f, h * f))
     gedreht = pygame.transform.rotate(gross, k) if k else gross
     gw, gh = gedreht.get_size()
@@ -324,16 +365,19 @@ def drehen_mittig(bild: pygame.Surface, grad: float) -> pygame.Surface:
     # f // 2 (gemessen) - darum so viel frueher anfangen.
     x0 = int(math.floor(cx - hx * f)) - f // 2
     y0 = int(math.floor(cy - hy * f)) - f // 2
-    flaeche = pygame.Surface((bw * f, bh * f), pygame.SRCALPHA, gedreht)
-    flaeche.fill((0, 0, 0, 0))
-    flaeche.blit(gedreht, (-x0, -y0))
+    if x0 >= 0 and y0 >= 0 and x0 + bw * f <= gw and y0 + bh * f <= gh and gedreht.get_flags() & pygame.SRCALPHA:
+        flaeche = gedreht.subsurface((x0, y0, bw * f, bh * f))     # ohne Umkopieren
+    else:
+        flaeche = pygame.Surface((bw * f, bh * f), pygame.SRCALPHA, gedreht)
+        flaeche.fill((0, 0, 0, 0))
+        flaeche.blit(gedreht, (-x0, -y0))
     klein = pygame.transform.scale(flaeche, (bw, bh))
     # Auf das Deckende beschneiden, gleich weit um den mittleren Pixel: die
     # Mitte bleibt, wo sie war, und kein Rand ist breiter als noetig (jedes
     # Bild wird je Bild der Anzeige gezeichnet).
     rahmen = klein.get_bounding_rect()
     if rahmen.width == 0 or rahmen.height == 0:
-        return pygame.transform.rotate(bild, grad)
+        return pygame.transform.rotate(ganz, grad)
     nx = max(hx - rahmen.left, rahmen.right - 1 - hx)
     ny = max(hy - rahmen.top, rahmen.bottom - 1 - hy)
     if nx < hx or ny < hy:

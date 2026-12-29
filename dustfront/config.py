@@ -2552,7 +2552,7 @@ FAHRZEUG_BILD = dict(
     # Verbindung von links und rechts ohne neues Drehen zusammengesetzt.
     phasen_speicher=1536,
     # Hoechstens so viele laufende Wannen und Beine werden je Bild der Welt
-    # neu gedreht (je etwa 1 ms); die uebrigen zeigen fuer ein Bild die
+    # neu gedreht (je etwa 0,4 ms); die uebrigen zeigen fuer ein Bild die
     # letzte Fassung im selben Winkel (seit 0.34.207, core.SPARSAM).
     neu_je_bild=2,
 )
