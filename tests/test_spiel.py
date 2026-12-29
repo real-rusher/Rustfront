@@ -35061,6 +35061,51 @@ for _ in range(41):                    # zwanzig ganze Bilder und ein halbes
 pruef("Schafft der Vorlauf nicht alles, rechnet der Rest wie sonst",
       _bild249(_kurz249, 10 / 60.0) == _bild249(_live249, 10 / 60.0) and _bild249(_kurz249, 0.5) == _bild249(_live249, 0.5))
 
+print("\n-- 0.34.250: Eine Szene baut kein Wegenetz auf Vorrat")
+from dustfront import sequenz as _SQ250, testmodus as _TM250
+_bu250 = _SQ250.Buehne(app, "staubtal_offen")
+pruef("Szene: nach dem Aufbau steht noch kein Wegenetz (vorher der groesste Teil der Wartezeit)",
+      _bu250.welt.__dict__.get("_wege") is None)
+pruef("... wer danach fragt, bekommt es trotzdem", bool(_bu250.welt.wege.begehbar)
+      and _bu250.welt.__dict__.get("_wege") is not None)
+_bu250.abbauen()
+_tm250 = _TM250.Testmodus(app, karte="staubtal_offen")
+pruef("... der Testmodus selbst baut es weiter beim Laden (dort kommen Wellen)",
+      _tm250.welt.__dict__.get("_wege") is not None)
+_tm250.verlassen()
+# In Szenen, in denen jemand einen Weg sucht, entsteht es ganz am Anfang.
+from dustfront import wege as _WE250
+_bau250, _jetzt250 = [], [0]
+_init250, _nachb250 = _WE250.Wegenetz.__init__, _WE250.Wegenetz._nachbarn
+
+
+def _zaehl_init250(self, *a_, **k_):
+    _bau250.append((_jetzt250[0], "netz"))
+    return _init250(self, *a_, **k_)
+
+
+def _zaehl_nachb250(self, ebene):
+    if ebene not in self._nachbar_listen:
+        _bau250.append((_jetzt250[0], "nachbarn"))
+    return _nachb250(self, ebene)
+
+
+_WE250.Wegenetz.__init__, _WE250.Wegenetz._nachbarn = _zaehl_init250, _zaehl_nachb250
+try:
+    for _k250 in ("m_pve", "e_kapsel"):
+        del _bau250[:]
+        _ab250 = _SQ250.Abspieler(app, [_k250], {"karte": "staubtal_offen"}, saat=1, stumm=True)
+        _ab250._bauen()
+        for _jetzt250[0] in range(1, 1201):
+            _ab250.schritt(K.FIXED_DT)
+            if _ab250.fertig:
+                break
+        _ab250.abbrechen()
+        pruef("Szene %s: das Wegenetz entsteht im ersten Schritt, danach nie wieder" % _k250,
+              bool(_bau250) and all(n_ == 1 for n_, _w in _bau250), str(_bau250[:6]))
+finally:
+    _WE250.Wegenetz.__init__, _WE250.Wegenetz._nachbarn = _init250, _nachb250
+
 print()
 print("FEHLER:", fails or "keine")
 pygame.quit()

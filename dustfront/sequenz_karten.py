@@ -360,7 +360,7 @@ def _schneefeld(r):
 
 
 @szene("k_stellung", "karte", "DAS LAGER", "Vier Wände, fünf Landezonen.", karte="stellung", dauer=16.0,
-       fuer="stellung")
+       fuer="stellung", wege=True)
 def _stellung(r):
     r.ton = MORGEN
 
