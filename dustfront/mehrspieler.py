@@ -4385,7 +4385,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             geschw = getattr(b, "geschw", None)
             v = geschw.length() if geschw is not None else 0.0
             if v > 0.0:
-                geschw *= max(0.0, v - K.FAHRZEUG_UEBERNEHMEN["bremse"] * K.FIXED_DT) / v
+                geschw *= max(0.0, v - K.FAHRZEUG_UEBERNEHMEN["bremse"] * self.welt.schritt_dt) / v
         # Im Kampfheli fuehrt der Schuetze die Waffen, wenn einer vorn sitzt
         # (seit 0.34.188, Gefecht._mitfahren) - der Pilot fliegt nur.
         heli_schuetze = getattr(b, "ist_kampfheli", False) and b.schuetze is not None
@@ -4549,11 +4549,13 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             probe = a.pos + richtung * 4.0
             kreise = a.kreise(probe)
             ra = reichweite[id(a)]
+            apos = a.pos
             for b in self.fahrzeuge:
-                if b is a or b.nur_bild or b.ebene != a.ebene or getattr(b, "luft", False):
-                    continue
+                # Der Abstand zuerst (seit 0.34.242): fast alle sind zu weit weg.
                 weit = ra + reichweite[id(b)] + 12.0
-                if b.pos.distance_squared_to(a.pos) > weit * weit:
+                if apos.distance_squared_to(b.pos) > weit * weit:
+                    continue
+                if b is a or b.nur_bild or b.ebene != a.ebene or getattr(b, "luft", False):
                     continue
                 # Nur wer vorn (bzw. beim Rueckwaertsfahren hinten) im Weg
                 # steht, wird geschoben (seit 0.34.157). Ein Wagen, der seitlich
@@ -8121,6 +8123,13 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             self._flughoehen[k.nummer] = k.flug
 
     # ---- Szene ---------------------------------------------------------
+    def takt_grob_erlaubt(self) -> bool:
+        """Grosse Schlachten allein mit Bots (seit 0.34.242, K.TAKT_GROB).
+        Mit Gaesten nicht: ihre Vorhersage rechnet in feinen Schritten nach.
+        AUTOBALL nicht: der Ball lebt vom feinen Takt."""
+        return bool(self.ist_gastgeber and not self.mit_ball and not self.in_lobby
+                    and not self.gastgeber.leitungen)
+
     def schritt(self, dt: float) -> None:
         if getattr(self, "_start_bald", None) is not None:
             # Erst das Ladebild, dann der Aufbau (LobbyTeil.plan_starten_bald).
