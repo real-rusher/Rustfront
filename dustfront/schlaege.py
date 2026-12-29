@@ -522,9 +522,10 @@ def zeichnen(g, ziel) -> None:
             continue
         # Die Bilder des Pilzes schon jetzt malen, je Bild ein wenig: sonst
         # stockte das Spiel genau im Augenblick der Explosion.
-        # Der Pilz zuerst, er ist schnell fertig; danach die Bombe.
-        if atompilz.vorbauen():
-            atombombe.vorbauen()
+        # Der Pilz zuerst, er ist schnell fertig; danach die Bombe, zuletzt die
+        # selteneren Ballen des Pilzes genau an diesem Ort (seit 0.34.244).
+        if atompilz.vorbauen() and atombombe.vorbauen():
+            atompilz.vorausbauen(a.pos, K.ATOMSCHLAG["radius"])
         alter = _alter(g, a)
         m = (int(a.pos.x - ecke.x), int(a.pos.y - ecke.y))
         _warnung_zeichnen(ziel, a, m, alter)
@@ -588,10 +589,15 @@ def blitz_zeichnen(g, ziel) -> None:
     if alter > dauer or alter < 0.0:
         return
     hell = 1.0 - alter / dauer
-    schleier = pygame.Surface(ziel.get_size())
+    # Ein schmales Band, Streifen fuer Streifen aufgelegt (seit 0.34.244): es ist
+    # ueberall dieselbe Farbe. Eine Flaeche in Bildgroesse musste jedes Bild neu
+    # angelegt, gefuellt und ganz aus dem Speicher geholt werden.
+    breite, hoehe = ziel.get_size()
+    band = 16
+    schleier = pygame.Surface((breite, band))
     # Wer in den Optionen BLENDUNG auf SCHWARZ hat, vertraegt kein grelles Bild.
     opt = getattr(getattr(g, "app", None), "opt", None)
     schwarz = opt is not None and opt["blendung"] == "schwarz"
     schleier.fill((0, 0, 0) if schwarz else (255, 250, 235))
     schleier.set_alpha(int(255 * hell * hell))
-    ziel.blit(schleier, (0, 0))
+    ziel.blits([(schleier, (0, y)) for y in range(0, hoehe, band)], False)

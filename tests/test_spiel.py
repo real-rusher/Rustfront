@@ -34664,6 +34664,95 @@ pruef("Der Rahmen der Flecken deckt jeden Fleck",
 _tm241.verlassen()
 app.opt["zoom_hochaufloesend"] = _hoch241
 
+# ══════════════════════════════════════════════════════════════════
+# Leistungssuche: nach einem Atomschlag kostete ein Bild rund das Neunfache.
+print("\n-- 0.34.244: Atomschlag schneller, Pixel fuer Pixel dasselbe Bild")
+from dustfront import testmodus as _TM244, atompilz as _AP244, schlaege as _SL244, render as _RE244
+_tm244 = _TM244.Testmodus(app, karte="staubtal_offen")
+_ort244 = pygame.Vector2(_tm244.ich.pos) + pygame.Vector2(120, 40)
+_r244 = float(K.ATOMSCHLAG["radius"])
+while not _AP244.vorbauen(1.0):
+    pass
+_lauf244 = 0
+while not _AP244.vorausbauen(_ort244, _r244):
+    _lauf244 += 1
+_voraus244 = next(iter(_AP244._VORAUS.values()))["pilz"]
+_pilz244 = _AP244._pilz_holen(_ort244, 0, _r244)
+_neu244 = _AP244.Atompilz(_ort244, 0, _r244)
+pruef("Der Pilz entsteht schon waehrend der Rueckzaehlung, in kleinen Stuecken, und ist derselbe wie ein neuer",
+      _pilz244 is _voraus244 and _lauf244 > 20 and not _AP244._VORAUS and _pilz244.alter == 0.0
+      and all(getattr(_pilz244, n_) == getattr(_neu244, n_) for n_ in _AP244.Atompilz.__slots__),
+      "%d Stuecke" % _lauf244)
+_vorher244 = len(_AP244._BALLEN)
+for _i244 in range(60):
+    _pilz244.alter = (_i244 + 1) / 60.0
+    _pilz244.ballen_liste()
+pruef("... in der ersten Sekunde nach der Explosion fehlt fast kein Bild mehr (vorher rund 1400)",
+      len(_AP244._BALLEN) - _vorher244 < 150, str(len(_AP244._BALLEN) - _vorher244))
+
+
+def _pilzbild244(rle_):
+    """Der Pilz auf einem deckenden Bild, seine Ballen mit oder ohne RLE."""
+    for b_ in _AP244._BALLEN.values():
+        b_.set_alpha(255, pygame.RLEACCEL if rle_ else 0)
+    f_ = pygame.Surface((640, 360))
+    f_.fill((92, 74, 52))
+    _pilz244.zeichnen(f_, _pilz244.x - 320, _pilz244.y - 260)
+    return pygame.image.tobytes(f_, "RGB")
+
+
+_gleich244 = []
+for _t244 in (0.4, 3.0, 13.0):
+    _pilz244.alter = _t244
+    _gleich244.append(_pilzbild244(False) == _pilzbild244(True))
+pruef("Mit RLE liegen die Ballen genau wie vorher", all(_gleich244), str(_gleich244))
+
+# Ruhende Flecken stehen im Bodenblock; ein neuer ist sofort zu sehen.
+_tm244.welt.ebene(0).dekal(_AP244._brandboden(int(_r244)), _ort244.x, _ort244.y)
+
+
+def _boden244(ruht_):
+    """Der Boden mit den Flecken; ruht_: nach so vielen Bildern wird gemerkt."""
+    alt_, _RE244.DEKAL_RUHT = _RE244.DEKAL_RUHT, ruht_
+    f_ = pygame.Surface((1280, 720))
+    try:
+        for _ in range(40):
+            f_.fill(K.C_VOID)
+            _tm244.renderer.ebene_zeichnen(f_, _tm244.welt, 0, pygame.Vector2(int(_ort244.x) - 640,
+                                                                             int(_ort244.y) - 360), None)
+    finally:
+        _RE244.DEKAL_RUHT = alt_
+    return pygame.image.tobytes(f_, "RGB")
+
+
+def _gebacken244():
+    return sum(1 for h_ in _tm244.renderer._dekal_boden.values() if h_[4] is not None)
+
+
+_misch244 = _boden244(10 ** 9)
+_ohne244 = _gebacken244()
+_fest244 = _boden244(2)
+pruef("Ruhende Flecken werden mit dem Boden gemerkt, und kein Pixel wird anders",
+      _ohne244 == 0 and _gebacken244() >= 6 and _misch244 == _fest244, "%d Bloecke" % _gebacken244())
+_tm244.welt.ebene(0).dekal(_tm244.renderer.brandfleck(20), _ort244.x + 200, _ort244.y)
+_mit244 = _boden244(10 ** 9)
+pruef("... ein neuer Fleck darauf ist sofort da", _mit244 != _fest244 and _mit244 == _boden244(2))
+_tm244.welt.ebene(0).dekale.clear()
+_leer244 = _boden244(2)
+pruef("... und nach LEEREN ist der Boden wieder sauber", _leer244 != _mit244 and _leer244 == _boden244(10 ** 9))
+
+# Der Blitz: ein Band Streifen fuer Streifen deckt das ganze Bild gleich.
+_pilz244.alter = 0.2
+_tm244.welt.atompilze = [_pilz244]
+_b244 = pygame.Surface((641, 363))
+_b244.fill((60, 50, 40))
+_SL244.blitz_zeichnen(_tm244, _b244)
+_f244 = set(tuple(_b244.get_at((x_, y_))) for x_ in (0, 320, 640) for y_ in range(363))
+pruef("Der Blitz liegt ueberall gleich hell ueber dem Bild, ohne Naht",
+      len(_f244) == 1 and min(_f244)[0] > 150, str(_f244))
+_tm244.welt.atompilze = []
+_tm244.verlassen()
+
 print()
 print("FEHLER:", fails or "keine")
 pygame.quit()

@@ -233,6 +233,10 @@ class Ebene:
         # grosse Karte belegt so Speicher an den bespielten Stellen.
         self._dekale = {}
         self.dekal_rahmen = {}        # je Flaeche: wo darauf etwas liegt (seit 0.34.241)
+        # Je Flaeche eine Nummer, neu bei jedem Fleck (seit 0.34.244): daran
+        # erkennt der Renderer, dass sich dort nichts mehr tut (_boden_mit_dekal).
+        self.dekal_stand = {}
+        self._dekal_nr = 0
         self._marken: dict[str, list] = {}
 
     # ---- Aufbau ------------------------------------------------------
@@ -346,9 +350,11 @@ class Ebene:
         kachel_rechts = min(self.pixel_breite - 1, rechts - 1) // DEKAL_PIXEL
         kachel_oben = max(0, oben // DEKAL_PIXEL)
         kachel_unten = min(self.pixel_hoehe - 1, unten - 1) // DEKAL_PIXEL
+        self._dekal_nr += 1
         for ky in range(kachel_oben, kachel_unten + 1):
             for kx in range(kachel_links, kachel_rechts + 1):
                 schluessel = (kx, ky)
+                self.dekal_stand[schluessel] = self._dekal_nr
                 flaeche = self._dekale.get(schluessel)
                 if flaeche is None:
                     flaeche = pygame.Surface((DEKAL_PIXEL, DEKAL_PIXEL),

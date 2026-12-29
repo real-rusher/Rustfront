@@ -236,6 +236,10 @@ def _zeile_spalte(eintrag):
 
 
 BODEN_MERKEN = 320
+# Bloecke samt Flecken (_boden_mit_dekal): so viele hoechstens (je 256 KB), und
+# so viele Bilder lang darf vorher kein Fleck dazugekommen sein.
+DEKAL_MERKEN = 96
+DEKAL_RUHT = 20
 
 
 def _gezeigter_winkel(w) -> float:
@@ -682,26 +686,42 @@ class Renderer:
         # Nachschlagungen, gemessen ein Viertel des ganzen Zeichnens.
         C = BODEN_STUECK
         fest = []
-        self._boden_da = False
         # Auf ein deckendes Ziel (das Bild selbst, nicht eine Tiefenflaeche)
         # darf ein Bodenstueck mit Loechern als Flaeche mit Farbschluessel
         # kommen (_mit_farbschluessel).
         deckend = (getattr(self, "_ziel_frisch", None) is ziel
                    or not ziel.get_flags() & pygame.SRCALPHA)
         funkeln = []
+        # Bloecke, in deren Boden die Flecken schon stehen (_boden_mit_dekal).
+        # Nicht im Schnee: dort liegen die Fussspuren zwischen Boden und Flecken.
+        gebacken = set()
+        backen = (dunkel is None and bool(e.dekale) and getattr(welt, "satz", "") != "schnee"
+                  and not ziel.get_flags() & pygame.SRCALPHA)
+        self._backen_frei = 2
+        stuecke = []
         for cy in range(t0y // C, t1y // C + 1):
             for cx in range(t0x // C, t1x // C + 1):
                 stueck, stueck_fest, funken = self._bodenstueck(welt, e, satz, boden_namen,
                                                                 cx, cy, dunkel, deckend)
                 if stueck is not None:
-                    self._boden_da = True
-                    ziel.blit(stueck, (cx * C * K.TILE - ecke.x, cy * C * K.TILE - ecke.y))
+                    stuecke.append((cx, cy, stueck))
                     if funken and dunkel is None:
-                        funkeln.append((funken, cx * C * K.TILE - ecke.x,
-                                        cy * C * K.TILE - ecke.y))
+                        funkeln.append((funken, cx, cy))
                 for (tx, ty, name_f, info) in stueck_fest:
                     if t0x <= tx <= t1x and t0y <= ty <= t1y:
                         fest.append((ty, tx, name_f, info))
+        self._boden_da = bool(stuecke)
+        # Lichtfunken liegen unter den Flecken und ragen ein wenig ueber ihren
+        # Block hinaus: dort und ringsum bleibt es beim Mischen.
+        nass = set((cx + i, cy + j) for _f, cx, cy in funkeln for i in (-1, 0, 1) for j in (-1, 0, 1)
+                   ) if backen else ()
+        for cx, cy, stueck in stuecke:
+            if backen and (cx, cy) not in nass:
+                mit = self._boden_mit_dekal(e, stueck, cx, cy)
+                if mit is not None:
+                    stueck = mit
+                    gebacken.add((cx, cy))
+            ziel.blit(stueck, (cx * C * K.TILE - ecke.x, cy * C * K.TILE - ecke.y))
         # Vorrat (seit 0.34.209): ein Block mit Wasser kostet beim ersten Mal
         # einige ms. Je Bild hoechstens einen Block im Ring um das Bild schon
         # vorzeichnen - sonst kaemen beim Laufen zwei, drei auf einmal ins
@@ -714,8 +734,9 @@ class Renderer:
         if funkeln:
             maler = self._wasser_maler()
             satz_name = getattr(welt, "satz", "")
-            for funken, ox, oy in funkeln:
-                maler.funkeln_zeichnen(ziel, satz_name, funken, ox, oy, welt.zeit)
+            for funken, cx, cy in funkeln:
+                maler.funkeln_zeichnen(ziel, satz_name, funken, cx * C * K.TILE - ecke.x,
+                                       cy * C * K.TILE - ecke.y, welt.zeit)
         # In der Reihenfolge wie vorher Kachel fuer Kachel: Zeile um Zeile.
         # Sortiert nur nach Zeile und Spalte - die Angaben (Tupel mit dicts)
         # lassen sich nicht vergleichen, und zwei Eintraege mit derselben
@@ -739,7 +760,7 @@ class Renderer:
         # Dekale liegen auf dem Boden - also vor den Waenden. Bis 0.34.2
         # kamen sie danach; bei flachen Waenden fiel das nicht auf, bei
         # stehenden laege ein Blutfleck sonst auf der Mauerseite.
-        self._dekale_zeichnen(ziel, e, ecke, dunkel)
+        self._dekale_zeichnen(ziel, e, ecke, dunkel, gebacken)
 
         # Zweiter Durchgang: Schlagschatten, dann die festen Kacheln darueber
         sch = self._wandschatten
@@ -1205,7 +1226,40 @@ class Renderer:
         if auftrag is not None:
             self._stehende_zeichnen(*auftrag)
 
-    def _dekale_zeichnen(self, ziel, e, ecke, dunkel) -> None:
+    def _boden_mit_dekal(self, e, stueck, cx: int, cy: int):
+        """Der Bodenblock samt den Flecken darauf, oder None (seit 0.34.244).
+
+        Nach einem Atomschlag liegt die verbrannte Erde fuer den Rest der Runde
+        da, und jedes Bild mischte sie Pixel fuer Pixel neu ueber denselben
+        Boden. Ruht sie, wird das Ergebnis gemerkt und nur noch kopiert -
+        dasselbe Bild. Wo gerade Blut oder Reifenspuren dazukommen, bleibt es
+        beim Mischen; je Bild entstehen hoechstens zwei Bloecke neu."""
+        n = DEKAL_PIXEL // (BODEN_STUECK * K.TILE)
+        ort = (cx // n, cy // n)
+        q = e.dekale.get(ort)
+        if q is None or stueck.get_flags() & (pygame.SRCALPHA | pygame.SRCCOLORKEY):
+            return None
+        stand = e.dekal_stand.get(ort)
+        merk = self.__dict__.setdefault("_dekal_boden", {})
+        hit = merk.get((id(e), cx, cy))
+        if hit is None or hit[0] is not stueck or hit[1] is not q or hit[2] != stand:
+            if len(merk) > DEKAL_MERKEN:
+                merk.clear()
+            # Boden und Flecken stehen mit im Eintrag: so bekommt keine neue
+            # Flaeche die Nummer einer alten.
+            merk[(id(e), cx, cy)] = [stueck, q, stand, 0, None]
+            return None
+        if hit[4] is None:
+            hit[3] += 1
+            if hit[3] < DEKAL_RUHT or self._backen_frei <= 0:
+                return None
+            self._backen_frei -= 1
+            seite = BODEN_STUECK * K.TILE
+            hit[4] = stueck.copy()
+            hit[4].blit(q, (0, 0), ((cx % n) * seite, (cy % n) * seite, seite, seite))
+        return hit[4]
+
+    def _dekale_zeichnen(self, ziel, e, ecke, dunkel, gebacken=()) -> None:
         d = e.dekale
         if not d:
             return
@@ -1226,6 +1280,19 @@ class Renderer:
                 # Nur, wo Flecken liegen (seit 0.34.241): das meiste jeder
                 # Flaeche ist leer und ging trotzdem Pixel fuer Pixel durch.
                 r = e.dekal_rahmen.get((kx, ky)) or q.get_rect()
+                if gebacken:
+                    # Bloecke, in denen der Fleck schon steht, auslassen.
+                    n = DEKAL_PIXEL // (BODEN_STUECK * K.TILE)
+                    seite = BODEN_STUECK * K.TILE
+                    zellen = [(i, j) for j in range(n) for i in range(n)
+                              if (kx * n + i, ky * n + j) not in gebacken]
+                    if len(zellen) < n * n:
+                        for i, j in zellen:
+                            t = r.clip((i * seite, j * seite, seite, seite))
+                            if t.w and t.h:
+                                ziel.blit(q, (kx * DEKAL_PIXEL - ecke.x + t.x,
+                                              ky * DEKAL_PIXEL - ecke.y + t.y), t)
+                        continue
                 ziel.blit(q, (kx * DEKAL_PIXEL - ecke.x + r.x,
                               ky * DEKAL_PIXEL - ecke.y + r.y), r)
 
