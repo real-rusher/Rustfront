@@ -9766,15 +9766,15 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                     r.nur_inhalt_in = None
                     lw.set_clip(None)
                     self._zielhilfen_spaeter = False
-                # Der Nebel: einmal gefuellt, nur in vier Streifen um das klare
-                # Bild aufgelegt. Eine Flaeche fuer alle Zoomstufen (seit
-                # 0.34.241) - beim Zoomen wechselt die Groesse jedes Bild.
+                # Der Nebel: ein schmales, einmal gefuelltes Band, nur in vier
+                # Streifen um das klare Bild aufgelegt. Schmal (seit 0.34.241),
+                # weil es ueberall dieselbe Farbe ist: ein Band in voller
+                # Bildgroesse musste jedes Bild ganz aus dem Speicher kommen.
                 b, h = groesse
-                if (self._nebel is None or self._nebel.get_width() < b
-                        or self._nebel.get_height() < h):
-                    m = max(K.ZOOM["stufen"])
-                    self._nebel = pygame.Surface((max(b, int(K.GAME_W * m) + 8),
-                                                  max(h, int(K.GAME_H * m) + 8)), pygame.SRCALPHA)
+                band = 16
+                if self._nebel is None or self._nebel.get_width() < b:
+                    self._nebel = pygame.Surface((max(b, int(K.GAME_W * max(K.ZOOM["stufen"])) + 8), band),
+                                                 pygame.SRCALPHA)
                     self._nebel.fill(K.ZOOM["nebel"])
                 s = bild_sicht.clip(pygame.Rect(0, 0, b, h))
                 for streifen in (pygame.Rect(0, 0, b, s.top),
@@ -9782,7 +9782,9 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                                  pygame.Rect(0, s.top, s.left, s.height),
                                  pygame.Rect(s.right, s.top, b - s.right, s.height)):
                     if streifen.width > 0 and streifen.height > 0:
-                        lw.blit(self._nebel, streifen.topleft, streifen)
+                        lw.blits([(self._nebel, (streifen.left, y),
+                                   (0, 0, streifen.width, min(band, streifen.bottom - y)))
+                                  for y in range(streifen.top, streifen.bottom, band)], False)
                 if self.scope_an():
                     self._scope_linse(lw, misch, bild_sicht)
                 self._zielhilfen_zeichnen(lw)

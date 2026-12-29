@@ -748,16 +748,10 @@ class Renderer:
         # Alle Schatten in einem Aufruf (seit 0.34.75), in derselben Folge.
         T, ex = K.TILE, ecke.x
         schatten = []
-        # Brennende Holzkisten (seit 0.34.172, Welt._kisten_brand): ihr Deckel
-        # verkohlt in Stufen und glueht, in zwei Flacker-Bildern.
-        glut = getattr(e, "glut", None)
-        flacker = (pygame.time.get_ticks() // 110) % 2 if glut else 0
         for (tx, ty, name, sy, info) in fest:
-            if glut:
-                stufe = glut.get((tx, ty))
-                if stufe is not None:
-                    name = "holzkiste_glut_%d_%d" % (stufe, flacker)
             st = info[0]
+            if st is not None and info[14]:
+                continue          # mitten in einer Mauer (seit 0.34.241): man saehe ihn nie
             if st is not None and st["form"] == "offen":
                 continue          # Panzerigel (seit 0.34.185): sein Schatten ist im Bild gemalt
             if st is not None and not info[1]:            # nicht voll (_stehend_fest)
@@ -998,7 +992,7 @@ class Renderer:
         # rund, und ob alle vier Seiten zu sind ("zu").
         masse = tuple(st["rahmen"]) + (st["hoehe"], st["form"] == "rund")
         if not voll_k:
-            return (st, False, True, True, True, True, grund) + masse + (False,)
+            return (st, False, True, True, True, True, grund) + masse + (False, False)
 
         def deckt(nx, ny):
             daten = K.KACHELN[e.kachel(nx, ny)]
@@ -1010,7 +1004,38 @@ class Renderer:
             return n["rahmen"] == voll and n["hoehe"] >= st["hoehe"]
         offen = (not deckt(tx, ty - 1), not deckt(tx, ty + 1),
                  not deckt(tx - 1, ty), not deckt(tx + 1, ty))
-        return (st, True) + offen + (grund,) + masse + (not any(offen),)
+        zu = not any(offen)
+
+        def dicht(nx, ny):
+            # Ein voller, ganz deckender Nachbar auf der Karte, mindestens
+            # gleich hoch.
+            if not (0 <= nx < e.breite and 0 <= ny < e.hoehe):
+                return False
+            daten = K.KACHELN[e.kachel(nx, ny)]
+            if not daten["fest"]:
+                return False
+            name_n = K.satz_bild(satz, daten, e.variante[ny * e.breite + nx])
+            n = self._stehend(name_n, daten)
+            return (n is not None and n["form"] not in ("rund", "offen") and n["rahmen"] == voll
+                    and n["hoehe"] >= st["hoehe"] and self._oben_deckend(name_n))
+        # Mitten im Block (seit 0.34.241): rundherum nur Mauer. Sein
+        # Schatten liegt ganz unter Waenden und Oberseiten.
+        innen = zu and all(dicht(tx + dx, ty + dy) for dy in (-1, 0, 1) for dx in (-1, 0, 1))
+        return (st, True) + offen + (grund,) + masse + (zu, innen)
+
+    def _oben_deckend(self, name: str) -> bool:
+        """Hat die Oberseite dieser Mauer nirgends ein Loch? Gemerkt."""
+        merk = self.__dict__.setdefault("_oben_dicht", {})
+        dicht = merk.get(name)
+        if dicht is None:
+            try:
+                bild = self.bilder.bild(name + "_oben")
+            except Exception:                   # noqa: BLE001  wie in _oberseite
+                bild = self.bilder.bild(name)
+            b, h = bild.get_size()
+            dicht = merk[name] = (not bild.get_flags() & pygame.SRCALPHA
+                                  or pygame.mask.from_surface(bild, 254).count() == b * h)
+        return dicht
 
     def _kleinschatten(self, st: dict, dunkel):
         """Der Schlagschatten eines Hindernisses in seiner eigenen Form
@@ -1294,7 +1319,15 @@ class Renderer:
         # gerundete Ecken liegen hoechstens aufgerundet weit auseinander.
         feste_masse = {}
 
+        gemerkt = {}
+
         def oben_dazu(weg, name, x, y, x1, y1, rb, rh, hoehe):
+            # Je Mauerart und Mass in diesem Bild nur einmal gesucht (seit
+            # 0.34.241) - hunderte Kacheln, ein Dutzend Bilder.
+            bild_o = gemerkt.get((name, rb, rh, hoehe))
+            if bild_o is not None:
+                anhaengen_oben((weg, bild_o, (x, y), (0, 0, x1 - x, y1 - y)))
+                return
             masse = feste_masse.get((rb, rh, hoehe))
             if masse is None:
                 k = faktoren[hoehe]
@@ -1304,6 +1337,7 @@ class Renderer:
             bild_o = oberseiten.get((name, masse[0], masse[1], dunkel))
             if bild_o is None:
                 bild_o = self._oberseite(name, masse[0], masse[1], dunkel)
+            gemerkt[(name, rb, rh, hoehe)] = bild_o
             anhaengen_oben((weg, bild_o, (x, y), (0, 0, x1 - x, y1 - y)))
         faktoren = {}
         achse_x, achse_y = {}, {}
@@ -1322,7 +1356,7 @@ class Renderer:
                 flach.append((tx, ty, name, sy))
                 continue
             (st, voll_k, offen_n, offen_s, offen_w, offen_o, grund,
-             rx, ry, rb, rh, hoehe, rund, zu) = info
+             rx, ry, rb, rh, hoehe, rund, zu, _innen) = info
             if glut and (tx, ty) in glut:
                 # Auch die Seiten verkohlen.
                 k = 1.0 - 0.2 * (glut[(tx, ty)] + 1)
@@ -1353,7 +1387,9 @@ class Renderer:
                                                  (y0 + y1) / 2 - cy)
             x1, ox0, ox1, rx_, rx1_, mx = ax
             y1, oy0, oy1, ry_, ry1_, my = ay
-            weg = mx ** 2 + my ** 2
+            if zu and (rx1_ <= 0 or ry1_ <= 0 or rx_ >= zw or ry_ >= zh):
+                continue              # nur die Oberseite, und die liegt ausserhalb (0.34.241)
+            weg = mx * mx + my * my
             if st["form"] == "offen":
                 # Offen (seit 0.34.185, Panzerigel): nur das Bild in seiner
                 # Hoehe, keine Seiten - zwischen den Traegern liegt der Boden.
@@ -1405,6 +1441,7 @@ class Renderer:
         # Die drei Toene einer Seite haengen nur an Farbe und Licht: je Bild
         # einmal geholt (seit 0.34.75), dieselben Werte wie ton().
         seiten_toene = {}
+        rund_toene = self.__dict__.setdefault("_rund_toene", {}).setdefault(dunkel, {})
         for eintrag in seiten:
             if eintrag[1] == "block":
                 _w, _art, (basis, kopf), grund, st, l = eintrag
@@ -1436,10 +1473,13 @@ class Renderer:
                 reifen = {int(schritte * i / (n + 1)) for i in range(1, n + 1)}
                 for i in range(schritte + 1):
                     t = i / schritte
-                    f = (0.45 + 0.4 * t) * hell_f
-                    if i in reifen:
-                        f *= 0.62
-                    pygame.draw.circle(ziel, tuple(int(c * f) for c in grund),
+                    farbe = rund_toene.get((grund, schritte, n, i))
+                    if farbe is None:
+                        f = (0.45 + 0.4 * t) * hell_f
+                        if i in reifen:
+                            f *= 0.62
+                        farbe = rund_toene[(grund, schritte, n, i)] = tuple(int(c * f) for c in grund)
+                    pygame.draw.circle(ziel, farbe,
                                        (round(fx + (kx - fx) * t), round(fy + (ky - fy) * t)),
                                        max(1, round(fr + (kr - fr) * t)))
 
@@ -2956,8 +2996,16 @@ class Renderer:
 
             dunkel = max(48, int(p["dunkel"] * k)) if dz > 0 else None
             u_ecke, groesse_f, groesse_b, versatz_b = plan[0], plan[1], plan[2], plan[3]
-            flaeche = self._tiefenflaeche(k, groesse_f)
-            flaeche.fill((0, 0, 0, 0))
+            # Die unterste Ebene liegt auf nichts als dem leeren Hintergrund
+            # (seit 0.34.241): dann gleich deckend auf dessen Farbe zeichnen.
+            # Hinterher wird kopiert statt Pixel fuer Pixel gemischt.
+            grund = dz > 0 and len(abbildung) == 1 and not ziel.get_flags() & pygame.SRCALPHA
+            if grund:
+                flaeche = self._vorrat.holen("tiefe_deckend", groesse_f, 0, ziel)
+                flaeche.fill(K.C_VOID)
+            else:
+                flaeche = self._tiefenflaeche(k, groesse_f)
+                flaeche.fill((0, 0, 0, 0))
             # Das Auge steht ueber dieser Ebene um die Brennweite plus den
             # Hoehenunterschied - von oben gesehen wirken Waende unten
             # flacher, von unten die oben steiler.
@@ -2977,7 +3025,7 @@ class Renderer:
             # Pixel - dann unterbleibt es (seit 0.34.75). Geprueft wird nur
             # ohne Boden: mit Boden ist sie nie leer, und die Frage kostete
             # umsonst.
-            leer = (not getattr(self, "_boden_da", True)
+            leer = (not grund and not getattr(self, "_boden_da", True)
                     and not ziel.get_flags() & pygame.SRCALPHA
                     and _ganz_leer(flaeche))
             if dz < 0 and idx > 0:
@@ -3004,7 +3052,8 @@ class Renderer:
             if not leer:
                 # In eine gemerkte Flaeche (seit 0.34.75) statt jedes Bild in
                 # eine neue: transform.scale schreibt jedes Pixel neu.
-                skaliert = self._vorrat.holen("skaliert", groesse_b, pygame.SRCALPHA, flaeche)
+                skaliert = self._vorrat.holen("skaliert_deckend" if grund else "skaliert", groesse_b,
+                                              0 if grund else pygame.SRCALPHA, flaeche)
                 pygame.transform.scale(flaeche, groesse_b, skaliert)
                 if sicht < 0.999:
                     skaliert = plattform.deckkraft(skaliert, 255 * sicht, kopie=False)

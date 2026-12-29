@@ -34638,6 +34638,22 @@ pruef("Die geaenderten Stuecke decken jede Aenderung, zusammengefasst ueberschne
       and all(q_.collidelist(_zu241[:i_]) < 0 for i_, q_ in enumerate(_zu241)), "%d Stuecke" % len(_zu241))
 pruef("... ohne Aenderung gibt es keine", _CO241._geaenderte_stuecke(_alt241, _alt241.copy()) == [])
 
+# Mauern: mitten im Block faellt der Schatten weg - das Bild muss gleich bleiben.
+_mitte241 = sum(1 for _s in _tm241.renderer._boden_stuecke.values() for f_ in _s[2]
+                 if f_[3][0] is not None and f_[3][14])
+_mit241, _ = _bild241(2.0, _r241)
+_sf241 = _RE241.Renderer._stehend_fest
+_RE241.Renderer._stehend_fest = lambda *a_: (lambda i_: i_ if i_[0] is None else i_[:14] + (False,))(_sf241(*a_))
+_tm241.renderer._boden_stuecke.clear()
+try:
+    _alle241, _ = _bild241(2.0, _r241)
+finally:
+    _RE241.Renderer._stehend_fest = _sf241
+    _tm241.renderer._boden_stuecke.clear()
+pruef("Mitten in einer Mauer fehlt der Schatten, und kein Pixel wird anders", _mitte241 > 0
+      and pygame.image.tobytes(_mit241, "RGB") == pygame.image.tobytes(_alle241, "RGB"),
+      "%d Kacheln" % _mitte241)
+
 # Flecken: der gemerkte Rahmen deckt alles, was auf der Flaeche liegt.
 _e241 = _welt241.ebene(0)
 for _ in range(25):
