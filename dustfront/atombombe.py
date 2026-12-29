@@ -23,8 +23,16 @@ Koerper im Raum: Punkte auf ihrer Huelle (Ort, Richtung, Werkstoff) werden
 gedreht, von schraeg oben angesehen und aus ihrer Richtung zum Licht
 schattiert. Fuer den Fall entstehen so `bilder` Bilder, jedes mit der Lage und
 der Groesse, die sie dann hat: sie kippt mit der Nase nach unten, dreht sich um
-ihre Achse und wird kleiner, weil sie sich vom Auge entfernt. Gebaut wird
-stueckweise waehrend der Rueckzaehlung (`vorbauen`).
+ihre Achse und wird kleiner, weil sie sich vom Auge entfernt.
+
+**Die Bilder liegen fertig bei** (seit 0.34.251, assets/gebaut). Sie
+auszurechnen kostet fast eine Sekunde, und die fehlte beim ersten Atomschlag
+in den ersten Sekunden der Rueckzaehlung. Der Name der Datei enthaelt ein
+Kennzeichen der Zahlen, aus denen die Bilder entstanden sind: wer
+K.ATOMBOMBE aendert, dessen Bilder gibt es nicht als Datei, und sie werden
+wie frueher stueckweise waehrend der Rueckzaehlung gebaut (`vorbauen`). Neu
+schreiben: `python tools/atombombe_bilder.py` - auch wenn sich hier aendert,
+wie sie aussieht (das prueft tests/test_spiel.py).
 
 Gezeichnet wird wie alles in der Luft: Hoehe nach oben ins Bild, der Schatten
 am Boden nach unten rechts versetzt (das Licht kommt von oben links).
@@ -35,10 +43,12 @@ Zahlen in K.ATOMBOMBE.
 from __future__ import annotations
 
 import math
+import zlib
 
 import pygame
 
 from . import config as K
+from .pfade import spielordner
 
 _LICHT = (-0.55, -0.45, 0.70)            # woher das Licht kommt: rechts, unten, zum Auge hin
 _BAYER = ((0, 8, 2, 10), (12, 4, 14, 6), (3, 11, 1, 9), (15, 7, 13, 5))
@@ -103,6 +113,7 @@ _REIHEN = (
      (208, 92, 62), (226, 124, 92), (242, 166, 134)),
 )
 _KANTE = (17, 11, 8)
+_LEER = (255, 0, 255)                    # im Bogen auf der Platte: hier ist nichts
 
 # Masse, in Rumpfradien: die Achse laeuft vom Heck (-) zur Nase (+).
 _NASE, _HECK = 1.32, -1.52               # Enden des Rumpfs
@@ -311,12 +322,26 @@ def _lage(anteil: float):
     return math.radians(gerade + (schief - gerade) * rest + taumelt), 2.0 * math.pi * (0.06 + B["dreht"] * anteil)
 
 
-def _bild_bauen(nr: int):
-    """Baut ein Bild des Falls, in Stuecken."""
+def _masse(nr: int):
+    """(Mass, Neigung, Drehung, halbe Kante) von Bild `nr`."""
     B = K.ATOMBOMBE
     anteil = (nr + 0.5) / B["bilder"]
     mass = B["radius"] * _groesse(_hoehe(anteil))
-    neigung, rolle = _lage(anteil)
+    return (mass,) + _lage(anteil) + (int(mass * 2.80) + 3,)
+
+
+def _nase(nr: int):
+    """Wo in Bild `nr` die Nase liegt: die Achse, gedreht wie in _bild_bauen."""
+    mass, neigung, _rolle, halb = _masse(nr)
+    blick = math.radians(K.ATOMBOMBE["blick"])
+    return (halb + math.sin(neigung) * _NASE * mass,
+            halb + math.cos(neigung) * math.cos(blick) * _NASE * mass)
+
+
+def _bild_bauen(nr: int):
+    """Baut ein Bild des Falls, in Stuecken."""
+    B = K.ATOMBOMBE
+    mass, neigung, rolle, halb = _masse(nr)
     # Die Huelle einmal je Feinheit: so dicht, dass auch das groesste Bild keine
     # Loecher hat; fuer kleinere Bilder genuegt eine groebere.
     stufe = int(math.ceil(mass / 8.0)) * 8
@@ -341,7 +366,6 @@ def _bild_bauen(nr: int):
     # Die Drehung um die Achse gleich mit hinein.
     e1 = tuple((q1[i] * cr + q2[i] * sr) for i in range(3))
     e2 = tuple((-q1[i] * sr + q2[i] * cr) for i in range(3))
-    halb = int(mass * 2.80) + 3
     seite = 2 * halb + 1
     tiefe = [-1e9] * (seite * seite)
     farbe = [None] * (seite * seite)
@@ -410,17 +434,82 @@ def _bild_bauen(nr: int):
             setzen((x, y), reihe[max(0, min(9, stufe_))])
         if y % 16 == 15:
             yield
-    _BILDER[nr] = (s, halb + a0 * _NASE * mass, halb + a1 * _NASE * mass)
+    _BILDER[nr] = (s,) + _nase(nr)
     yield
 
 
-def vorbauen(sekunden: float = 0.004) -> bool:
-    """Baut die Bilder des Falls, hoechstens `sekunden` lang (waehrend der
+def _plaetze():
+    """(Groesse des Bogens, Platz von jedem Bild darauf): in Reihen."""
+    x = y = breit = hoch = 0
+    plaetze = []
+    for nr in range(K.ATOMBOMBE["bilder"]):
+        seite = 2 * _masse(nr)[3] + 1
+        if x and x + seite > 1024:
+            x, y, hoch = 0, y + hoch, 0
+        plaetze.append(pygame.Rect(x, y, seite, seite))
+        x, hoch = x + seite, max(hoch, seite)
+        breit = max(breit, x)
+    return (breit, y + hoch), plaetze
+
+
+def datei():
+    """Wo der Bogen mit den fertigen Bildern liegt. Im Namen steckt, woraus sie
+    entstanden sind; gerundet, damit jeder Rechner auf denselben kommt."""
+    zahlen = [[round(w, 6) for w in _masse(nr)] for nr in range(K.ATOMBOMBE["bilder"])]
+    kennung = zlib.crc32(repr((K.ATOMBOMBE["blick"], zahlen)).encode("ascii")) & 0xFFFFFFFF
+    return spielordner() / K.ASSETS["ordner"] / K.ASSETS["gebaut"] / ("atombombe_%08x.png" % kennung)
+
+
+def bogen() -> pygame.Surface:
+    """Alle Bilder auf einem Bogen, zum Speichern (tools/atombombe_bilder.py).
+    Mit Farbtafel statt vier Kanaelen: ein Drittel so gross und in 1 statt 5 ms
+    geladen, und die Bombe hat ohnehin nur die Farben aus _REIHEN."""
+    farben = list(dict.fromkeys([_LEER, _KANTE] + [f for reihe in _REIHEN for f in reihe]))
+    nummer = {f: i for i, f in enumerate(farben)}
+    groesse, plaetze = _plaetze()
+    s = pygame.Surface(groesse, 0, 8)
+    s.set_palette(farben + [(0, 0, 0)] * (256 - len(farben)))
+    s.fill(_LEER)
+    for nr, platz in enumerate(plaetze):
+        bild = _BILDER[nr][0]
+        for y in range(platz.h):
+            for x in range(platz.w):
+                f = bild.get_at((x, y))
+                if f[3]:
+                    s.set_at((platz.x + x, platz.y + y), nummer[tuple(f[:3])])
+    return s
+
+
+def _holen() -> bool:
+    """Nimmt die fertigen Bilder aus der Datei. False: es gibt keine passende."""
+    pfad = datei()
+    if not pfad.is_file():
+        return False
+    try:
+        ganz = pygame.image.load(str(pfad))
+    except (pygame.error, OSError):
+        return False                                     # kaputte Datei: dann eben bauen
+    groesse, plaetze = _plaetze()
+    if ganz.get_size() != groesse:
+        return False
+    ganz.set_colorkey(_LEER)
+    for nr, platz in enumerate(plaetze):
+        s = pygame.Surface(platz.size, pygame.SRCALPHA)
+        s.blit(ganz, (0, 0), platz)
+        _BILDER[nr] = (s,) + _nase(nr)
+    return True
+
+
+def vorbauen(sekunden: float = 0.004, holen: bool = True) -> bool:
+    """Holt die fertigen Bilder des Falls. Gibt es sie nicht (oder ohne
+    `holen`), baut es sie, hoechstens `sekunden` lang (waehrend der
     Rueckzaehlung, je Bild einmal). Die letzten zuerst: dann ist sie im Bild.
     Was ein langsamer Rechner nicht mehr schafft, fehlt ganz oben. True: alles
     fertig."""
     import time
     n = K.ATOMBOMBE["bilder"]
+    if holen and not _BILDER and not _BAU and _holen():
+        return True
     ab = time.perf_counter()
     while len(_BILDER) < n:
         bau = _BAU.get("lauf")
@@ -441,7 +530,7 @@ def bombe_bild(anteil: float):
     es gibt - und nur wenn es gar keins gibt, wird jetzt eins gebaut."""
     n = K.ATOMBOMBE["bilder"]
     nr = max(0, min(n - 1, int(anteil * n)))
-    if not _BILDER:
+    if not _BILDER and not _holen():
         for _ in _bild_bauen(n - 1):
             pass
     if nr not in _BILDER:

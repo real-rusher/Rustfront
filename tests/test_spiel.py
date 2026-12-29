@@ -33522,11 +33522,12 @@ _ende231 = _AB231.bombe(_a231, _vor231 - 0.001)
 pruef("... und sie kommt genau auf dem Ziel unten an, wenn es zuendet",
       abs(_ende231[0] - _ziel231.x) < 2.0 and _ende231[2] < 2.0,
       "%.1f %.1f" % (_ende231[0] - _ziel231.x, _ende231[2]))
-# Die Bilder: in Stuecken gebaut, jedes ein Koerper in anderer Lage.
+# Die Bilder: in Stuecken gebaut, jedes ein Koerper in anderer Lage. Seit
+# 0.34.251 liegen sie fertig bei; gebaut werden sie ohne passende Datei.
 _AB231._BILDER.clear()
 _AB231._BAU.clear()
 _stueck231 = 1
-while not _AB231.vorbauen(0.004):
+while not _AB231.vorbauen(0.004, holen=False):
     _stueck231 += 1
 pruef("Die Bilder des Falls entstehen in vielen kleinen Stuecken, alle vor dem Abwurf",
       len(_AB231._BILDER) == K.ATOMBOMBE["bilder"] and 20 <= _stueck231 < _ab231 * 60, str(_stueck231))
@@ -35105,6 +35106,67 @@ try:
               bool(_bau250) and all(n_ == 1 for n_, _w in _bau250), str(_bau250[:6]))
 finally:
     _WE250.Wegenetz.__init__, _WE250.Wegenetz._nachbarn = _init250, _nachb250
+
+
+# ── 0.34.251: Die Bilder der fallenden Bombe liegen fertig bei ──
+print("\n-- 0.34.251: Die Bilder der fallenden Atombombe liegen fertig bei")
+from dustfront import atombombe as _AB251
+_masse251 = dict(K.ATOMBOMBE)
+_n251 = K.ATOMBOMBE["bilder"]
+
+
+def _leer251():
+    _AB251._BILDER.clear()
+    _AB251._BAU.clear()
+
+
+def _anders251(a_, b_):
+    """So viele Pixel sind verschieden (alle, wenn die Groesse nicht stimmt)."""
+    if a_.get_size() != b_.get_size():
+        return a_.get_width() * a_.get_height()
+    p_, q_ = pygame.image.tobytes(a_, "RGBA"), pygame.image.tobytes(b_, "RGBA")
+    return 0 if p_ == q_ else sum(p_[i_:i_ + 4] != q_[i_:i_ + 4] for i_ in range(0, len(p_), 4))
+
+
+_leer251()
+while not _AB251.vorbauen(9.0, holen=False):
+    pass
+_gebaut251 = dict(_AB251._BILDER)
+_leer251()
+pruef("Zu den Zahlen in K.ATOMBOMBE liegt eine Datei bei, und sie ist auf einmal geladen",
+      _AB251.datei().is_file() and _AB251.vorbauen(0.0) and len(_AB251._BILDER) == _n251, _AB251.datei().name)
+# Ein anderer Rechner rundet einen Winkel vielleicht anders: ein paar Punkte
+# duerfen das sein, mehr heisst, die Datei ist veraltet.
+_weg251 = sum(_anders251(_AB251._BILDER[i_][0], _gebaut251[i_][0]) for i_ in range(_n251)
+              if i_ in _AB251._BILDER)
+pruef("... die Bilder darin sind die, die das Spiel sonst baut (sonst: python tools/atombombe_bilder.py)",
+      len(_AB251._BILDER) == _n251 and _weg251 <= 20, "%d Pixel anders" % _weg251)
+pruef("... auch die Nase sitzt an derselben Stelle",
+      all(_AB251._BILDER[i_][1:] == _gebaut251[i_][1:] for i_ in range(_n251)))
+_leer251()
+pruef("Kommt jemand mitten im Fall dazu, ist gleich das richtige Bild da",
+      _AB251.bombe_bild(0.5)[0].get_size() == _gebaut251[_n251 // 2][0].get_size())
+try:
+    _leer251()
+    K.ATOMBOMBE["radius"] = _masse251["radius"] + 1.0
+    pruef("Andere Zahlen: die Datei passt nicht mehr, das Spiel baut wieder selbst, in Stuecken",
+          not _AB251.datei().is_file() and not _AB251.vorbauen(0.0) and not _AB251.vorbauen(0.0)
+          and bool(_AB251._BAU), _AB251.datei().name)
+finally:
+    K.ATOMBOMBE.update(_masse251)
+    _leer251()
+# Eine kaputte Datei haelt nichts auf.
+_datei251 = _AB251.datei
+import tempfile as _tf251, pathlib as _pl251
+_kaputt251 = _pl251.Path(_tf251.mkdtemp()) / "kaputt.png"
+_kaputt251.write_bytes(b"kein Bild")
+try:
+    _AB251.datei = lambda: _kaputt251
+    pruef("Eine kaputte Datei: das Spiel baut die Bilder selbst",
+          not _AB251.vorbauen(0.0) and bool(_AB251._BAU))
+finally:
+    _AB251.datei = _datei251
+    _leer251()
 
 print()
 print("FEHLER:", fails or "keine")
