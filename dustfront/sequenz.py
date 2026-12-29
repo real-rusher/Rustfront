@@ -214,6 +214,10 @@ class Buehne(Testmodus):
     def _wirt_oeffnen(self):
         return StillerWirt()
 
+    def _alles_vorbauen(self) -> None:
+        """Nichts (seit 0.34.243): eine Szene hat keine Minikarte, und Feld.bauen
+        stellt die Karte noch um - das Wegenetz gaelte gleich nicht mehr."""
+
     @property
     def zeitfaktor(self) -> float:
         return self.tempo

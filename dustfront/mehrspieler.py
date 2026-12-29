@@ -8764,6 +8764,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             self.menue_zeile = 0
         elif schluessel == "neu":
             self._runde_neu()
+            self._runde_aufgebaut()
             self._menue_zu()
         elif schluessel in ("starten", "starten_kos"):
             if self.plan_starten_bald(0, kosmetik=(schluessel == "starten_kos")):
