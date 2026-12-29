@@ -34665,111 +34665,356 @@ _tm241.verlassen()
 app.opt["zoom_hochaufloesend"] = _hoch241
 
 # ══════════════════════════════════════════════════════════════════
+# Gemeldet: "oft nur 10 FPS die ganze Zeit in Situationen mit vielen Bots".
+# Das Rechnen frass die Zeit; unter Last rechnet die Welt jetzt grob.
+print("\n-- 0.34.242: Grosse Schlachten rechnen unter Last in doppelten Schritten")
+from dustfront.core import Szene as _SZ242
+
+
+class _Last242(_SZ242):
+    erlaubt = True
+    dts = ()
+
+    def takt_grob_erlaubt(self):
+        return self.erlaubt
+
+    def schritt(self, dt):
+        self.dts = self.dts + (dt,)
+
+
+_stapel242, _rest242 = app.stapel, app._rest
+_s242 = _Last242(app)
+app.stapel = [_s242]
+app._takt_grob, app._takt_last, app._rest = False, 0.9, 0.0
+app._rechnen(K.FIXED_DT * 4.0 + 1e-6, 0.03)
+pruef("Unter Last: vier feine Schritte Spielzeit werden zwei doppelte",
+      len(_s242.dts) == 2 and all(abs(d_ - 2 * K.FIXED_DT) < 1e-9 for d_ in _s242.dts), str(_s242.dts))
+_s242.dts = ()
+app._takt_last = 0.0
+app._rechnen(K.FIXED_DT * 4.0 + 1e-6, 0.03)
+pruef("... ist es ruhig, wieder fein", len(_s242.dts) == 4
+      and all(abs(d_ - K.FIXED_DT) < 1e-9 for d_ in _s242.dts), str(_s242.dts))
+_s242.dts, _s242.erlaubt = (), False
+app._takt_last = 5.0
+app._rechnen(K.FIXED_DT * 2.0 + 1e-6, 0.03)
+pruef("... und nie, wo es nicht erlaubt ist", len(_s242.dts) == 2 and not app._takt_grob)
+app.stapel, app._rest, app._takt_last, app._takt_grob = _stapel242, _rest242, 0.0, False
+
+_w242, _g242 = _paar59("schlacht", karte="staubtal_offen")
+pruef("Mit einem Gast in der Runde bleibt der Takt fein", bool(_w242.gastgeber.leitungen)
+      and not _w242.takt_grob_erlaubt())
+_leit242, _w242.gastgeber.leitungen = _w242.gastgeber.leitungen, {}
+pruef("... allein mit Bots darf er grob werden", _w242.takt_grob_erlaubt())
+_kol242, _w242.uf_kolonne = getattr(_w242, "uf_kolonne", None), object()
+pruef("... mit einer Kolonne (UEBERFALL) nicht: sie faellt sonst auseinander", not _w242.takt_grob_erlaubt())
+_w242.uf_kolonne = _kol242
+_w242.gastgeber.leitungen = _leit242
+
+# Die eigene Figur rechnet auch im groben Takt fein: derselbe Weg wie sonst.
+_ich242 = _w242.ich
+_orte242 = []
+_start242 = pygame.Vector2(_ich242.pos)
+_andere242 = _w242.welt.wesen
+for _grob in (False, True):
+    _w242.welt.wesen = [_ich242]
+    _ich242.pos.update(_start242)
+    _ich242.vorher.update(_start242)
+    _ich242.tempo.update(0, 0)
+    _ich242.dash_rest = 0.0
+    _ich242.fahrzeug = None
+    for _ in range(12 if _grob else 24):
+        _ich242.will.update(1, 0)
+        _vor242 = pygame.Vector2(_ich242.pos)
+        _w242.welt.schritt(K.FIXED_DT * (2 if _grob else 1))
+    _orte242.append((_ich242.pos.x, _ich242.pos.y))
+pruef("Die eigene Figur laeuft im groben Takt genau denselben Weg",
+      abs(_orte242[0][0] - _orte242[1][0]) < 1e-3 and abs(_orte242[0][1] - _orte242[1][1]) < 1e-3
+      and _orte242[0][0] != _start242.x, str(_orte242))
+pruef("... und `vorher` umfasst den ganzen Schritt (sonst ruckte das Bild)",
+      _ich242.vorher.distance_to(_vor242) < 1e-3)
+_w242.welt.wesen = _andere242
+_w242.verlassen(); _g242.verlassen()
+
+print("\n-- 0.34.243: Was beim ersten Gebrauch anhielt, entsteht beim Laden")
+from dustfront import kartenbild as _KB243, musikspieler as _MS243, musikstudio as _ST243
+from dustfront import regeln as _R243, testmodus as _TM243, wege as _WE243
+
+# ffmpeg: einmal gesucht, dann gemerkt - und spaeter wieder gesucht.
+_sucht243, _pfad243, _which243 = [0], [""], _MS243.shutil.which
+
+
+def _zaehl243(*a_, **k_):
+    _sucht243[0] += 1
+    return _pfad243[0] or None
+
+
+_MS243.shutil.which = _zaehl243
+_merk243 = list(_MS243._ffmpeg_merk)
+_studio243 = None
+try:
+    _MS243._ffmpeg_merk[:] = [-1e9, ""]
+    _studio243 = _ST243.MusikStudio(app)
+    for _ in range(12):
+        _studio243._links_zeichnen(app.flaeche)
+        _studio243._stuecke_zeichnen(app.flaeche)
+    pruef("MUSIK-STUDIO: 12 Bilder suchen hoechstens einmal nach ffmpeg (vorher dreimal je Bild)",
+          _sucht243[0] == 1, "%d x" % _sucht243[0])
+    _pfad243[0] = "/neu/ffmpeg"
+    pruef("... solange gilt die gemerkte Antwort", _MS243.ffmpeg_pfad() == "" and ".m4a" not in _MS243.endungen())
+    _MS243._ffmpeg_merk[0] -= K.MUSIK_EIGEN["ffmpeg_suche_alle"] + 1.0
+    pruef("... danach wird neu gesucht: ein nachgeruestetes ffmpeg zaehlt ohne Neustart",
+          _MS243.ffmpeg_pfad() == "/neu/ffmpeg" and ".m4a" in _MS243.endungen())
+finally:
+    _MS243.shutil.which = _which243
+    _MS243._ffmpeg_merk[:] = _merk243
+    app.klaenge.lautstaerke_setzen(app.opt["ton_gesamt"] / 100.0, app.opt["ton_effekte"] / 100.0)
+
+
+def _fehlt243(welt_, fahr_=True):
+    """Was in dieser Welt noch nicht gebaut ist."""
+    raus_ = ["Minikarte %d" % i_ for i_, e_ in enumerate(welt_.ebenen) if id(e_) not in _KB243._gross]
+    for name_ in ("_wege", "_fahrwege") if fahr_ else ("_wege",):
+        netz_ = welt_.__dict__.get(name_)
+        if netz_ is None:
+            raus_.append(name_)
+        else:
+            raus_ += ["%s %d" % (name_, i_) for i_ in (range(netz_.ebenen) if name_ == "_wege" else (0,))
+                      if i_ not in netz_._nachbar_listen]
+    return raus_
+
+
+# Der Testmodus mit Fenster: nach dem Laden ist alles da.
+_kopflos243 = app.headless
+app.headless = False
+try:
+    _tm243 = _TM243.Testmodus(app, karte="staubtal")
+finally:
+    app.headless = _kopflos243
+pruef("Testmodus: nach dem Laden stehen beide Wegenetze und die Minikarte jeder Ebene",
+      len(_tm243.welt.ebenen) == 3 and not _fehlt243(_tm243.welt), str(_fehlt243(_tm243.welt)))
+_vor243, _frisch243 = _tm243.welt.fahrwege, _WE243.Fahrwegenetz(_tm243.welt, K.BOTS["fahren"]["weg_rand"])
+pruef("... und die vorgebauten Listen sind dieselben wie beim ersten Gebrauch gerechnet",
+      all(_vor243._nachbar_listen[i_] == _frisch243._nachbarn(i_) for i_ in range(_vor243.ebenen)))
+_tm243.verlassen()
+
+# Eine Runde mit Bots und Fahrzeugen, aus der Lobby und als naechste im Plan.
+wl243, gl243 = lobbypaar(modus="pvp")
+_runde243 = dict(_R243.vorgabe(modus="schlacht"), karte="flusstal", bots=2)
+wl243.plan = [dict(_runde243), dict(_runde243)]
+wl243.plan_starten_bald(0)
+wl243.zeichnen(pygame.Surface((K.GAME_W, K.GAME_H)), 0.0)
+wl243.schritt(K.FIXED_DT)
+pruef("Rundenstart: die Wegenetze samt Nachbarlisten entstehen im Ladebild",
+      wl243.modus == "schlacht" and not _fehlt243(wl243.welt), str(_fehlt243(wl243.welt)))
+for name_ in ("_wege", "_fahrwege"):
+    wl243.welt.__dict__.pop(name_, None)
+_KB243._gross.clear()
+wl243.vorbei = True
+wl243._schluss_haelt = lambda dt_: False
+wl243.plan_weiter = 0.001
+app._rest = 0.5
+wl243._plan_fuehren(K.FIXED_DT)
+pruef("... auch vor der naechsten Runde im Plan, und die Zeit des Aufbaus zaehlt nicht",
+      wl243.plan_pos == 1 and not _fehlt243(wl243.welt) and app._rest == 0.0,
+      "%d %s %.2f" % (wl243.plan_pos, _fehlt243(wl243.welt), app._rest))
+wl243.verlassen(); gl243.verlassen()
+
+# Der Merkzettel der Minikarten: voll geht nur das aelteste Bild.
+class _Ebene243:
+    breite = hoehe = 4
+    satz = ""
+
+    def kachel(self, tx, ty):
+        return K.LEER
+
+
+_eb243 = [_Ebene243() for _ in range(12)]
+for e_ in _eb243:
+    _KB243.bild(e_)
+pruef("Minikarten: ist der Merkzettel voll, bleiben die zuletzt gemalten Ebenen",
+      all(id(e_) in _KB243._gross for e_ in _eb243[-6:]) and len(_KB243._gross) <= 9, str(len(_KB243._gross)))
+
+# ══════════════════════════════════════════════════════════════════
+print("\n-- 0.34.247: Laufende Ketten - linke und rechte Seite getrennt gemerkt, das Bild bleibt gleich")
+# Bis 0.34.246 wurde jede Verbindung aus linker Phase, rechter Phase und
+# Winkel einzeln gedreht (12 x 12 x 120).
+from dustfront import core as _CO247, art_fahrzeuge as _AFZ247
+from dustfront import art_neue_fahrzeuge as _ANF247, art_flakpanzer as _AFP247
+_b247 = _CO247.Bilder(None)
+
+
+def _pixel247(s_):
+    f_ = pygame.Surface((201, 201), pygame.SRCALPHA)
+    f_.blit(s_, s_.get_rect(center=(100, 100)), special_flags=pygame.BLEND_RGBA_ADD)
+    return pygame.image.tobytes(f_, "RGBA")
+
+
+_wr247, _anders247, _zahl247 = random.Random(247), [], 0
+for _n247, _z247 in (("panzer", _AFZ247.panzer_wanne), ("jagdpanzer", _ANF247.jagdpanzer_wanne),
+                     ("flakpanzer", _AFP247.flakpanzer_wanne)):
+    for _w247 in range(0, 360, 15):
+        _l247, _r247 = _wr247.sample(range(12), 2)
+        _ist247 = _AFZ247.wanne_bild(_b247, _n247, _w247, _l247 / 12.0, _r247 / 12.0)
+        _soll247 = _CO247.drehen_mittig(_z247(_l247 / 12.0, _r247 / 12.0), -_w247)
+        _zahl247 += 1
+        if (_pixel247(_ist247) != _pixel247(_soll247)
+                or _ist247.get_width() % 2 == 0 or _ist247.get_height() % 2 == 0):
+            _anders247.append((_n247, _w247, _l247, _r247))
+pruef("Zusammengesetzt ist die Wanne Pixel fuer Pixel wie im Ganzen gedreht (ungerade Masse)",
+      not _anders247, "%d verglichen, anders: %s" % (_zahl247, _anders247[:3]))
+
+_rufe247, _dm247 = [], _AFZ247.drehen_mittig
+_AFZ247._PHASEN.clear()
+_AFZ247._GEDREHT.clear()
+_AFZ247._HAELFTEN.clear()
+_AFZ247.drehen_mittig = lambda b_, g_: (_rufe247.append(1), _dm247(b_, g_))[1]
+try:
+    for _l247 in range(12):
+        for _r247 in range(12):
+            _AFZ247.wanne_bild(_b247, "panzer", 45.0, _l247 / 12.0, _r247 / 12.0)
+    _je247 = len(_rufe247)
+    # Ist die Grenze je Bild erreicht, steht die Kette - auch wenn nur eine Seite fehlt.
+    _rufe247.clear()
+    _CO247.SPARSAM.update(an=True, neu=K.FAHRZEUG_BILD["neu_je_bild"] - 1, neu_bilder=0)
+    _AFZ247.wanne_bild(_b247, "panzer", 48.0, 0.25, 0.5)
+    _CO247.SPARSAM["an"] = False
+    _halb247 = len(_rufe247)
+finally:
+    _CO247.SPARSAM["an"] = False
+    _AFZ247.drehen_mittig = _dm247
+pruef("Alle 144 Kettenstellungen eines Winkels brauchen 12 Drehungen und eine Maske, nicht 143",
+      _je247 == 13, "%d" % _je247)
+pruef("Mehr als neu_je_bild wird auch fuer zwei Seiten nicht gedreht", _halb247 == 1, "%d" % _halb247)
+
+# Leerer Rand wird nicht mitgedreht. Geprueft gegen das Drehen im Ganzen:
+# hoechstens Pixel genau auf der Kante zwischen zwei Quellpixeln duerfen
+# anders fallen (Festkomma in transform.rotate).
+_zu247, _kleiner247 = _CO247._dreh_zuschnitt, 0
+_falsch247 = []
+for _n247 in ("panzer", "panzer_turm", "schreiter", "panzerwagen_schatten", "wand"):
+    _q247 = _b247.bild(_n247)
+    for _w247 in range(0, 360, 15):
+        _kurz247 = _CO247.drehen_mittig(_q247, -_w247)
+        _kleiner247 += _zu247(_q247.get_width(), _q247.get_height(), _q247.get_bounding_rect(), -_w247 % 360, 4) is not None
+        _CO247._dreh_zuschnitt = lambda *a_: None
+        try:
+            _lang247 = _CO247.drehen_mittig(_q247, -_w247)
+        finally:
+            _CO247._dreh_zuschnitt = _zu247
+        _x247, _y247 = _pixel247(_kurz247), _pixel247(_lang247)
+        _d247 = 0 if _x247 == _y247 else sum(_x247[i_:i_ + 4] != _y247[i_:i_ + 4] for i_ in range(0, len(_x247), 4))
+        _deckt247 = pygame.mask.from_surface(_lang247, 0).count()
+        if _d247 > max(2, _deckt247 // 500):
+            _falsch247.append((_n247, _w247, _d247, _deckt247))
+pruef("Ohne den leeren Rand gedreht ist ein Bild dasselbe (hoechstens 0,2 % Grenzpixel)",
+      not _falsch247 and _kleiner247 > 60, "%d zugeschnitten, anders: %s" % (_kleiner247, _falsch247[:3]))
+
+
 # Leistungssuche: nach einem Atomschlag kostete ein Bild rund das Neunfache.
-print("\n-- 0.34.244: Atomschlag schneller, Pixel fuer Pixel dasselbe Bild")
-from dustfront import testmodus as _TM244, atompilz as _AP244, schlaege as _SL244, render as _RE244
-_tm244 = _TM244.Testmodus(app, karte="staubtal_offen")
+print("\n-- 0.34.248: Atomschlag schneller, Pixel fuer Pixel dasselbe Bild")
+from dustfront import testmodus as _TM248, atompilz as _AP248, schlaege as _SL248, render as _RE248
+_tm248 = _TM248.Testmodus(app, karte="staubtal_offen")
 # Fester Ort mitten auf der Karte: die Figur steht mal am Rand, dort sind nur zwei Bloecke im Bild.
-_ort244 = pygame.Vector2(_tm244.welt.ebene(0).pixel_breite // 2, _tm244.welt.ebene(0).pixel_hoehe // 2)
-_r244 = float(K.ATOMSCHLAG["radius"])
-while not _AP244.vorbauen(1.0):
+_ort248 = pygame.Vector2(_tm248.welt.ebene(0).pixel_breite // 2, _tm248.welt.ebene(0).pixel_hoehe // 2)
+_r248 = float(K.ATOMSCHLAG["radius"])
+while not _AP248.vorbauen(1.0):
     pass
-_lauf244 = 0
-while not _AP244.vorausbauen(_ort244, _r244):
-    _lauf244 += 1
-_voraus244 = next(iter(_AP244._VORAUS.values()))["pilz"]
-_pilz244 = _AP244._pilz_holen(_ort244, 0, _r244)
-_neu244 = _AP244.Atompilz(_ort244, 0, _r244)
+_lauf248 = 0
+while not _AP248.vorausbauen(_ort248, _r248):
+    _lauf248 += 1
+_voraus248 = next(iter(_AP248._VORAUS.values()))["pilz"]
+_pilz248 = _AP248._pilz_holen(_ort248, 0, _r248)
+_neu248 = _AP248.Atompilz(_ort248, 0, _r248)
 pruef("Der Pilz entsteht schon waehrend der Rueckzaehlung, in kleinen Stuecken, und ist derselbe wie ein neuer",
-      _pilz244 is _voraus244 and _lauf244 > 20 and not _AP244._VORAUS and _pilz244.alter == 0.0
-      and all(getattr(_pilz244, n_) == getattr(_neu244, n_) for n_ in _AP244.Atompilz.__slots__),
-      "%d Stuecke" % _lauf244)
-_vorher244 = len(_AP244._BALLEN)
-for _i244 in range(60):
-    _pilz244.alter = (_i244 + 1) / 60.0
-    _pilz244.ballen_liste()
+      _pilz248 is _voraus248 and _lauf248 > 20 and not _AP248._VORAUS and _pilz248.alter == 0.0
+      and all(getattr(_pilz248, n_) == getattr(_neu248, n_) for n_ in _AP248.Atompilz.__slots__),
+      "%d Stuecke" % _lauf248)
+_vorher248 = len(_AP248._BALLEN)
+for _i248 in range(60):
+    _pilz248.alter = (_i248 + 1) / 60.0
+    _pilz248.ballen_liste()
 pruef("... in der ersten Sekunde nach der Explosion fehlt fast kein Bild mehr (vorher rund 1400)",
-      len(_AP244._BALLEN) - _vorher244 < 150, str(len(_AP244._BALLEN) - _vorher244))
+      len(_AP248._BALLEN) - _vorher248 < 150, str(len(_AP248._BALLEN) - _vorher248))
 
 
-def _pilzbild244(rle_):
+def _pilzbild248(rle_):
     """Der Pilz auf einem deckenden Bild, seine Ballen mit oder ohne RLE."""
-    for b_ in _AP244._BALLEN.values():
+    for b_ in _AP248._BALLEN.values():
         b_.set_alpha(255, pygame.RLEACCEL if rle_ else 0)
     f_ = pygame.Surface((640, 360))
     f_.fill((92, 74, 52))
-    _pilz244.zeichnen(f_, _pilz244.x - 320, _pilz244.y - 260)
+    _pilz248.zeichnen(f_, _pilz248.x - 320, _pilz248.y - 260)
     return pygame.image.tobytes(f_, "RGB")
 
 
-_gleich244 = []
-for _t244 in (0.4, 3.0, 13.0):
-    _pilz244.alter = _t244
-    _gleich244.append(_pilzbild244(False) == _pilzbild244(True))
-pruef("Mit RLE liegen die Ballen genau wie vorher", all(_gleich244), str(_gleich244))
+_gleich248 = []
+for _t248 in (0.4, 3.0, 13.0):
+    _pilz248.alter = _t248
+    _gleich248.append(_pilzbild248(False) == _pilzbild248(True))
+pruef("Mit RLE liegen die Ballen genau wie vorher", all(_gleich248), str(_gleich248))
 
 # Zwei Schlaege zugleich (je Mannschaft einer): vorgebaut wird der, der zuerst zuendet.
-_zwei244 = [_SL244.Atomschlag(_ort244 + pygame.Vector2(300 * i_, 0), i_) for i_ in (0, 1)]
-_zwei244[0].alter, _zwei244[1].alter = 3.0, 1.0
-_tm244.atomschlaege = _zwei244
-while not _SL244.atombombe.vorbauen():
+_zwei248 = [_SL248.Atomschlag(_ort248 + pygame.Vector2(300 * i_, 0), i_) for i_ in (0, 1)]
+_zwei248[0].alter, _zwei248[1].alter = 3.0, 1.0
+_tm248.atomschlaege = _zwei248
+while not _SL248.atombombe.vorbauen():
     pass
-_bauten244 = set()
+_bauten248 = set()
 for _ in range(6):
-    _SL244.zeichnen(_tm244, pygame.Surface((640, 360)))
-    _bauten244.update(id(v_["pilz"]) for v_ in _AP244._VORAUS.values())
+    _SL248.zeichnen(_tm248, pygame.Surface((640, 360)))
+    _bauten248.update(id(v_["pilz"]) for v_ in _AP248._VORAUS.values())
 pruef("Zwei Atomschlaege zugleich bauen nicht jedes Bild einen neuen Pilz",
-      len(_bauten244) == 1 and list(_AP244._VORAUS) == [_AP244._voraus_schluessel(_zwei244[0].pos, _r244)],
-      str(len(_bauten244)))
-_tm244.atomschlaege = []
-_AP244._VORAUS.clear()
+      len(_bauten248) == 1 and list(_AP248._VORAUS) == [_AP248._voraus_schluessel(_zwei248[0].pos, _r248)],
+      str(len(_bauten248)))
+_tm248.atomschlaege = []
+_AP248._VORAUS.clear()
 
 # Ruhende Flecken stehen im Bodenblock; ein neuer ist sofort zu sehen.
-_tm244.welt.ebene(0).dekal(_AP244._brandboden(int(_r244)), _ort244.x, _ort244.y)
+_tm248.welt.ebene(0).dekal(_AP248._brandboden(int(_r248)), _ort248.x, _ort248.y)
 
 
-def _boden244(ruht_):
+def _boden248(ruht_):
     """Der Boden mit den Flecken; ruht_: nach so vielen Bildern wird gemerkt."""
-    alt_, _RE244.DEKAL_RUHT = _RE244.DEKAL_RUHT, ruht_
+    alt_, _RE248.DEKAL_RUHT = _RE248.DEKAL_RUHT, ruht_
     f_ = pygame.Surface((1280, 720))
     try:
         for _ in range(40):
             f_.fill(K.C_VOID)
-            _tm244.renderer.ebene_zeichnen(f_, _tm244.welt, 0, pygame.Vector2(int(_ort244.x) - 640,
-                                                                             int(_ort244.y) - 360), None)
+            _tm248.renderer.ebene_zeichnen(f_, _tm248.welt, 0, pygame.Vector2(int(_ort248.x) - 640,
+                                                                             int(_ort248.y) - 360), None)
     finally:
-        _RE244.DEKAL_RUHT = alt_
+        _RE248.DEKAL_RUHT = alt_
     return pygame.image.tobytes(f_, "RGB")
 
 
-def _gebacken244():
-    return sum(1 for h_ in _tm244.renderer._dekal_boden.values() if h_[4] is not None)
+def _gebacken248():
+    return sum(1 for h_ in _tm248.renderer._dekal_boden.values() if h_[4] is not None)
 
 
-_misch244 = _boden244(10 ** 9)
-_ohne244 = _gebacken244()
-_fest244 = _boden244(2)
+_misch248 = _boden248(10 ** 9)
+_ohne248 = _gebacken248()
+_fest248 = _boden248(2)
 pruef("Ruhende Flecken werden mit dem Boden gemerkt, und kein Pixel wird anders",
-      _ohne244 == 0 and _gebacken244() >= 6 and _misch244 == _fest244, "%d Bloecke" % _gebacken244())
-_tm244.welt.ebene(0).dekal(_tm244.renderer.brandfleck(20), _ort244.x + 200, _ort244.y)
-_mit244 = _boden244(10 ** 9)
-pruef("... ein neuer Fleck darauf ist sofort da", _mit244 != _fest244 and _mit244 == _boden244(2))
-_tm244.welt.ebene(0).dekale.clear()
-_leer244 = _boden244(2)
-pruef("... und nach LEEREN ist der Boden wieder sauber", _leer244 != _mit244 and _leer244 == _boden244(10 ** 9))
+      _ohne248 == 0 and _gebacken248() >= 6 and _misch248 == _fest248, "%d Bloecke" % _gebacken248())
+_tm248.welt.ebene(0).dekal(_tm248.renderer.brandfleck(20), _ort248.x + 200, _ort248.y)
+_mit248 = _boden248(10 ** 9)
+pruef("... ein neuer Fleck darauf ist sofort da", _mit248 != _fest248 and _mit248 == _boden248(2))
+_tm248.welt.ebene(0).dekale.clear()
+_leer248 = _boden248(2)
+pruef("... und nach LEEREN ist der Boden wieder sauber", _leer248 != _mit248 and _leer248 == _boden248(10 ** 9))
 
 # Der Blitz: ein Band Streifen fuer Streifen deckt das ganze Bild gleich.
-_pilz244.alter = 0.2
-_tm244.welt.atompilze = [_pilz244]
-_tm244.ich.pos.update(_ort244)          # wer weit weg steht, sieht ihn kuerzer
-_b244 = pygame.Surface((641, 363))
-_b244.fill((60, 50, 40))
-_SL244.blitz_zeichnen(_tm244, _b244)
-_f244 = set(tuple(_b244.get_at((x_, y_))) for x_ in (0, 320, 640) for y_ in range(363))
+_pilz248.alter = 0.2
+_tm248.welt.atompilze = [_pilz248]
+_tm248.ich.pos.update(_ort248)          # wer weit weg steht, sieht ihn kuerzer
+_b248 = pygame.Surface((641, 363))
+_b248.fill((60, 50, 40))
+_SL248.blitz_zeichnen(_tm248, _b248)
+_f248 = set(tuple(_b248.get_at((x_, y_))) for x_ in (0, 320, 640) for y_ in range(363))
 pruef("Der Blitz liegt ueberall gleich hell ueber dem Bild, ohne Naht",
-      len(_f244) == 1 and min(_f244)[0] > 150, str(_f244))
-_tm244.welt.atompilze = []
-_tm244.verlassen()
+      len(_f248) == 1 and min(_f248)[0] > 150, str(_f248))
+_tm248.welt.atompilze = []
+_tm248.verlassen()
 
 print()
 print("FEHLER:", fails or "keine")

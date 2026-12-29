@@ -2220,7 +2220,7 @@ class Panzer(Schwer):
         if self.welt is None:
             return
         vx = self.geschw.dot(self.vorn)
-        self._spur_weg += (abs(vx) + abs(self.gier) * f["ketten_abstand"]) * K.FIXED_DT
+        self._spur_weg += (abs(vx) + abs(self.gier) * f["ketten_abstand"]) * self.welt.schritt_dt
         if self._spur_weg < f["spur_abstand"]:
             return
         self._spur_weg = 0.0

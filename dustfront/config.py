@@ -26,6 +26,11 @@ START_FENSTER = (1280, 720)
 
 FIXED_DT = 1.0 / 120.0           # fester Simulationsschritt
 MAX_SCHRITTE = 5                 # Notbremse, falls ein Bild sehr lange braucht
+# Grosse Schlachten (seit 0.34.242): frisst das Rechnen mehr als `an` der Zeit
+# eines Kerns, rechnet die Welt in doppelt so langen Schritten; unter `aus`
+# (gemessen im groben Takt) wieder fein. Sonst rechnet das Spiel nur noch und
+# zeichnet kaum: ab 100 % brachen die FPS auf 10 bis 20 ein.
+TAKT_GROB = dict(an=0.40, aus=0.16, glaetten=0.04)
 ZIEL_FPS = 0                     # 0 = unbegrenzt, Begrenzung kommt aus den Optionen
 
 # Zeichenreihenfolge innerhalb einer Ebene
@@ -2547,8 +2552,12 @@ FAHRZEUG_BILD = dict(
     # je Sekunde - bei 96 flog jedes heraus, bevor es wieder dran war, und
     # wurde je Bild neu gedreht.
     gedreht_speicher=768,
+    # Und so viele gedrehte Wannen mit beiden Ketten in derselben Phase (je
+    # etwa 40 KB, seit 0.34.247): 12 je Winkel und Art, daraus wird jede
+    # Verbindung von links und rechts ohne neues Drehen zusammengesetzt.
+    phasen_speicher=1536,
     # Hoechstens so viele laufende Wannen und Beine werden je Bild der Welt
-    # neu gedreht (je etwa 1 ms); die uebrigen zeigen fuer ein Bild die
+    # neu gedreht (je etwa 0,4 ms); die uebrigen zeigen fuer ein Bild die
     # letzte Fassung im selben Winkel (seit 0.34.207, core.SPARSAM).
     neu_je_bild=2,
 )
@@ -9264,6 +9273,7 @@ MUSIK_EIGEN = dict(
     # beim Abspielen in den Speicher dekodiert, die Datei bleibt, wie sie ist).
     direkt=(".mp3", ".ogg", ".oga", ".wav", ".flac", ".opus", ".aif", ".aiff"),
     mit_ffmpeg=(".m4a", ".aac", ".wma", ".webm", ".mka", ".mp4", ".ac3", ".amr", ".3gp"),
+    ffmpeg_suche_alle=30.0,      # so lange gilt, ob ffmpeg da ist (s; gesucht wird im ganzen PATH)
     kanaele=4,                   # so viele Stuecke koennen zugleich klingen (Ueberblenden)
     takt=0.02,                   # so oft regelt der Faden die Lautstaerke (s)
     speicher_mb=700,             # so viel duerfen fertig geladene Stuecke belegen

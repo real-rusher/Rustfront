@@ -1227,7 +1227,7 @@ class Renderer:
             self._stehende_zeichnen(*auftrag)
 
     def _boden_mit_dekal(self, e, stueck, cx: int, cy: int):
-        """Der Bodenblock samt den Flecken darauf, oder None (seit 0.34.244).
+        """Der Bodenblock samt den Flecken darauf, oder None (seit 0.34.248).
 
         Nach einem Atomschlag liegt die verbrannte Erde fuer den Rest der Runde
         da, und jedes Bild mischte sie Pixel fuer Pixel neu ueber denselben

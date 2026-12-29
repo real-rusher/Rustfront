@@ -150,7 +150,7 @@ def _ballen(groesse: int, variante: int, licht: int, hitze: int, zerfall: int, s
         fuell(farbe + (255,), (int(m + x - k / 2.0), int(m + y - k / 2.0), k, k))
     # Jeder Punkt ist ganz da oder ganz weg: mit RLE ueberspringt der Blit die
     # Loecher und kopiert den Rest - dasselbe Bild in weniger als der halben
-    # Zeit (seit 0.34.244).
+    # Zeit (seit 0.34.248).
     s.set_alpha(255, pygame.RLEACCEL)
     _BALLEN[schluessel] = s
     return s
@@ -424,7 +424,7 @@ class Atompilz:
     def ballen_liste(self, malen=None) -> list:
         """Alles, was jetzt zu zeichnen ist: (Tiefe, x, y, Bild, halbe Breite).
 
-        Laeuft je Bild ueber bis zu 1710 Ballen, darum steht seit 0.34.244 das
+        Laeuft je Bild ueber bis zu 1710 Ballen, darum steht seit 0.34.248 das
         Nachschlagen der Bilder in jeder Schleife selbst, statt ueber drei
         Aufrufe je Ballen zu gehen. Zwischen zwei Rechenschritten steht der
         Pilz still: dann gilt die Liste vom Bild davor. `malen` bekommt statt
@@ -680,7 +680,7 @@ class Atompilz:
     def _koerner_malen(self, ziel, ex, ey, g) -> None:
         t, m = self.alter, self.masse
         breite, hoehe = ziel.get_size()
-        # Alle in einem Aufruf (seit 0.34.244), in derselben Folge.
+        # Alle in einem Aufruf (seit 0.34.248), in derselben Folge.
         punkte = []
         an = punkte.append
         x0, y0 = self.x - ex, self.y - ey
@@ -831,7 +831,7 @@ def _voraus_schluessel(pos, radius: float) -> tuple:
 
 def vorausbauen(pos, radius: float, sekunden: float = 0.004) -> bool:
     """Den Pilz an diesem Ort schon bauen und die Bilder malen, die `vorbauen`
-    auslaesst (seit 0.34.244), hoechstens etwa `sekunden` lang je Aufruf. Sein
+    auslaesst (seit 0.34.248), hoechstens etwa `sekunden` lang je Aufruf. Sein
     Ablauf steht mit dem Ort fest: also einmal durchgehen und merken, welche
     Ballen er braucht. Vorher entstanden rund 1400 davon in der ersten Sekunde
     nach der Explosion. True: fertig."""

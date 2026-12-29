@@ -504,13 +504,26 @@ class LobbyTeil:
 
     def _schwer_vorbauen(self) -> None:
         """Was sonst erst im ersten Bild der Runde gebaut wurde: das
-        Wegenetz, auf dem die Bots laufen, und der Grundriss der Minikarte."""
+        Wegenetz, auf dem die Bots laufen, und der Grundriss der Minikarte.
+        Seit 0.34.243 auch die Nachbarlisten (Wegenetz.vorbauen) und, wo
+        Fahrzeuge fahren, deren eigenes Netz."""
         from . import kartenbild
         if self.ist_gastgeber and self.kaempfer and any(
                 getattr(k, "ist_bot", False) for k in self.kaempfer.values()):
-            self.welt.wege
+            self.welt.wege.vorbauen()
+            if self.fahrzeuge or self.schlacht:
+                self.welt.fahrwege.vorbauen({0} | {int(b.ebene) for b in self.fahrzeuge})
         for e in self.welt.ebenen:
             kartenbild.bild(e)
+
+    def _runde_aufgebaut(self) -> None:
+        """Nach dem Aufbau einer Runde ohne Ladebild (naechste im Plan, NEUE
+        RUNDE; seit 0.34.243): das Schwere gleich mit bauen und die Uhr neu
+        stellen, wie nach dem Start aus der Lobby."""
+        self._schwer_vorbauen()
+        takt_neu = getattr(self.app, "takt_neu", None)
+        if takt_neu is not None:
+            takt_neu()
 
     def _ladebild(self, ziel) -> None:
         """Das Bild, das waehrend des Aufbaus steht."""
@@ -558,9 +571,11 @@ class LobbyTeil:
         naechste = self.plan_pos + 1
         if naechste < len(self.plan):
             if self.plan_starten(naechste):
+                self._runde_aufgebaut()
                 self.auftakt_beginnen()
         elif self.plan_schleife:
             if self.plan_starten(0):
+                self._runde_aufgebaut()
                 self.auftakt_beginnen()
         else:
             self.lobby_betreten()

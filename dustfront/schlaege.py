@@ -526,7 +526,7 @@ def zeichnen(g, ziel) -> None:
         # Die Bilder des Pilzes schon jetzt malen, je Bild ein wenig: sonst
         # stockte das Spiel genau im Augenblick der Explosion.
         # Der Pilz zuerst, er ist schnell fertig; danach die Bombe, zuletzt die
-        # selteneren Ballen des Pilzes genau an diesem Ort (seit 0.34.244).
+        # selteneren Ballen des Pilzes genau an diesem Ort (seit 0.34.248).
         if a is naechster and atompilz.vorbauen() and atombombe.vorbauen():
             atompilz.vorausbauen(a.pos, K.ATOMSCHLAG["radius"])
         alter = _alter(g, a)
@@ -592,7 +592,7 @@ def blitz_zeichnen(g, ziel) -> None:
     if alter > dauer or alter < 0.0:
         return
     hell = 1.0 - alter / dauer
-    # Ein schmales Band, Streifen fuer Streifen aufgelegt (seit 0.34.244): es ist
+    # Ein schmales Band, Streifen fuer Streifen aufgelegt (seit 0.34.248): es ist
     # ueberall dieselbe Farbe. Eine Flaeche in Bildgroesse musste jedes Bild neu
     # angelegt, gefuellt und ganz aus dem Speicher geholt werden.
     breite, hoehe = ziel.get_size()
