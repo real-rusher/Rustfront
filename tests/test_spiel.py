@@ -34834,6 +34834,51 @@ for e_ in _eb243:
 pruef("Minikarten: ist der Merkzettel voll, bleiben die zuletzt gemalten Ebenen",
       all(id(e_) in _KB243._gross for e_ in _eb243[-6:]) and len(_KB243._gross) <= 9, str(len(_KB243._gross)))
 
+print("\n-- 0.34.245: Eine Szene baut kein Wegenetz auf Vorrat")
+from dustfront import sequenz as _SQ245, testmodus as _TM245
+_bu245 = _SQ245.Buehne(app, "staubtal_offen")
+pruef("Szene: nach dem Aufbau steht noch kein Wegenetz (vorher der groesste Teil der Wartezeit)",
+      _bu245.welt.__dict__.get("_wege") is None)
+pruef("... wer danach fragt, bekommt es trotzdem", bool(_bu245.welt.wege.begehbar)
+      and _bu245.welt.__dict__.get("_wege") is not None)
+_bu245.abbauen()
+_tm245 = _TM245.Testmodus(app, karte="staubtal_offen")
+pruef("... der Testmodus selbst baut es weiter beim Laden (dort kommen Wellen)",
+      _tm245.welt.__dict__.get("_wege") is not None)
+_tm245.verlassen()
+# In Szenen, in denen jemand einen Weg sucht, entsteht es ganz am Anfang.
+from dustfront import wege as _WE245
+_bau245, _jetzt245 = [], [0]
+_init245, _nachb245 = _WE245.Wegenetz.__init__, _WE245.Wegenetz._nachbarn
+
+
+def _zaehl_init245(self, *a_, **k_):
+    _bau245.append((_jetzt245[0], "netz"))
+    return _init245(self, *a_, **k_)
+
+
+def _zaehl_nachb245(self, ebene):
+    if ebene not in self._nachbar_listen:
+        _bau245.append((_jetzt245[0], "nachbarn"))
+    return _nachb245(self, ebene)
+
+
+_WE245.Wegenetz.__init__, _WE245.Wegenetz._nachbarn = _zaehl_init245, _zaehl_nachb245
+try:
+    for _k245 in ("m_pve", "e_kapsel"):
+        del _bau245[:]
+        _ab245 = _SQ245.Abspieler(app, [_k245], {"karte": "staubtal_offen"}, saat=1, stumm=True)
+        _ab245._bauen()
+        for _jetzt245[0] in range(1, 1201):
+            _ab245.schritt(K.FIXED_DT)
+            if _ab245.fertig:
+                break
+        _ab245.abbrechen()
+        pruef("Szene %s: das Wegenetz entsteht im ersten Schritt, danach nie wieder" % _k245,
+              bool(_bau245) and all(n_ == 1 for n_, _w in _bau245), str(_bau245[:6]))
+finally:
+    _WE245.Wegenetz.__init__, _WE245.Wegenetz._nachbarn = _init245, _nachb245
+
 print()
 print("FEHLER:", fails or "keine")
 pygame.quit()

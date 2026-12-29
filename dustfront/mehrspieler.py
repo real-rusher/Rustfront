@@ -988,6 +988,8 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
     # in SCHLACHT - und im Testmodus (seit 0.34.201), damit gerufene Wagen
     # dort zu den Gefechten fahren.
     LAGE_IMMER = False
+    # Wer Wellen rechnet, baut das Wegenetz beim Laden; eine Szene nicht (sequenz.Buehne).
+    wege_beim_laden = True
 
     @property
     def faehigkeiten_an(self) -> bool:
@@ -1288,7 +1290,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         # Gegner es braucht: auf STAUBTAL kostet es 66 ms, und mitten in
         # einer Welle waere das ein Ruckler. Der Gast rechnet keine Gegner
         # und braucht es nicht.
-        if self.ist_gastgeber and self.regeln["gegner"]:
+        if self.ist_gastgeber and self.regeln["gegner"] and self.wege_beim_laden:
             self.welt.wege
         self.kreis_nr = 0
         self.kreis_rest = K.ZONE["wechsel"]
