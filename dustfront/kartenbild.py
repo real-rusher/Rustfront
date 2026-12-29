@@ -171,8 +171,10 @@ def bild(ebene) -> pygame.Surface:
                 innen = rand + max(1, p // 6) if p >= 4 else 0
                 if p - 2 * innen > 0:
                     s.fill(F["deckung"], (x + innen, y + innen, p - 2 * innen, p - 2 * innen))
-    if len(_gross) > 8:
-        _gross.clear()
+    # Nur das aelteste geht (seit 0.34.243) - alle zu leeren, warf mitten im
+    # Vorbauen auch die eben gemalten Ebenen derselben Karte weg.
+    while len(_gross) > 8:
+        del _gross[next(iter(_gross))]
         _klein.clear()
     _gross[id(ebene)] = (ebene, s)
     return s

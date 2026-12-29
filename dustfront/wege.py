@@ -371,6 +371,13 @@ class Wegenetz:
         self._nachbar_listen[ebene] = liste
         return liste
 
+    def vorbauen(self, ebenen=None) -> None:
+        """Die Nachbarlisten jetzt rechnen statt beim ersten Weg, mitten im
+        Gefecht (seit 0.34.243). `ebenen`: nur diese, sonst alle."""
+        for ebene in range(self.ebenen) if ebenen is None else ebenen:
+            if 0 <= ebene < self.ebenen:
+                self._nachbarn(ebene)
+
     def _ausbreiten(self, ebene: int, tx: int, ty: int) -> list:
         """Schritte zu Fuss von Kachel (tx, ty) bis zu jeder Kachel der
         Ebene, -1 fuer unerreichbar."""

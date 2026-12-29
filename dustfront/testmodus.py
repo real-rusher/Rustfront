@@ -934,6 +934,20 @@ class Testmodus(Gefecht):
             self.melde("MATCH-TEST: %s - BOTS GEGEN BOTS, %s" % (
                 K.MODI[self.match]["name"],
                 "ENDET AM ZIEL, DANN NEU" if match_eigenes_ende(self.match) else "ENDLOS, PUNKTE ZÄHLEN NICHT"))
+        if not getattr(app, "headless", True):
+            self._alles_vorbauen()
+
+    def _alles_vorbauen(self) -> None:
+        """Wegenetze und Minikarte aller Ebenen gleich beim Laden (seit
+        0.34.243). Hier laesst sich jederzeit alles setzen und jede Ebene
+        ansehen; beim ersten fahrenden Bot und beim ersten Blick nach oben
+        stand das Bild sonst rund 0,1 s. Ohne Fenster (Tests) wie bisher beim
+        ersten Gebrauch: die bauen ihre Szenen erst danach in die Karte."""
+        from . import kartenbild
+        self.welt.wege.vorbauen()
+        self.welt.fahrwege.vorbauen()
+        for e in self.welt.ebenen:
+            kartenbild.bild(e)
 
     def _wirt_oeffnen(self):
         """Die Leitung, an der die Runde haengt. Eine eigene Methode, weil die
