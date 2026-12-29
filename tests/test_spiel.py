@@ -34909,6 +34909,158 @@ for _n247 in ("panzer", "panzer_turm", "schreiter", "panzerwagen_schatten", "wan
 pruef("Ohne den leeren Rand gedreht ist ein Bild dasselbe (hoechstens 0,2 % Grenzpixel)",
       not _falsch247 and _kleiner247 > 60, "%d zugeschnitten, anders: %s" % (_kleiner247, _falsch247[:3]))
 
+
+# Leistungssuche: nach einem Atomschlag kostete ein Bild rund das Neunfache.
+print("\n-- 0.34.248: Atomschlag schneller, Pixel fuer Pixel dasselbe Bild")
+from dustfront import testmodus as _TM248, atompilz as _AP248, schlaege as _SL248, render as _RE248
+_tm248 = _TM248.Testmodus(app, karte="staubtal_offen")
+# Fester Ort mitten auf der Karte: die Figur steht mal am Rand, dort sind nur zwei Bloecke im Bild.
+_ort248 = pygame.Vector2(_tm248.welt.ebene(0).pixel_breite // 2, _tm248.welt.ebene(0).pixel_hoehe // 2)
+_r248 = float(K.ATOMSCHLAG["radius"])
+while not _AP248.vorbauen(1.0):
+    pass
+_lauf248 = 0
+while not _AP248.vorausbauen(_ort248, _r248):
+    _lauf248 += 1
+_voraus248 = next(iter(_AP248._VORAUS.values()))["pilz"]
+_pilz248 = _AP248._pilz_holen(_ort248, 0, _r248)
+_neu248 = _AP248.Atompilz(_ort248, 0, _r248)
+pruef("Der Pilz entsteht schon waehrend der Rueckzaehlung, in kleinen Stuecken, und ist derselbe wie ein neuer",
+      _pilz248 is _voraus248 and _lauf248 > 20 and not _AP248._VORAUS and _pilz248.alter == 0.0
+      and all(getattr(_pilz248, n_) == getattr(_neu248, n_) for n_ in _AP248.Atompilz.__slots__ if n_ != "film"),
+      "%d Stuecke" % _lauf248)
+_vorher248 = len(_AP248._BALLEN)
+for _i248 in range(60):
+    _pilz248.alter = (_i248 + 1) / 60.0
+    _pilz248.ballen_liste()
+pruef("... in der ersten Sekunde nach der Explosion fehlt fast kein Bild mehr (vorher rund 1400)",
+      len(_AP248._BALLEN) - _vorher248 < 150, str(len(_AP248._BALLEN) - _vorher248))
+
+
+def _pilzbild248(rle_):
+    """Der Pilz auf einem deckenden Bild, seine Ballen mit oder ohne RLE."""
+    for b_ in _AP248._BALLEN.values():
+        b_.set_alpha(255, pygame.RLEACCEL if rle_ else 0)
+    f_ = pygame.Surface((640, 360))
+    f_.fill((92, 74, 52))
+    _pilz248.zeichnen(f_, _pilz248.x - 320, _pilz248.y - 260)
+    return pygame.image.tobytes(f_, "RGB")
+
+
+_gleich248 = []
+for _t248 in (0.4, 3.0, 13.0):
+    _pilz248.alter = _t248
+    _gleich248.append(_pilzbild248(False) == _pilzbild248(True))
+pruef("Mit RLE liegen die Ballen genau wie vorher", all(_gleich248), str(_gleich248))
+
+# Zwei Schlaege zugleich (je Mannschaft einer): vorgebaut wird der, der zuerst zuendet.
+_zwei248 = [_SL248.Atomschlag(_ort248 + pygame.Vector2(300 * i_, 0), i_) for i_ in (0, 1)]
+_zwei248[0].alter, _zwei248[1].alter = 3.0, 1.0
+_tm248.atomschlaege = _zwei248
+while not _SL248.atombombe.vorbauen():
+    pass
+_bauten248 = set()
+for _ in range(6):
+    _SL248.zeichnen(_tm248, pygame.Surface((640, 360)))
+    _bauten248.update(id(v_["pilz"]) for v_ in _AP248._VORAUS.values())
+pruef("Zwei Atomschlaege zugleich bauen nicht jedes Bild einen neuen Pilz",
+      len(_bauten248) == 1 and list(_AP248._VORAUS) == [_AP248._voraus_schluessel(_zwei248[0].pos, _r248)],
+      str(len(_bauten248)))
+_tm248.atomschlaege = []
+_AP248._VORAUS.clear()
+
+# Ruhende Flecken stehen im Bodenblock; ein neuer ist sofort zu sehen.
+_tm248.welt.ebene(0).dekal(_AP248._brandboden(int(_r248)), _ort248.x, _ort248.y)
+
+
+def _boden248(ruht_):
+    """Der Boden mit den Flecken; ruht_: nach so vielen Bildern wird gemerkt."""
+    alt_, _RE248.DEKAL_RUHT = _RE248.DEKAL_RUHT, ruht_
+    f_ = pygame.Surface((1280, 720))
+    try:
+        for _ in range(40):
+            f_.fill(K.C_VOID)
+            _tm248.renderer.ebene_zeichnen(f_, _tm248.welt, 0, pygame.Vector2(int(_ort248.x) - 640,
+                                                                             int(_ort248.y) - 360), None)
+    finally:
+        _RE248.DEKAL_RUHT = alt_
+    return pygame.image.tobytes(f_, "RGB")
+
+
+def _gebacken248():
+    return sum(1 for h_ in _tm248.renderer._dekal_boden.values() if h_[4] is not None)
+
+
+_misch248 = _boden248(10 ** 9)
+_ohne248 = _gebacken248()
+_fest248 = _boden248(2)
+pruef("Ruhende Flecken werden mit dem Boden gemerkt, und kein Pixel wird anders",
+      _ohne248 == 0 and _gebacken248() >= 6 and _misch248 == _fest248, "%d Bloecke" % _gebacken248())
+_tm248.welt.ebene(0).dekal(_tm248.renderer.brandfleck(20), _ort248.x + 200, _ort248.y)
+_mit248 = _boden248(10 ** 9)
+pruef("... ein neuer Fleck darauf ist sofort da", _mit248 != _fest248 and _mit248 == _boden248(2))
+_tm248.welt.ebene(0).dekale.clear()
+_leer248 = _boden248(2)
+pruef("... und nach LEEREN ist der Boden wieder sauber", _leer248 != _mit248 and _leer248 == _boden248(10 ** 9))
+
+# Der Blitz: ein Band Streifen fuer Streifen deckt das ganze Bild gleich.
+_pilz248.alter = 0.2
+_tm248.welt.atompilze = [_pilz248]
+_tm248.ich.pos.update(_ort248)          # wer weit weg steht, sieht ihn kuerzer
+_b248 = pygame.Surface((641, 363))
+_b248.fill((60, 50, 40))
+_SL248.blitz_zeichnen(_tm248, _b248)
+_f248 = set(tuple(_b248.get_at((x_, y_))) for x_ in (0, 320, 640) for y_ in range(363))
+pruef("Der Blitz liegt ueberall gleich hell ueber dem Bild, ohne Naht",
+      len(_f248) == 1 and min(_f248)[0] > 150, str(_f248))
+_tm248.welt.atompilze = []
+_tm248.verlassen()
+
+# ══════════════════════════════════════════════════════════════════
+# Leistungssuche: auch mit 0.34.248 blieben auf dem PC rund 13 ms je Bild.
+print("\n-- 0.34.249: Der Atompilz steht vor der Explosion fest")
+from dustfront import atompilz as _AP249
+_ort249, _r249 = (3000.0, 3000.0), float(K.ATOMSCHLAG["radius"])
+while not _AP249.vorausbauen(_ort249, _r249, 1.0):
+    pass
+_film249 = _AP249._pilz_holen(_ort249, 0, _r249)
+_live249 = _AP249.Atompilz(_ort249, 0, _r249)
+pruef("Der Film reicht ueber die teuren Sekunden",
+      len(_film249.film) == int(K.ATOMPILZ["film"] * _AP249.FILM_TAKT) >= 8 * _AP249.FILM_TAKT, str(len(_film249.film)))
+
+
+def _bild249(pilz_, alter_):
+    pilz_.alter = alter_
+    b_ = pygame.Surface((1700, 1300))
+    b_.fill((92, 74, 52))
+    pilz_.zeichnen(b_, _ort249[0] - 850, _ort249[1] - 950)
+    return pygame.image.tobytes(b_, "RGB")
+
+
+_zeiten249 = (0, 6, 30, 61, 150, 299, 479, 480, 660)
+_anders249 = [n_ for n_ in _zeiten249 if _bild249(_film249, n_ / 60.0) != _bild249(_live249, n_ / 60.0)]
+pruef("Mit dem Film ist der Pilz Pixel fuer Pixel derselbe, auch wo er endet", not _anders249, str(_anders249))
+_live249.alter = 3.0
+_alle249, _sicht249 = len(_live249.ballen_liste()), len(_film249.film[180][0])
+pruef("... gezeichnet wird nur, was man sieht", 300 < _sicht249 < _alle249 * 0.75, "%d von %d" % (_sicht249, _alle249))
+_AP249._VORAUS.clear()
+_gang249, _rest249 = [], 8.0
+while _rest249 > 0.0:                  # 60 Bilder je s, ohne Grenze je Bild
+    _AP249.vorausbauen(_ort249, _r249, 1.0, _rest249)
+    _gang249.append(len(next(iter(_AP249._VORAUS.values()))["pilz"].film))
+    _rest249 -= 1.0 / 60.0
+_je249 = [b_ - a_ for a_, b_ in zip(_gang249, _gang249[1:])]
+pruef("Der Vorlauf verteilt sich gleichmaessig ueber die Rueckzaehlung und ist vor der Explosion fertig",
+      max(_je249) <= 3 and _gang249[len(_gang249) // 2] < 0.75 * _gang249[-1]
+      and _gang249[-30] == int(K.ATOMPILZ["film"] * _AP249.FILM_TAKT),
+      "hoechstens %d je Bild, zur Haelfte %d, am Ende %d" % (max(_je249), _gang249[len(_gang249) // 2], _gang249[-1]))
+_AP249._VORAUS.clear()
+_kurz249 = _AP249.Atompilz(_ort249, 0, _r249)
+for _ in range(41):                    # zwanzig ganze Bilder und ein halbes
+    _kurz249.film_weiter()
+pruef("Schafft der Vorlauf nicht alles, rechnet der Rest wie sonst",
+      _bild249(_kurz249, 10 / 60.0) == _bild249(_live249, 10 / 60.0) and _bild249(_kurz249, 0.5) == _bild249(_live249, 0.5))
+
 print()
 print("FEHLER:", fails or "keine")
 pygame.quit()
