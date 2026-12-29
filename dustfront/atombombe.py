@@ -25,7 +25,7 @@ schattiert. Fuer den Fall entstehen so `bilder` Bilder, jedes mit der Lage und
 der Groesse, die sie dann hat: sie kippt mit der Nase nach unten, dreht sich um
 ihre Achse und wird kleiner, weil sie sich vom Auge entfernt.
 
-**Die Bilder liegen fertig bei** (seit 0.34.250, assets/gebaut). Sie
+**Die Bilder liegen fertig bei** (seit 0.34.251, assets/gebaut). Sie
 auszurechnen kostet fast eine Sekunde, und die fehlte beim ersten Atomschlag
 in den ersten Sekunden der Rueckzaehlung. Der Name der Datei enthaelt ein
 Kennzeichen der Zahlen, aus denen die Bilder entstanden sind: wer

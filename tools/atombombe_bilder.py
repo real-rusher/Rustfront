@@ -1,5 +1,5 @@
 """
-DUSTFRONT - Die Bilder der fallenden Atombombe als Datei (seit 0.34.250)
+DUSTFRONT - Die Bilder der fallenden Atombombe als Datei (seit 0.34.251)
 ========================================================================
 
 Rechnet die Bilder aus dustfront/atombombe.py aus und legt sie als einen
