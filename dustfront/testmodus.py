@@ -3386,6 +3386,10 @@ class Testmodus(Gefecht):
             return None
         return super().sicht_welt()
 
+    def takt_grob_erlaubt(self) -> bool:
+        """Hier nie: der Zeitfaktor zaehlt selbst in feinen Schritten."""
+        return False
+
     def welt_anteil(self, alpha: float) -> float:
         """Wie weit die Welt zwischen ihrem letzten Schritt und dem naechsten
         steht - fuer das Zeichnen zwischen `vorher` und `pos`.

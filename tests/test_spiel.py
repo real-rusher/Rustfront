@@ -34664,6 +34664,77 @@ pruef("Der Rahmen der Flecken deckt jeden Fleck",
 _tm241.verlassen()
 app.opt["zoom_hochaufloesend"] = _hoch241
 
+# ══════════════════════════════════════════════════════════════════
+# Gemeldet: "oft nur 10 FPS die ganze Zeit in Situationen mit vielen Bots".
+# Das Rechnen frass die Zeit; unter Last rechnet die Welt jetzt grob.
+print("\n-- 0.34.242: Grosse Schlachten rechnen unter Last in doppelten Schritten")
+from dustfront.core import Szene as _SZ242
+
+
+class _Last242(_SZ242):
+    erlaubt = True
+    dts = ()
+
+    def takt_grob_erlaubt(self):
+        return self.erlaubt
+
+    def schritt(self, dt):
+        self.dts = self.dts + (dt,)
+
+
+_stapel242, _rest242 = app.stapel, app._rest
+_s242 = _Last242(app)
+app.stapel = [_s242]
+app._takt_grob, app._takt_last, app._rest = False, 0.9, 0.0
+app._rechnen(K.FIXED_DT * 4.0 + 1e-6, 0.03)
+pruef("Unter Last: vier feine Schritte Spielzeit werden zwei doppelte",
+      len(_s242.dts) == 2 and all(abs(d_ - 2 * K.FIXED_DT) < 1e-9 for d_ in _s242.dts), str(_s242.dts))
+_s242.dts = ()
+app._takt_last = 0.0
+app._rechnen(K.FIXED_DT * 4.0 + 1e-6, 0.03)
+pruef("... ist es ruhig, wieder fein", len(_s242.dts) == 4
+      and all(abs(d_ - K.FIXED_DT) < 1e-9 for d_ in _s242.dts), str(_s242.dts))
+_s242.dts, _s242.erlaubt = (), False
+app._takt_last = 5.0
+app._rechnen(K.FIXED_DT * 2.0 + 1e-6, 0.03)
+pruef("... und nie, wo es nicht erlaubt ist", len(_s242.dts) == 2 and not app._takt_grob)
+app.stapel, app._rest, app._takt_last, app._takt_grob = _stapel242, _rest242, 0.0, False
+
+_w242, _g242 = _paar59("schlacht", karte="staubtal_offen")
+pruef("Mit einem Gast in der Runde bleibt der Takt fein", bool(_w242.gastgeber.leitungen)
+      and not _w242.takt_grob_erlaubt())
+_leit242, _w242.gastgeber.leitungen = _w242.gastgeber.leitungen, {}
+pruef("... allein mit Bots darf er grob werden", _w242.takt_grob_erlaubt())
+_kol242, _w242.uf_kolonne = getattr(_w242, "uf_kolonne", None), object()
+pruef("... mit einer Kolonne (UEBERFALL) nicht: sie faellt sonst auseinander", not _w242.takt_grob_erlaubt())
+_w242.uf_kolonne = _kol242
+_w242.gastgeber.leitungen = _leit242
+
+# Die eigene Figur rechnet auch im groben Takt fein: derselbe Weg wie sonst.
+_ich242 = _w242.ich
+_orte242 = []
+_start242 = pygame.Vector2(_ich242.pos)
+_andere242 = _w242.welt.wesen
+for _grob in (False, True):
+    _w242.welt.wesen = [_ich242]
+    _ich242.pos.update(_start242)
+    _ich242.vorher.update(_start242)
+    _ich242.tempo.update(0, 0)
+    _ich242.dash_rest = 0.0
+    _ich242.fahrzeug = None
+    for _ in range(12 if _grob else 24):
+        _ich242.will.update(1, 0)
+        _vor242 = pygame.Vector2(_ich242.pos)
+        _w242.welt.schritt(K.FIXED_DT * (2 if _grob else 1))
+    _orte242.append((_ich242.pos.x, _ich242.pos.y))
+pruef("Die eigene Figur laeuft im groben Takt genau denselben Weg",
+      abs(_orte242[0][0] - _orte242[1][0]) < 1e-3 and abs(_orte242[0][1] - _orte242[1][1]) < 1e-3
+      and _orte242[0][0] != _start242.x, str(_orte242))
+pruef("... und `vorher` umfasst den ganzen Schritt (sonst ruckte das Bild)",
+      _ich242.vorher.distance_to(_vor242) < 1e-3)
+_w242.welt.wesen = _andere242
+_w242.verlassen(); _g242.verlassen()
+
 print()
 print("FEHLER:", fails or "keine")
 pygame.quit()
