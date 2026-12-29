@@ -232,6 +232,7 @@ class Ebene:
         # Nur Kacheln mit Blut oder Brandflecken bekommen eine Flaeche. Eine
         # grosse Karte belegt so Speicher an den bespielten Stellen.
         self._dekale = {}
+        self.dekal_rahmen = {}        # je Flaeche: wo darauf etwas liegt (seit 0.34.241)
         self._marken: dict[str, list] = {}
 
     # ---- Aufbau ------------------------------------------------------
@@ -353,13 +354,16 @@ class Ebene:
                     flaeche = pygame.Surface((DEKAL_PIXEL, DEKAL_PIXEL),
                                              pygame.SRCALPHA)
                     self._dekale[schluessel] = flaeche
+                    self.dekal_rahmen.pop(schluessel, None)
                 links_kachel, oben_kachel = kx * DEKAL_PIXEL, ky * DEKAL_PIXEL
                 x0, y0 = max(links, links_kachel), max(oben, oben_kachel)
                 x1 = min(rechts, links_kachel + DEKAL_PIXEL)
                 y1 = min(unten, oben_kachel + DEKAL_PIXEL)
                 quelle = pygame.Rect(x0 - links, y0 - oben,
                                      x1 - x0, y1 - y0)
-                flaeche.blit(bild, (x0 - links_kachel, y0 - oben_kachel), quelle)
+                neu = flaeche.blit(bild, (x0 - links_kachel, y0 - oben_kachel), quelle)
+                alt = self.dekal_rahmen.get(schluessel)
+                self.dekal_rahmen[schluessel] = neu if alt is None else alt.union(neu)
 
 
 # Kachelart -> 0/1/2 (Welt.wasser), neu gebaut, wenn K.KACHELN ein anderes ist.

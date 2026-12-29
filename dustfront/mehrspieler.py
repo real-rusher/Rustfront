@@ -9340,6 +9340,10 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             self.renderer.fahrzeug_aufbauten = None
             self.renderer.fremde_wesen = None
             self.renderer.fahrzeug_aufbau_einzeln = None
+        if self.renderer.nur_inhalt_in is not None:
+            # Im Nebel steht nichts davon (_zoom_zeichnen nimmt es wieder weg).
+            e = self.kamera.ecke
+            ziel.set_clip(self.renderer.nur_inhalt_in.move(-int(e.x), -int(e.y)))
         if gast:
             self._fremde_fallende(ziel, misch)
         self._rauchspuren_zeichnen(ziel, misch)
@@ -9671,11 +9675,10 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
 
         1. Auf eine Flaeche in Zoomgroesse, mit dem Renderer auf dieser
            Groesse - die Kamera rechnet mit derselben (Kamera.zoom).
-        2. Weiter weg als normal (Zoom > 1): erst nur das Gelaende ueber
-           alles, darueber der Nebel, und dann das volle Bild - aber
-           beschnitten auf das normale Bild (set_clip). Was draussen
-           steht, wird also gar nicht erst gezeichnet; der Nebel verbirgt
-           nicht nur, er ist leer.
+        2. Weiter weg als klar (K.ZOOM klar): das Gelaende ueberall, Figuren
+           und Wirkungen beschnitten auf den klaren Bereich, darum herum der
+           Nebel. Was draussen steht, wird also gar nicht erst gezeichnet;
+           der Nebel verbirgt nicht nur, er ist leer.
         3. Auf 640 x 360 bringen: verkleinert weich, vergroessert hart.
            Die Vignette kommt erst danach, auf das fertige Bild.
         """
@@ -9734,10 +9737,11 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                 ziel_groesse = (K.GAME_W + round(qx * bx), K.GAME_H + round(qy * by))
             else:
                 kam.pos.update(kamera_vorher)
-        if self._leinwand is None or self._leinwand.get_size() != groesse:
-            self._leinwand = pygame.Surface(groesse, 0, ziel)
-        lw = self._leinwand
+        abwarten = getattr(self.app, "hoch_abwarten", None)
+        if abwarten is not None:
+            abwarten()                    # liest noch jemand aus der Leinwand?
         r = self.renderer
+        lw = self._leinwand = r._vorrat.holen("leinwand", groesse, 0, ziel)
         r.groesse, r.vignette_an = groesse, False
         ecke_lw = pygame.Vector2(kam.ecke)
         try:
@@ -9747,20 +9751,31 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             else:
                 ecke = self.kamera.ecke
                 bild_sicht = sicht.move(-int(ecke.x), -int(ecke.y))
-                r.nur_gelaende = True
+                # Alles in einem Durchgang (seit 0.34.241, gemeldet: "wenn man
+                # rauszoomt, fallen die FPS von 80 auf unter 30"): das Gelaende
+                # ueberall, alles andere nur im klaren Bereich
+                # (Renderer.nur_inhalt_in), zuletzt der Nebel um ihn herum.
+                # Vorher lief ab der Stufe mit Nebel das ganze Gelaende zweimal.
+                # Die eigene Ziellinie und der Streukegel reichen in den Nebel
+                # (seit 0.34.96, gemeldet): sie zeigen nichts, was dort steht.
+                self._zielhilfen_spaeter = True
+                r.nur_inhalt_in = sicht
                 try:
-                    r.welt_zeichnen(lw, self.welt, self.kamera, misch, self.blick_hoehe,
-                                    blick=self.blick, boden=self._kreis_zeichnen,
-                                    oben_aus=not self.obere_zeigen)
+                    self._welt_bild(lw, misch)
                 finally:
-                    r.nur_gelaende = False
-                # Der Nebel wird einmal je Groesse gefuellt und dann nur in
-                # vier Streifen um das normale Bild aufgelegt - nicht jedes
-                # Bild neu gefuellt und ganz aufgelegt.
-                if self._nebel is None or self._nebel.get_size() != groesse:
-                    self._nebel = pygame.Surface(groesse, pygame.SRCALPHA)
-                    self._nebel.fill(K.ZOOM["nebel"])
+                    r.nur_inhalt_in = None
+                    lw.set_clip(None)
+                    self._zielhilfen_spaeter = False
+                # Der Nebel: einmal gefuellt, nur in vier Streifen um das klare
+                # Bild aufgelegt. Eine Flaeche fuer alle Zoomstufen (seit
+                # 0.34.241) - beim Zoomen wechselt die Groesse jedes Bild.
                 b, h = groesse
+                if (self._nebel is None or self._nebel.get_width() < b
+                        or self._nebel.get_height() < h):
+                    m = max(K.ZOOM["stufen"])
+                    self._nebel = pygame.Surface((max(b, int(K.GAME_W * m) + 8),
+                                                  max(h, int(K.GAME_H * m) + 8)), pygame.SRCALPHA)
+                    self._nebel.fill(K.ZOOM["nebel"])
                 s = bild_sicht.clip(pygame.Rect(0, 0, b, h))
                 for streifen in (pygame.Rect(0, 0, b, s.top),
                                  pygame.Rect(0, s.bottom, b, h - s.bottom),
@@ -9768,15 +9783,6 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                                  pygame.Rect(s.right, s.top, b - s.right, s.height)):
                     if streifen.width > 0 and streifen.height > 0:
                         lw.blit(self._nebel, streifen.topleft, streifen)
-                lw.set_clip(bild_sicht)
-                # Die eigene Ziellinie und der Streukegel reichen in den Nebel
-                # (seit 0.34.96, gemeldet): sie zeigen nichts, was dort steht.
-                self._zielhilfen_spaeter = True
-                try:
-                    self._welt_bild(lw, misch)
-                finally:
-                    lw.set_clip(None)
-                    self._zielhilfen_spaeter = False
                 if self.scope_an():
                     self._scope_linse(lw, misch, bild_sicht)
                 self._zielhilfen_zeichnen(lw)
@@ -9805,12 +9811,20 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             # rastet um sie herum ein wie ohne Zoom.
             kx, ky = getattr(self, "_hoch_korrektur", (0.0, 0.0))
             fest = getattr(self.ich, "_zeichen_fest", None) if self.ich is not None else None
-            self.app.welt_hoch = {"leinwand": lw, "zoom": z, "flach": ziel.copy(),
+            flach = self.__dict__.get("_flach_puffer")
+            if flach is None or flach.get_size() != ziel.get_size():
+                flach = self._flach_puffer = ziel.copy()
+            else:
+                flach.blit(ziel, (0, 0))
+            self.app.welt_hoch = {"leinwand": lw, "zoom": z, "flach": flach,
                                   "ecke": ((ecke_lw.x - ecke_genau[0] + kx) / z,
                                            (ecke_lw.y - ecke_genau[1] + ky) / z),
                                   # Wo die eigene Figur auf der Leinwand steht (fuer die Probe).
                                   "figur": None if fest is None else ((fest.x - ecke_lw.x) / z,
                                                                       (fest.y - ecke_lw.y) / z)}
+            vorziehen = getattr(self.app, "hoch_vorziehen", None)
+            if vorziehen is not None:
+                vorziehen(self.app.welt_hoch)          # seit 0.34.241, neben der Anzeige her
 
     def _hochaufloesend_an(self) -> bool:
         """BESTE QUALITAET BEIM ZOOM (GRAFIK, seit 0.34.138)."""

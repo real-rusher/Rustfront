@@ -1446,45 +1446,75 @@ class SchlachtTeil:
                 max(0, min(255, int((kern[k] * (1.0 - t) + grau[k] * t) * hell))) for k in range(3))
         return farbe
 
+    def _rauch_tafel(self, freund: bool, stark: float) -> list:
+        """Der Rauch einer Fackel je Alter (0 bis 1 in 1024 Schritten): (wie
+        weit er zur Seite quillt, wie hoch er ist, halbe Bildbreite, das Bild
+        mit eingerechneter Deckkraft) - None, wo man ihn nicht mehr sieht.
+        Mit set_alpha je Wolke ging SDL jeden Pixel einzeln durch; ohne
+        braucht es die Haelfte. Die Deckkraft hat dafuer Stufen von 4 (von
+        255), zu fein, um sie zu sehen."""
+        merk = self.__dict__.setdefault("_rauch_tafeln", {})
+        tafel = merk.get((freund, stark))
+        if tafel is None:
+            d = S["dropzone"]
+            tafel, bilder = [], {}
+            for k in range(1024):
+                alter = (k + 0.5) / 1024.0
+                r = int(4 + d["rauch_gross"] * (alter ** 0.55))
+                deck = d["rauch_deck"] * (1.0 - alter) ** 1.1 * min(1.0, alter * 10.0) * stark
+                if deck <= 2:
+                    tafel.append(None)
+                    continue
+                dicht = min(255, 4 * max(1, int(deck / 4.0 + 0.5)))
+                farbe = self._rauch_farbe(freund, alter, 1.0)
+                bild = bilder.get((r, farbe, dicht))
+                if bild is None:
+                    bild = bilder[(r, farbe, dicht)] = self._hauch(r, farbe).copy()
+                    bild.fill((255, 255, 255, dicht), special_flags=pygame.BLEND_RGBA_MULT)
+                tafel.append((alter ** 0.6, 2.0 + d["steigen"] * alter ** 0.75, r + 1, bild))
+            merk[(freund, stark)] = tafel
+        return tafel
+
     def _leuchtfackel(self, flaeche, ort, zeit: float, nr: int, stark: float, freund: bool) -> None:
         """Eine Signalfackel, die am Boden liegt und raucht."""
         d = S["dropzone"]
         x, y = float(ort.x), float(ort.y)
+        # Reicht auch der Rauch nicht ins Bild, ist nichts zu tun (seit
+        # 0.34.241): herausgezoomt liegen mehr Zonen halb am Rand.
+        weit = d["wind"] * 55.0 + d["rauch_gross"] + 30.0
+        if not (-weit < x < flaeche.get_width() + weit and -weit < y
+                and y - d["steigen"] - weit < flaeche.get_height()):
+            return
         # Der Rauch zuerst: die alten (grossen, grauen) Wolken hinten, die
         # frischen vorn. Er quillt hoch, wird breit und zieht mit dem Wind ab.
         n = max(1, int(round(d["rauch"] * (0.45 + 0.55 * min(1.0, stark)))))
         wind = pygame.Vector2(d["wind"], 0).rotate(-30 + 18 * math.sin(zeit * 0.13 + nr))
-        wolken = []
-        # Was in der Schleife gleich bleibt, einmal vorher (seit 0.34.149) -
-        # jeder Ausdruck rechnet genau wie vorher, in derselben Reihenfolge,
-        # das Bild ist also pixelgleich.
-        zt = zeit * d["rauch_tempo"]
-        nf = float(n)
+        # Was nur vom Alter abhaengt, kommt fertig aus `_rauch_tafel` (seit
+        # 0.34.241): das laeuft je Zone 88 Mal, und herausgezoomt sind oft
+        # mehrere im Bild.
+        tafel = self._rauch_tafel(freund, min(1.0, stark))
+        stufen, nf = len(tafel), float(n)
         sin, floor = math.sin, math.floor
-        wx, wy = wind.x, wind.y
-        steigen, gross, deck0 = d["steigen"], d["rauch_gross"], d["rauch_deck"]
-        nr37, nr19 = nr * 0.37, nr * 1.9
-        z09 = zeit * 0.9
-        stark1 = min(1.0, stark)
-        for i in range(n):
+        zt = zeit * d["rauch_tempo"]
+        start = (zt + nr * 0.37) % 1.0
+        wx, wy = wind.x * 55.0, wind.y * 18.0
+        wackel0, nr37 = zeit * 0.9 + nr * 1.9, nr * 3.7
+        # Vom aeltesten zum juengsten: ab `um` faengt das Alter wieder bei 0 an.
+        um = min(n, int(math.ceil((1.0 - start) * nf)))
+        reihe = []
+        for i in list(range(um - 1, -1, -1)) + list(range(n - 1, um - 1, -1)):
             anteil = i / nf
-            alter = (zt + anteil + nr37) % 1.0
+            alter = (start + anteil) % 1.0
+            eintrag = tafel[int(alter * stufen)]
+            if eintrag is None:
+                continue
+            quer, hoch, rand, puff = eintrag
             # Jede Wolke quillt zu ihrer eigenen Seite (fest je Wolke), so wird
             # die Saeule breit und bauschig statt ein duenner Strich.
-            seite = sin(nr * 3.7 + i * 2.9 + floor(zt + anteil) * 1.3)
-            wackel = (seite * 14.0 + sin(z09 + nr19 + i * 2.3) * 4.0) * alter ** 0.6
-            px = x + wx * alter * 55.0 + wackel
-            py = y - 2 - steigen * (alter ** 0.75) + wy * alter * 18.0
-            r = int(4 + gross * (alter ** 0.55))
-            deck = deck0 * (1.0 - alter) ** 1.1 * min(1.0, alter * 10.0) * stark1
-            wolken.append((alter, px, py, r, deck))
-        hauch, farbe_von, blit = self._hauch, self._rauch_farbe, flaeche.blit
-        for alter, px, py, r, deck in sorted(wolken, reverse=True):
-            if deck <= 2:
-                continue
-            puff = hauch(r, farbe_von(freund, alter, 1.0))
-            puff.set_alpha(int(min(255, deck)))
-            blit(puff, (px - r - 1, py - r - 1))
+            seite = sin(nr37 + i * 2.9 + floor(zt + anteil) * 1.3)
+            reihe.append((puff, (x + wx * alter + (seite * 14.0 + sin(wackel0 + i * 2.3) * 4.0) * quer - rand,
+                                 y - hoch + wy * alter - rand)))
+        flaeche.blits(reihe, False)
         # Der Lichtschein auf dem Boden, flackernd.
         farbe = d["licht_freund"] if freund else d["licht_feind"]
         flacker = 0.7 + 0.3 * math.sin(zeit * 29.0 + nr * 2.1) * math.sin(zeit * 11.0 + nr)
