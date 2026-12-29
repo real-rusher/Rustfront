@@ -8126,8 +8126,11 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
     def takt_grob_erlaubt(self) -> bool:
         """Grosse Schlachten allein mit Bots (seit 0.34.242, K.TAKT_GROB).
         Mit Gaesten nicht: ihre Vorhersage rechnet in feinen Schritten nach.
-        AUTOBALL nicht: der Ball lebt vom feinen Takt."""
+        AUTOBALL nicht: der Ball lebt vom feinen Takt. UEBERFALL nicht: im
+        groben Takt fielen Zielwagen der Kolonne hinter ihre Begleiter zurueck
+        (test_verhalten, ueberfall_marsch: 0,84 statt 1,00)."""
         return bool(self.ist_gastgeber and not self.mit_ball and not self.in_lobby
+                    and getattr(self, "uf_kolonne", None) is None
                     and not self.gastgeber.leitungen)
 
     def schritt(self, dt: float) -> None:

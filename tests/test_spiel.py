@@ -34705,6 +34705,9 @@ pruef("Mit einem Gast in der Runde bleibt der Takt fein", bool(_w242.gastgeber.l
       and not _w242.takt_grob_erlaubt())
 _leit242, _w242.gastgeber.leitungen = _w242.gastgeber.leitungen, {}
 pruef("... allein mit Bots darf er grob werden", _w242.takt_grob_erlaubt())
+_kol242, _w242.uf_kolonne = getattr(_w242, "uf_kolonne", None), object()
+pruef("... mit einer Kolonne (UEBERFALL) nicht: sie faellt sonst auseinander", not _w242.takt_grob_erlaubt())
+_w242.uf_kolonne = _kol242
 _w242.gastgeber.leitungen = _leit242
 
 # Die eigene Figur rechnet auch im groben Takt fein: derselbe Weg wie sonst.
