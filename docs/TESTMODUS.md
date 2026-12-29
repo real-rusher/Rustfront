@@ -129,6 +129,7 @@ Testmodus). Diese Seite bekommt dazu eine Zeile:
 
 | Seit | Was im Testmodus dazukam |
 | --- | --- |
+| 0.34.250 | Nichts Neues zum Einschalten - der erste ATOMSCHLAG nach dem Programmstart zaehlt fluessiger herunter, die Bombe sieht gleich aus. Pruefungen: Abschnitt 0.34.250 in `tests/test_spiel.py` |
 | 0.34.249 | Nichts Neues zum Einschalten - der Atompilz laeuft fluessiger. Pruefungen: Abschnitt 0.34.249 in `tests/test_spiel.py`. |
 | 0.34.248 | Nichts Neues zum Einschalten - nach einem Atomschlag laeuft es fluessiger, das Bild ist dasselbe. Pruefungen: Abschnitt 0.34.248 in `tests/test_spiel.py`. |
 | 0.34.247 | Nichts Neues zum Einschalten - fahrende Panzer kosten weniger Bildrate, das Bild ist dasselbe. Ausprobieren: Spawner, ÜBERFALL: KOLONNE mit vollem Umfang, daneben mitlaufen. Pruefungen: Abschnitt 0.34.247 in `tests/test_spiel.py`. |

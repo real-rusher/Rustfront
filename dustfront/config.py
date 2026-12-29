@@ -505,6 +505,7 @@ MENUEBILDER = dict(
 ASSETS = dict(
     ordner="assets",              # Name des Ordners neben dem Paket
     sfx="sfx",                    # Unterordner fuer die Klaenge
+    gebaut="gebaut",              # Unterordner fuer Bilder, die das Spiel sonst selbst ausrechnet
     bild_endungen=(".png", ".webp", ".bmp"),
     ton_endungen=(".wav", ".ogg", ".mp3"),
     fassungen=8,                  # name_1 bis name_8 als Abwechslung
