@@ -405,6 +405,7 @@ class Welt:
         self.zerstoerung_an = True
         self.brennt: dict = {}           # (ebene, tx, ty) -> [Hitze, brennt seit] (Holzkisten)
         self.zeit = 0.0
+        self.schritt_dt = K.FIXED_DT   # Laenge des letzten Schritts (K.TAKT_GROB)
         self.held = None                 # setzt die Spielszene
         self.muendungen: list = []       # kurze Lichtblitze am Lauf
         # Rauchwolken. Eine eigene Liste und keine Wesen: sie stossen
@@ -1157,15 +1158,27 @@ class Welt:
         # neues Feld und muss wissen, wann ein neues Bild anfaengt.
         self.bildnummer = getattr(self, "bildnummer", 0) + 1
         self.zeit += dt
+        self.schritt_dt = dt
         self._rechnet = True
         if self.neue:
             self.wesen.extend(self.neue)
             self.neue.clear()
         self._raster_bauen()
         nr = self.bildnummer
+        grob = dt > K.FIXED_DT * 1.5
         for w in self.wesen:
             if w.lebt:
                 d = w.__dict__
+                if grob and self._vom_menschen(w):
+                    # Der Mensch und sein Wagen rechnen auch im groben Takt fein
+                    # (seit 0.34.242): Feuertakt, Dash und Lenkung bleiben genau
+                    # gleich. `vorher` umfasst beide Haelften, sonst ruckte das Bild.
+                    ort = pygame.Vector2(w.pos)
+                    w.schritt(dt * 0.5)
+                    if w.lebt:
+                        w.schritt(dt * 0.5)
+                    w.vorher.update(ort)
+                    continue
                 if d.get("_fern") or d.get("_fern_dt"):
                     # Fern von jedem Menschen (Gefecht, seit 0.34.142): nur
                     # jeden zweiten Schritt, versetzt, mit der ganzen Zeit.
@@ -1211,6 +1224,13 @@ class Welt:
             self.gas = [g for g in self.gas if g.lebt]
         if any(not w.lebt for w in self.wesen):
             self.wesen = [w for w in self.wesen if w.lebt]
+
+    @staticmethod
+    def _vom_menschen(w) -> bool:
+        """Eine Figur, die ein Mensch fuehrt, oder der Wagen, den er faehrt."""
+        if getattr(w, "ist_fahrzeug", False):
+            w = getattr(w, "fahrer", None)
+        return w is not None and getattr(w, "ist_bot", True) is False
 
     def wesen_auszug(self, name: str, gehoert) -> list:
         """Die Wesen, fuer die `gehoert(w)` gilt, in ihrer Reihenfolge in

@@ -31,6 +31,7 @@ from __future__ import annotations
 import gc
 import math
 import os
+import time
 import warnings
 from pathlib import Path
 
@@ -641,7 +642,12 @@ class Szene:
         pass
 
     def schritt(self, dt: float) -> None:
-        """Fester Simulationsschritt. dt ist immer K.FIXED_DT."""
+        """Fester Simulationsschritt. dt ist K.FIXED_DT, unter grosser Last das
+        Doppelte - nur, wenn takt_grob_erlaubt() es zulaesst."""
+
+    def takt_grob_erlaubt(self) -> bool:
+        """Darf App sie bei Ueberlast in doppelten Schritten rechnen?"""
+        return False
 
     def zeichnen(self, ziel: pygame.Surface, alpha: float) -> None:
         """alpha = 0..1 zwischen vorletztem und letztem Schritt."""
@@ -1227,7 +1233,7 @@ class App:
                 musik.aus_app(self)
 
             # Begrenzt auf 0..1: pygame-ce wirft bei lerp sonst einen Fehler.
-            alpha = min(1.0, max(0.0, self._rest / K.FIXED_DT))
+            alpha = min(1.0, max(0.0, self._rest / self._schritt_dt()))
             self.hochaufgeloest = []
             self.flaeche.fill(K.C_VOID)
             for szene in self._sichtbar():
@@ -1285,31 +1291,63 @@ class App:
         Bild. Geteilt wird die echte Dauer, nicht die Spielzeit: laeuft das
         Spiel unter MAX_SCHRITTE in Zeitlupe, klingt es im selben Takt, in
         dem man es sieht."""
+        self._takt_waehlen()
+        dt = self._schritt_dt()
+        # Je Bild hoechstens dieselbe Spielzeit, ob fein oder grob.
+        hoechstens = K.MAX_SCHRITTE if dt <= K.FIXED_DT else (K.MAX_SCHRITTE + 1) // 2
         self._rest += echt
         n, rest = 0, self._rest
-        while rest >= K.FIXED_DT and n < K.MAX_SCHRITTE:
-            rest -= K.FIXED_DT
+        while rest >= dt and n < hoechstens:
+            rest -= dt
             n += 1
         abstand = bild_dauer / n if n else 0.0
         schritte = 0
         try:
-            while self._rest >= K.FIXED_DT and schritte < K.MAX_SCHRITTE:
+            while self._rest >= dt and schritte < hoechstens:
                 self.klaenge.versatz = schritte * abstand
+                beginn = time.perf_counter()
                 for szene in self._aktive():
-                    szene.schritt(K.FIXED_DT)
+                    szene.schritt(dt)
+                # Was ein Schritt kostet, als Anteil der Zeit, die er abdeckt;
+                # ein einzelner Haenger zaehlt hoechstens wie volle Last.
+                last = min(1.5, (time.perf_counter() - beginn) / dt)
+                alt = self.__dict__.get("_takt_last", 0.0)
+                self._takt_last = alt + (last - alt) * K.TAKT_GROB["glaetten"]
                 # Nie unter null (seit 0.34.152, gemeldet: Absturz "Argument 2
                 # must be in range [0, 1]" in lerp): ruft ein Schritt takt_neu()
                 # auf (Rundenstart nach langem Aufbau), steht der Rest schon auf
                 # null - ein weiterer Abzug machte ihn negativ, und das Bild
                 # danach ueberblendete mit -1.
-                self._rest = max(0.0, self._rest - K.FIXED_DT)
+                self._rest = max(0.0, self._rest - dt)
                 schritte += 1
         finally:
             # Was zwischen den Bildern klingt (Menue, Tasten), sofort.
             self.klaenge.versatz = 0.0
-        if schritte == K.MAX_SCHRITTE:
+        if schritte == hoechstens:
             self._rest = 0.0          # aufgelaufene Zeit verwerfen
         return schritte
+
+    def _schritt_dt(self) -> float:
+        """Wie lang ein Rechenschritt gerade ist (seit 0.34.242)."""
+        return K.FIXED_DT * (2 if self.__dict__.get("_takt_grob") else 1)
+
+    def _takt_waehlen(self) -> None:
+        """Grober oder feiner Takt (K.TAKT_GROB). GRUND: das Rechnen laeuft
+        mit fester Rate. Kostet es fast die ganze Zeit, bleibt keine zum
+        Zeichnen, und mehr als MAX_SCHRITTE je Bild gibt es nicht - die FPS
+        fallen dann schlagartig, egal wie schnell gezeichnet wird."""
+        grob = bool(self.__dict__.get("_takt_grob"))
+        # Eine genuegt: das Gefecht, ueber dem ein Menue offen steht.
+        if not any(isinstance(szene, Szene) and szene.takt_grob_erlaubt()
+                   for szene in self._aktive()):
+            neu = False
+        else:
+            last = self.__dict__.get("_takt_last", 0.0)
+            neu = last > K.TAKT_GROB["aus"] if grob else last > K.TAKT_GROB["an"]
+        if neu != grob:
+            self._takt_grob = neu
+            # Weiter mit dem Wert, der im anderen Takt zu erwarten ist.
+            self._takt_last = self.__dict__.get("_takt_last", 0.0) * (0.5 if neu else 2.0)
 
     def _fenster_zu(self) -> None:
         """Das Fenster wurde geschlossen: aufraeumen, bevor alles weg ist.

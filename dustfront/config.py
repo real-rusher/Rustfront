@@ -26,6 +26,11 @@ START_FENSTER = (1280, 720)
 
 FIXED_DT = 1.0 / 120.0           # fester Simulationsschritt
 MAX_SCHRITTE = 5                 # Notbremse, falls ein Bild sehr lange braucht
+# Grosse Schlachten (seit 0.34.242): frisst das Rechnen mehr als `an` der Zeit
+# eines Kerns, rechnet die Welt in doppelt so langen Schritten; unter `aus`
+# (gemessen im groben Takt) wieder fein. Sonst rechnet das Spiel nur noch und
+# zeichnet kaum: ab 100 % brachen die FPS auf 10 bis 20 ein.
+TAKT_GROB = dict(an=0.40, aus=0.16, glaetten=0.04)
 ZIEL_FPS = 0                     # 0 = unbegrenzt, Begrenzung kommt aus den Optionen
 
 # Zeichenreihenfolge innerhalb einer Ebene
