@@ -34669,7 +34669,8 @@ app.opt["zoom_hochaufloesend"] = _hoch241
 print("\n-- 0.34.244: Atomschlag schneller, Pixel fuer Pixel dasselbe Bild")
 from dustfront import testmodus as _TM244, atompilz as _AP244, schlaege as _SL244, render as _RE244
 _tm244 = _TM244.Testmodus(app, karte="staubtal_offen")
-_ort244 = pygame.Vector2(_tm244.ich.pos) + pygame.Vector2(120, 40)
+# Fester Ort mitten auf der Karte: die Figur steht mal am Rand, dort sind nur zwei Bloecke im Bild.
+_ort244 = pygame.Vector2(_tm244.welt.ebene(0).pixel_breite // 2, _tm244.welt.ebene(0).pixel_hoehe // 2)
 _r244 = float(K.ATOMSCHLAG["radius"])
 while not _AP244.vorbauen(1.0):
     pass
@@ -34744,6 +34745,7 @@ pruef("... und nach LEEREN ist der Boden wieder sauber", _leer244 != _mit244 and
 # Der Blitz: ein Band Streifen fuer Streifen deckt das ganze Bild gleich.
 _pilz244.alter = 0.2
 _tm244.welt.atompilze = [_pilz244]
+_tm244.ich.pos.update(_ort244)          # wer weit weg steht, sieht ihn kuerzer
 _b244 = pygame.Surface((641, 363))
 _b244.fill((60, 50, 40))
 _SL244.blitz_zeichnen(_tm244, _b244)
