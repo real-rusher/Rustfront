@@ -161,7 +161,7 @@ def _pvp(r):
 
 
 @szene("m_pve", "spielart", "RÜCKEN AN RÜCKEN", "PVE: Drei Leute, eine Lampe, sehr viele Zähne.",
-       karte="", dauer=10, fuer="pve")
+       karte="", dauer=10, fuer="pve", wege=True)
 def _pve(r):
     f = r.feld(20, 12).kulisse()
     m = f.mitte
@@ -198,7 +198,7 @@ def _pve(r):
 
 
 @szene("m_pvpve", "spielart", "SCHLECHTER ZEITPUNKT", "PVPVE: Zwei streiten. Der Dritte ist viele.",
-       karte="", dauer=11.0, fuer="pvpve")
+       karte="", dauer=11.0, fuer="pvpve", wege=True)
 def _pvpve(r):
     f = r.feld(18, 10).kulisse()
     m = f.mitte
@@ -452,7 +452,7 @@ def _fackeln(r, orte, sek: float) -> None:
 
 
 @szene("m_evakuierung", "spielart", "DER LETZTE FLUG", "EVAKUIERUNG: Der Pilot wartet nicht gern.",
-       karte="", dauer=13, fuer="evakuierung")
+       karte="", dauer=13, fuer="evakuierung", wege=True)
 def _evakuierung(r):
     f = r.feld(20, 12).kulisse()
     m = f.mitte
@@ -651,11 +651,13 @@ def _beutezug(r):
 
 
 @szene("m_sturmlandung", "spielart", "TÜREN AUF", "STURMLANDUNG: Aussteigen geht schneller als Einsteigen.",
-       karte="", dauer=12, fuer="sturmlandung")
+       karte="", dauer=12, fuer="sturmlandung", wege=True)
 def _sturmlandung(r):
     from . import sequenz_ende
-    yield from sequenz_ende.kapsel_innen(r, 4.2)
+    # Das Feld vor dem Blick ins Innere (seit 0.34.250): danach gesucht und
+    # gebaut, stand das Bild beim Schnitt nach draussen.
     f = r.feld(24, 13).kulisse()
+    yield from sequenz_ende.kapsel_innen(r, 4.2)
     r.kamera(f(12, 6), 1.3)
     r.auf(0.25)
     # Die ersten sind im ersten Bild schon unterwegs.
@@ -804,7 +806,7 @@ def _atom(r):
 
 
 @szene("e_koloss", "ereignis", "DER KOLOSS", "Er hat keine Eile. Er hat auch keinen Hals.",
-       karte="staubtal_offen", dauer=10.5, fuer="koloss")
+       karte="staubtal_offen", dauer=10.5, fuer="koloss", wege=True)
 def _koloss(r):
     f = r.feld(22, 11).kulisse()
     r.ton = NACHT
@@ -835,7 +837,7 @@ def _koloss(r):
 
 
 @szene("e_mutter", "ereignis", "FAMILIENTREFFEN", "Die Mutter bringt die Kinder mit. Alle.",
-       karte="kanalstadt", dauer=10, fuer="mutter")
+       karte="kanalstadt", dauer=10, fuer="mutter", wege=True)
 def _mutter(r):
     f = r.feld(18, 10).kulisse()
     m = f.mitte
@@ -918,11 +920,11 @@ def _brandstifter(r):
 
 
 @szene("e_kapsel", "ereignis", "FREIER FALL", "Ein Blick aus der Kapsel. Es gibt kein Fenster.",
-       karte="flusstal", dauer=10.0)
+       karte="flusstal", dauer=10.0, wege=True)
 def _kapsel(r):
     from . import sequenz_ende
+    f = r.feld(14, 9).kulisse()             # vor dem Blick ins Innere, wie in _sturmlandung
     yield from sequenz_ende.kapsel_innen(r, 5.0)
-    f = r.feld(14, 9).kulisse()
     r.kamera(f.mitte, 1.0)
     k = r.kapsel(f.mitte, 0)
     r.vorspulen(1.7)
@@ -938,7 +940,7 @@ def _kapsel(r):
 
 
 @szene("e_truppen", "ereignis", "SECHS AUF EINEN STREICH", "Die Truppenkapsel. Bitte einzeln aussteigen.",
-       karte="kanalstadt", dauer=9.5)
+       karte="kanalstadt", dauer=9.5, wege=True)
 def _truppen(r):
     f = r.feld(18, 12).kulisse()
     m = f.mitte
@@ -1093,7 +1095,7 @@ def _heli(r):
 
 
 @szene("e_letzter", "ereignis", "DER LETZTE STEHT", "Alle liegen. Einer nicht. Noch nicht.",
-       karte="staubtal_offen", dauer=8.0)
+       karte="staubtal_offen", dauer=8.0, wege=True)
 def _letzter(r):
     f = r.feld(18, 10).kulisse()
     m = f.mitte
@@ -1124,7 +1126,7 @@ def _letzter(r):
 
 
 @szene("e_welle", "ereignis", "UND NOCH EINE", "Die nächste Welle hat sich beeilt.",
-       karte="stellung", dauer=8)
+       karte="stellung", dauer=8, wege=True)
 def _welle(r):
     f = r.feld(20, 10).kulisse()
     m = f.mitte

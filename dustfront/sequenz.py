@@ -85,22 +85,25 @@ GRUPPEN = (
 
 
 class SzenenDaten:
-    __slots__ = ("kennung", "gruppe", "name", "text", "karte", "tun", "dauer", "fuer")
+    __slots__ = ("kennung", "gruppe", "name", "text", "karte", "tun", "dauer", "fuer", "wege")
 
-    def __init__(self, kennung, gruppe, name, text, karte, tun, dauer, fuer) -> None:
+    def __init__(self, kennung, gruppe, name, text, karte, tun, dauer, fuer, wege=False) -> None:
         self.kennung, self.gruppe, self.name, self.text = kennung, gruppe, name, text
         self.karte, self.tun, self.dauer, self.fuer = karte, tun, dauer, fuer
+        self.wege = wege
 
 
 def szene(kennung: str, gruppe: str, name: str, text: str = "", karte: str = "staubtal_offen",
-          dauer: float = 8.0, fuer: str = ""):
+          dauer: float = 8.0, fuer: str = "", wege: bool = False):
     """Traegt eine Szene ein. `karte` leer: die Karte der Runde (oder eine
     Vorgabe). `dauer` ist die gewollte Laenge in Sekunden - sie steht im KINO,
     und ein Test vergleicht sie mit der gespielten. `fuer`: Spielart oder Karte,
-    zu der die Szene gehoert."""
+    zu der die Szene gehoert. `wege` (seit 0.34.250): in ihr sucht jemand einen
+    Weg - Zombies, Bots, eine Kapsel ihren Platz. Das Netz entsteht dann hinter
+    dem schwarzen Bild am Anfang statt mitten in der Szene."""
     def merken(tun):
         assert kennung not in SZENEN, kennung
-        SZENEN[kennung] = SzenenDaten(kennung, gruppe, name, text, karte, tun, dauer, fuer)
+        SZENEN[kennung] = SzenenDaten(kennung, gruppe, name, text, karte, tun, dauer, fuer, wege)
         return tun
     return merken
 
@@ -192,6 +195,10 @@ class Buehne(Testmodus):
     """Die Welt einer Szene. Kein Port, keine Anzeige, keine Eingabe."""
 
     funkbild_moeglich = False
+    # Kein Wegenetz auf Vorrat (seit 0.34.250): Feld.bauen und Feld.kulisse
+    # werfen es gleich wieder weg, und kaum eine Szene fragt danach - es war
+    # der groesste Teil des Aufbaus, jedes Mal, wenn eine Szene beginnt.
+    wege_beim_laden = False
     stumm = False
 
     def __init__(self, app, karte: str) -> None:
@@ -1374,6 +1381,7 @@ class Abspieler:
         self.fertig = not self.liste
         self._ende = -1.0            # laeuft die Schlussblende, wie weit
         self._bereit = False         # ein schwarzes Bild stand schon da
+        self._wege_bald = False      # das Wegenetz fehlt noch (SzenenDaten.wege)
         self._balken = 0.0
         self.gesehen: list = []
 
@@ -1392,6 +1400,10 @@ class Abspieler:
         # Der Aufbau zaehlt nicht als Spielzeit (sonst liefe der Anfang im
         # Zeitraffer), und die Gefechtsbitte um Speicherputz gilt hier nicht.
         self.app.speicher_bald = False
+        self._wege_bald = d.wege
+        self._uhr_neu()
+
+    def _uhr_neu(self) -> None:
         takt_neu = getattr(self.app, "takt_neu", None)
         if takt_neu is not None:
             takt_neu()
@@ -1411,6 +1423,11 @@ class Abspieler:
                 self._bauen()
             return
         self.regie.schritt(dt)
+        if self._wege_bald:
+            # Erst jetzt: im ersten Schritt stellt die Szene ihr Feld auf.
+            self._wege_bald = False
+            self.buehne.welt.wege.vorbauen((0,))
+            self._uhr_neu()
         if self._ende >= 0.0:
             self._ende += dt
             if self._ende >= K.SEQUENZ["blende"]:
