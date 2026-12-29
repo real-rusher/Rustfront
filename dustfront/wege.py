@@ -207,7 +207,9 @@ class Wegenetz:
                     if 0 <= x < b and 0 <= y < h:
                         betroffen.add((x, y))
         geaendert = []
-        for (x, y) in betroffen:
+        # Der Reihe nach: so waechst, was frei wird, meist an ein Gebiet an,
+        # statt als viele kleine zu entstehen, die dann vereint werden.
+        for (y, x) in sorted((y, x) for (x, y) in betroffen):
             i = y * b + x
             neu = 1 if self._frei_neu(ebene, x, y) else 0
             if frei[i] != neu:
@@ -242,7 +244,18 @@ class Wegenetz:
                     raus.append(j)
                 liste[i] = tuple(raus)
         # Gebiete: freigewordene Kacheln verbinden, versperrte herausnehmen.
+        # Welche Nummern jetzt dasselbe Gebiet sind, wird erst gemerkt und am
+        # Ende in einem Zug umgeschrieben (seit 0.34.252): je Verbindung einmal
+        # ueber die ganze Ebene war beim Atomschlag der teuerste Teil.
         nummer = self.gebiet[ebene]
+        gleich: dict = {}
+        naechste = None                  # die naechste freie Nummer, erst wenn eine gebraucht wird
+
+        def erste(n):
+            while n in gleich:
+                n = gleich[n]
+            return n
+
         for (x, y) in geaendert:
             i = y * b + x
             if not frei[i]:
@@ -252,17 +265,19 @@ class Wegenetz:
             for dx, dy in _NACHBARN[:4]:
                 nx, ny = x + dx, y + dy
                 if 0 <= nx < b and 0 <= ny < h and nummer[ny * b + nx] >= 0 and frei[ny * b + nx]:
-                    nachbarn.add(nummer[ny * b + nx])
+                    nachbarn.add(erste(nummer[ny * b + nx]))
             if not nachbarn:
-                nummer[i] = max(nummer) + 1
+                naechste = (max(nummer) if naechste is None else naechste) + 1
+                nummer[i] = naechste
                 continue
             ziel = min(nachbarn)
             nummer[i] = ziel
-            andere = nachbarn - {ziel}
-            if andere:
-                for j in range(b * h):
-                    if nummer[j] in andere:
-                        nummer[j] = ziel
+            for n in nachbarn:
+                if n != ziel:
+                    gleich[n] = ziel
+        if gleich:
+            fest = {n: erste(n) for n in gleich}
+            nummer[:] = [fest.get(n, n) for n in nummer]
         # Was davon abhing: Zaehlung, Kanten der Treppen, Felder.
         self.__dict__.pop("_gebiet_zahl", None)
         self.kanten = {}

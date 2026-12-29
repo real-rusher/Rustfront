@@ -237,6 +237,7 @@ def _zerstoeren(w, p, radius: float) -> None:
     r2 = radius * radius
     weg = set(k for k, d in K.KACHELN.items()
               if zerstoerung.material(k) is not None or d["name"] in K.ATOMSCHLAG["verdampft"])
+    faellt = []
     for nr, e in enumerate(w.ebenen):
         for ty in range(max(1, int((p.y - radius) // T)), min(e.hoehe - 1, int((p.y + radius) // T) + 1)):
             for tx in range(max(1, int((p.x - radius) // T)), min(e.breite - 1, int((p.x + radius) // T) + 1)):
@@ -244,7 +245,8 @@ def _zerstoeren(w, p, radius: float) -> None:
                     continue
                 mx, my = (tx + 0.5) * T - p.x, (ty + 0.5) * T - p.y
                 if mx * mx + my * my <= r2:
-                    w.kachel_aendern(nr, tx, ty, K.BODEN)
+                    faellt.append((nr, tx, ty, K.BODEN))
+    w.kacheln_aendern(faellt)
 
 
 # ---- Netz ----------------------------------------------------------------------
