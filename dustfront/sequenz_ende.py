@@ -20,6 +20,7 @@ from . import effekte
 from . import flagge
 from . import podest_bild
 from .font import SCHRIFT
+from .lagerfeuer import Lagerfeuer
 from .sequenz import V, szene
 
 ABEND = (255, 206, 160)
@@ -258,12 +259,11 @@ def _feuer(r):
     f = r.feld(14, 10).kulisse()
     m = f.mitte
     t = _team(r)
-    r.ton = NACHT
     plaetze = [m + V(52, 0).rotate(a) for a in (20, 90, 160, 215, 325)]
     leute = r.trupp(plaetze[1:], t) + [r.held(plaetze[0], 0)]
     for k in leute:
         k.schau(m)
-    _lagerfeuer(r, m)
+    Lagerfeuer(r, m)
     r.kamera(m, 0.42)
     r.fahrt(m, 7.0, 0.6)
     yield 1.0
@@ -274,38 +274,6 @@ def _feuer(r):
     r.klang("won_match", 0.5)
     _sieg_titel(r, "MORGEN WIEDER. ABER HEUTE NICHT.", 3.0)
     yield 3.4
-
-
-def _lagerfeuer(r, m) -> None:
-    """Ein Feuer, das flackert und leuchtet (gemalt, es verbrennt keinen)."""
-    r.lichter.append((m, 190, (255, 206, 140), 0))
-
-    def feuer(ziel, regie):
-        kam = regie.b.kamera
-        p = kam.zu_bild(m)
-        z = max(0.35, kam.zoom)
-        g = 1.0 / z
-        for a in (25, 85, 145):
-            q = V(9 * g, 0).rotate(a)
-            pygame.draw.line(ziel, (52, 32, 20), p - q, p + q, max(2, int(3 * g)))
-        for lage_, farbe in ((7.5, (190, 62, 22)), (5.4, (238, 128, 36)), (3.2, (255, 214, 110))):
-            for i in range(5):
-                w = i * 72 + regie.t * 40
-                d = lage_ * (0.8 + 0.3 * math.sin(regie.t * 11 + i * 2.4))
-                q = p + V(d * 0.45 * g, 0).rotate(w)
-                pygame.draw.circle(ziel, farbe, q, max(1, int(d * 0.62 * g)))
-        for i in range(9):
-            alter = (regie.t * 0.7 + i * 0.137) % 1.0
-            q = p + V(math.sin(i * 9.1 + alter * 5) * 9 * g, -alter * 46 * g)
-            if alter < 0.9:
-                ziel.fill((255, int(210 - 130 * alter), 70), (int(q.x), int(q.y), 1 + (i % 2), 1 + (i % 2)))
-    r.malen.append(feuer)
-
-    def flackern(dt):
-        wer, _, farbe, kegel = r.lichter[0]
-        r.lichter[0] = (wer, 176 + 14 * math.sin(r.t * 9) + 8 * math.sin(r.t * 23), farbe, kegel)
-        return True
-    r.spur(flackern)
 
 
 class _HuhnAmSteuer:
@@ -608,8 +576,7 @@ def _panne(r):
 def _horde(r):
     f = r.feld(16, 11).kulisse()
     m = f.mitte
-    r.ton = NACHT
-    _lagerfeuer(r, m)
+    Lagerfeuer(r, m)
     for i, p in enumerate((V(-60, -22), V(66, 18), V(-20, 62), V(30, -64))):
         r.trupp([m + p], _team(r))[0].stirb()
     horde = [r.zombie(("laeufer", "renner", "brecher")[i % 3], m + V(74, 0).rotate(i * 30), ki=False)
@@ -814,8 +781,7 @@ def _muenze(r):
 def _geteilt(r):
     f = r.feld(16, 10).kulisse()
     m = f.mitte
-    r.ton = NACHT
-    _lagerfeuer(r, m)
+    Lagerfeuer(r, m)
     rot = r.trupp([m + V(54, 0).rotate(a) for a in (130, 180, 230)], 0)
     blau = r.trupp([m + V(54, 0).rotate(a) for a in (-50, 0, 50)], 1)
     for k in rot + blau:

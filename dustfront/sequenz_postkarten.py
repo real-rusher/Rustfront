@@ -15,7 +15,7 @@ import pygame
 
 from . import config as K
 from .sequenz import V, szene
-from .sequenz_ende import _lagerfeuer
+from .lagerfeuer import Lagerfeuer
 
 ABEND = (255, 206, 160)
 NACHT = (146, 160, 202)
@@ -540,8 +540,7 @@ def _werferbild(r, werfer, zahl: int):
 def _sterne(r):
     f = r.feld(18, 10).kulisse()
     m = f.mitte
-    r.ton = NACHT
-    _lagerfeuer(r, m + V(0, 40))
+    Lagerfeuer(r, m + V(0, 40))
     a = r.figur(m + V(-40, 34), 0, "sanitaeter", "mp", 270)
     b = r.figur(m + V(40, 34), 0, "nomad", "sturm", 270)
     a.schau(m + V(-40, -200)), b.schau(m + V(40, -200))

@@ -6,7 +6,7 @@ Ausrüstung, Steuerung und Darstellung an.
 
 Geschrieben in Python mit pygame-ce. Schulprojekt, in Arbeit.
 
-**Aktuell: Version 0.34.259, PRE-ALPHA.** Was das heisst, steht weiter unten
+**Aktuell: Version 0.34.260, PRE-ALPHA.** Was das heisst, steht weiter unten
 unter [Versionsnummern](#versionsnummern).
 
 ## Mitwirkende
@@ -961,6 +961,7 @@ Die Phase hängt nur davon ab, wie weit das Spiel ist, nicht von der Nummer.
 
 | Version | Was dazukam |
 | --- | --- |
+| 0.34.260 | **Die Lagerfeuer in den Clips sind komplett neu** (gewuenscht: "Mach mal bitte alle Lagerfeuer komplett neu"). Steinring, Asche und verkohlte Scheite, darueber zuengelnde Flammen mit Glut, Funken und duennem Rauch. Ringsum ist es jetzt richtig Nacht, das Feuer leuchtet warm und flackert, und wer daneben steht, wirft einen Schatten nach aussen. In FEIERABEND, BUFFET, GETEILTES FEUER und STERNSCHNUPPEN (`lagerfeuer.py`, `K.LAGERFEUER`). Am Netz aendert sich nichts |
 | 0.34.259 | **Neue Siegesflagge und Logos fuer die Mannschaften** (gewuenscht). Die Flagge in der Schlussszene FLAGGE ZEIGEN ist komplett neu: eine geflickte, ausgefranste Zeltbahn aus mattem Stoff, die ruhig im Wind weht, an einem Mast aus Rohrstuecken zwischen Sandsaecken; sie wird schlaff hochgezogen und geht oben auf (`flagge.py`). **Logos** (`logos.py`): ROT hat den WIDDER, BLAU den FALKEN, das freie Team (ohne Mannschaft, z. B. KOOP) den SKORPION; WOLF, KOBRA, KOLOSS, GASMASKE, KAKTUS und HUHN liegen fuer spaetere Fraktionen bereit. Im KINO wechselt die Flagge zwischen den dreien. **Netz/Gefecht: nein**, wie jede Version brauchen Gastgeber und Gast dieselbe |
 | 0.34.258 | **In den Zwischensequenzen sieht man jetzt, wer die Raketen abschiesst** (gemeldet: "In einigen Clips wurden Fahrzeuge wie der Werfer nicht gezeigt, sondern nur die Raketen"). In sieben Szenen kam Raketenfeuer aus dem Nichts: Vorspann, SCHLACHT, KONVOI, GEORDNETER RÜCKZUG, FLUSSTAL und die Postkarten STERNSCHNUPPEN und WARTESCHLEIFE. Dort steht nun ein Werfer im Bild, und jede Rakete verlaesst sein Rohr (KONVOI: ein Schuetze am Hang). In LUFTHOHEIT starten alle Raketen am Heli statt dort, wo er eben noch war. In FEUERWALZE sind beide Werfer ganz zu sehen statt halb hinter dem Balken, in ÜBERFALL faehrt auch der Panzer am Ende der Kolonne ins Bild. In KOPF ODER ZAHL schaut das blaue Team zur Muenze statt von ihr weg (gemeldet). Bei der Siegerehrung (VORFAHRT, EINMARSCH, PUNKTLANDUNG) stehen keine Buesche, Kisten und Mauern mehr auf dem Podest, und der Panzer steckt auf der Anfahrt nicht mehr im Gelaende (gemeldet). In GUTEN MORGEN bleiben BRECHER und BOLLWERK nicht mehr mit dem Wrack vor sich an den Kisten haengen (gemeldet). Am Netz und am Gefecht aendert sich nichts |
 | 0.34.256 | **Fussspuren im Schnee: ein Fuss nach dem anderen** (gewuenscht: "Die Person ist ja nicht am Hoppen, sie geht ja, das heisst, die muessen versetzt erscheinen"). Bisher lagen beide Abdruecke genau nebeneinander und zeigten immer quer, auch beim Laufen nach oben. Jetzt setzen links und rechts abwechselnd auf, der Abdruck ist ein Stiefel mit Ballen und Absatz, zeigt in die Laufrichtung und passt zur Groesse der Figur (`K.FUSSSPUR`). **Netz:** die Meldung `f` an die Gaeste traegt jetzt einen Abdruck und seine Richtung statt eines Paars |
