@@ -9135,7 +9135,7 @@ SEQUENZ = dict(
     ),
 )
 
-# ── Das Lagerfeuer in den Szenen (seit 0.34.259, lagerfeuer.py) ───────────────────
+# ── Das Lagerfeuer in den Szenen (seit 0.34.260, lagerfeuer.py) ───────────────────
 LAGERFEUER = dict(
     nacht=(82, 92, 132),      # so dunkel ist es ringsum (Bild mal Farbe)
     licht=(214, 142, 62),     # was am Feuer dazukommt: warm, nicht weiss

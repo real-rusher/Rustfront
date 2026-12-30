@@ -1,5 +1,5 @@
 """
-DUSTFRONT - Das Lagerfeuer der Zwischensequenzen (seit 0.34.259)
+DUSTFRONT - Das Lagerfeuer der Zwischensequenzen (seit 0.34.260)
 ================================================================
 
 Gewuenscht: "Mach mal bitte alle Lagerfeuer komplett neu". Vorher waren es

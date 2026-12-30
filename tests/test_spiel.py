@@ -35735,39 +35735,39 @@ _se258._podest_licht = _licht_echt258
 pruef("Podest: auf keiner Karte steht etwas auf dem Podest oder in der Anfahrt des Panzers",
       bool(_mitte258) and not _voll258, str(sorted(set(_voll258))[:6]))
 
-# ── 0.34.259: Das neue Lagerfeuer in den Szenen ──────────────────────
-print("\n-- 0.34.259: Lagerfeuer in den Szenen")
-from dustfront import lagerfeuer as _LF259, sequenz as _SQ259
-_z259 = pygame.Surface((K.GAME_W, K.GAME_H))
-for _k259 in ("s_feuer", "n_horde", "u_feuer", "pk_sterne"):
-    _a259 = _SQ259.Abspieler(app, [_k259], {"sieger": 0, "karte": "staubtal_offen"}, saat=5, stumm=True)
-    _a259.zeichnen(_z259, 1.0)
+# ── 0.34.260: Das neue Lagerfeuer in den Szenen ──────────────────────
+print("\n-- 0.34.260: Lagerfeuer in den Szenen")
+from dustfront import lagerfeuer as _LF260, sequenz as _SQ260
+_z260 = pygame.Surface((K.GAME_W, K.GAME_H))
+for _k260 in ("s_feuer", "n_horde", "u_feuer", "pk_sterne"):
+    _a260 = _SQ260.Abspieler(app, [_k260], {"sieger": 0, "karte": "staubtal_offen"}, saat=5, stumm=True)
+    _a260.zeichnen(_z260, 1.0)
     for _ in range(100):
-        _a259.schritt(1.0 / 60.0)
-    _a259.zeichnen(_z259, 1.0)
-    _r259 = _a259.regie
-    _feuer259 = [f.__self__ for f in _r259.leuchten if isinstance(getattr(f, "__self__", None), _LF259.Lagerfeuer)]
-    pruef("%s: ein Lagerfeuer brennt" % _k259, len(_feuer259) == 1, str(len(_feuer259)))
-    _p259 = _r259.b.kamera.zu_bild(_feuer259[0].m)
-    _g259 = 1.0 / _r259.b.kamera.zoom
-    _um259 = pygame.Rect(int(_p259.x - 12 * _g259), int(_p259.y - 30 * _g259), int(24 * _g259), int(34 * _g259))
-    _hell259 = pygame.mask.from_threshold(_z259.subsurface(_um259), (255, 186, 80), (40, 70, 90, 255)).count()
-    pruef("%s: die Flammen sind zu sehen" % _k259, _hell259 > 60, str(_hell259))
-    if _k259 == "s_feuer":
+        _a260.schritt(1.0 / 60.0)
+    _a260.zeichnen(_z260, 1.0)
+    _r260 = _a260.regie
+    _feuer260 = [f.__self__ for f in _r260.leuchten if isinstance(getattr(f, "__self__", None), _LF260.Lagerfeuer)]
+    pruef("%s: ein Lagerfeuer brennt" % _k260, len(_feuer260) == 1, str(len(_feuer260)))
+    _p260 = _r260.b.kamera.zu_bild(_feuer260[0].m)
+    _g260 = 1.0 / _r260.b.kamera.zoom
+    _um260 = pygame.Rect(int(_p260.x - 12 * _g260), int(_p260.y - 30 * _g260), int(24 * _g260), int(34 * _g260))
+    _hell260 = pygame.mask.from_threshold(_z260.subsurface(_um260), (255, 186, 80), (40, 70, 90, 255)).count()
+    pruef("%s: die Flammen sind zu sehen" % _k260, _hell260 > 60, str(_hell260))
+    if _k260 == "s_feuer":
         # Im Schatten des Helden (er steht bei 20 Grad) ist es dunkler als
         # gleich weit weg zwischen zweien (55 Grad).
-        def _licht259(grad):
-            _r259._voll.fill(_r259.ton)
-            _feuer259[0]._licht(_r259._voll, _r259)
-            q = _r259.b.kamera.zu_bild(_feuer259[0].m + pygame.Vector2(80, 0).rotate(grad))
-            return _r259._voll.get_at((int(q.x), int(q.y)))[0]
-        pruef("s_feuer: wer am Feuer steht, wirft einen Schatten", _licht259(20) + 20 < _licht259(55),
-              str((_licht259(20), _licht259(55))))
-    _a259.abbrechen()
-_bilder259 = [pygame.image.tobytes(_LF259.flammenbild(i / 20.0), "RGBA") for i in range(60)]
-pruef("Die Flammen bewegen sich in jedem Bild", all(a != b for a, b in zip(_bilder259, _bilder259[1:])))
-_hoch259 = [_LF259.flammenbild(i / 20.0).get_bounding_rect().h for i in range(400)]
-pruef("Das Feuer faellt nie in sich zusammen", min(_hoch259) > 24, str(min(_hoch259)))
+        def _licht260(grad):
+            _r260._voll.fill(_r260.ton)
+            _feuer260[0]._licht(_r260._voll, _r260)
+            q = _r260.b.kamera.zu_bild(_feuer260[0].m + pygame.Vector2(80, 0).rotate(grad))
+            return _r260._voll.get_at((int(q.x), int(q.y)))[0]
+        pruef("s_feuer: wer am Feuer steht, wirft einen Schatten", _licht260(20) + 20 < _licht260(55),
+              str((_licht260(20), _licht260(55))))
+    _a260.abbrechen()
+_bilder260 = [pygame.image.tobytes(_LF260.flammenbild(i / 20.0), "RGBA") for i in range(60)]
+pruef("Die Flammen bewegen sich in jedem Bild", all(a != b for a, b in zip(_bilder260, _bilder260[1:])))
+_hoch260 = [_LF260.flammenbild(i / 20.0).get_bounding_rect().h for i in range(400)]
+pruef("Das Feuer faellt nie in sich zusammen", min(_hoch260) > 24, str(min(_hoch260)))
 
 print()
 print("FEHLER:", fails or "keine")
