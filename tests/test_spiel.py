@@ -35800,7 +35800,7 @@ for _k260 in ("s_feuer", "n_horde", "u_feuer", "pk_sterne"):
 _bilder260 = [pygame.image.tobytes(_LF260.flammenbild(i / 20.0), "RGBA") for i in range(60)]
 pruef("Die Flammen bewegen sich in jedem Bild", all(a != b for a, b in zip(_bilder260, _bilder260[1:])))
 _hoch260 = [_LF260.flammenbild(i / 20.0).get_bounding_rect().h for i in range(400)]
-pruef("Das Feuer faellt nie in sich zusammen", min(_hoch260) > 24, str(min(_hoch260)))
+pruef("Das Feuer faellt nie in sich zusammen", min(_hoch260) > 24 * K.LAGERFEUER["gross"], str(min(_hoch260)))
 
 print()
 print("FEHLER:", fails or "keine")

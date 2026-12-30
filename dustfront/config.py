@@ -9141,6 +9141,7 @@ SEQUENZ = dict(
 
 # ── Das Lagerfeuer in den Szenen (seit 0.34.260, lagerfeuer.py) ───────────────────
 LAGERFEUER = dict(
+    gross=0.74,               # Groesse von Steinring, Holz, Flammen und Funken (1: so breit wie zwei Figuren)
     nacht=(82, 92, 132),      # so dunkel ist es ringsum (Bild mal Farbe)
     licht=(214, 142, 62),     # was am Feuer dazukommt: warm, nicht weiss
     weit=205.0,               # so weit reicht es (Weltpixel)

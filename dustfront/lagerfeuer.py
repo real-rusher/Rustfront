@@ -95,30 +95,31 @@ def feuerstelle() -> pygame.Surface:
     s = _MERK.get("stelle")
     if s is not None:
         return s
+    k = K.LAGERFEUER["gross"]            # verkleinert wird die Form, nicht das Bild: die Bildpunkte bleiben gleich gross
     rnd = random.Random(1207)
     s = pygame.Surface(_STELLE, pygame.SRCALPHA)
     mx, my = _STELLE[0] / 2.0, _STELLE[1] / 2.0
     for y in range(_STELLE[1]):
         for x in range(_STELLE[0]):
-            d = math.hypot((x - mx) / 1.06, (y - my) / 0.94)
+            d = math.hypot((x - mx) / 1.06, (y - my) / 0.94) / k
             # Russ, nach aussen in Flocken aufgeloest statt mit glattem Rand.
             if d < 17 or rnd.random() < 1.0 - (d - 17) / 13.0:
                 s.set_at((x, y), (22, 16, 14, int(150 * max(0.25, min(1.0, 1.7 - d / 17.0)))))
             if d < 13.5:
                 asche = rnd.choice(((58, 52, 50), (70, 64, 60), (46, 40, 39), (88, 82, 78)))
                 s.set_at((x, y), asche if d > 7 else _heller(asche, -20))
-    zahl = 13
+    zahl = 11
     steine = []
     for i in range(zahl):
         w = math.radians(i * 360.0 / zahl + rnd.uniform(-5, 5))
-        steine.append((my + math.sin(w) * 14.6, mx + math.cos(w) * 16.4, rnd.uniform(3.2, 4.3)))
+        steine.append((my + math.sin(w) * 14.6 * k, mx + math.cos(w) * 16.4 * k, rnd.uniform(3.2, 4.3) * k))
     steine.sort()
     for y, x, r in steine:
         _stein(s, rnd, x, y, r)
     # Die Scheite liegen auf dem Ring auf und ragen ein Stueck heraus.
     for w, weit in ((258, 18), (203, 23), (-27, 22), (146, 22), (40, 23)):
-        a = V(mx, my) + V(weit, 0).rotate(w).elementwise() * V(1.0, 0.9)
-        _scheit(s, rnd, a, V(mx, my - 2) + V(2, 0).rotate(w), 5)
+        a = V(mx, my) + V(weit * k, 0).rotate(w).elementwise() * V(1.0, 0.9)
+        _scheit(s, rnd, a, V(mx, my - 2 * k) + V(2 * k, 0).rotate(w), max(3, int(round(5 * k))))
     _MERK["stelle"] = s
     return s
 
@@ -149,6 +150,7 @@ def flammenbild(t: float) -> pygame.Surface:
     """Die Flammen zur Zeit `t`: Ballen steigen aus der Glut, werden schmaler
     und kuehler; wo sich ihre Hitze addiert, ist es heller."""
     f = K.LAGERFEUER
+    k = f["gross"]
     hitze = pygame.Surface((_BREIT, _HOCH))
     fx, fy = _FUSS
     zahl = f["ballen"]
@@ -162,9 +164,9 @@ def flammenbild(t: float) -> pygame.Surface:
         neben = (wurf - math.floor(wurf) - 0.5) * 2.0
         # Jeder dritte Ballen steigt hoeher: das sind die Zungen.
         hoehe = f["hoehe"] * (1.0 - 0.5 * abs(neben)) * (1.15 if i % 3 == 0 else 0.72)
-        x = fx + neben * 10.0 * (1.0 - 0.6 * alt) + math.sin(t * 7.1 - alt * 6.0 + neben * 2.0) * 4.2 * alt
-        y = fy + (1.0 - abs(neben)) * 2.5 - alt * hoehe
-        r = 5.6 * (1.0 - alt) ** 0.8 * min(1.0, 0.5 + alt * 4.0) + 0.8
+        x = fx + k * (neben * 10.0 * (1.0 - 0.6 * alt) + math.sin(t * 7.1 - alt * 6.0 + neben * 2.0) * 4.2 * alt)
+        y = fy + k * ((1.0 - abs(neben)) * 2.5 - alt * hoehe)
+        r = k * (5.6 * (1.0 - alt) ** 0.8 * min(1.0, 0.5 + alt * 4.0) + 0.8)
         bild = _fleck(r, int(f["hitze"] * (1.0 - 0.5 * alt)) // 6 * 6)
         hitze.blit(bild, (int(round(x)) - bild.get_width() // 2, int(round(y)) - bild.get_height() // 2),
                    special_flags=pygame.BLEND_RGB_ADD)
@@ -206,7 +208,7 @@ class Lagerfeuer:
         r.ton = K.LAGERFEUER["nacht"]
         r.leuchten.append(self._licht)
         r.malen.append(self._flammen)
-        r.qualm(self.m + V(0, -8), 60.0, "grau", dichte=2.6, gross=6.0, hoch=26.0, vorlauf=2.0)
+        r.qualm(self.m + V(0, -6), 60.0, "grau", dichte=2.6, gross=5.0, hoch=20.0, vorlauf=2.0)
 
     def _licht(self, karte, regie) -> None:
         f = K.LAGERFEUER
@@ -255,6 +257,7 @@ class Lagerfeuer:
     def _flammen(self, ziel, regie) -> None:
         f = K.LAGERFEUER
         t = regie.t
+        k = f["gross"]
         p = regie.b.kamera.zu_bild(self.m)
         g = 1.0 / max(0.35, regie.b.kamera.zoom)
         punkt = max(1, int(round(g)))
@@ -262,12 +265,12 @@ class Lagerfeuer:
         for x, y, ab, takt in self.glut:
             h = 0.5 + 0.5 * math.sin(t * takt + ab)
             ziel.fill((int(150 + 105 * h), int(40 + 90 * h), int(16 + 20 * h)),
-                      (int(p.x + x * g), int(p.y + y * g), punkt, punkt))
+                      (int(p.x + x * k * g), int(p.y + y * k * g), punkt, punkt))
         # Ein warmer Hof um die Flammen, dann sie selbst.
-        hof = int(f["hof"] * g)
+        hof = int(f["hof"] * k * g)
         warm = pygame.transform.scale(_schein(), (2 * hof, 2 * hof))
         warm.fill(tuple(int(c * 0.9 * _zuckt(t)) for c in f["hof_farbe"]), special_flags=pygame.BLEND_RGB_MULT)
-        ziel.blit(warm, (p.x - hof, p.y - 10 * g - hof), special_flags=pygame.BLEND_RGB_ADD)
+        ziel.blit(warm, (p.x - hof, p.y - 10 * k * g - hof), special_flags=pygame.BLEND_RGB_ADD)
         bild = flammenbild(int(t * f["takt"]) / float(f["takt"]))
         ziel.blit(pygame.transform.scale(bild, (int(_BREIT * g), int(_HOCH * g))),
                   (int(p.x - _FUSS[0] * g), int(p.y - _FUSS[1] * g)))
@@ -279,4 +282,4 @@ class Lagerfeuer:
             y = -8 - hoch * alt ** 0.85
             farbe = (255, 226, 140) if alt < 0.25 else (255, 160, 62) if alt < 0.6 else (190, 74, 34)
             d = punkt if alt < 0.7 else max(1, punkt - 1)
-            ziel.fill(farbe, (int(p.x + x * g), int(p.y + y * g), d, d))
+            ziel.fill(farbe, (int(p.x + x * k * g), int(p.y + y * k * g), d, d))
