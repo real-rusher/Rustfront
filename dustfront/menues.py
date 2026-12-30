@@ -878,15 +878,20 @@ class Einstellungen(Menue):
         """Das Fadenkreuz in echter Groesse auf Sand, Schnee und bei Nacht."""
         from . import zeiger
         o = self.app.opt
-        bild = zeiger.bild(o["fadenkreuz"], o["fadenkreuz_farbe"], o["fadenkreuz_groesse"])
+        bild = zeiger.bild(o["fadenkreuz"], o["fadenkreuz_farbe"], o["fadenkreuz_groesse"], self.app.zeiger.mass())
+        # So viele Bildschirmpixel hat ein Spielpixel (seit 0.34.254):
+        # die Probe zeigt es so gross, wie es im Gefecht wirklich ist.
+        echt = zeiger.fenster_skala(self.app)
         for i, boden in enumerate(((122, 94, 62), (206, 212, 216), (26, 24, 30))):
             r = pygame.Rect(self.tafel.centerx - 98 + i * 68, self.tafel.y + 178, 60, 38)
 
-            def malen(f, _mass, boden=boden):
+            def malen(f, mass, boden=boden):
                 f.fill(boden)
                 pygame.draw.rect(f, K.C_MUTED_DK, f.get_rect(), 1)
                 if bild is not None:
-                    f.blit(bild, bild.get_rect(center=f.get_rect().center))
+                    n = max(5, round(bild.get_width() * mass / echt))
+                    b = bild if n == bild.get_width() else pygame.transform.smoothscale(bild, (n, n))
+                    f.blit(b, b.get_rect(center=f.get_rect().center))
             malen(ziel.subsurface(r), 1.0)
             # Der Zeiger hat Fensterpixel, dieses Bild wird vergroessert: die
             # echte Groesse zeigt nur die Schicht in Fensteraufloesung.
