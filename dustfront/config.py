@@ -2410,6 +2410,10 @@ TEAMS = dict(
     # Seit 0.34.147 klares Orange und klares Blau (vorher Orangerot und Tuerkis).
     farben=(C_TEAM_ORANGE, C_TEAM_BLAU),
     dunkel=(C_TEAM_ORANGE_DK, C_TEAM_BLAU_DK),
+    # Wer welches Logo traegt (seit 0.34.259, alle in logos.py); "frei" sind
+    # alle ohne Mannschaft: KOOP, jeder gegen jeden.
+    logos=("widder", "falke"),
+    logo_frei="skorpion",
     kombi=(
         dict(name="ROT",
              rumpf=(190, 98, 44), kante=(76, 34, 14), akzent=(255, 176, 76),
