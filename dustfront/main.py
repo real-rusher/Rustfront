@@ -235,12 +235,15 @@ def gefecht(gastgeber: bool, wohin: str = "", name: str = "",
             if code:
                 # Ein Online-Code (seit 0.34.13): erst den Zugang abwarten.
                 import time
-                zugang = online.Zugang(code)
+                zugang = online.GeduldigerZugang(code)
                 if getattr(zugang, "laedt", False):
                     print("Lade cloudflared (nur beim ersten Mal) ...")
                 print("Verbinde ueber Cloudflare mit %s ..." % code)
                 while not zugang.bereit and not zugang.fehler:
                     zugang.schritt()
+                    if zugang.wartet:
+                        print("\rDer Code ist noch nicht freigeschaltet, warte %s "
+                              % zugang.uhr, end="", flush=True)
                     time.sleep(0.1)
                 if zugang.fehler:
                     print("Kein Zugang: %s" % zugang.fehler)

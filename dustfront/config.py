@@ -1258,6 +1258,13 @@ ONLINE = dict(
     zugang_frist=15.0,        # so lange darf der Zugang des Gastes brauchen
     neustart_nach=20.0,       # ein abgebrochener Tunnel wird so viel spaeter neu versucht
     neustart_hoechstens=3,    # so oft hintereinander, dann bleibt es beim Fehler
+    # Seit 0.34.254: steht der Name eines Codes schon im Internet? Cloudflare
+    # traegt ihn seit Dezember 2026 oft erst Minuten nach der Vergabe ein.
+    # Gefragt wird per HTTPS, nicht ueber das System: das merkte sich ein Nein.
+    namen_quelle="https://cloudflare-dns.com/dns-query?name={name}&type=A",
+    namen_takt=5.0,           # Sekunden zwischen zwei Fragen
+    namen_frist=6.0,          # so lange darf eine Antwort dauern
+    namen_geduld=2700.0,      # so lange wartet ein Gast auf den Namen (gemessen am 30.12.2026: 15 Minuten)
     # Der Weg eines Gastes ohne cloudflared (seit 0.34.20, wszugang.py):
     # dasselbe, was `cloudflared access tcp` tut, in Python. Auf iOS darf
     # ein Spiel kein zweites Programm starten.
