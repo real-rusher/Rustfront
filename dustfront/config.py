@@ -1253,7 +1253,12 @@ ONLINE = dict(
 # erfundene Mitspieler, im Spiel ueberall mit TEST beschriftet; `takt`: so
 # lange (s) behaelt einer seinen Zustand; `antwort`: nach so vielen Sekunden
 # antwortet er auf eine Einladung.
+# Angemeldet laufen Freunde ueber den Server (seit 0.34.253): alle `abruf`
+# Sekunden fragt das Spiel nach, mit offener Seite FREUNDE alle `abruf_seite`.
+# Der Server haelt einen 90 Sekunden nach der letzten Frage fuer weg.
 FREUNDE = dict(
+    abruf=30.0,
+    abruf_seite=8.0,
     hoechstens=40,
     beispiele=("ROSTLOTTE", "KOLBEN_KAI", "FUNKER_FIN", "STAUBMAUS", "DIESEL-DORA"),
     takt=240.0,
@@ -7891,6 +7896,9 @@ KONTO = dict(
     # Wie lange ein fehlgeschlagener Versuch Ruhe gibt, damit ein Server,
     # der gerade nicht mag, nicht jede Sekunde neu gefragt wird.
     ruhe_nach_fehler=30.0,
+    # Eine Anmeldung gilt auf dem Server nur kurz (meist eine Stunde). So viele
+    # Sekunden vor dem Ende holt das Spiel eine neue Marke (seit 0.34.253).
+    erneuern_vor=300.0,
 )
 
 # Der Schlag mit dem Brecheisen, jederzeit auf einer eigenen Taste.

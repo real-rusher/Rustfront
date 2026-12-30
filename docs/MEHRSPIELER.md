@@ -2116,6 +2116,7 @@ schickt. **Neue Eintraege kommen unten dazu**, mit Version.
 | 0.34.13 | Gastgeber mit Online-Code | ausgehend | HTTPS 443 (api.trycloudflare.com), TCP 7844 (Cloudflare) | den Quick Tunnel aufbauen | statt des Codes steht CLOUDFLARE NICHT ERREICHBAR; LAN geht weiter |
 | 0.34.13 | Gast mit Code | ausgehend | HTTPS 443 (CODE.trycloudflare.com); lokal 127.0.0.1, freier Port | zur Lobby hinter dem Code | LOBBY NICHT ERREICHBAR, zurueck in die eigene Lobby |
 | 0.34.155 | jeder (MITSPIELEN offen); Gastgeber mit Online-Code und Konto | ausgehend | HTTPS 443 (Konto-Server, Supabase) | die Serverliste lesen bzw. die eigene Lobby aushaengen (serverliste.py) | SERVERLISTE: ... in MITSPIELEN; LAN und Beitreten per Code gehen weiter |
+| 0.34.253 | wer beim Konto angemeldet ist, sobald das Spiel das Konto braucht (Lobby, Seite FREUNDE) | ausgehend | HTTPS 443 (Konto-Server, Supabase) | Freunde und Einladungen: alle 30 s eine Anfrage, 8 s mit offener Seite (freunde.py); rund einmal je Stunde die Anmeldung erneuern (konto.py) | die Seite FREUNDE sagt es; Lobby und Beitreten per Code gehen weiter |
 
 Was seit 0.32 anders ist als bei den Playtests davor: Frueher oeffnete nur
 der Gastgeber einen Port, jetzt jeder (jeder sitzt in seiner eigenen

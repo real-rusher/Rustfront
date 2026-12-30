@@ -728,6 +728,7 @@ class App:
         # Angelegt wird es traege - wer nur die Testkarte startet, soll
         # deswegen keine Datei anlegen und keinen Faden starten.
         self._konto = None
+        self._freunde = None
 
     @property
     def konto(self):
@@ -741,6 +742,14 @@ class App:
             if self._konto.angemeldet and self._konto.werte:
                 self.opt.konto_uebernehmen(self._konto.werte)
         return self._konto
+
+    @property
+    def freunde(self):
+        """Freunde und Einladungen vom Server (freunde.Dienst, seit 0.34.253)."""
+        if self._freunde is None:
+            from .freunde import Dienst
+            self._freunde = Dienst(self)
+        return self._freunde
 
     def konto_sichern(self) -> None:
         """Die eigenen Einstellungen ins Konto uebernehmen und ablegen.
@@ -1226,6 +1235,7 @@ class App:
             # Schritt: es simuliert nichts, es holt nur Antworten ab.
             if self._konto is not None:
                 self._konto.schritt(echt)
+                self.freunde.schritt(echt)
 
             self._rechnen(echt, bild_dauer)
             if not self.headless:
