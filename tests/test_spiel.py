@@ -35566,18 +35566,77 @@ _a255.zeiger.fokus(True)
 _a255.zeiger.fuehren(); _a255.zeiger.fuehren()
 pruef("Zurueck aus einem anderen Fenster: einmal neu gesetzt", (_vor255, len(_a255.gesetzt)) == (2, 3))
 
-# ── 0.34.256: In den Szenen sieht man, woher die Raketen kommen ──
-print("\n-- 0.34.256: Szenen zeigen den Werfer zu den Raketen")
+# ══════════════════════════════════════════════════════════════════
+# Gewuenscht: "Die Person ist ja nicht am Hoppen, sie geht ja, das heisst,
+# die muessen versetzt erscheinen."
+print("\n-- 0.34.256: Fussspuren im Schnee, ein Fuss nach dem anderen")
+import types as _ty256
+from dustfront import testmodus as _TM256, gastwirkung as _GW256
+from dustfront.entities import Spieler as _Sp256
+
+_tm256 = _TM256.Testmodus(app, karte="schneefeld")
+_w256 = _tm256.welt
+_bot256 = _tm256.bot_setzen(pygame.Vector2(23, 4) * K.TILE, 0, {"team": 0})
+
+
+def _gehen256(richtung_):
+    """Laeuft zwei Sekunden dorthin; gibt je Abdruck (vorwaerts, quer, Drehung)."""
+    r_ = pygame.Vector2(richtung_).normalize()
+    _bot256.pos.update(pygame.Vector2(23, 4) * K.TILE)
+    _bot256.tempo.update(0, 0)
+    _bot256.weg = 0.0
+    _w256.schneespuren.clear()
+    for _ in range(int(2.0 / K.FIXED_DT)):
+        _bot256.will = pygame.Vector2(r_)
+        _Sp256.schritt(_bot256, K.FIXED_DT)
+    raus_ = []
+    for x_, y_, _e, _z, winkel_ in _w256.schneespuren:
+        ab_ = pygame.Vector2(x_, y_) - pygame.Vector2(23, 4) * K.TILE
+        dreh_ = (winkel_ - math.degrees(math.atan2(r_.y, r_.x)) + 180.0) % 360.0 - 180.0
+        raus_.append((ab_.dot(r_), ab_.dot(pygame.Vector2(-r_.y, r_.x)), dreh_))
+    return raus_
+
+
+for _name256, _r256 in (("rechts", (1, 0)), ("unten", (0, 1)), ("schraeg", (1, 1))):
+    _s256 = _gehen256(_r256)
+    pruef("Nach %s: links und rechts wechseln sich ab, nie zwei auf gleicher Hoehe" % _name256,
+          len(_s256) >= 6 and all(a_[1] * b_[1] < 0 and b_[0] - a_[0] > K.FUSSSPUR["schritt"] * 0.8
+                                  for a_, b_ in zip(_s256, _s256[1:])), str(_s256[:3]))
+    pruef("... und jeder Abdruck zeigt in die Laufrichtung, die Spitze leicht nach aussen",
+          all(0 < d_ * (1 if q_ > 0 else -1) <= K.FUSSSPUR["auswaerts"] + 1.0 for _v, q_, d_ in _s256), str(_s256[:3]))
+
+# Der Gast bekommt jeden Abdruck einzeln und legt ihn genauso hin.
+_post256 = []
+_w256.kleinkram = lambda art_, pos_, ebene_, *werte_: _post256.append((art_, pygame.Vector2(pos_), ebene_, list(werte_)))
+_gehen256((1, 1))
+_w256.kleinkram = None
+_gast256 = _TM256.Testmodus(app, karte="schneefeld").welt
+for _a256, _p256, _e256, _v256 in _post256:
+    if _a256 == "f":
+        _GW256.WirkungTeil._kleinkram_zeigen(_ty256.SimpleNamespace(welt=_gast256), _p256, _e256, _a256, _v256)
+pruef("Beim Gast liegen dieselben Abdruecke in derselben Richtung",
+      len(_gast256.schneespuren) == len(_w256.schneespuren) >= 6
+      and all(abs(a_[0] - b_[0]) < 0.1 and abs(a_[1] - b_[1]) < 0.1 and abs(a_[4] - b_[4]) < 2.0
+              for a_, b_ in zip(_gast256.schneespuren, _w256.schneespuren)))
+
+# Das Bild: laenger als breit, und mit der Richtung gedreht.
+_quer256 = _tm256.renderer._schneespur_bild(0.0, 120).get_bounding_rect(40)
+_hoch256 = _tm256.renderer._schneespur_bild(90.0, 120).get_bounding_rect(40)
+pruef("Der Abdruck ist laenger als breit und dreht sich mit",
+      _quer256.w > _quer256.h * 1.5 and _hoch256.h > _hoch256.w * 1.5, "%s %s" % (_quer256, _hoch256))
+
+# ── 0.34.258: In den Szenen sieht man, woher die Raketen kommen ──
+print("\n-- 0.34.258: Szenen zeigen den Werfer zu den Raketen")
 # Gemeldet: "In einigen Clips wurden Fahrzeuge wie der Werfer nicht gezeigt,
 # sondern nur die Raketen." Jede Rakete kommt darum aus einem Fahrzeug oder von
 # einer Figur - oder die Szene zeigt den Werfer beim Schiessen.
-from dustfront import sequenz as _sq256, sequenz_flug as _fl256
-_sq256.laden()
+from dustfront import sequenz as _sq258, sequenz_flug as _fl258
+_sq258.laden()
 
 
-def _quellen256(kennung, karte=""):
+def _quellen258(kennung, karte=""):
     """(Raketen, davon ohne Schuetzen im Bild, Sekunden mit Werfer im Bild, Arten je im Bild)"""
-    a_ = _sq256.Abspieler(app, [kennung], dict(karte=karte) if karte else None, saat=3, stumm=True)
+    a_ = _sq258.Abspieler(app, [kennung], dict(karte=karte) if karte else None, saat=3, stumm=True)
     a_.zeichnen(app.flaeche, 1.0)
     kennt_, ohne_, werfer_, arten_ = [], 0, 0.0, set()
     for _ in range(int(40.0 / K.FIXED_DT)):
@@ -35597,7 +35656,7 @@ def _quellen256(kennung, karte=""):
         arten_ |= da_
         werfer_ += K.FIXED_DT * ("werfer" in da_)
         for f_ in b_.flug:
-            if isinstance(f_, _fl256.Rakete) and not any(f_ is x_ for x_ in kennt_):
+            if isinstance(f_, _fl258.Rakete) and not any(f_ is x_ for x_ in kennt_):
                 kennt_.append(f_)
                 nah_ = [w_ for w_ in list(b_.fahrzeuge) + [r_.k for r_ in b_.rollen if getattr(r_, "k", None)]
                         if w_.pos.distance_to(f_.von) < 90.0 and drin_(w_.pos)]
@@ -35606,75 +35665,75 @@ def _quellen256(kennung, karte=""):
     return len(kennt_), ohne_, werfer_, arten_
 
 
-for _k256, _karte256 in (("vorspann", ""), ("m_schlacht", ""), ("m_schlacht", "kanalstadt"), ("m_konvoi", ""),
+for _k258, _karte258 in (("vorspann", ""), ("m_schlacht", ""), ("m_schlacht", "kanalstadt"), ("m_konvoi", ""),
                          ("n_rueckzug", ""), ("n_rueckzug", "flusstal"), ("k_flusstal", ""), ("k_heerstrasse", ""),
                          ("m_ueberfall", ""), ("e_heli", ""), ("pk_sterne", ""), ("pk_warten", "")):
-    _q256 = _quellen256(_k256, _karte256)
-    pruef("%s%s: zu den Raketen sieht man, wer schiesst" % (_k256, " auf " + _karte256 if _karte256 else ""),
-          _q256[0] > 0 and (_q256[1] == 0 or _q256[2] >= 1.0), "%d Raketen, %d ohne Schuetzen im Bild, Werfer %.1f s"
-          % _q256[:3])
-    if _k256 == "m_ueberfall":
+    _q258 = _quellen258(_k258, _karte258)
+    pruef("%s%s: zu den Raketen sieht man, wer schiesst" % (_k258, " auf " + _karte258 if _karte258 else ""),
+          _q258[0] > 0 and (_q258[1] == 0 or _q258[2] >= 1.0), "%d Raketen, %d ohne Schuetzen im Bild, Werfer %.1f s"
+          % _q258[:3])
+    if _k258 == "m_ueberfall":
         pruef("ÜBERFALL: die ganze Kolonne kommt ins Bild, auch der Panzer am Ende",
-              {"krad", "panzerwagen", "trosswagen", "funkwagen", "werfer", "panzer"} <= _q256[3], str(sorted(_q256[3])))
+              {"krad", "panzerwagen", "trosswagen", "funkwagen", "werfer", "panzer"} <= _q258[3], str(sorted(_q258[3])))
 
 # Gemeldet: "Beim Siegesclip Kopf oder Zahl schaut das blaue Team in die falsche Richtung."
-_blick256 = []
+_blick258 = []
 
 
-def _muenze256(r_, b_):
-    if not _blick256 and r_.t > 1.0:
-        _blick256.extend((w_.k.team, math.cos(math.radians(w_.blick_winkel))) for w_ in b_.rollen if hasattr(w_, "blick_winkel"))
+def _muenze258(r_, b_):
+    if not _blick258 and r_.t > 1.0:
+        _blick258.extend((w_.k.team, math.cos(math.radians(w_.blick_winkel))) for w_ in b_.rollen if hasattr(w_, "blick_winkel"))
 
 
-_szene228("u_muenze", _muenze256)
+_szene228("u_muenze", _muenze258)
 pruef("KOPF ODER ZAHL: Rot schaut nach rechts, Blau nach links, beide zur Muenze",
-      len(_blick256) == 8 and all(c_ > 0.9 if t_ == 0 else c_ < -0.9 for t_, c_ in _blick256), str(_blick256))
+      len(_blick258) == 8 and all(c_ > 0.9 if t_ == 0 else c_ < -0.9 for t_, c_ in _blick258), str(_blick258))
 
 # Gemeldet: "Beim Clip Guten Morgen sind einige der Mechs manchmal stuck."
-_weg256 = {}
+_weg258 = {}
 
 
-def _mechs256(r_, b_):
+def _mechs258(r_, b_):
     for f_ in b_.fahrzeuge:
         if f_.art in ("schreiter", "brecher", "glutstampfer", "bollwerk"):
-            _weg256.setdefault(f_.art, []).append((r_.t, f_.pos.y))
+            _weg258.setdefault(f_.art, []).append((r_.t, f_.pos.y))
 
 
-_szene228("e_mech", _mechs256)
-_spaet256 = {a_: round(w_[-1][1] - min(w_, key=lambda e_: abs(e_[0] - (w_[-1][0] - 1.5)))[1]) for a_, w_ in _weg256.items()}
+_szene228("e_mech", _mechs258)
+_spaet258 = {a_: round(w_[-1][1] - min(w_, key=lambda e_: abs(e_[0] - (w_[-1][0] - 1.5)))[1]) for a_, w_ in _weg258.items()}
 pruef("GUTEN MORGEN: alle vier Mechs gehen bis zum Schluss weiter, keiner bleibt an einer Kiste haengen",
-      len(_spaet256) == 4 and min(_spaet256.values()) > 30,
-      "%s, zuletzt %s" % ({a_: round(w_[-1][1] - w_[0][1]) for a_, w_ in _weg256.items()}, _spaet256))
+      len(_spaet258) == 4 and min(_spaet258.values()) > 30,
+      "%s, zuletzt %s" % ({a_: round(w_[-1][1] - w_[0][1]) for a_, w_ in _weg258.items()}, _spaet258))
 
 # Gemeldet: "Bei Vorfahrt ist zum Teil der Panzer in Teilen des Terrains drin
 # und Büsche befinden sich auf dem Podest." Auf jeder Karte, bei allen dreien.
-from dustfront import sequenz_ende as _se256
-_licht_echt256, _mitte256, _voll256 = _se256._podest_licht, {}, []
+from dustfront import sequenz_ende as _se258
+_licht_echt258, _mitte258, _voll258 = _se258._podest_licht, {}, []
 
 
-def _licht256(r_, m_):
-    _mitte256["m"] = pygame.Vector2(m_)
-    return _licht_echt256(r_, m_)
+def _licht258(r_, m_):
+    _mitte258["m"] = pygame.Vector2(m_)
+    return _licht_echt258(r_, m_)
 
 
-_se256._podest_licht = _licht256
-for _karte256 in ("arena", "flusstal", "heerstrasse", "kanalstadt", "schneefeld", "staubtal", "staubtal_offen", "stellung"):
-    for _k256 in ("p_panzer", "p_marsch", "p_kapseln"):
-        _a256 = _sq256.Abspieler(app, [_k256], dict(karte=_karte256), saat=3, stumm=True)
-        _a256.zeichnen(app.flaeche, 1.0)
+_se258._podest_licht = _licht258
+for _karte258 in ("arena", "flusstal", "heerstrasse", "kanalstadt", "schneefeld", "staubtal", "staubtal_offen", "stellung"):
+    for _k258 in ("p_panzer", "p_marsch", "p_kapseln"):
+        _a258 = _sq258.Abspieler(app, [_k258], dict(karte=_karte258), saat=3, stumm=True)
+        _a258.zeichnen(app.flaeche, 1.0)
         for _ in range(4):
-            _a256.schritt(K.FIXED_DT)
-        _m256, _e256 = _mitte256["m"], _a256.buehne.welt.ebene(0)
-        _tief256 = 300 if _k256 == "p_panzer" else 130          # dort faehrt der Panzer los
-        for _y256 in range(int(_m256.y - 160), int(_m256.y + _tief256), 16):
-            for _x256 in range(int(_m256.x - 200), int(_m256.x + 201), 16):
-                _d256 = _e256.daten(_x256 // K.TILE, _y256 // K.TILE)
-                if _d256["fest"] or _d256.get("sperrt") or _d256.get("loch"):
-                    _voll256.append((_karte256, _k256, _d256["name"]))
-        _a256.abbrechen()
-_se256._podest_licht = _licht_echt256
+            _a258.schritt(K.FIXED_DT)
+        _m258, _e258 = _mitte258["m"], _a258.buehne.welt.ebene(0)
+        _tief258 = 300 if _k258 == "p_panzer" else 130          # dort faehrt der Panzer los
+        for _y258 in range(int(_m258.y - 160), int(_m258.y + _tief258), 16):
+            for _x258 in range(int(_m258.x - 200), int(_m258.x + 201), 16):
+                _d258 = _e258.daten(_x258 // K.TILE, _y258 // K.TILE)
+                if _d258["fest"] or _d258.get("sperrt") or _d258.get("loch"):
+                    _voll258.append((_karte258, _k258, _d258["name"]))
+        _a258.abbrechen()
+_se258._podest_licht = _licht_echt258
 pruef("Podest: auf keiner Karte steht etwas auf dem Podest oder in der Anfahrt des Panzers",
-      bool(_mitte256) and not _voll256, str(sorted(set(_voll256))[:6]))
+      bool(_mitte258) and not _voll258, str(sorted(set(_voll258))[:6]))
 
 print()
 print("FEHLER:", fails or "keine")

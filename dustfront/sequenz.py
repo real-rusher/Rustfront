@@ -829,7 +829,7 @@ class Regie:
 
     def raeumen(self, rechteck) -> None:
         """Alles Feste, Loecher und Wasser in diesem Rechteck (Weltpixel) weg,
-        damit dort etwas stehen oder fahren kann (seit 0.34.256). Der Boden
+        damit dort etwas stehen oder fahren kann (seit 0.34.258). Der Boden
         kommt von der naechsten freien Kachel - so passt er zur Umgebung."""
         welt = self.b.welt
         e = welt.ebene(0)
@@ -1018,7 +1018,7 @@ class Regie:
 
     def werfer(self, ort, winkel: float = 0.0, team: int = 0, ziel=None) -> Wagen:
         """Ein Raketenwerfer in Stellung: Stuetzen unten, Gestell gehoben und
-        schon auf `ziel` gerichtet (seit 0.34.256). Was in einer Szene als
+        schon auf `ziel` gerichtet (seit 0.34.258). Was in einer Szene als
         Raketenfeuer herunterkommt, hat so einen, den man sieht."""
         w = self.wagen("werfer", ort, winkel, team)
         b = w.b
