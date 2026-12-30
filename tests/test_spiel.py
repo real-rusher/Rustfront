@@ -10361,6 +10361,7 @@ for _a73 in (_app_d, _app_e, _app_c):
     for _sz73 in list(_a73.stapel):
         if hasattr(_sz73, "verlassen"):
             _sz73.verlassen()
+_on73.abgestellte_schliessen()     # seit 0.34.254 bleibt der letzte Tunnel stehen
 time.sleep(0.2)
 pruef("Kein cloudflared laeuft weiter, wenn alles zu ist",
       not _on73._laufende, str(len(_on73._laufende)))
@@ -35388,6 +35389,182 @@ _SI253.LobbySuche.verbinden, app.opt.speichern = _verb253, _speichern253
 app.ansage = _ansage_alt253
 for _n253, _v253 in _sich253.items():
     app.opt[_n253] = _v253
+
+# ── 0.34.254: Ein Code, den das Internet noch nicht kennt ─────────────────
+# "Lobby nicht erreichbar, Code falsch oder zu" - dabei stimmte der Code und
+# die Lobby war offen. Cloudflare trug den Namen des Tunnels erst Minuten
+# nach der Vergabe ein.
+print("\n-- 0.34.254: Beitreten, waehrend Cloudflare den Code noch freischaltet")
+import tempfile as _tf254
+from dustfront import online as _on254, sitzung as _s254
+from dustfront.core import App as _App254
+os.environ["ATTRAPPE_ORDNER"] = _tf254.mkdtemp()
+os.environ["DUSTFRONT_CLOUDFLARED"] = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "attrappe_cloudflared.py")
+_steht254 = [False]
+_echt254, _on254.name_steht = _on254.name_steht, lambda code_: _steht254[0]
+_takt254, K.ONLINE["namen_takt"] = K.ONLINE["namen_takt"], 0.05
+
+
+def _bis254(bedingung_, apps_, sekunden_=10.0):
+    ende_ = time.time() + sekunden_
+    while time.time() < ende_ and not bedingung_():
+        for a_ in apps_:
+            for sz_ in list(a_._aktive()):
+                sz_.schritt(K.FIXED_DT)
+        time.sleep(0.004)
+    return bool(bedingung_())
+
+
+_wa254, _ga254 = _App254("W", None, headless=True), _App254("G", None, headless=True)
+_neuer_port(); _p254 = _port[0]
+_neuer_port(); _q254 = _port[0]
+_wl254 = _s254.eigene_lobby(_wa254, headless_port=_p254)
+_gl254 = _s254.eigene_lobby(_ga254, headless_port=_q254)
+_wl254.gastgeber.tunnel_setzen(True)
+_code254 = "sample-tunnel-for-%d" % _p254
+pruef("Der Code ist da, aber noch kommt niemand herein - und die Lobby sagt es",
+      _bis254(lambda: _wl254.gastgeber.code == _code254, [_wa254])
+      and not _wl254.gastgeber.erreichbar and "WARTET" in _s254.code_zeile(_wl254),
+      _s254.code_zeile(_wl254))
+_rufe254 = []
+from dustfront import serverliste as _SV254
+_schritt254 = _SV254.Aushang.schritt
+_SV254.Aushang.schritt = lambda s_, dt_, ansage_, code_, an_: _rufe254.append(code_)
+_bis254(lambda: False, [_wa254], 0.1)
+pruef("... und in der Serverliste steht sie so lange nicht", not any(_rufe254), str(_rufe254[:3]))
+_bild254 = pygame.Surface((K.GAME_W, K.GAME_H))
+_wl254.zeichnen(_bild254, 0.5)
+_su254 = _s254.LobbySuche(_ga254, _gl254)
+_ga254.schieben(_su254)
+_su254.verbinden(_code254, "")
+pruef("Wer den Code eingibt, wartet, statt mit CODE FALSCH zurueckzufliegen",
+      _bis254(lambda: _su254._zugang.wartet, [_wa254, _ga254], 3.0)
+      and _ga254.oben is _su254 and not _su254._zugang.fehler)
+_su254.zeichnen(_bild254, 0.5)
+_su254.taste(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_ESCAPE, unicode="", mod=0))
+pruef("ESC bricht nur das Warten ab", _su254._zugang is None and _ga254.oben is _su254)
+_su254.verbinden(_code254, "")
+_bis254(lambda: _su254._zugang.wartet, [_wa254, _ga254], 3.0)
+_steht254[0] = True
+pruef("Sobald der Name steht, geht es von selbst hinein",
+      _bis254(lambda: len(_wl254.kaempfer) == 2, [_wa254, _ga254]))
+pruef("... die Lobby gilt als erreichbar und haengt mit ihrem Code aus",
+      _bis254(lambda: _code254 in _rufe254, [_wa254], 3.0) and _wl254.gastgeber.erreichbar
+      and _s254.code_zeile(_wl254) == _code254.upper(), _s254.code_zeile(_wl254))
+_SV254.Aushang.schritt = _schritt254
+
+# Der Code ueberlebt die Lobby: sonst wartet man nach jedem Ausflug neu.
+_t254 = _wl254.gastgeber.tunnel
+_wl254.verlassen()
+pruef("Geht die Lobby zu, bleibt ihr Tunnel stehen",
+      _on254.abgestellter_port() == _p254 and _t254.laeuft)
+_neu254 = netz.Gastgeber(_p254, nur_lokal=True)
+_neu254.tunnel_setzen(True)
+pruef("... und die naechste Lobby hat sofort denselben, schon erreichbaren Code",
+      _neu254.tunnel is _t254 and _neu254.code == _code254 and _neu254.erreichbar)
+_neu254.tunnel_setzen(False)
+pruef("Den Online-Code abschalten beendet ihn wirklich",
+      not _t254.laeuft and not _on254.abgestellter_port())
+_neu254.schliessen()
+
+# Ein Code, den es nie gibt: irgendwann ist Schluss.
+_steht254[0] = False
+_geduld254, K.ONLINE["namen_geduld"] = K.ONLINE["namen_geduld"], 0.2
+_z254 = _on254.GeduldigerZugang("gibt-es-gar-nicht")
+_ende254 = time.time() + 5.0
+while time.time() < _ende254 and not _z254.fehler:
+    _z254.schritt()
+    time.sleep(0.01)
+pruef("Nach der Geduld steht der Grund da", "CODE FALSCH" in _z254.fehler, _z254.fehler)
+_z254.schliessen()
+# Ist der Namensdienst gesperrt, geht alles wie frueher.
+_on254.name_steht = lambda code_: None
+_z254 = _on254.GeduldigerZugang("gibt-es-gar-nicht")
+_ende254 = time.time() + 5.0
+while time.time() < _ende254 and _z254._zugang is None:
+    _z254.schritt()
+    time.sleep(0.01)
+pruef("Ohne Antwort vom Namensdienst wird wie frueher gleich verbunden",
+      _z254._zugang is not None and not _z254.wartet)
+_z254.schliessen()
+pruef("Gibt Cloudflare keinen Code mehr her (429), steht das da",
+      "ZU VIELE" in _on254._fehler_kurz("quick tunnel provisioning failed with status 429: x"))
+_on254.name_steht = _echt254
+K.ONLINE["namen_takt"], K.ONLINE["namen_geduld"] = _takt254, _geduld254
+for _a254 in (_ga254, _wa254):
+    for _sz254 in list(_a254.stapel):
+        if _sz254 is not _wl254 and hasattr(_sz254, "verlassen"):
+            _sz254.verlassen()
+_on254.abgestellte_schliessen()
+_on254.alle_beenden()
+del os.environ["DUSTFRONT_CLOUDFLARED"]
+
+# ══════════════════════════════════════════════════════════════════
+print("\n-- 0.34.255: Das Fadenkreuz waechst mit dem Bildschirm")
+from dustfront import zeiger as _ZG255
+
+
+class _Szene255:
+    def zielt_mit_maus(self):
+        return True
+
+
+class _App255:
+    headless, vollbild, touch, fenster = False, True, None, True
+
+    def __init__(self, masse):
+        self.masse, self.oben = masse, _Szene255()
+        self.opt = dict(fadenkreuz="kreuz", fadenkreuz_farbe="creme", fadenkreuz_groesse="mittel", maus_halten="nie")
+        self.zeiger = _ZG255.Zeiger(self)
+        self.gesetzt = []
+        self.zeiger._setzen = self.gesetzt.append
+
+    def _fenster_masse(self):
+        return self.masse
+
+
+def _strich255(b_):
+    """Dicke des hellen Strichs im oberen Arm, in Bildschirmpixeln."""
+    y_ = b_.get_height() // 4
+    return sum(1 for x_ in range(b_.get_width()) if b_.get_at((x_, y_))[0] > 150)
+
+
+_mass255 = {n_: _App255(m_).zeiger.mass() for n_, m_ in (
+    ("klein", (640, 360)), ("hd", (1920, 1080)), ("laptop", (2560, 1600)), ("4k", (3840, 2160)))}
+pruef("Mass: 1 auf 1920 x 1080 und in kleinen Fenstern, 1.33 auf 2560 x 1600, 2 auf 4K",
+      _mass255 == {"klein": 1.0, "hd": 1.0, "laptop": 1.33, "4k": 2.0}, str(_mass255))
+_b255 = {n_: _ZG255.bild("kreuz", "creme", "mittel", m_) for n_, m_ in _mass255.items()}
+pruef("... Kreuz und Striche wachsen mit",
+      [_b255[n_].get_width() for n_ in ("hd", "laptop", "4k")] == [25, 33, 51]
+      and [_strich255(_b255[n_]) for n_ in ("hd", "laptop", "4k")] == [1, 3, 3],
+      str([(n_, b_.get_width(), _strich255(b_)) for n_, b_ in _b255.items()]))
+_schief255 = []
+for _f255 in _ZG255.FORMEN[:-1]:
+    for _g255 in _ZG255.GROESSEN:
+        for _m255 in (1.0, 1.33, 1.5, 2.0, 2.67, 4.0):
+            _x255 = _ZG255.bild(_f255, "creme", _g255, _m255)
+            _mi255 = _x255.get_width() // 2
+            _r255 = _x255.get_bounding_rect()
+            if (_x255.get_width() % 2 == 0 or _x255.get_at((_mi255, _mi255))[0] < 150
+                    or abs(_r255.left + _r255.right - _x255.get_width()) > 1
+                    or abs(_r255.top + _r255.bottom - _x255.get_height()) > 1):
+                _schief255.append((_f255, _g255, _m255, tuple(_r255), _x255.get_size()))
+pruef("... jede Form und Groesse hat ihren hellen Punkt genau in der Mitte und ist nicht abgeschnitten",
+      not _schief255, str(_schief255[:4]))
+_a255 = _App255((1920, 1080))
+for _ in range(3):
+    _a255.zeiger.fuehren()
+_a255.masse = (3840, 2160)
+for _ in range(3):
+    _a255.zeiger.fuehren()
+pruef("Ein anderes Fenster: neu gesetzt, sonst nicht", [g_[3] for g_ in _a255.gesetzt] == [1.0, 2.0], str(_a255.gesetzt))
+_a255.zeiger.fokus(False)
+_a255.zeiger.fuehren()
+_vor255 = len(_a255.gesetzt)
+_a255.zeiger.fokus(True)
+_a255.zeiger.fuehren(); _a255.zeiger.fuehren()
+pruef("Zurueck aus einem anderen Fenster: einmal neu gesetzt", (_vor255, len(_a255.gesetzt)) == (2, 3))
 
 # ── 0.34.256: In den Szenen sieht man, woher die Raketen kommen ──
 print("\n-- 0.34.256: Szenen zeigen den Werfer zu den Raketen")
