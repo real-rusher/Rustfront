@@ -162,6 +162,22 @@ SPIELER = dict(
     stiefel_abstand=26.0,     # Pixel zwischen zwei Staubwolken
 )
 
+# Fussspuren im Schnee (seit 0.34.256 ein Fuss nach dem anderen). Die Masse
+# richten sich nach der Figur: sie ist 18 px breit (radius 9), ein Stiefel
+# also halb so lang, und die Fuesse setzen unter den Schultern auf.
+FUSSSPUR = dict(
+    schritt=18.0,             # Pixel von einem Fuss zum anderen
+    quer=3.5,                 # so weit links und rechts der Laufrichtung
+    hinten=5.0,               # so weit hinter der Mitte der Figur
+    laenge=9.0,
+    breite=4.4,
+    auswaerts=7.0,            # Grad, um die die Fussspitze nach aussen zeigt
+    farbe=(67, 105, 128),
+    deckkraft=130,
+    dauer=24.0,               # Sekunden, bis eine Spur verweht ist
+    hoechstens=900,
+)
+
 # Der Dash ersetzt den Sprint.
 #
 # Zwei Ladungen, die sich **nacheinander** wieder fuellen: erst die eine,

@@ -544,9 +544,32 @@ class Renderer:
         self._blut = bilder.bild("blut")
         self._wandschatten = bilder.bild("wandschatten")
         self._boden_namen = ("boden", "boden_2", "boden_3", "boden_4")
-        self._schneespur = pygame.Surface((10, 6), pygame.SRCALPHA)
-        pygame.draw.ellipse(self._schneespur, (67, 105, 128, 255),
-                            self._schneespur.get_rect())
+        self._schneespuren: dict = {}         # (Richtung, Deckkraft): Bild
+
+    def _schneespur_bild(self, winkel: float, deckkraft: int) -> pygame.Surface:
+        """Ein Stiefelabdruck, die Spitze nach `winkel`: Ballen und Absatz mit
+        einem Spalt dazwischen. Gemerkt je 10 Grad und grober Deckkraft."""
+        schluessel = (int(round(winkel / 10.0)) % 36, deckkraft // 6)
+        hit = self._schneespuren.get(schluessel)
+        if hit is None:
+            f = K.FUSSSPUR
+            fein = 8                          # gross gezeichnet, dann verkleinert
+            lang, breit = f["laenge"] * fein, f["breite"] * fein
+            seite = int(f["laenge"] + 4) * fein
+            gross = pygame.Surface((seite, seite), pygame.SRCALPHA)
+            gross.fill(tuple(f["farbe"]) + (0,))
+            farbe = tuple(f["farbe"]) + (255,)
+            x, y = (seite - lang) / 2.0, seite / 2.0
+            pygame.draw.ellipse(gross, farbe, (x + lang * 0.36, y - breit / 2.0, lang * 0.64, breit))
+            pygame.draw.ellipse(gross, farbe, (x, y - breit * 0.4, lang * 0.32, breit * 0.8))
+            gross = pygame.transform.rotate(gross, -10.0 * schluessel[0])
+            # rotate vergroessert die Flaeche; die Mitte bleibt die Mitte.
+            mitte = gross.get_rect().center
+            gross = gross.subsurface((mitte[0] - seite // 2, mitte[1] - seite // 2, seite, seite))
+            klein = pygame.transform.smoothscale(gross, (seite // fein, seite // fein))
+            hit = plattform.deckkraft(klein, schluessel[1] * 6, kopie=False)
+            self._schneespuren[schluessel] = hit
+        return hit
 
     # ---- Vorgefertigtes -------------------------------------------
     def _passend(self, cache: dict, name: str, groesse, deckkraft: float = 1.0):
@@ -749,13 +772,14 @@ class Renderer:
         # Ein fester Weltzeitstempel sorgt dafuer, dass Kamerawechsel und
         # Ebene-Ansicht die Abdruecke nicht neu erzeugen oder auffrischen.
         if getattr(welt, "satz", "") == "schnee":
-            for sx, sy, sebene, zeit in welt.schneespuren:
+            dauer, deck = K.FUSSSPUR["dauer"], K.FUSSSPUR["deckkraft"]
+            for sx, sy, sebene, zeit, winkel in welt.schneespuren:
                 alter = welt.zeit - zeit
-                if sebene != index or alter >= 24.0:
+                if sebene != index or alter >= dauer:
                     continue
-                alpha = max(0, int(115 * (1.0 - alter / 24.0)))
-                spur = plattform.deckkraft(self._schneespur, alpha)
-                ziel.blit(spur, (int(sx - ecke.x - 5), int(sy - ecke.y - 3)))
+                spur = self._schneespur_bild(winkel, int(deck * (1.0 - max(0.0, alter) / dauer)))
+                halb = spur.get_width() / 2.0
+                ziel.blit(spur, (round(sx - ecke.x - halb), round(sy - ecke.y - halb)))
 
         # Dekale liegen auf dem Boden - also vor den Waenden. Bis 0.34.2
         # kamen sie danach; bei flachen Waenden fiel das nicht auf, bei
