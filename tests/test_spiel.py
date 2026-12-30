@@ -32905,11 +32905,17 @@ try:
     _von_vorhin227 = _feld227()
     app.opt["letzter_code_zeit"] = int(_tz227.time()) - K.KOMFORT["code_gilt"] - 60
     _zu_alt227 = _feld227()
+    _kurz263 = []
+    for _text263 in ("WOLF-KAKTUS", "wolf-kaktus-dust-front", "schneesturm"):
+        _ON227.einfuegen = lambda: _text263
+        _kurz263.append(_feld227())
 finally:
     _ON227.einfuegen, _SI227.serverliste.Suche = _einf227, _such227
 pruef("LOBBY BEITRETEN: der Code aus der Zwischenablage steht schon im Feld, sonst der von vorhin",
       _aus_ablage227 == _code227 and _von_vorhin227 == _alter227 and _zu_alt227 == "",
       str((_aus_ablage227, _von_vorhin227, _zu_alt227)))
+pruef("0.34.263: ... der kurze Code ebenso, ein gewoehnliches Wort in der Ablage nicht",
+      _kurz263 == ["wolf-kaktus", "wolf-kaktus", ""], str(_kurz263))
 
 # --- Eine neue Aktion nimmt keine Taste weg, die der Spieler schon belegt hat
 import json as _js227
@@ -35815,6 +35821,7 @@ os.environ["ATTRAPPE_ORDNER"] = _tf261.mkdtemp()
 os.environ["DUSTFRONT_CLOUDFLARED"] = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), "attrappe_cloudflared.py")
 _alt261 = dict(K.ONLINE["feste"])
+_hier263 = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def _bis261(bedingung_, apps_=(), sekunden_=10.0):
@@ -35834,9 +35841,34 @@ _c261 = _ft261.neuer_code()
 pruef("Ein eigener Code ist ein Code wie jeder andere und als eigener zu erkennen",
       _on261.code_lesen(_c261.upper()) == _c261 and _ft261.ist_fest(_c261), _c261)
 pruef("... auch mit einem Tippfehler, ein Code von Cloudflare dagegen nicht",
-      _ft261.ist_fest("-".join(_c261.split("-")[:3] + ["xyzzy"]))
+      _ft261.ist_fest("xyzzy-" + _c261.split("-", 1)[1]) and _ft261.ist_fest("adler-wolf-kaktus-xyzzy")
       and not _ft261.ist_fest("thermal-underlying-providers-toe")
       and not _ft261.ist_fest("sample-tunnel-for-50505"))
+
+# 0.34.263, gewuenscht: "Koennen wir den Code auch vereinfachen". Zu sehen und
+# zu tippen sind zwei Woerter, innen bleibt es ein Code, den der Vermittler und
+# der Server (KONTO.md) schon annehmen.
+import re as _re263
+from pathlib import Path as _Pf263
+_k263 = _on261.anzeige(_c261)
+pruef("0.34.263: Zu sehen sind zwei verschiedene Woerter, ein Code von Cloudflare bleibt, wie er ist",
+      len(set(_k263.lower().split("-"))) == 2 and _ft261._MENGE.issuperset(_k263.lower().split("-"))
+      and _on261.anzeige("thermal-underlying-providers-toe") == "THERMAL-UNDERLYING-PROVIDERS-TOE", _k263)
+pruef("... und so eingetippt ist es derselbe Code: mit Bindestrich, mit Leerzeichen, klein, zusammen, mit Umlaut",
+      all(_on261.code_lesen(t_) == _c261 for t_ in (_k263, _k263.lower(), " %s " % _k263.replace("-", " "), _k263.replace("-", " - ")))
+      and _on261.code_lesen("WolfKaktus") == _on261.code_lesen("wolf-kaktus") == "wolf-kaktus-dust-front"
+      and _on261.code_lesen("L\u00f6we Wolf") == "loewe-wolf-dust-front")
+pruef("... ein Rechner im LAN oder ein einzelnes Wort ist weiter kein Code",
+      not any(_on261.code_lesen(t_) for t_ in ("spiele-pc", "wolf-pc", "wolf", "dachsturm", "wolf-kaktus:50505", "wolf kaktus hut", "-", "")))
+pruef("... wer sich vertippt, bekommt einen Vorschlag, bei einem Rechner im LAN nicht",
+      _ft261.gemeint("WOLF-KAKTUSS") == "wolf-kaktus" and _ft261.gemeint("wulf kaktus") == "wolf-kaktus"
+      and not any(_ft261.gemeint(t_) for t_ in ("wolf-pc", "spiele-pc", "192.168.0.5", "wolf-kaktus", "wolf")))
+_sql263 = _Pf263(_hier263, "docs", "KONTO.md").read_text(encoding="utf-8")
+_mjs263 = _Pf263(_hier263, "tools", "vermittler", "vermittler.mjs").read_text(encoding="utf-8")
+pruef("... der ganze Code passt durch die Regeln, die auf dem Server und beim Vermittler schon gelten",
+      "'^[a-z0-9-]{8,80}$'" in _sql263 and _re263.fullmatch(r"[a-z0-9-]{8,80}", _c261)
+      and _re263.fullmatch(_re263.search(r"const CODE = /\^(.*)\$/;", _mjs263).group(1), "axt-hai" + _ft261.ANHANG)
+      and _re263.fullmatch(_re263.search(r"const CODE = /\^(.*)\$/;", _mjs263).group(1), _c261))
 pruef("Die Pruefungen fragen den echten Vermittler nie", K.ONLINE["feste"]["adresse"].startswith("https://")
       and not _ft261.an())
 
@@ -35858,14 +35890,17 @@ _code261 = _wl261.gastgeber.code
 _v261.stoerung = 1                    # der Tunnel antwortet beim ersten Mal nicht
 _su261 = _s261.LobbySuche(_ga261, _gl261)
 _ga261.schieben(_su261)
-_su261.verbinden(_code261.upper(), "")
+_su261.verbinden("wolf-kaktuss", "")
+pruef("0.34.263: Ein vertipptes Wort: die Lobbysuche fragt nach, statt zu verbinden",
+      "MEINST DU WOLF-KAKTUS" in _su261.meldung and _su261._zugang is None and _su261._verbinde is None, _su261.meldung)
+_su261.verbinden(_on261.anzeige(_code261).replace("-", " "), "")
 pruef("Wer den Code eingibt, wartet auf keine Freischaltung", not _su261._zugang.wartet)
 pruef("... und ist drin, auch wenn der Gastgeber beim ersten Klopfen nicht antwortet",
       _bis261(lambda: len(_wl261.kaempfer) == 2, [_wa261, _ga261]) and _v261.stoerung == 0)
 from dustfront.mehrspieler import Gefecht as _G261
 _g261 = [sz_ for sz_ in _ga261.stapel if isinstance(sz_, _G261) and not sz_.ist_gastgeber][-1]
 pruef("... angezeigt wird der Code, und die Weltmeldungen kommen an",
-      _g261.wohin == _code261.upper() and _bis261(lambda: _g261.ich is not None, [_wa261, _ga261]))
+      _g261.wohin == _on261.anzeige(_code261) and _s261.code_zeile(_wl261) == _on261.anzeige(_code261) and _bis261(lambda: _g261.ich is not None, [_wa261, _ga261]))
 
 # Eine Nachricht ueber 64 KB und viele kleine: nichts geht verloren.
 _z261 = _on261.GeduldigerZugang(_code261)
@@ -35885,6 +35920,64 @@ pruef("Grosse und viele Nachrichten kommen in beide Richtungen vollstaendig und 
       len(_da261[0].get("x", "")) == 200000 and [m_["i"] for m_ in _da261[1:]] == list(range(300))
       and [m_["i"] for m_ in _hin261 if m_.get("t") == "hin"] == list(range(300)), "%d %d" % (len(_da261), len(_hin261)))
 _n261.schliessen()
+
+# 0.34.263, gefragt: "werden diese Lobbys dann jetzt gezeigt? Und funktioniert
+# das Freundesystem jetzt auch mit den neuen Lobbys?" Einmal ganz herum: die
+# Lobby haengt sich aus, ein Freund sieht sie, ein Klick, und er ist drin.
+from dustfront import freunde as _F263, freundeseite as _FS263, serverliste as _SV263
+import types as _ty263
+
+
+class _Ablage263:
+    def __init__(self):
+        self.zeilen = []
+
+    def _rufen(self, pfad, daten=None, token="", methode="", kopf=None):
+        from dustfront.ablage import gut
+        if daten is not None:
+            self.zeilen[:] = [json.loads(json.dumps(daten))]
+        elif methode == "DELETE":
+            self.zeilen.clear()
+        return gut(list(self.zeilen))
+
+
+_srv263 = _Ablage263()
+_alt263 = _SV263._ablage, _SV263._konto
+_SV263._ablage = lambda: _srv263
+_SV263._konto = lambda a_: _ty263.SimpleNamespace(angemeldet=True, mit_server=True, sitzung="s", kennung="ich", name="WIRT",
+                                                  werte={}) if a_ is _wa261 else None
+pruef("Eine Lobby mit festem Tunnel steht gleich in der Serverliste",
+      _bis261(lambda: _srv263.zeilen, [_wa261]) and _srv263.zeilen[0]["code"] == _code261, str(_srv263.zeilen))
+_such263 = _SV263.Suche(_ga261)
+_bis261(lambda: (_such263.schritt(0.1), _such263.liste())[1])
+pruef("... wer sucht, findet sie mit demselben Code",
+      [(e_["adresse"], e_["version"], e_["online"]) for e_ in _such263.liste()] == [(_code261, K.VERSION, True)],
+      str(_such263.liste()))
+_freund263 = _F263.vom_server(dict(freunde=[dict(konto="k1", name="wirt", da=True, wo="lobby", lobby=_srv263.zeilen[0])]),
+                              _wa261.opt)[0]
+_laden263 = _F263.post(dict(einladungen=[dict(konto="k1", name="wirt", code=_code261, version=K.VERSION, zeit=5)]))[0]
+pruef("... unter FREUNDE steht der Gastgeber in seiner Lobby, und seine Einladung gilt",
+      _freund263["zustand"] == "lobby" and _laden263["zustand"] == "einladung"
+      and not _F263.hindernis(_freund263) and not _F263.hindernis(_laden263), str((_freund263, _laden263)))
+for _was263, _e263 in (("BEITRETEN bei einem Freund", _freund263), ("Eine Einladung annehmen", _laden263)):
+    _fa263 = _App261("F", None, headless=True)
+    _neuer_port()
+    _fl263 = _s261.eigene_lobby(_fa263, headless_port=_port[0])
+    _vor263 = len(_wl261.kaempfer)
+    _seite263 = _FS263.Freunde(_fa263, _fl263)
+    _fa263.schieben(_seite263)
+    _seite263._hingehen(_e263)
+    pruef("%s fuehrt ueber den festen Tunnel in die Lobby" % _was263,
+          _bis261(lambda: len(_wl261.kaempfer) == _vor263 + 1, [_wa261, _ga261, _fa263]), str(len(_wl261.kaempfer)))
+    for _sz263 in list(_fa263.stapel):
+        if hasattr(_sz263, "verlassen"):
+            _sz263.verlassen()
+    _bis261(lambda: len(_wl261.kaempfer) == _vor263, [_wa261, _ga261])
+_wl261.aushang.schliessen()
+_bis261(lambda: not _srv263.zeilen)
+pruef("... und geht sie zu, ist sie wieder aus der Liste", not _srv263.zeilen)
+_wl261.aushang = None
+_SV263._ablage, _SV263._konto = _alt263
 
 _pid261 = _t261._p.p.pid
 _t261._p.p.kill()

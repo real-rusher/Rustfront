@@ -174,7 +174,7 @@ class SchnellesSpiel(Menue):
             self._naechste()
             return
         g = Gefecht(self.app, sitzung.spielername(self.app), gast=gast, heimkehr=True)
-        g.wohin = zugang.code.upper() if zugang is not None else adresse
+        g.wohin = online.anzeige(zugang.code) if zugang is not None else adresse
         # Vor dem Willkommen fuehrt "heim" nicht in die eigene Lobby, sondern
         # zur naechsten auf der Liste (_aufnahme_fuehren).
         g.heim = self._absagen

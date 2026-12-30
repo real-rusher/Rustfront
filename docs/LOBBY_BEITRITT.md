@@ -1,7 +1,7 @@
 # Lobby beitreten: sofort statt nach 10 Minuten
 
 Warum man einer Lobby zeitweise erst nach 10 bis 20 Minuten beitreten konnte,
-wie es seit **0.34.261** (nachgebessert in 0.34.262) geht und was zu tun ist, wenn es klemmt. Wie das Netz
+wie es seit **0.34.261** (nachgebessert in 0.34.262 und 0.34.263) geht und was zu tun ist, wenn es klemmt. Wie das Netz
 im Ganzen aufgebaut ist, steht in [`MEHRSPIELER.md`](MEHRSPIELER.md).
 
 ## Kurz gesagt
@@ -29,8 +29,20 @@ Einrichtung laeuft alles wie in 0.34.260.
 | `FesterZugang` | ebenda | der Weg des Gastes, ohne cloudflared (das ist nur die Reserve) |
 | Einstellungen | `K.ONLINE["feste"]` | Adresse und Zeiten; leere Adresse schaltet alles ab |
 
-Der Code sind weiter vier Woerter. Deutsche Woerter heissen fester Tunnel,
-englische heissen alter Weg. Er bleibt gleich, solange das Spiel laeuft.
+Zwei deutsche Woerter (WOLF-KAKTUS, seit 0.34.263) heissen fester Tunnel, vier
+englische heissen alter Weg. Der Code bleibt gleich, solange das Spiel laeuft.
+
+Innen haengt das Spiel `-dust-front` an (`feste_tunnel.ANHANG`), weil der
+Vermittler vier Woerter verlangt und der Server mindestens 8 Zeichen. In der
+Serverliste, in Einladungen und bei Cloudflare steht also
+`wolf-kaktus-dust-front`; zu sehen ist das nirgends (`online.anzeige`,
+`online.code_lesen`). Zwei Woerter sind rund 152.000 Codes: einen fremden zu
+erraten ist muehsam, aber nicht unmoeglich. Fuer private Runden gibt es das
+Kennwort.
+
+**Serverliste und Freunde** laufen ueber denselben Code. Eine Lobby haengt aus,
+sobald sie erreichbar ist, wenn der Gastgeber angemeldet ist und IN DER
+SERVERLISTE an ist.
 
 ## Einrichten (einmal, nur der Besitzer)
 

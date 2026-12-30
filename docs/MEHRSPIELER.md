@@ -791,7 +791,9 @@ sich die Lobby zuerst einen festen Tunnel (`feste_tunnel.FesterTunnel`):
   am Vermittler vorbei; ein Beitritt zaehlt dort als eine Anfrage.
 * Geht etwas davon nicht, uebernimmt nach hoechstens `start_frist` Sekunden
   `online.Tunnel`, also alles, was hier folgt. Am Code sieht man, welcher Weg
-  es ist: deutsche Woerter (`feste_tunnel.WOERTER`) oder englische.
+  es ist: zwei deutsche Woerter (`feste_tunnel.WOERTER`) oder vier englische.
+  Die zwei Woerter sind nur die Schreibweise (seit 0.34.263): auf dem Netz
+  heisst der Code `wolf-kaktus-dust-front` (`feste_tunnel.ANHANG`).
 
 **Seit 0.34.13: der Online-Code.** Gewuenscht: "nicht nur ueber LAN
 spielen ... keine Einstellung am Router und kein Dialog der

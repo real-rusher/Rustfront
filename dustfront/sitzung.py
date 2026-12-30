@@ -265,7 +265,11 @@ class LobbySuche(Menue):
         o = self.app.opt
         code, woher = "", ""
         if not plattform.IOS:
-            code, woher = online.code_lesen(online.einfuegen()), "CODE AUS DER ZWISCHENABLAGE EINGETRAGEN"
+            ablage = online.einfuegen()
+            # Nur mit Bindestrich, so kopiert ihn das Spiel: "schneesturm" in der
+            # Ablage ist ein Wort und kein Code (beim Tippen geht beides).
+            code = online.code_lesen(ablage) if "-" in ablage else ""
+            woher = "CODE AUS DER ZWISCHENABLAGE EINGETRAGEN"
         if not code or code == eigener:
             jung = 0 <= time.time() - int(o["letzter_code_zeit"] or 0) <= K.KOMFORT["code_gilt"]
             code = online.code_lesen(str(o["letzter_code"] or "")) if jung else ""
@@ -274,7 +278,7 @@ class LobbySuche(Menue):
             return
         for f in self.felder:
             if f.name == "adresse" and not f.wert:
-                f.wert = code
+                f.wert = online.anzeige(code).lower()
                 self.sagen(woher, 6.0)
 
     # ---- Aufbau -------------------------------------------------------
@@ -307,7 +311,7 @@ class LobbySuche(Menue):
         neu.append(ui.Textfeld((bx, y, bw - 96, 17), "CODE", "adresse",
                                wert=alt.get("adresse", ""), laenge=72,
                                label_breite=70,
-                               erlaubt=lambda c: c.isalnum() or c in ".:-/"))
+                               erlaubt=lambda c: c.isalnum() or c in ".:-/ "))
         neu.append(ui.Knopf((bx + bw - 90, y, 90, 17), "BEITRETEN", "hand"))
         neu.append(ui.Textfeld((bx, y + 21, bw - 96, 17), "KENNWORT", "wort",
                                wert=alt.get("wort", ""), verdeckt=True,
@@ -391,7 +395,7 @@ class LobbySuche(Menue):
         self._zugang = None
         self._name_merken()
         grund = beitreten(self.app, z.adresse, self._zugang_wort, zugang=z,
-                          anzeige=z.code.upper())
+                          anzeige=online.anzeige(z.code))
         if grund:
             self.sagen("KEINE VERBINDUNG: %s" % fehler_kurz(grund), 5.0)
         else:
@@ -417,6 +421,11 @@ class LobbySuche(Menue):
         if code:
             self._zugang = online.GeduldigerZugang(code)
             self._zugang_wort = passwort
+            return
+        from . import feste_tunnel
+        nah = feste_tunnel.gemeint(adresse)
+        if nah:
+            self.sagen("DIESEN CODE GIBT ES NICHT - MEINST DU %s?" % nah.upper(), 8.0)
             return
         self._verbinde = (adresse.strip(), passwort)
         self._verbinde_bild = 0
@@ -534,7 +543,7 @@ class LobbySuche(Menue):
                              r.right - 20, r.y + 30, K.C_MUTED_DK, 1, 1,
                              "rechts")
         warten = (self._verbinde[0] if self._verbinde is not None
-                  else self._zugang.code.upper() if self._zugang is not None
+                  else online.anzeige(self._zugang.code) if self._zugang is not None
                   else "")
         if warten:
             ui.schleier(ziel, 150)
@@ -562,7 +571,7 @@ def code_zeile(g) -> str:
     if t is None:
         return "AUS (EINSTELLUNGEN > NETZ)"
     if t.bereit and t.code and not t.erreichbar:
-        return "%s (WARTET %s)" % (t.code.upper(), t.wartezeit)
+        return "%s (WARTET %s)" % (online.anzeige(t.code), t.wartezeit)
     return t.beschreibung()
 
 
@@ -571,6 +580,7 @@ def code_kopieren(g) -> str:
     code = g.gastgeber.code if g is not None and g.ist_gastgeber else ""
     if not code:
         return "NOCH KEIN CODE: %s" % code_zeile(g)
+    code = online.anzeige(code)
     if online.kopieren(code):
-        return "CODE KOPIERT: %s" % code.upper()
-    return "CODE: %s" % code.upper()
+        return "CODE KOPIERT: %s" % code
+    return "CODE: %s" % code

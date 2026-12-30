@@ -330,7 +330,8 @@ def code_lesen(text: str) -> str:
 
     Nimmt den Code allein, den vollen Namen oder die ganze Adresse mit
     https:// - so, wie man ihn eben bekommen hat. Gibt "" zurueck, wenn es
-    kein Code ist (dann ist es eine gewoehnliche Adresse im LAN).
+    kein Code ist (dann ist es eine gewoehnliche Adresse im LAN). Die zwei
+    Woerter eines eigenen Codes werden zum ganzen Code (feste_tunnel.ANHANG).
     """
     t = str(text or "").strip().lower()
     for vorne in ("https://", "http://"):
@@ -339,7 +340,16 @@ def code_lesen(text: str) -> str:
     t = t.split("/", 1)[0]
     if t.endswith(O["endung"]):
         t = t[:-len(O["endung"])]
-    return t if CODE_MUSTER.fullmatch(t) else ""
+    if CODE_MUSTER.fullmatch(t):
+        return t
+    from . import feste_tunnel
+    return feste_tunnel.aus_eingabe(t)
+
+
+def anzeige(code: str) -> str:
+    """So zeigt und kopiert das Spiel einen Code (seit 0.34.263): WOLF-KAKTUS."""
+    from . import feste_tunnel
+    return feste_tunnel.kurz(code).upper()
 
 
 def host(code: str) -> str:

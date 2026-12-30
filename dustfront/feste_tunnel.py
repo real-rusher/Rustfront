@@ -16,7 +16,7 @@ kleines Programm unter einer Adresse, die es immer gibt, der Vermittler
     Lobby <- WsTor (127.0.0.1) <- cloudflared <- fester Tunnel
                                                  Vermittler /CODE  <-  WebSocket (wszugang.py)
 
-1. Die Lobby denkt sich einen Code aus vier Woertern aus und leiht damit
+1. Die Lobby denkt sich einen Code aus zwei Woertern aus und leiht damit
    einen freien Tunnel (`/api/oeffnen`). Alle `halten` Sekunden erneuert sie
    die Leihe; bleibt das aus, wird der Tunnel wieder frei.
 2. cloudflared laeuft wie bisher, nur mit dem Schluessel dieses Tunnels:
@@ -37,6 +37,7 @@ damit an Lobby und Gefecht nichts zu aendern war.
 from __future__ import annotations
 
 import base64
+import difflib
 import hashlib
 import json
 import os
@@ -97,17 +98,61 @@ _MENGE = frozenset(WOERTER)
 _mein_code: list = []
 
 
+# Seit 0.34.263 sieht und tippt man nur zwei Woerter: WOLF-KAKTUS. Innen, beim
+# Vermittler und auf dem Server heisst derselbe Code wolf-kaktus-dust-front.
+# GRUND: beide nehmen nur lange Codes an (vier Woerter, mindestens 8 Zeichen).
+# So war dort nichts zu aendern und nichts neu einzurichten. Zwei Woerter sind
+# rund 152.000 Codes; wer unter sich bleiben will, nimmt ein Kennwort.
+ANHANG = "-dust-front"
+
+
 def neuer_code() -> str:
-    return "-".join(secrets.choice(WOERTER) for _ in range(4))
+    a, b = secrets.SystemRandom().sample(WOERTER, 2)
+    return a + "-" + b + ANHANG
 
 
 def ist_fest(code: str) -> bool:
     """Ist das ein Code von uns und nicht einer von Cloudflare?
 
-    Drei von vier Woertern genuegen: wer sich in einem vertippt, soll gleich
-    CODE FALSCH lesen und nicht auf eine Freischaltung warten."""
+    Auch die vier deutschen Woerter von 0.34.261: wer noch so einen bekommt,
+    soll lesen, dass die Version nicht passt. Drei davon genuegen (Tippfehler)."""
     teile = str(code or "").split("-")
-    return len(teile) == 4 and sum(t in _MENGE for t in teile) >= 3
+    return len(teile) == 4 and (str(code).endswith(ANHANG) or sum(t in _MENGE for t in teile) >= 3)
+
+
+def kurz(code: str) -> str:
+    """So zeigt das Spiel einen Code: ohne den Anhang."""
+    code = str(code or "")
+    return code[:-len(ANHANG)] if code.endswith(ANHANG) else code
+
+
+def _woerter(text: str) -> list:
+    t = str(text or "").strip().lower()
+    for von, nach in (("ä", "ae"), ("ö", "oe"), ("ü", "ue"), ("ß", "ss")):
+        t = t.replace(von, nach)
+    return t.replace("-", " ").split()
+
+
+def aus_eingabe(text: str) -> str:
+    """Aus WOLF-KAKTUS, "wolf kaktus" oder "wolfkaktus" den ganzen Code, sonst "".
+
+    Nur, wenn beide Woerter von uns sind: "spiele-pc" bleibt ein Rechner im LAN."""
+    teile = _woerter(text)
+    if len(teile) == 1:
+        t = teile[0]
+        wege = [[t[:i], t[i:]] for i in range(2, len(t) - 1) if t[:i] in _MENGE and t[i:] in _MENGE]
+        teile = wege[0] if len(wege) == 1 else []       # "dachsturm" ginge auf zwei Arten
+    return "-".join(teile) + ANHANG if len(teile) == 2 and _MENGE.issuperset(teile) else ""
+
+
+def gemeint(text: str) -> str:
+    """Hat sich jemand in einem Wort vertippt? Dann der Code, der gemeint sein
+    duerfte ("wolf-kaktuss" -> "wolf-kaktus"), sonst "". Nur zum Vorschlagen."""
+    teile = _woerter(text)
+    if len(teile) != 2 or sum(t in _MENGE for t in teile) != 1:
+        return ""
+    raus = [t if t in _MENGE else (difflib.get_close_matches(t, WOERTER, 1, 0.75) or [""])[0] for t in teile]
+    return "-".join(raus) if all(raus) else ""
 
 
 def an() -> bool:
@@ -425,7 +470,7 @@ class FesterTunnel:
         if self._ersatz is not None:
             return self._ersatz.beschreibung()
         if self._bereit:
-            return self._code.upper()
+            return online.anzeige(self._code)
         if self._lader is not None:
             return online.lade_text(self._lader)
         return "VERBINDET ..." if self._p is not None else "STARTET ..."

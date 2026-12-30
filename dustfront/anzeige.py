@@ -223,16 +223,17 @@ class Anzeige:
                 # Seit 0.34.13 der Online-Code - mit ihm kommt man von
                 # ueberall herein. Die Adresse im LAN nur, wenn die Lobby
                 # dort ueberhaupt zu sehen ist.
+                from .online import anzeige
                 code = g.gastgeber.code
                 if code and not g.gastgeber.erreichbar:
                     # Seit 0.34.254: der Code ist da, aber noch kommt niemand
                     # damit herein (online.Namenswache).
-                    _text(ziel, "CODE: " + code.upper(), 10, y + 9, K.C_MUTED)
+                    _text(ziel, "CODE: " + anzeige(code), 10, y + 9, K.C_MUTED)
                     y += 9
                     _text(ziel, "WIRD FREIGESCHALTET ... " + g.gastgeber.tunnel.wartezeit,
                           10, y + 9, K.C_AMBER)
                 elif code:
-                    _text(ziel, "CODE: " + code.upper(), 10, y + 9, K.C_AMBER)
+                    _text(ziel, "CODE: " + anzeige(code), 10, y + 9, K.C_AMBER)
                 elif g.gastgeber.tunnel is not None:
                     _text(ziel, "CODE: " + g.gastgeber.tunnel.beschreibung()[:30],
                           10, y + 9, K.C_MUTED_DK)

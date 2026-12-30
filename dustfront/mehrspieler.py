@@ -8408,8 +8408,8 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         konto = getattr(self.app, "konto", None)
         if self.ist_gastgeber:
             # Der Online-Code (seit 0.34.13) - auswaehlen kopiert ihn. Er
-            # selbst steht rechts im Kasten: vier Woerter passen nicht in
-            # die Spalte.
+            # selbst steht rechts im Kasten: der von Cloudflare hat vier
+            # Woerter, die passen nicht in die Spalte.
             eintraege.append(("code", "ONLINE-CODE",
                               "KOPIEREN" if self.gastgeber.code else ""))
         if self.in_lobby:

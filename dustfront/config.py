@@ -1202,7 +1202,7 @@ NETZ = dict(
 # Weder Router noch Firewall muessen etwas erlauben: niemand lauscht nach
 # draussen. Der Gastgeber haengt seine Lobby an einen kostenlosen "Quick
 # Tunnel" von Cloudflare (Programm cloudflared) und bekommt dafuer einen
-# Code aus vier Woertern. Wer den Code eingibt, verbindet sich ueber
+# Code aus vier Woertern (seit 0.34.261 zuerst an einen festen, siehe `feste`). Wer den Code eingibt, verbindet sich ueber
 # dasselbe Programm - beide Seiten bauen nur ausgehende Verbindungen auf,
 # und was lokal lauscht, lauscht nur auf 127.0.0.1. Genau das loest weder
 # eine Freigabe im Router noch die Abfrage der Windows-Firewall aus.

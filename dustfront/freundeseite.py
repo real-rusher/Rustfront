@@ -270,7 +270,7 @@ class Freunde(Menue):
         suche = LobbySuche(self.app, self.gefecht)
         for f in suche.felder:
             if f.name == "adresse":
-                f.wert = e["lobby"]["adresse"]
+                f.wert = online.anzeige(e["lobby"]["adresse"]).lower()
         self.app.werfen()
         self.app.schieben(suche)
         if e["lobby"]["passwort"]:
@@ -289,10 +289,11 @@ class Freunde(Menue):
         code = self._eigener_code()
         if not code:
             return
+        code = online.anzeige(code)
         if online.kopieren(code):
             self.sagen("CODE KOPIERT - SCHICK IHN AN %s" % name, 6.0)
         else:
-            self.sagen("SCHICK %s DIESEN CODE: %s" % (name, code.upper()), 10.0)
+            self.sagen("SCHICK %s DIESEN CODE: %s" % (name, code), 10.0)
 
     def _eigener_code(self) -> str:
         """Der Code der eigenen Lobby. Gibt es keinen, sagt die Seite, warum."""

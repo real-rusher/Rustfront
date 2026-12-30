@@ -274,7 +274,7 @@ def ausprobieren(mal: int = 3) -> bool:
             if len(zeiten) == 60:
                 gut += 1
                 print("   Lobby %d: offen nach %.1f s, Gast drin nach %.1f s, Ping %.0f ms   (%s)" % (
-                    i + 1, offen, drin, statistics.median(zeiten), wirt.code.upper()))
+                    i + 1, offen, drin, statistics.median(zeiten), online.anzeige(wirt.code)))
             else:
                 print("   Lobby %d: nach %d Nachrichten war Schluss" % (i + 1, len(zeiten)))
         finally:
