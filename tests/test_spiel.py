@@ -35802,6 +35802,168 @@ pruef("Die Flammen bewegen sich in jedem Bild", all(a != b for a, b in zip(_bild
 _hoch260 = [_LF260.flammenbild(i / 20.0).get_bounding_rect().h for i in range(400)]
 pruef("Das Feuer faellt nie in sich zusammen", min(_hoch260) > 24 * K.LAGERFEUER["gross"], str(min(_hoch260)))
 
+# ── 0.34.261: Feste Tunnel ───────────────────────────────────────────────
+# "Es gibt gerade das Problem, dass Cloudflare ... nur noch locker 10 Minuten
+# erst die Lobbys sich verbinden laesst." Die eigene Lobby leiht jetzt einen
+# Tunnel, dessen Name laengst im Internet steht (feste_tunnel.py).
+print("\n-- 0.34.261: Feste Tunnel - sofort beitreten")
+import tempfile as _tf261
+from attrappe_vermittler import Vermittler as _V261
+from dustfront import feste_tunnel as _ft261, online as _on261, sitzung as _s261, wszugang as _wz261
+from dustfront.core import App as _App261
+os.environ["ATTRAPPE_ORDNER"] = _tf261.mkdtemp()
+os.environ["DUSTFRONT_CLOUDFLARED"] = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "attrappe_cloudflared.py")
+_alt261 = dict(K.ONLINE["feste"])
+
+
+def _bis261(bedingung_, apps_=(), sekunden_=10.0):
+    ende_ = time.time() + sekunden_
+    while time.time() < ende_ and not bedingung_():
+        for a_ in apps_:
+            for sz_ in list(a_._aktive()):
+                sz_.schritt(K.FIXED_DT)
+        time.sleep(0.004)
+    return bool(bedingung_())
+
+
+pruef("Die Woerter der Codes: nur a bis z, 2 bis 12 lang, keins doppelt, genug davon",
+      len(set(_ft261.WOERTER)) == len(_ft261.WOERTER) >= 300
+      and all(w_.isascii() and w_.isalpha() and w_.islower() and 2 <= len(w_) <= 12 for w_ in _ft261.WOERTER))
+_c261 = _ft261.neuer_code()
+pruef("Ein eigener Code ist ein Code wie jeder andere und als eigener zu erkennen",
+      _on261.code_lesen(_c261.upper()) == _c261 and _ft261.ist_fest(_c261), _c261)
+pruef("... auch mit einem Tippfehler, ein Code von Cloudflare dagegen nicht",
+      _ft261.ist_fest("-".join(_c261.split("-")[:3] + ["xyzzy"]))
+      and not _ft261.ist_fest("thermal-underlying-providers-toe")
+      and not _ft261.ist_fest("sample-tunnel-for-50505"))
+pruef("Die Pruefungen fragen den echten Vermittler nie", K.ONLINE["feste"]["adresse"].startswith("https://")
+      and not _ft261.an())
+
+_v261 = _V261(tunnel=2)
+K.ONLINE["feste"]["adresse"] = _v261.adresse
+_wa261, _ga261 = _App261("W", None, headless=True), _App261("G", None, headless=True)
+_neuer_port(); _p261 = _port[0]
+_neuer_port(); _q261 = _port[0]
+_wl261 = _s261.eigene_lobby(_wa261, headless_port=_p261)
+_gl261 = _s261.eigene_lobby(_ga261, headless_port=_q261)
+_wl261.gastgeber.tunnel_setzen(True)
+_t261 = _wl261.gastgeber.tunnel
+pruef("Vor dem ersten Kontakt steht noch kein Code da", _wl261.gastgeber.code == "" and "..." in _t261.beschreibung())
+pruef("Die Lobby bekommt einen festen Tunnel und ist sofort erreichbar, ohne WIRD FREIGESCHALTET",
+      isinstance(_t261, _ft261.FesterTunnel) and _bis261(lambda: _wl261.gastgeber.erreichbar, [_wa261])
+      and _ft261.ist_fest(_wl261.gastgeber.code) and "WARTET" not in _s261.code_zeile(_wl261),
+      "%s / %s" % (_s261.code_zeile(_wl261), _t261.grund))
+_code261 = _wl261.gastgeber.code
+_v261.stoerung = 1                    # der Tunnel antwortet beim ersten Mal nicht
+_su261 = _s261.LobbySuche(_ga261, _gl261)
+_ga261.schieben(_su261)
+_su261.verbinden(_code261.upper(), "")
+pruef("Wer den Code eingibt, wartet auf keine Freischaltung", not _su261._zugang.wartet)
+pruef("... und ist drin, auch wenn der Gastgeber beim ersten Klopfen nicht antwortet",
+      _bis261(lambda: len(_wl261.kaempfer) == 2, [_wa261, _ga261]) and _v261.stoerung == 0)
+from dustfront.mehrspieler import Gefecht as _G261
+_g261 = [sz_ for sz_ in _ga261.stapel if isinstance(sz_, _G261) and not sz_.ist_gastgeber][-1]
+pruef("... angezeigt wird der Code, und die Weltmeldungen kommen an",
+      _g261.wohin == _code261.upper() and _bis261(lambda: _g261.ich is not None, [_wa261, _ga261]))
+
+# Eine Nachricht ueber 64 KB und viele kleine: nichts geht verloren.
+_z261 = _on261.GeduldigerZugang(_code261)
+_bis261(lambda: (_z261.schritt(), _z261.bereit or _z261.fehler)[1])
+_n261 = netz.Gast(_z261.adresse, zugang=_z261)
+_da261 = []
+_bis261(lambda: (_wl261.gastgeber.annehmen(), len(_wl261.gastgeber.leitungen) == 2)[1], (), 5.0)
+_nr261 = max(_wl261.gastgeber.leitungen)
+_wl261.gastgeber.an_einen(_nr261, {"t": "gross", "x": "y" * 200000})
+for i_ in range(300):
+    _wl261.gastgeber.an_einen(_nr261, {"t": "klein", "i": i_})
+    _n261.senden({"t": "hin", "i": i_})
+_bis261(lambda: (_wl261.gastgeber.spuelen(), _da261.extend(_n261.holen()), len(_da261) >= 301)[2])
+_hin261 = []
+_bis261(lambda: (_hin261.extend(m_ for l_, m_ in _wl261.gastgeber.holen() if l_ == _nr261), len(_hin261) >= 300)[1])
+pruef("Grosse und viele Nachrichten kommen in beide Richtungen vollstaendig und in Reihenfolge an",
+      len(_da261[0].get("x", "")) == 200000 and [m_["i"] for m_ in _da261[1:]] == list(range(300))
+      and [m_["i"] for m_ in _hin261 if m_.get("t") == "hin"] == list(range(300)), "%d %d" % (len(_da261), len(_hin261)))
+_n261.schliessen()
+
+_pid261 = _t261._p.p.pid
+_t261._p.p.kill()
+pruef("Stirbt cloudflared, startet es neu - derselbe Code, der Gast bleibt drin",
+      _bis261(lambda: _t261._p is not None and _t261._p.p.pid != _pid261 and "0" in _t261._verbunden, [_wa261, _ga261])
+      and _wl261.gastgeber.code == _code261 and _g261.gast.offen)
+
+# Der Vermittler hat uns vergessen (Ruhezustand des Rechners): neu leihen.
+_t261._post.put(("weg", ""))
+_v261.leihen.clear()
+_v261.frei[:] = [1, 2]
+pruef("Ist die Leihe weg, holt sich die Lobby von selbst eine neue",
+      _bis261(lambda: not _t261.bereit, [_wa261]) and _bis261(lambda: _t261.bereit, [_wa261])
+      and len(_v261.leihen) == 1, _t261.grund)
+
+_wl261.verlassen()
+pruef("Geht die Lobby zu, ist der Tunnel wieder frei und kein cloudflared laeuft mehr",
+      _bis261(lambda: not _v261.leihen) and not _on261._laufende and not _on261.abgestellter_port())
+_neu261 = netz.Gastgeber(_p261, nur_lokal=True)
+_neu261.tunnel_setzen(True)
+pruef("Die naechste eigene Lobby hat wieder denselben Code",
+      _bis261(lambda: (_neu261.annehmen(), _neu261.erreichbar)[1]) and _neu261.code == _code261, _neu261.code)
+
+_z261 = _on261.GeduldigerZugang("adler-adler-adler-adler")
+_bis261(lambda: (_z261.schritt(), _z261.fehler)[1], (), 5.0)
+pruef("Ein falscher eigener Code: gleich der Grund, kein Warten", "CODE FALSCH" in _z261.fehler and not _z261.wartet,
+      _z261.fehler)
+_z261.schliessen()
+
+# Kommt Python nicht durch (Zertifikat), nimmt der Gast cloudflared.
+_echt261 = _wz261.WebSocket.verbinden
+
+
+def _abgelehnt261(*a_, **kw_):
+    raise _wz261.HandschlagFehler("ZERTIFIKAT VON CLOUDFLARE ABGELEHNT")
+
+
+_wz261.WebSocket.verbinden = _abgelehnt261
+_z261 = _on261.Zugang(_code261)
+_kam261 = _bis261(lambda: (_z261.schritt(), _z261.bereit)[1])
+_n261 = netz.Gast(_z261.adresse, zugang=_z261)
+pruef("Lehnt Python das Zertifikat ab, geht es mit cloudflared zum selben Code",
+      _kam261 and isinstance(_z261._weg, _on261.CloudflaredZugang) and _n261.offen
+      and _bis261(lambda: (_neu261.annehmen(), len(_neu261.leitungen) == 1)[1]), _z261.fehler)
+_n261.schliessen()
+_wz261.WebSocket.verbinden = _echt261
+
+# Zwei Tunnel, drei Lobbys: die dritte nimmt den alten Weg.
+_viele261 = [_ft261.FesterTunnel(_p261 + 400 + i_) for i_ in range(2)]
+pruef("Ist kein Tunnel mehr frei, bekommt die Lobby von selbst einen Code von Cloudflare",
+      _bis261(lambda: ([t_.schritt() for t_ in _viele261], all(t_.bereit for t_ in _viele261))[1])
+      and sorted(_ft261.ist_fest(t_.code) for t_ in _viele261) == [False, True]
+      and len({t_.code for t_ in _viele261} | {_neu261.code}) == 3, str([(t_.code, t_.grund) for t_ in _viele261]))
+for t_ in _viele261:
+    t_.schliessen()
+_neu261.tunnel_setzen(False)
+_neu261.schliessen()
+os.environ["ATTRAPPE_KEIN_EDGE"] = "1"
+K.ONLINE["feste"]["start_frist"] = 0.6
+_x261 = _ft261.FesterTunnel(_p261 + 410)
+_bis261(lambda: not _v261.leihen)
+pruef("Kommt der feste Tunnel nicht zustande, ebenso - und die Leihe geht zurueck",
+      _bis261(lambda: (_x261.schritt(), _x261._ersatz)[1]) and _bis261(lambda: not _v261.leihen), _x261.grund)
+_x261.schliessen()
+del os.environ["ATTRAPPE_KEIN_EDGE"]
+_v261.schliessen()
+_x261 = _ft261.FesterTunnel(_p261 + 411)
+pruef("Ist der Vermittler weg, geht alles wie vor 0.34.261",
+      _bis261(lambda: (_x261.schritt(), _x261.bereit)[1]) and not _ft261.ist_fest(_x261.code), _x261.beschreibung())
+_x261.schliessen()
+K.ONLINE["feste"].update(_alt261)
+for _a261 in (_ga261, _wa261):
+    for _sz261 in list(_a261.stapel):
+        if _sz261 is not _wl261 and hasattr(_sz261, "verlassen"):
+            _sz261.verlassen()
+_on261.abgestellte_schliessen()
+_on261.alle_beenden()
+del os.environ["DUSTFRONT_CLOUDFLARED"]
+
 print()
 print("FEHLER:", fails or "keine")
 pygame.quit()

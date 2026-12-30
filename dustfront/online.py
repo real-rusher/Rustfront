@@ -36,6 +36,11 @@ GRUND fuer `--protocol http2`: cloudflared spricht sonst QUIC ueber UDP.
 Eine UDP-Steckdose, auf der Antworten von draussen ankommen, kann unter
 Windows die Firewall-Abfrage ausloesen - ueber TCP sicher nicht.
 
+**Seit 0.34.261 ist das der zweite Weg.** Cloudflare macht neue Quick Tunnels
+seit Dezember 2026 erst nach Minuten erreichbar. Zuerst versucht es das Spiel
+darum mit einem festen Tunnel (feste_tunnel.py), mit dem man sofort beitreten
+kann; geht der nicht, laeuft alles wie hier beschrieben.
+
 **Das Programm** laedt das Spiel beim ersten Spiel ueber das Internet
 (seit 0.34.150, vorher lag es fuer drei Systeme in `tools/cloudflared` bei
 - 58 MB, von denen jeder ein Drittel brauchte): vom offiziellen Release
@@ -88,6 +93,8 @@ ADRESSE_MUSTER = re.compile(r"https://([a-z0-9]+(?:-[a-z0-9]+)+)\.trycloudflare\
 # GRUND fuer "mindestens vier": ein Rechnername im LAN wie "spiele-pc"
 # hat auch einen Bindestrich, soll aber eine Adresse bleiben.
 CODE_MUSTER = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+){3,}")
+# Welche Verbindung eine Zeile meint: ein fester Tunnel haelt mehrere.
+VERBINDUNG_MUSTER = re.compile(r"connIndex=(\d+)")
 # Fehlerzeilen, die cloudflared auch im Normalbetrieb schreibt und die
 # nichts ueber den Tunnel sagen.
 HARMLOS = ("fetch features", "icmp", "ping_group_range", "update check")
@@ -520,12 +527,14 @@ def _an_mich_binden(prozess) -> None:
 class Prozess:
     """Ein laufendes cloudflared, dessen Ausgabe zeilenweise ankommt."""
 
-    def __init__(self, argumente: list) -> None:
+    def __init__(self, argumente: list, umgebung: dict | None = None) -> None:
         kw = dict(stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                   stderr=subprocess.STDOUT)
         if os.name == "nt":
             # Kein schwarzes Konsolenfenster neben dem Spiel.
             kw["creationflags"] = 0x08000000       # CREATE_NO_WINDOW
+        if umgebung:
+            kw["env"] = dict(os.environ, **umgebung)
         self._schlange: queue.Queue = queue.Queue()
         self.zeilen = collections.deque(maxlen=80)   # zum Nachsehen
         argumente = [str(a) for a in argumente]
@@ -743,9 +752,16 @@ class Tunnel:
 _abgestellt: list = []
 
 
-def abstellen(tunnel: Tunnel) -> None:
-    """Den Tunnel einer geschlossenen Lobby fuer die naechste aufheben."""
+def abstellen(tunnel) -> None:
+    """Den Tunnel einer geschlossenen Lobby fuer die naechste aufheben.
+
+    Ein fester Tunnel (feste_tunnel.py) geht dagegen gleich zurueck: es gibt
+    nicht beliebig viele, und der naechste steht sofort."""
     abgestellte_schliessen()
+    if not isinstance(tunnel, Tunnel):
+        tunnel = tunnel.loslassen()
+        if tunnel is None:
+            return
     if tunnel.laeuft:
         _abgestellt.append(tunnel)
     else:
@@ -757,11 +773,15 @@ def abgestellter_port() -> int:
     return _abgestellt[0].port if _abgestellt and _abgestellt[0].laeuft else 0
 
 
-def tunnel_fuer(port: int) -> Tunnel:
-    """Der aufgehobene Tunnel, wenn er zu diesem Port fuehrt, sonst ein neuer."""
+def tunnel_fuer(port: int):
+    """Der aufgehobene Tunnel, wenn er zu diesem Port fuehrt, sonst ein neuer:
+    ein fester (seit 0.34.261), wo es geht, sonst ein Quick Tunnel."""
     if abgestellter_port() == int(port):
         return _abgestellt.pop()
     abgestellte_schliessen()
+    from . import feste_tunnel
+    if feste_tunnel.an() and geraet.prozesse_erlaubt():
+        return feste_tunnel.FesterTunnel(port)
     return Tunnel(port)
 
 
@@ -776,13 +796,20 @@ def abgestellte_schliessen() -> None:
 
 class GeduldigerZugang:
     """Wie Zugang(), wartet aber erst, bis der Code im Internet steht (seit
-    0.34.254, siehe Namenswache). `wartet` ist dann True; ESC bricht ab."""
+    0.34.254, siehe Namenswache). `wartet` ist dann True; ESC bricht ab.
+
+    Bei einem Code von uns (feste_tunnel.py) gibt es nichts abzuwarten."""
 
     def __init__(self, code: str) -> None:
+        from . import feste_tunnel
         self.code = code
         self._fehler = ""
         self._zugang = None
-        self._wache = Namenswache(code)
+        self._wache = None
+        if feste_tunnel.an() and feste_tunnel.ist_fest(code):
+            self._zugang = Zugang(code)
+        else:
+            self._wache = Namenswache(code)
 
     @property
     def wartet(self) -> bool:
@@ -790,7 +817,7 @@ class GeduldigerZugang:
 
     @property
     def uhr(self) -> str:
-        return self._wache.uhr
+        return self._wache.uhr if self._wache is not None else "0:00"
 
     @property
     def fehler(self) -> str:
@@ -819,7 +846,8 @@ class GeduldigerZugang:
                 self._fehler = "LOBBY NICHT ERREICHBAR - CODE FALSCH ODER ZU"
 
     def schliessen(self) -> None:
-        self._wache.schliessen()
+        if self._wache is not None:
+            self._wache.schliessen()
         if self._zugang is not None:
             self._zugang.schliessen()
 
@@ -831,7 +859,12 @@ def Zugang(code: str):
     starten darf, und ueberall, wo cloudflared fehlt (etwa unter Linux,
     wo keines beiliegt). Mit DUSTFRONT_WS_ZUGANG=1 auch sonst - zum
     Ausprobieren, ob der Weg eines iPhones durchkommt.
+
+    Ein Code von uns geht ueber den Vermittler (seit 0.34.261, feste_tunnel.py).
     """
+    from . import feste_tunnel
+    if feste_tunnel.an() and feste_tunnel.ist_fest(code):
+        return feste_tunnel.FesterZugang(code)
     erzwungen = os.environ.get("DUSTFRONT_WS_ZUGANG", "") not in ("", "0")
     # Fehlt cloudflared nur, weil es noch nicht geladen ist, wird es
     # geladen (seit 0.34.150) - ohne Weg ohne cloudflared nur, wo es keins gibt.
@@ -847,11 +880,13 @@ class CloudflaredZugang:
 
     `adresse` ist das, womit sich netz.Gast verbinden soll, sobald
     `bereit` ist. Kommt cloudflared nicht bis zur Lobby durch, steht der
-    Grund in `fehler`.
+    Grund in `fehler`. `ziel`: die Adresse, wenn sie nicht aus dem Code folgt
+    (feste_tunnel.FesterZugang).
     """
 
-    def __init__(self, code: str) -> None:
+    def __init__(self, code: str, ziel: str = "") -> None:
         self.code = code
+        self._ziel = ziel or host(code)
         self.port = 0
         self.bereit = False
         self.fehler = ""
@@ -871,7 +906,7 @@ class CloudflaredZugang:
         try:
             self.port = freier_port()
             self._p = Prozess([pfad, "access", "tcp",
-                               "--hostname", host(self.code),
+                               "--hostname", self._ziel,
                                "--url", "127.0.0.1:%d" % self.port,
                                "--loglevel", "info"])
         except OSError as e:

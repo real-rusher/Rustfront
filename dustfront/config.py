@@ -1265,6 +1265,15 @@ ONLINE = dict(
     namen_takt=5.0,           # Sekunden zwischen zwei Fragen
     namen_frist=6.0,          # so lange darf eine Antwort dauern
     namen_geduld=2700.0,      # so lange wartet ein Gast auf den Namen (gemessen am 30.12.2026: 15 Minuten)
+    # Feste Tunnel (seit 0.34.261, feste_tunnel.py): mit ihnen kommt man sofort
+    # herein. `adresse`: der Vermittler im Cloudflare-Konto des Projekts, leer
+    # schaltet ihn ab (dann nur Quick Tunnels). `halten`: so oft erneuert eine
+    # Lobby ihre Leihe - der Vermittler gibt den Tunnel nach 150 s ohne Meldung
+    # frei. `frist`: so lange darf eine Antwort dauern. `start_frist`: steht der
+    # Tunnel bis dahin nicht, nimmt die Lobby einen Quick Tunnel. `geduld`: so
+    # lange klopft ein Gast weiter an, wenn der Gastgeber gerade neu verbindet.
+    feste=dict(adresse="https://lobby.dustfront-9ea9dc.workers.dev",
+               halten=60.0, frist=8.0, start_frist=25.0, geduld=6.0),
     # Der Weg eines Gastes ohne cloudflared (seit 0.34.20, wszugang.py):
     # dasselbe, was `cloudflared access tcp` tut, in Python. Auf iOS darf
     # ein Spiel kein zweites Programm starten.

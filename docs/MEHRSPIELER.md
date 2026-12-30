@@ -54,7 +54,9 @@ Ausnahmen stehen in 2.4.
 | `dustfront/netz.py` | ~250 | Steckdosen, Verbindungen, JSON-Zeilen. Weiss nichts vom Spiel. |
 | `dustfront/mehrspieler.py` | ~1400 | Die Spielszene `Gefecht` und drei Wesen. Weiss alles vom Spiel. |
 | `dustfront/upnp.py` | ~250 | Der Weg durch den Router, fuer Runden ueber das Internet. Weiss nichts vom Spiel. |
-| `dustfront/online.py` | ~480 | Seit 0.34.13: der Online-Code ueber Cloudflare (7.9). Weiss nichts vom Spiel. |
+| `dustfront/online.py` | ~960 | Seit 0.34.13: der Online-Code ueber Cloudflare (7.9). Weiss nichts vom Spiel. |
+| `dustfront/feste_tunnel.py` | ~560 | Seit 0.34.261: feste Tunnel, mit denen man sofort beitreten kann (7.9). Weiss nichts vom Spiel. |
+| `tools/vermittler/vermittler.mjs` | ~150 | Seit 0.34.261: das Programm im Cloudflare-Konto, das die Tunnel verleiht. |
 | `tools/cloudflared/` | - | Lizenz und Pruefsummen von cloudflared. Das Programm selbst laedt das Spiel seit 0.34.150 beim ersten Online-Spiel (`online.Lader`, `ladebild.py`). |
 | `dustfront/bestenliste.py` | ~150 | MVP-Punkte und Auszeichnungen ueber alle Runden im Benutzerordner. |
 | `dustfront/regeln.py` | ~380 | Seit 0.27: jede Regel einer Runde einmal - Name, Werte, wann sie gilt (12b). |
@@ -772,6 +774,24 @@ Nummer bleibt dann, wie sie war.
 ---
 
 ### 7.9 Ueber das Internet
+
+**Seit 0.34.261: feste Tunnel zuerst.** Der Weg darunter (Quick Tunnel) braucht
+seit Dezember 2026 oft 10 bis 20 Minuten, bis jemand hereinkommt. Darum leiht
+sich die Lobby zuerst einen festen Tunnel (`feste_tunnel.FesterTunnel`):
+
+    Lobby auf 127.0.0.1:P <- WsTor <- cloudflared (TUNNEL_TOKEN) <- Vermittler /CODE <- Gast (WebSocket)
+
+* `POST /api/oeffnen` {code, port} -> {nr, marke, schluessel}. `marke` ist der
+  Schluessel des Tunnels fuer cloudflared, `schluessel` weist die Leihe nach.
+  `POST /api/halten` alle 60 s, `POST /api/schliessen` am Ende; ohne Meldung
+  laeuft die Leihe nach 150 s ab. Antwort 410 heisst: weg, neu leihen.
+* `GET /da/CODE` ist die Probe des Gastgebers: erst wenn sie von draussen bis
+  zu ihm durchkommt, gilt die Lobby als `bereit` und `erreichbar`.
+* `GET /CODE` mit `Upgrade: websocket` ist der Beitritt. Die Spieldaten laufen
+  am Vermittler vorbei; ein Beitritt zaehlt dort als eine Anfrage.
+* Geht etwas davon nicht, uebernimmt nach hoechstens `start_frist` Sekunden
+  `online.Tunnel`, also alles, was hier folgt. Am Code sieht man, welcher Weg
+  es ist: deutsche Woerter (`feste_tunnel.WOERTER`) oder englische.
 
 **Seit 0.34.13: der Online-Code.** Gewuenscht: "nicht nur ueber LAN
 spielen ... keine Einstellung am Router und kein Dialog der
@@ -2125,6 +2145,8 @@ schickt. **Neue Eintraege kommen unten dazu**, mit Version.
 | 0.34.155 | jeder (MITSPIELEN offen); Gastgeber mit Online-Code und Konto | ausgehend | HTTPS 443 (Konto-Server, Supabase) | die Serverliste lesen bzw. die eigene Lobby aushaengen (serverliste.py) | SERVERLISTE: ... in MITSPIELEN; LAN und Beitreten per Code gehen weiter |
 | 0.34.253 | wer beim Konto angemeldet ist, sobald das Spiel das Konto braucht (Lobby, Seite FREUNDE) | ausgehend | HTTPS 443 (Konto-Server, Supabase) | Freunde und Einladungen: alle 30 s eine Anfrage, 8 s mit offener Seite (freunde.py); rund einmal je Stunde die Anmeldung erneuern (konto.py) | die Seite FREUNDE sagt es; Lobby und Beitreten per Code gehen weiter |
 | 0.34.254 | Gastgeber und Gast mit Code | ausgehend | HTTPS 443 (cloudflare-dns.com) | fragen, ob der Name des Codes schon im Internet steht (`online.Namenswache`) | es wird wie vorher sofort verbunden; ein ganz neuer Code kann dann scheitern |
+| 0.34.261 | Gastgeber mit Online-Code | ausgehend | HTTPS 443 (lobby.dustfront-9ea9dc.workers.dev), TCP 7844 (Cloudflare); lokal 127.0.0.1, freier Port | einen festen Tunnel leihen und betreiben (feste_tunnel.py) | die Lobby bekommt einen Quick Tunnel mit Wartezeit (0.34.13) |
+| 0.34.261 | Gast mit einem deutschen Code | ausgehend | HTTPS 443 (lobby.dustfront-9ea9dc.workers.dev); lokal 127.0.0.1, freier Port | zur Lobby hinter dem Code | CLOUDFLARE NICHT ERREICHBAR; Codes mit englischen Woertern gehen weiter |
 
 Was seit 0.32 anders ist als bei den Playtests davor: Frueher oeffnete nur
 der Gastgeber einen Port, jetzt jeder (jeder sitzt in seiner eigenen

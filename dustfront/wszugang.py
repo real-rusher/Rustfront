@@ -54,7 +54,7 @@ _MAGIE = b"258EAFA5-E914-47DA-95CA-C5AB0DC85B11"     # RFC 6455, 1.3
 
 
 class HandschlagFehler(Exception):
-    pass
+    status = ""              # was Cloudflare geantwortet hat ("404"), wenn es so weit kam
 
 
 def _maskieren(daten: bytes, maske: bytes) -> bytes:
@@ -80,7 +80,7 @@ class WebSocket:
 
     @classmethod
     def verbinden(cls, host: str, port: int = 443, tls=True,
-                  frist: float | None = None, name: str = "") -> "WebSocket":
+                  frist: float | None = None, name: str = "", pfad: str = "/") -> "WebSocket":
         """Verbinden und den Handschlag machen. Wirft HandschlagFehler mit
         einer Meldung fuer die Anzeige.
 
@@ -105,7 +105,7 @@ class WebSocket:
                     tls = tls_kontext()
                 sock = tls.wrap_socket(roh, server_hostname=name)
             ws = cls(sock)
-            ws._handschlag(name, port, tls)
+            ws._handschlag(name, port, tls, pfad)
         except HandschlagFehler:
             sock.close()
             raise
@@ -118,20 +118,20 @@ class WebSocket:
         sock.settimeout(None)
         return ws
 
-    def _handschlag(self, host: str, port: int, tls) -> None:
+    def _handschlag(self, host: str, port: int, tls, pfad: str = "/") -> None:
         schluessel = base64.b64encode(os.urandom(16))
         name = host if port in ((443,) if tls else (80,)) else "%s:%d" % (host, port)
         # Dieselben Kopfzeilen wie cloudflared, in derselben Reihenfolge.
         # Auch die Kennung: Cloudflare soll den Weg behandeln wie den von
         # cloudflared selbst - es ist ja derselbe.
-        anfrage = ("GET / HTTP/1.1\r\n"
+        anfrage = ("GET %s HTTP/1.1\r\n"
                    "Host: %s\r\n"
                    "User-Agent: cloudflared/%s\r\n"
                    "Connection: Upgrade\r\n"
                    "Sec-WebSocket-Key: %s\r\n"
                    "Sec-WebSocket-Version: 13\r\n"
                    "Upgrade: websocket\r\n\r\n"
-                   % (name, O["version"], schluessel.decode("ascii")))
+                   % (pfad, name, O["version"], schluessel.decode("ascii")))
         self.sock.sendall(anfrage.encode("ascii"))
         while b"\r\n\r\n" not in self._puffer:
             stueck = self.sock.recv(4096)
@@ -147,7 +147,9 @@ class WebSocket:
         if status != "101":
             # Was Cloudflare fuer einen unbekannten oder geschlossenen Tunnel
             # schickt: 404 oder eine der 5xx-Seiten (530, 502).
-            raise HandschlagFehler("LOBBY NICHT ERREICHBAR - CODE FALSCH ODER ZU")
+            fehler = HandschlagFehler("LOBBY NICHT ERREICHBAR - CODE FALSCH ODER ZU")
+            fehler.status = status
+            raise fehler
         felder = {}
         for z in zeilen[1:]:
             k, _, v = z.partition(":")
@@ -242,16 +244,22 @@ class WsZugang:
     """Gleiche Schnittstelle wie online.Zugang: `adresse`, `bereit`,
     `fehler`, `schritt()`, `schliessen()`.
 
-    `ziel` und `tls` nur fuer die Pruefungen: statt Cloudflare ein Server
-    auf diesem Rechner, ohne TLS."""
+    `ziel` und `tls` fuer die Pruefungen: statt Cloudflare ein Server
+    auf diesem Rechner, ohne TLS. `ziel`, `name` und `pfad` auch fuer den
+    Vermittler (feste_tunnel.py): dort steht der Code im Pfad. `geduld`: so
+    viele Sekunden lang noch einmal versuchen, wenn der Tunnel dahinter
+    gerade nicht antwortet (5xx)."""
 
-    def __init__(self, code: str, ziel=None, tls=True) -> None:
+    def __init__(self, code: str, ziel=None, tls=True, name: str = "", pfad: str = "/",
+                 geduld: float = 0.0) -> None:
         from .online import host
         self.code = code
         self.port = 0
         self.bereit = False
         self.fehler = ""
-        self._name = host(code)
+        self._name = name or host(code)
+        self._pfad = pfad
+        self._geduld = float(geduld)
         self._ziel = ziel or (self._name, 443)
         self._tls = tls
         self._vorrat: WebSocket | None = None    # der erste Weg, schon offen
@@ -280,7 +288,14 @@ class WsZugang:
 
     def _verbinden(self) -> WebSocket:
         adresse, port = self._ziel
-        return WebSocket.verbinden(adresse, port, self._tls, name=self._name)
+        ende = time.monotonic() + self._geduld
+        while True:
+            try:
+                return WebSocket.verbinden(adresse, port, self._tls, name=self._name, pfad=self._pfad)
+            except HandschlagFehler as e:
+                if not e.status.startswith("5") or self._zu or time.monotonic() >= ende:
+                    raise
+            time.sleep(0.5)
 
     def _vorab(self) -> None:
         """Einmal durchverbinden, bevor das Spiel anklopft - so steht ein

@@ -6,7 +6,7 @@ Ausrüstung, Steuerung und Darstellung an.
 
 Geschrieben in Python mit pygame-ce. Schulprojekt, in Arbeit.
 
-**Aktuell: Version 0.34.260, PRE-ALPHA.** Was das heisst, steht weiter unten
+**Aktuell: Version 0.34.261, PRE-ALPHA.** Was das heisst, steht weiter unten
 unter [Versionsnummern](#versionsnummern).
 
 ## Mitwirkende
@@ -693,6 +693,7 @@ Aussen liegt das Menü, innen das Spiel. Das Spiel läuft auch allein (`python -
 | `dateien_pruefen.py` | Das Pruefen selbst (nur Python, braucht `aktualisieren.py` daneben) |
 | `MUSIK_STUDIO.bat`, `MUSIK_STUDIO.command` | Startet das MUSIK-STUDIO (eigene Musik je Situation), installiert numpy fuer die Klangfilter nach |
 | `SPIELTEST.command` | Direkt ins Spiel, macOS und Linux |
+| `werkzeug_vermittler.py` | Richtet die festen Tunnel im Cloudflare-Konto des Projekts ein (nur für den Besitzer) |
 | `werkzeug_aufnahme.py` | Nimmt Gefechte aus dem Testmodus als Video auf (braucht ffmpeg) |
 | `ios/bauen.sh` | Baut auf dem Mac die App für iPhone und iPad (Anleitung `ios/LIESMICH.md`) |
 | `ios/aufspielen.sh` | Baut, signiert, spielt die App auf ein angestecktes iPhone oder iPad und startet sie, ohne Klick in Xcode |
@@ -736,7 +737,8 @@ Das Spiel selbst liegt im Paket `dustfront/`:
 | `netz.py` | LAN-Verbindungen und Protokoll |
 | `online.py` | Über das Internet: Online-Code über Cloudflare, lädt `cloudflared` beim ersten Mal (`Lader`) |
 | `ladebild.py` | Ladebild mit Fortschrittsbalken, während `cloudflared` geladen wird |
-| `wszugang.py` | Weg eines Gastes zum Online-Code ohne cloudflared (iOS, Linux) |
+| `feste_tunnel.py` | Feste Tunnel: sofort beitreten, ohne auf Cloudflare zu warten (`FesterTunnel`, `FesterZugang`, `WsTor`) |
+| `wszugang.py` | Weg eines Gastes zum Online-Code ohne cloudflared (iOS, Linux, feste Tunnel) |
 | `plattform.py` | Was auf iOS anders ist: kein zweites Programm, Touch, Bildschirmtastatur |
 | `touch.py` | Touch-Steuerung: zwei Sticks und Knöpfe |
 | `mehrspieler.py` | LAN- und Internetgefechte |
@@ -963,6 +965,7 @@ Die Phase hängt nur davon ab, wie weit das Spiel ist, nicht von der Nummer.
 
 | Version | Was dazukam |
 | --- | --- |
+| 0.34.261 | **Beitreten geht sofort, nicht erst nach 10 Minuten** (gemeldet: "dass Cloudflare offenbar auch beim neuen Weg nur noch locker 10 Minuten erst die Lobbys sich verbinden laesst"). Die eigene Lobby leiht sich jetzt einen **festen Tunnel**, dessen Adresse laengst im Internet steht (`feste_tunnel.py`), statt jedes Mal einen neuen zu bestellen. Der Code hat weiter vier Woerter, jetzt deutsche, und bleibt gleich, solange das Spiel laeuft. Gaeste brauchen kein cloudflared mehr, iPhone und iPad kommen genauso schnell herein. Weiterhin gratis, ohne Router und ohne Firewall-Abfrage. Ist kein fester Tunnel frei oder der Vermittler nicht zu erreichen, nimmt das Spiel von selbst den alten Weg mit Wartezeit. Eingerichtet wird das einmal vom Besitzer mit `werkzeug_vermittler.py`; vorher aendert sich nichts. Gemessen vor dem Einbau (ein PC, echtes Cloudflare, einfache Testgaeste): Beitritt 0,2 s, 29 Gaeste gleichzeitig ohne Verlust, Ping in der Mitte 56 ms. Einzelheiten in `docs/LOBBY_BEITRITT.md`. **Netz: ja**, Gastgeber und Gast brauchen 0.34.261. |
 | 0.34.260 | **Die Lagerfeuer in den Clips sind komplett neu** (gewuenscht: "Mach mal bitte alle Lagerfeuer komplett neu"). Steinring, Asche und verkohlte Scheite, darueber zuengelnde Flammen mit Glut, Funken und duennem Rauch. Ringsum ist es jetzt richtig Nacht, das Feuer leuchtet warm und flackert, und wer daneben steht, wirft einen Schatten nach aussen. In FEIERABEND, BUFFET, GETEILTES FEUER und STERNSCHNUPPEN (`lagerfeuer.py`, `K.LAGERFEUER`). Am Netz aendert sich nichts |
 | 0.34.259 | **Neue Siegesflagge und Logos fuer die Mannschaften** (gewuenscht). Die Flagge in der Schlussszene FLAGGE ZEIGEN ist komplett neu: eine geflickte, ausgefranste Zeltbahn aus mattem Stoff, die ruhig im Wind weht, an einem Mast aus Rohrstuecken zwischen Sandsaecken; sie wird schlaff hochgezogen und geht oben auf (`flagge.py`). **Logos** (`logos.py`): ROT hat den WIDDER, BLAU den FALKEN, das freie Team (ohne Mannschaft, z. B. KOOP) den SKORPION; WOLF, KOBRA, KOLOSS, GASMASKE, KAKTUS und HUHN liegen fuer spaetere Fraktionen bereit. Im KINO wechselt die Flagge zwischen den dreien. **Netz/Gefecht: nein**, wie jede Version brauchen Gastgeber und Gast dieselbe |
 | 0.34.258 | **In den Zwischensequenzen sieht man jetzt, wer die Raketen abschiesst** (gemeldet: "In einigen Clips wurden Fahrzeuge wie der Werfer nicht gezeigt, sondern nur die Raketen"). In sieben Szenen kam Raketenfeuer aus dem Nichts: Vorspann, SCHLACHT, KONVOI, GEORDNETER RÜCKZUG, FLUSSTAL und die Postkarten STERNSCHNUPPEN und WARTESCHLEIFE. Dort steht nun ein Werfer im Bild, und jede Rakete verlaesst sein Rohr (KONVOI: ein Schuetze am Hang). In LUFTHOHEIT starten alle Raketen am Heli statt dort, wo er eben noch war. In FEUERWALZE sind beide Werfer ganz zu sehen statt halb hinter dem Balken, in ÜBERFALL faehrt auch der Panzer am Ende der Kolonne ins Bild. In KOPF ODER ZAHL schaut das blaue Team zur Muenze statt von ihr weg (gemeldet). Bei der Siegerehrung (VORFAHRT, EINMARSCH, PUNKTLANDUNG) stehen keine Buesche, Kisten und Mauern mehr auf dem Podest, und der Panzer steckt auf der Anfahrt nicht mehr im Gelaende (gemeldet). In GUTEN MORGEN bleiben BRECHER und BOLLWERK nicht mehr mit dem Wrack vor sich an den Kisten haengen (gemeldet). Am Netz und am Gefecht aendert sich nichts |

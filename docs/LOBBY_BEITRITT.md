@@ -1,106 +1,118 @@
-# Lobby beitreten: "LOBBY NICHT ERREICHBAR - CODE FALSCH ODER ZU"
+# Lobby beitreten: sofort statt nach 10 Minuten
 
-Was am 30.12.2026 kaputt war, warum, was seit **0.34.254** anders ist und was
-bleibt. Wie das Netz im Ganzen aufgebaut ist, steht in
-[`MEHRSPIELER.md`](MEHRSPIELER.md).
+Warum man einer Lobby zeitweise erst nach 10 bis 20 Minuten beitreten konnte,
+wie es seit **0.34.261** geht und was zu tun ist, wenn es klemmt. Wie das Netz
+im Ganzen aufgebaut ist, steht in [`MEHRSPIELER.md`](MEHRSPIELER.md).
 
 ## Kurz gesagt
 
-Der Code stimmte, und die Lobby war offen. Cloudflare gab den Code sofort
-heraus, machte ihn im Internet aber erst viel spaeter auffindbar, gemessen
-rund 15 Minuten. Wer vorher beitrat, bekam die Fehlermeldung. Das Spiel wartet
-jetzt, bis der Code geht. Die Verzoegerung selbst liegt bei Cloudflare und ist
-von hier aus nicht zu beheben.
+Bisher bestellte jede Lobby bei Cloudflare einen neuen Namen, und seit Dezember
+2026 macht Cloudflare neue Namen erst nach Minuten auffindbar. Jetzt leiht sich
+die Lobby einen **festen Tunnel**, dessen Adresse laengst im Internet steht.
+Klappt das nicht, nimmt sie von selbst den alten Weg mit Wartezeit.
 
-## Was man gesehen hat
+**Damit es wirkt, muss der Besitzer einmal `werkzeug_vermittler.py`
+ausfuehren** (siehe unten). Vorher laeuft alles wie in 0.34.260.
 
-* Beitreten mit Code: LOBBY NICHT ERREICHBAR - CODE FALSCH ODER ZU, danach
-  wieder die eigene Lobby.
-* Beitreten ueber die Serverliste: dasselbe, obwohl die Lobby dort stand. Die
-  Liste kommt vom Konto-Server, nicht von Cloudflare. Sie wusste also von der
-  Lobby, der Weg dorthin fehlte aber noch.
-* Der Gastgeber sah niemanden kommen: Die Anfrage erreichte ihn nie.
-* Aktualisieren half nicht, denn am Spielstand lag es nicht.
+## So haengt es zusammen
 
-## Die Ursache
+    Gastgeber                                    Cloudflare                 Gast
+    Lobby <- WsTor (127.0.0.1) <- cloudflared <- fester Tunnel
+                                                 Vermittler /CODE  <-  Spiel
 
-Ein Online-Code ist der Name eines "Quick Tunnels" von Cloudflare. Bis jemand
-damit hereinkommt, muss zweierlei geschehen:
+| Teil | Wo | Aufgabe |
+| --- | --- | --- |
+| Vermittler | `tools/vermittler/vermittler.mjs`, laeuft im Cloudflare-Konto | verleiht die Tunnel und fuehrt Gaeste mit einem Code zur richtigen Lobby |
+| Feste Tunnel | Cloudflare-Konto, `dustfront-01`, `dustfront-02`, ... | die Verbindung zum Gastgeber, bleiben dauerhaft |
+| `FesterTunnel` | `dustfront/feste_tunnel.py` | leiht, startet cloudflared, erneuert, gibt zurueck |
+| `WsTor` | ebenda | macht aus dem WebSocket von Cloudflare wieder rohes TCP fuer `netz.py` |
+| `FesterZugang` | ebenda | der Weg des Gastes, ohne cloudflared (das ist nur die Reserve) |
+| Einstellungen | `K.ONLINE["feste"]` | Adresse und Zeiten; leere Adresse schaltet alles ab |
 
-1. Der Gastgeber verbindet sich mit Cloudflare (`Registered tunnel
-   connection`). Das dauert Sekunden.
-2. Cloudflare traegt den Namen `CODE.trycloudflare.com` ins DNS ein, das
-   Adressbuch des Internets. **Das kam zu spaet.**
+Der Code sind weiter vier Woerter. Deutsche Woerter heissen fester Tunnel,
+englische heissen alter Weg. Er bleibt gleich, solange das Spiel laeuft.
 
-Das Spiel hielt den Code schon nach Schritt 1 fuer fertig. Andere melden
-dasselbe seit Mitte Dezember 2026:
-[cloudflared, Issue 1835](https://github.com/cloudflare/cloudflared/issues/1835).
+## Einrichten (einmal, nur der Besitzer)
 
-Zwei Dinge machten es schlimmer:
+1. Im Spielordner `werkzeug_vermittler.py` doppelklicken (oder
+   `py werkzeug_vermittler.py`).
+2. Dem Fenster folgen. Es oeffnet die richtige Seite bei Cloudflare, dort wird
+   ein Zugangsschluessel erstellt und eingefuegt. Er wird nirgends gespeichert.
+3. Am Ende probiert es den ganzen Weg mit drei echten Lobbys aus.
 
-* **Jede neue Lobby holte einen neuen Code.** Auch ein gescheiterter Beitritt
-  fuehrt in eine neue eigene Lobby. Die Wartezeit begann damit von vorn.
-* **Zu viele neue Codes in kurzer Zeit** lehnt Cloudflare ab (Fehler 429).
+`py werkzeug_vermittler.py --nur-test` macht nur die Probe, ohne Schluessel.
+Noch einmal einrichten ist noetig, wenn sich `vermittler.mjs` aendert. Laufende
+Lobbys bekommen dabei einen neuen Code.
 
-## Was gemessen wurde (30.12.2026, ein Windows-PC)
+## Was gemessen wurde (30.12.2026)
+
+Ein Windows-PC, echtes Cloudflare, einfache Testgaeste statt ganzer Spiele,
+Gastgeber und Gaeste auf demselben Rechner:
 
 | Geprueft | Ergebnis |
 | --- | --- |
-| Zwei Codes von echten, offenen Lobbys | beide nicht im DNS, auch nicht bei den Nameservern von Cloudflare selbst |
-| Direkt bei Cloudflare angefragt, am DNS vorbei | Antwort 530, Fehler 1016 (Origin DNS error) |
-| Zwei Test-Tunnel, einer ueber HTTP/2, einer ueber QUIC | nach gut 100 Sekunden beide nicht erreichbar; am Protokoll liegt es nicht |
-| Ein Test-Tunnel, der stehen blieb | nach 12 Minuten noch nicht erreichbar, **nach rund 15 Minuten** im DNS und erreichbar, danach durchgehend |
+| Beitritt | 0,19 s |
+| Ein Gast | 120 von 120 Nachrichten, Ping 41 ms |
+| 29 Gaeste, 40 Sekunden | 34.800 von 34.800 Nachrichten, Ping in der Mitte 56 ms, 95 % unter 128 ms, einmal 924 ms |
 
-Die 15 Minuten sind eine einzelne Messung. Im Issue oben nennen andere etwa
-5 bis 8 Minuten. Es kann also kuerzer oder laenger dauern.
+Das war ein Vorversuch mit derselben Technik, noch nicht dieses Programm.
+**Offen** ist der Beitritt zwischen zwei PCs an verschiedenen Anschluessen und
+auf verwalteten PCs.
 
-## Was seit 0.34.254 anders ist
+## Grenzen
 
-| Aenderung | Wo |
+* **Kosten: keine.** Gratisplan von Cloudflare. Ein Beitritt zaehlt als eine
+  Anfrage, eine offene Lobby als eine je Minute, 100.000 am Tag sind frei. Wie
+  lange gespielt wird, zaehlt nicht.
+* **So viele Lobbys gleichzeitig, wie es Tunnel gibt.** Das Einrichten versucht
+  60 und sagt, wie viele Cloudflare nimmt. Alle weiteren nehmen den alten Weg.
+* **Die Verbindung vom Vermittler zum Tunnel (Workers VPC) ist bei Cloudflare
+  Beta.** Sie kann sich aendern oder spaeter etwas kosten. Dann bleibt der alte
+  Weg. Offiziell verlangt sie QUIC (UDP); ueber TCP geht sie im Test mit der
+  Adresse 127.0.0.1, zugesagt ist das nicht.
+* **Der Schluessel eines Tunnels geht an jeden, der ihn leiht.** Wer ihn
+  behaelt und ein eigenes Programm dafuer schreibt, koennte spaeter Gaeste einer
+  fremden Lobby abfangen, die gerade denselben Tunnel hat, und sie zu sich
+  fuehren. Fuer eine Runde unter Freunden ist das vertretbar; Kennwoerter, die
+  man auch anderswo benutzt, gehoeren nicht in eine Lobby. Abhilfe bei
+  Missbrauch: die Tunnel im Dashboard loeschen und neu einrichten.
+* Mehr als 8 Gaeste laesst das Spiel noch nicht zu (`K.NETZ["hoechstens"]`).
+
+## Wenn es klemmt
+
+| Man sieht | Bedeutet |
 | --- | --- |
-| Das Spiel fragt alle 5 Sekunden per HTTPS bei cloudflare-dns.com, ob der Name schon steht | `online.Namenswache`, `online.name_steht` |
-| Der Gastgeber sieht WIRD FREIGESCHALTET mit Uhr | `anzeige.py`, `sitzung.code_zeile` |
-| In der Serverliste steht eine Lobby erst, wenn man hineinkommt | `Gastgeber.erreichbar` (`netz.py`), `Gefecht._aushang_fuehren` |
-| Wer den Code zu frueh eingibt, wartet und tritt von selbst bei, hoechstens 45 Minuten; ESC bricht ab | `online.GeduldigerZugang` |
-| Der Code bleibt beim Verlassen der Lobby erhalten, solange das Spiel laeuft und die naechste Lobby denselben Port bekommt | `online.abstellen`, `online.tunnel_fuer` |
-| Lehnt Cloudflare neue Codes ab (429), steht ZU VIELE NEUE CODES da, und die Abstaende zwischen den Versuchen wachsen | `online.Tunnel` |
+| Code mit englischen Woertern, WIRD FREIGESCHALTET | Der feste Tunnel ging nicht. Warten hilft; `werkzeug_vermittler.py --nur-test` zeigt, woran es liegt |
+| CODE FALSCH ODER ZU bei deutschen Woertern | Tippfehler, oder die Lobby ist zu |
+| CLOUDFLARE NICHT ERREICHBAR | Internet weg oder `workers.dev` gesperrt |
 
-Ist cloudflare-dns.com gesperrt, verbindet das Spiel sofort, wie vor 0.34.254.
-Die Zeiten stehen in `K.ONLINE` (`namen_takt`, `namen_frist`, `namen_geduld`).
-Die Pruefungen stehen in `tests/test_spiel.py`, Abschnitt 0.34.254.
+Wie viele Tunnel frei sind, zeigt im Browser
+`https://lobby.dustfront-9ea9dc.workers.dev/api/stand`.
 
-## Was bleibt
+## Der alte Weg und warum er so langsam ist
 
-* Nach jedem Start des Spiels ist der Code neu, und die Wartezeit kann wieder
-  anfallen.
-* SCHNELLES SPIEL wartet nicht, sondern nimmt die naechste Lobby.
-* Ein falsch getippter Code sieht zuerst genauso aus wie ein ganz neuer: Beide
-  stehen nicht im DNS. Darum fragt das Spiel beim Warten STIMMT DER CODE?
-* Der Beitritt zwischen zwei echten PCs ueber Cloudflare wurde vor der
-  Veroeffentlichung nicht geprueft, nur mit einer Attrappe.
+Ein Code aus englischen Woertern ist der Name eines "Quick Tunnels". Der
+Gastgeber ist nach Sekunden mit Cloudflare verbunden, aber den Namen
+`CODE.trycloudflare.com` traegt Cloudflare getrennt davon ins DNS ein, und
+**das kommt zu spaet**. Gemessen am 30.12.2026: rund 15 Minuten; andere melden
+2 bis 22 ([cloudflared, Issue 1835](https://github.com/cloudflare/cloudflared/issues/1835)).
+Direkt bei Cloudflare anfragen, am DNS vorbei, geht nicht (Fehler 1016).
 
-## So spielt man damit
-
-1. Beide haben dieselbe Version, mindestens 0.34.254.
-2. Der Gastgeber macht die Lobby auf und laesst das Spiel offen.
-3. Der Gast gibt den Code ein und wartet, oder er nimmt die Serverliste, sobald
-   die Lobby dort erscheint.
-
-## Wenn es wieder auftritt
-
-Zuerst nachsehen, ob der Name im DNS steht (CODE ersetzen):
+Seit 0.34.254 wartet das Spiel darauf, statt CODE FALSCH zu melden
+(`online.Namenswache`, `online.GeduldigerZugang`, hoechstens 45 Minuten, ESC
+bricht ab), und in der Serverliste steht eine Lobby erst, wenn man
+hineinkommt. Nachsehen, ob ein Name schon steht (CODE ersetzen):
 
     nslookup CODE.trycloudflare.com 1.1.1.1
 
-* **Kein Eintrag:** Cloudflare ist noch nicht so weit, oder der Code ist falsch.
-* **Eintrag da, Beitritt scheitert trotzdem:** Es ist ein anderer Fehler. Dann
-  Versionen vergleichen und pruefen, ob die Lobby noch offen ist.
+Nicht viele Quick Tunnels hintereinander starten: Cloudflare lehnt dann eine
+Weile alle neuen ab (429, im Spiel ZU VIELE NEUE CODES).
 
-Beim Testen nicht viele Tunnel hintereinander starten, sonst kommt 429.
+## Was sonst geprueft und verworfen wurde
 
-## Moeglicher zweiter Weg
-
-Pinggy (kostenlos, ueber `ssh`) gab im Test nach 2 Sekunden eine Adresse, die
-sofort ging. Eingebaut ist es nicht: Eine Verbindung endet nach 60 Minuten, und
-die Daten laufen unverschluesselt ueber einen weiteren fremden Dienst. bore.pub
-und serveo.net gingen im Test nicht.
+| Weg | Warum nicht |
+| --- | --- |
+| Alles ueber den Vermittler selbst, ohne Tunnel | einzelne Nachrichten sind im Gratisplan begrenzt; als Dauerstrom haelt Cloudflare sie zurueck (gemessen: 0 von 120) |
+| Direkt von PC zu PC (iroh) | Windows fragt nach der Firewall, und Mitspieler sehen die IP-Adresse |
+| Eigene Domain | kostet Geld; Gratis-Domains verlangen Adresse und Telefonnummer |
+| Pinggy | eine Verbindung endet nach 60 Minuten |
