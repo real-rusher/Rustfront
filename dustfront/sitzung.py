@@ -89,9 +89,15 @@ def eigene_lobby(app, hinweis: str = "", headless_port: int | None = None):
     # IM LAN SICHTBAR ist an: so fragt die Windows-Firewall nie nach. Von
     # aussen kommt man ueber den Online-Code herein (online.py).
     lan_an = _wahl(app, "lan_offen")
-    for versuch in range(1 if headless_port else K.NETZ["port_versuche"]):
+    ports = [erster + i for i in range(1 if headless_port else K.NETZ["port_versuche"])]
+    alt = online.abgestellter_port()
+    if alt in ports:
+        # Zuerst der Port, zu dem der letzte Code noch fuehrt (seit 0.34.254).
+        ports.remove(alt)
+        ports.insert(0, alt)
+    for port in ports:
         try:
-            wirt = netz.Gastgeber(erster + versuch, nur_lokal=not lan_an)
+            wirt = netz.Gastgeber(port, nur_lokal=not lan_an)
             break
         except OSError:
             continue
@@ -373,6 +379,8 @@ class LobbySuche(Menue):
         if z is None:
             return
         z.schritt()
+        from .ladebild import zeigen_wenn_noetig
+        zeigen_wenn_noetig(self.app)          # cloudflared erst laden (0.34.150)
         if z.fehler:
             self._zugang = None
             z.schliessen()
@@ -407,10 +415,8 @@ class LobbySuche(Menue):
             return
         code = online.code_lesen(adresse)
         if code:
-            self._zugang = online.Zugang(code)
+            self._zugang = online.GeduldigerZugang(code)
             self._zugang_wort = passwort
-            from .ladebild import zeigen_wenn_noetig
-            zeigen_wenn_noetig(self.app)      # cloudflared erst laden (0.34.150)
             return
         self._verbinde = (adresse.strip(), passwort)
         self._verbinde_bild = 0
@@ -443,6 +449,13 @@ class LobbySuche(Menue):
 
     def taste(self, ev) -> None:
         """Erst ans Textfeld, dann ans Menue - wie in der Anmeldung."""
+        if self._zugang is not None:
+            # Waehrend des Wartens bricht ESC nur das Warten ab (0.34.254).
+            if ev.key == pygame.K_ESCAPE:
+                self._zugang.schliessen()
+                self._zugang = None
+                self.sagen("ABGEBROCHEN")
+            return
         felder = self.felder
         if 0 <= self.tippt < len(felder):
             if ev.key == pygame.K_ESCAPE:
@@ -525,9 +538,19 @@ class LobbySuche(Menue):
                   else "")
         if warten:
             ui.schleier(ziel, 150)
+            z = self._zugang
+            geduld = z is not None and z.wartet
+            mitte = K.GAME_H // 2 - (54 if geduld else 4)
             SCHRIFT.zeichnen(ziel, "VERBINDE MIT %s ..." % warten,
-                             K.GAME_W // 2, K.GAME_H // 2 - 4, K.C_AMBER, 1, 1,
+                             K.GAME_W // 2, mitte, K.C_AMBER, 1, 1,
                              "mitte")
+            for i, zeile in enumerate((
+                    "DIESER CODE IST NOCH NICHT FREIGESCHALTET: %s" % z.uhr,
+                    "CLOUDFLARE BRAUCHT DAFÜR OFT 5 BIS 20 MINUTEN.",
+                    "DU TRITTST VON SELBST BEI. STIMMT DER CODE?",
+                    "[ESC] ABBRECHEN") if geduld else ()):
+                SCHRIFT.zeichnen(ziel, zeile, K.GAME_W // 2, mitte + 16 + i * 11,
+                                 K.C_MUTED, 1, 1, "mitte")
 
     def fusstext(self) -> str:
         return "[KLICK] BEITRETEN   [TAB] FELD   [STRG+V] EINFÜGEN   [ESC] ZURÜCK"
@@ -538,6 +561,8 @@ def code_zeile(g) -> str:
     t = getattr(g.gastgeber, "tunnel", None) if g is not None else None
     if t is None:
         return "AUS (EINSTELLUNGEN > NETZ)"
+    if t.bereit and t.code and not t.erreichbar:
+        return "%s (WARTET %s)" % (t.code.upper(), t.wartezeit)
     return t.beschreibung()
 
 
