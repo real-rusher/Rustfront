@@ -609,6 +609,20 @@ class LokaleAblage:
 
 # ══════════════════════════════════════════════════ Netzablage
 
+def marke_zeiten(marke: str) -> tuple:
+    """(ausgestellt, gilt bis) einer Sitzungsmarke in Sekunden, oder (0, 0).
+
+    Eine Marke von Supabase ist ein JWT: drei Teile mit Punkten, der mittlere
+    ist lesbar. Geprueft wird hier nichts - das tut der Server.
+    """
+    try:
+        teil = str(marke).split(".")[1]
+        inhalt = json.loads(base64.urlsafe_b64decode(teil + "=" * (-len(teil) % 4)))
+        return float(inhalt["iat"]), float(inhalt["exp"])
+    except (IndexError, KeyError, TypeError, ValueError):
+        return 0.0, 0.0
+
+
 class NetzAblage:
     """Dasselbe ueber Supabase, mit nichts als urllib.
 
@@ -772,6 +786,19 @@ class NetzAblage:
 
     def abmelden(self, sitzung: str) -> Antwort:
         return self._rufen("/auth/v1/logout", {}, token=sitzung)
+
+    # ---- Freunde (KONTO.md 5.10) --------------------------------------
+    def freunde(self, sitzung: str, was: str, **werte) -> Antwort:
+        """Eine der Funktionen fuer Freunde rufen. Der Server antwortet mit
+        {"ok": ..., "fehler": ...}; ein Nein von ihm ist hier auch eines."""
+        antwort = self._rufen("/rest/v1/rpc/" + was, werte, token=sitzung)
+        if not antwort:
+            return antwort
+        if not isinstance(antwort.daten, dict):
+            return schlecht("ANTWORT NICHT LESBAR")
+        if not antwort.daten.get("ok"):
+            return schlecht(str(antwort.daten.get("fehler") or "ABGELEHNT")[:80])
+        return antwort
 
     # ---- Profil -------------------------------------------------------
     def profil_lesen(self, sitzung: str) -> Antwort:

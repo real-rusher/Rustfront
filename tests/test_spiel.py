@@ -35229,6 +35229,166 @@ for _was252 in ("log", "frei", "nachbarn", "gebiete", "karte"):
     pruef("... %s: genau wie eine nach der anderen" % _was252, _auf_einmal252[_was252] == _einzeln252[_was252])
 pruef("... und begehbar ist dasselbe wie in einem ganz neu gerechneten Netz", _frisch252)
 
+# ══════════════════════════════════════════════════════════════════
+# Gewuenscht: "Richte bitte den Server fuer das Freunde-System ein." Der
+# Server selbst wird in tests/test_admin_sql.py geprueft; hier das Spiel
+# davor, mit einer Attrappe, die dieselben Antworten gibt.
+print("\n-- 0.34.253: Freunde ueber den Server")
+from dustfront import ablage as _AB253, freunde as _F253, freundeseite as _FS253, serverliste as _SV253
+from dustfront import sitzung as _SI253, testmodus as _TM253
+import types as _ty253
+
+
+class _Ablage253:
+    art = "netz"
+
+    def __init__(self):
+        self.rufe, self.antwort, self.stand = [], {}, dict(ok=True, freunde=[], anfragen=[], gestellt=[], einladungen=[])
+
+    def freunde(self, sitzung, was, **werte):
+        self.rufe.append((was, werte))
+        if was in self.antwort:
+            return self.antwort[was]
+        return _AB253.gut(json.loads(json.dumps(self.stand)) if was == "freunde_stand" else {"ok": True})
+
+
+_sich253 = {n_: app.opt[n_] for n_ in ("freunde", "freunde_beispiele")}
+_konto_alt253, _dienst_alt253, _ansage_alt253 = app._konto, app._freunde, app.ansage
+_schritt253, _SV253.Suche.schritt = _SV253.Suche.schritt, lambda s_, dt_: None
+_start253, _SV253._Auftrag.starten = _SV253._Auftrag.starten, lambda s_, arbeit_: setattr(s_, "ergebnis", arbeit_())
+_verb253, _wo253 = _SI253.LobbySuche.verbinden, []
+_SI253.LobbySuche.verbinden = lambda s_, a_, p_="": _wo253.append(a_)
+_speichern253, app.opt.speichern = app.opt.speichern, lambda *a_: None
+_srv253 = _Ablage253()
+_k253 = _ty253.SimpleNamespace(angemeldet=True, mit_server=True, kennung="ich", name="MEISTER", sitzung="s", werte={},
+                               ablage=_srv253, erneuern_marke="e", marke_kommt=False, schritt=lambda dt_: None,
+                               abgelaufen=lambda f_: "JWT EXPIRED" in f_, profil_sichern=lambda: None)
+app._konto, app._freunde = _k253, None
+app.opt["freunde"], app.opt["freunde_beispiele"] = "ALTER", True
+_code253 = "thermal-underlying-providers-toe"
+_lob253 = dict(code=_code253, name="EGAL", version=K.VERSION, spieler=2, hoechstens=9, lobby=True, modus="",
+               karte="STAUBTAL", passwort=False)
+_srv253.stand.update(
+    freunde=[dict(konto="k1", name="marlon", da=True, wo="lobby", lobby=_lob253),
+             dict(konto="k2", name="ein-sehr-langer-name-1234", da=True, wo="runde", lobby=None),
+             dict(konto="k3", name="weg", da=False, wo="lobby", lobby=None),
+             dict(konto="k4", name="boese", da=True, wo="", lobby=dict(_lob253, code="http://boese.example"))],
+    gestellt=[dict(konto="k5", name="frisch")], anfragen=[dict(konto="k6", name="neuer")],
+    einladungen=[dict(konto="k1", name="marlon", code=_code253, version=K.VERSION, zeit=5),
+                 dict(konto="k4", name="boese", code="../../x", version="", zeit=6)])
+_d253 = app.freunde
+_d253.schritt(0.1)
+_d253.schritt(0.1)
+pruef("Der Dienst fragt nach, ohne dass die Seite offen ist, und sagt Neues an",
+      _srv253.rufe[0] == ("freunde_stand", {"p_wo": _F253.wo(app)}) and "NEUER" in app.ansage[0], str(app.ansage))
+_n253 = len(_srv253.rufe)
+for _ in range(20):
+    _d253.schritt(1.0)
+pruef("... aber nur alle paar Sekunden", len(_srv253.rufe) == _n253)
+_s253 = _FS253.Freunde(app)
+app.schieben(_s253)
+_s253.schritt(K.FIXED_DT)
+
+
+def _da253():
+    return {e_["name"]: e_["zustand"] for e_ in _s253.eintraege()}
+
+
+def _druck253(name_):
+    _s253.ausloesen(next(e_ for e_ in _s253.elemente if e_.name == name_))
+    for _ in range(4):
+        _d253.schritt(0.01)
+    _s253.schritt(K.FIXED_DT)
+
+
+pruef("Die Liste kommt vom Server: Lobby, Runde, weg, angefragt; der alte Eintrag steht als nicht angefragt da",
+      _da253() == {"MARLON": "lobby", "EIN-SEHR-LANGER-NAME-123": "online", "WEG": "offline", "BOESE": "online",
+                   "FRISCH": "gestellt", "ALTER": "lokal"}, str(_da253()))
+pruef("... Beispielfreunde sind angemeldet nicht dabei, und ein falscher Code macht keine Lobby",
+      not any(e_["test"] for e_ in _s253.eintraege()) and not any(e_.name == "beitreten:netz:k4" for e_ in _s253.elemente))
+pruef("EINLADUNGEN: Einladung mit gueltigem Code und die Anfrage, die mit dem falschen nicht",
+      [(e_["name"], e_["zustand"]) for e_ in _s253.post()] == [("MARLON", "einladung"), ("NEUER", "anfrage")])
+_s253.zeichnen(app.flaeche, 0.0)
+_druck253("anfragen:echt:ALTER")
+pruef("ANFRAGEN fragt den Server und nimmt den alten Eintrag weg",
+      ("freund_anfragen", {"p_name": "ALTER"}) in _srv253.rufe and _F253.namen(app.opt) == [] and "ALTER" in _s253.meldung,
+      _s253.meldung)
+_srv253.antwort["freund_anfragen"] = _AB253.schlecht("DIESES KONTO GIBT ES NICHT")
+_s253.feld.wert = "Niemand"
+_druck253("dazu")
+pruef("Ein Nein des Servers steht auf der Seite", _s253.meldung == "DIESES KONTO GIBT ES NICHT", _s253.meldung)
+_druck253("einladen:netz:k2")
+pruef("Einladen ohne eigene Lobby: ein Hinweis, keine Anfrage",
+      "LOBBY" in _s253.meldung and not any(r_[0] == "freund_einladen" for r_ in _srv253.rufe))
+_s253.gefecht = _ty253.SimpleNamespace(ist_gastgeber=True, gastgeber=_ty253.SimpleNamespace(code=_code253))
+_s253.aufbauen()
+_druck253("einladen:netz:k1")
+pruef("Aus der eigenen Lobby geht die Einladung mit Code und Version hinaus, auch an einen Freund mit Lobby",
+      ("freund_einladen", dict(p_konto="k1", p_code=_code253, p_version=K.VERSION)) in _srv253.rufe
+      and _s253.meldung == "EINLADUNG GESCHICKT", _s253.meldung)
+_s253.gefecht = None
+_druck253("weg:netz:k3")
+_vor253 = any(r_[0] == "freund_entfernen" for r_ in _srv253.rufe)
+_druck253("weg:netz:k3")
+pruef("Austragen erst beim zweiten Druck", not _vor253 and ("freund_entfernen", {"p_konto": "k3"}) in _srv253.rufe)
+_druck253("reiter:post")
+_srv253.stand["anfragen"] = []
+_druck253("annehmen:netz:k6")
+pruef("Eine Anfrage annehmen", ("freund_antworten", dict(p_konto="k6", p_ja=True)) in _srv253.rufe
+      and [e_["name"] for e_ in _s253.zeilen] == ["MARLON"])
+_s253.zeichnen(app.flaeche, 0.0)
+_s253.ausloesen(next(e_ for e_ in _s253.elemente if e_.name == "annehmen:netz:k1"))
+_d253.schritt(0.01)
+pruef("Eine Einladung annehmen fuehrt ueber die Lobbysuche mit dem Code hin und raeumt sie weg",
+      _wo253 == [_code253] and type(app.oben).__name__ == "LobbySuche" and _d253.seite is None
+      and ("freund_einladen", dict(p_konto="k1", p_code="", p_version="")) in _srv253.rufe, str(_wo253))
+app.werfen()
+_alt253 = dict(_srv253.stand["einladungen"][0], version="0.1")
+pruef("Eine Einladung aus einer anderen Version laesst sich nicht annehmen",
+      _F253.hindernis(_F253.post(dict(einladungen=[_alt253]))[0]) == "VERSION 0.1")
+
+# Die Anmeldung laeuft mitten in einem Auftrag ab.
+_srv253.antwort = {"freund_entfernen": _AB253.schlecht("JWT EXPIRED")}
+_srv253.rufe.clear()
+_d253.entfernen("k2")
+for _ in range(2):
+    _d253.schritt(0.01)
+_k253.marke_kommt = True
+_srv253.antwort = {}
+_n253 = len(_srv253.rufe)
+for _ in range(3):
+    _d253.schritt(0.01)
+_still253 = len(_srv253.rufe) == _n253
+_k253.marke_kommt = False
+for _ in range(3):
+    _d253.schritt(0.01)
+pruef("Laeuft die Anmeldung ab, wartet der Auftrag auf die neue und geht dann noch einmal hinaus",
+      _still253 and [r_[0] for r_ in _srv253.rufe].count("freund_entfernen") >= 2, str(_srv253.rufe))
+# Ein anderes Konto: nichts vom alten bleibt stehen.
+_k253.kennung = "wer anders"
+_srv253.antwort = {"freunde_stand": _AB253.schlecht("COULD NOT FIND THE FUNCTION PUBLIC.FREUNDE_STAND")}
+_d253.schritt(0.01)
+_weg253 = _d253.stand is None
+_d253.schritt(0.01)
+pruef("Anderes Konto: der alte Stand ist weg; ohne Tabellen auf dem Server gilt die Liste von frueher",
+      _weg253 and not _d253.aktiv and _d253.fehlt)
+app._konto, app._freunde = _konto_alt253, _dienst_alt253
+_tm253 = _TM253.Testmodus(app, karte="staubtal")
+app.schieben(_tm253)
+_ort253 = _F253.wo(app)
+app.werfen()
+pruef("Wer im Testmodus ist, steht nicht als in einer Runde da", _ort253 == "", _ort253)
+app.schieben(_ty253.SimpleNamespace(in_lobby=False, betreten=lambda: None, verlassen=lambda: None))
+_ort253 = _F253.wo(app)
+app.stapel.pop()
+pruef("... in einer echten Runde schon", _ort253 == "runde", _ort253)
+
+_SV253.Suche.schritt, _SV253._Auftrag.starten = _schritt253, _start253
+_SI253.LobbySuche.verbinden, app.opt.speichern = _verb253, _speichern253
+app.ansage = _ansage_alt253
+for _n253, _v253 in _sich253.items():
+    app.opt[_n253] = _v253
+
 print()
 print("FEHLER:", fails or "keine")
 pygame.quit()

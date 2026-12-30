@@ -461,6 +461,12 @@ class Konto:
         self._werk = Werk() if mit_faden else None
         self._seit_abgleich = 0.0
         self._ruhe = 0.0
+        # Die Anmeldung frisch halten (seit 0.34.253): wann die Marke neu
+        # muss (time.monotonic, None = die Uhrzeit fragen), und die Pause
+        # bis zum naechsten Versuch.
+        self._marke_bis = None
+        self._erneuert = False
+        self._erneuern_ruhe = 0.0
         # Ton und Bild fuer die Blendgranate (spielerkosmetik.py), oder
         # None. Kommt vom Server und liegt danach auch auf der Platte.
         self.kosmetik = None
@@ -528,10 +534,33 @@ class Konto:
         self.gewaehlt = int(daten.get("gewaehlt") or 0)
         return self.angemeldet
 
+    def _neuere_marke_uebernehmen(self) -> bool:
+        """Hat ein zweites Spiel auf diesem Rechner die Anmeldung inzwischen
+        erneuert? Dann gilt dessen Marke. GRUND: eine Erneuerungsmarke geht
+        nur einmal. Die alte noch einmal zu schicken (oder ueber die neue zu
+        schreiben) wuerde beide Spiele abmelden."""
+        pfad = self._sitzungspfad()
+        if not self.angemeldet or pfad is None or not pfad.is_file():
+            return False
+        try:
+            daten = json.loads(pfad.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return False
+        if not isinstance(daten, dict) or daten.get("art") != self.art \
+                or daten.get("kennung") != self.kennung:
+            return False
+        neu = str(daten.get("sitzung") or "")
+        if ablage.marke_zeiten(neu)[1] <= ablage.marke_zeiten(self.sitzung)[1]:
+            return False
+        self.sitzung, self.erneuern_marke = neu, str(daten.get("erneuern") or "")
+        self._marke_bis = None
+        return True
+
     def sitzung_speichern(self) -> bool:
         pfad = self._sitzungspfad()
         if pfad is None:
             return False
+        self._neuere_marke_uebernehmen()
         try:
             pfad.parent.mkdir(parents=True, exist_ok=True)
             neben = pfad.with_suffix(".neu")
@@ -577,6 +606,7 @@ class Konto:
         self.sitzung = ""
         self.erneuern_marke = ""
         self.profil_fassung = 0
+        self._marke_bis = None
         self.sitzung_loeschen()
         self.kosmetik = None
         self._kosmetik_merken(None, "", "")
@@ -840,6 +870,87 @@ class Konto:
         """Die Zahlen, wie sie angezeigt werden - immer aus dem Journal."""
         return self.journal.summe()
 
+    # ---- Die Anmeldung frisch halten (seit 0.34.253) --------------------
+    # Der Server laesst eine Sitzungsmarke nur kurz gelten. Bis dahin holte
+    # nie jemand eine neue: nach etwa einer Stunde ging nichts mehr, was ein
+    # Konto braucht (Abgleich, Serverliste), bis man sich neu anmeldete.
+
+    def abgelaufen(self, fehler: str) -> bool:
+        """Jede Absage des Servers geht hier durch: lag es an der Marke?"""
+        if "JWT EXPIRED" not in str(fehler or "").upper():
+            return False
+        self._marke_bis = 0.0
+        return True
+
+    def _marke_faellig(self) -> bool:
+        if self._marke_bis is None:
+            # Von der Platte: hier hilft nur die Uhrzeit dieses Rechners. Geht
+            # sie falsch, wird einmal zu frueh erneuert, oder der Server sagt es.
+            ende = ablage.marke_zeiten(self.sitzung)[1]
+            rest = ende - time.time() - K.KONTO["erneuern_vor"] if ende else float("inf")
+            self._marke_bis = time.monotonic() + rest
+        return time.monotonic() >= self._marke_bis
+
+    @property
+    def marke_kommt(self) -> bool:
+        """Wird gerade erneuert (oder gleich)? Dann lohnt keine Anfrage."""
+        return self._erneuert or bool(self.erneuern_marke) and self._marke_faellig()
+
+    def _frisch_halten(self, dt: float) -> None:
+        self._erneuern_ruhe = max(0.0, self._erneuern_ruhe - dt)
+        if self._erneuert or self._erneuern_ruhe > 0.0 or not self.erneuern_marke \
+                or not self.angemeldet or not self.mit_server or not self._marke_faellig():
+            return
+        self._erneuern_ruhe = K.KONTO["ruhe_nach_fehler"]
+        if self._neuere_marke_uebernehmen():
+            return
+        self._erneuert = True
+        marke = self.erneuern_marke
+
+        def arbeit():
+            return marke, self.ablage.erneuern(marke)
+
+        if self._werk is None:
+            self._ergebnis("erneuern", arbeit())
+        else:
+            self._werk.auftrag("erneuern", arbeit)
+
+    def _erneuert_fertig(self, ergebnis) -> None:
+        self._erneuert = False
+        if not isinstance(ergebnis, tuple):
+            return                              # im Faden ging etwas schief
+        marke, antwort = ergebnis
+        if marke != self.erneuern_marke or not self.angemeldet:
+            return                              # inzwischen ab- oder umgemeldet
+        if not antwort:
+            if "REFRESH TOKEN" in antwort.fehler and not self._neuere_marke_uebernehmen():
+                # Der Server nimmt sie nicht mehr. Angemeldet bleibt man auf
+                # diesem Rechner; nur was den Server braucht, wartet.
+                self.erneuern_marke = ""
+                self.fehler = "ANMELDUNG ABGELAUFEN - MELDE DICH NEU AN"
+            return
+        if str(antwort.daten.get("kennung") or "") != self.kennung:
+            return
+        self.sitzung = str(antwort.daten.get("sitzung") or "")
+        self.erneuern_marke = str(antwort.daten.get("erneuern") or "")
+        self._marke_ab_jetzt()
+        self.sitzung_speichern()
+        self.abgelaufen_geheilt()
+
+    def abgelaufen_geheilt(self) -> None:
+        """Was an der alten Marke scheiterte, noch einmal versuchen."""
+        self._ruhe = 0.0
+        if "JWT" in self.fehler.upper():
+            self.fehler = ""
+        if self.kosmetik_fehler:
+            self.kosmetik_holen()
+
+    def _marke_ab_jetzt(self) -> None:
+        von, bis = ablage.marke_zeiten(self.sitzung)
+        # Nie sofort wieder: eine sehr kurze Gueltigkeit gaebe sonst eine Schleife.
+        rest = max(60.0, bis - von - K.KONTO["erneuern_vor"])
+        self._marke_bis = time.monotonic() + rest if bis else None
+
     # ---- Schleife -----------------------------------------------------
     def schritt(self, dt: float) -> None:
         """Ergebnisse abholen und gelegentlich abgleichen.
@@ -851,6 +962,7 @@ class Konto:
         if self._werk is not None:
             for marke, ergebnis in self._werk.fertig():
                 self._ergebnis(marke, ergebnis)
+        self._frisch_halten(dt)
         self._seit_abgleich += dt
         if self._seit_abgleich >= K.KONTO["abgleich_takt"]:
             self._seit_abgleich = 0.0
@@ -859,6 +971,10 @@ class Konto:
     def _ergebnis(self, marke: str, antwort) -> None:
         if self.laeuft == marke:
             self.laeuft = ""
+        if marke == "erneuern":
+            self._erneuert_fertig(antwort)
+            return
+        self.abgelaufen(getattr(antwort, "fehler", ""))
         if marke in ("anmelden", "anlegen"):
             self._angemeldet(marke, antwort)
         elif marke == "profil_lesen":
@@ -880,6 +996,7 @@ class Konto:
         self.name = ablage.name_saeubern(antwort.daten.get("name") or "")
         self.sitzung = str(antwort.daten.get("sitzung") or "")
         self.erneuern_marke = str(antwort.daten.get("erneuern") or "")
+        self._marke_ab_jetzt()
         self.hinweis = ("KONTO ANGELEGT" if marke == "anlegen"
                         else "ANGEMELDET ALS %s" % self.name)
         self.sitzung_speichern()

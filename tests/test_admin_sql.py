@@ -9,7 +9,7 @@ sonst niemand, bis jemand es in Supabase einfuegt und es scheitert.
 Darum: ein frisches PostgreSQL in einem Wegwerfordner, darin so viel
 Supabase, wie das SQL braucht (die Rollen anon und authenticated, das
 Schema auth mit users, identities und sessions, auth.uid()), und dann
-genau die Bloecke aus KONTO.md 5.2, 5.6, 5.7 und 5.8, wie sie dort stehen.
+genau die Bloecke aus KONTO.md 5.2 und 5.6 bis 5.10, wie sie dort stehen.
 
 Ohne PostgreSQL auf dem Rechner wird der Test uebersprungen, nicht
 bestanden - er sagt es.
@@ -158,7 +158,7 @@ try:
     alter default privileges in schema public grant execute on functions to anon, authenticated;
     """)
     print("-- Das SQL aus KONTO.md --")
-    for abschnitt in ("5.2", "5.6", "5.7", "5.8"):
+    for abschnitt in ("5.2", "5.6", "5.7", "5.8", "5.9", "5.10"):
         b = bloecke(abschnitt)
         pruef("KONTO.md %s hat einen SQL-Block" % abschnitt, len(b) >= 1, len(b))
         for block in b:
@@ -167,7 +167,7 @@ try:
                 pruef("KONTO.md %s laeuft durch" % abschnitt, True)
             except RuntimeError as fehler:
                 pruef("KONTO.md %s laeuft durch" % abschnitt, False, fehler)
-    for abschnitt in ("5.7", "5.8"):
+    for abschnitt in ("5.7", "5.8", "5.9", "5.10"):
         try:
             for block in bloecke(abschnitt):
                 sql(block)
@@ -358,6 +358,97 @@ try:
                fehler_ok=True)
     pruef("Ein Konto 'admin' laesst der Server nicht anlegen", "VORBEHALTEN" in f, f[-60:])
 
+    print("\n-- 5.10: Freunde und Einladungen --")
+    c = konto_anlegen("Dritter")          # a heisst seit dem Umbenennen oben "neuname"
+
+    def fr(wer, name, *argumente):
+        roh = []
+        for x in argumente:
+            roh.append("true" if x is True else "false" if x is False else "'%s'" % x)
+        return json.loads(sql("select public.%s(%s);" % (name, ", ".join(roh)), rolle="authenticated", wer=wer))
+
+    def stand(wer, wo=""):
+        return fr(wer, "freunde_stand", wo)
+
+    def namen_von(liste):
+        return sorted(x["name"] for x in liste)
+
+    for tabelle in ("freundschaft", "einladung", "anwesenheit"):
+        for rolle, wer in (("anon", ""), ("authenticated", a)):
+            _, f = sql("select * from public.%s;" % tabelle, rolle=rolle, wer=wer, fehler_ok=True)
+            pruef("%s liest %s nicht direkt" % (rolle, tabelle), "permission denied" in f, f[-60:])
+    _, f = sql("insert into public.freundschaft values ('%s', '%s', 'freunde');" % (b, a),
+               rolle="authenticated", wer=b, fehler_ok=True)
+    pruef("Niemand traegt sich selbst als Freund ein", "permission denied" in f, f[-60:])
+    for ruf in ("freunde_stand('')", "freund_anfragen('erster')", "freund_antworten('%s', true)" % a,
+                "freund_entfernen('%s')" % a, "freund_einladen('%s', 'abcd-efgh', '')" % a):
+        _, f = sql("select public.%s;" % ruf, rolle="anon", fehler_ok=True)
+        pruef("Ohne Anmeldung geht %s nicht" % ruf.split("(")[0], "permission denied" in f, f[-60:])
+    for ruf in ("freund_name('%s')" % b, "sind_freunde('%s', '%s')" % (a, b)):
+        _, f = sql("select public.%s;" % ruf, rolle="authenticated", wer=a, fehler_ok=True)
+        pruef("Die innere Hilfe %s ruft auch kein Angemeldeter" % ruf.split("(")[0], "permission denied" in f, f[-60:])
+
+    pruef("Anfragen: unbekannt und man selbst gehen nicht",
+          "GIBT ES NICHT" in fr(a, "freund_anfragen", "niemand")["fehler"]
+          and "SELBST" in fr(a, "freund_anfragen", "neuname")["fehler"])
+    p = fr(a, "freund_anfragen", " Zweiter ")
+    pruef("Anfragen geht, gross oder klein", p == {"ok": True, "stand": "gestellt"}, p)
+    fr(a, "freund_anfragen", "zweiter")
+    sa, sb = stand(a), stand(b, "lobby")
+    pruef("Der eine sieht sie als gestellt, der andere als Anfrage, befreundet ist noch niemand",
+          namen_von(sa["gestellt"]) == ["zweiter"] and namen_von(sb["anfragen"]) == ["neuname"]
+          and not sa["freunde"] and not sb["freunde"], sa)
+    pruef("Einladen geht nur unter Freunden",
+          "KEINE FREUNDE" in fr(a, "freund_einladen", b, "abcd-efgh-ijkl", "1")["fehler"])
+    pruef("Die eigene Anfrage nimmt man sich nicht selbst an", not fr(a, "freund_antworten", b, True)["ok"]
+          and not stand(a)["freunde"])
+    pruef("Ein Dritter beantwortet sie auch nicht", not fr(c, "freund_antworten", a, True)["ok"])
+    pruef("Annehmen", fr(b, "freund_antworten", a, True)["ok"])
+    sql("insert into public.lobby (code, name, version) values ('wort-eins-zwei-drei', 'FALSCH', '1');",
+        rolle="authenticated", wer=b)
+    sa = stand(a)
+    pruef("Danach sind beide befreundet; Name aus der Anmeldung, Ort und Lobby stehen dabei",
+          namen_von(sa["freunde"]) == ["zweiter"] and sa["freunde"][0]["da"] is True
+          and sa["freunde"][0]["wo"] == "lobby" and sa["freunde"][0]["lobby"]["code"] == "wort-eins-zwei-drei"
+          and namen_von(stand(b)["freunde"]) == ["neuname"], sa)
+    pruef("Ein Dritter sieht davon nichts", not any(stand(c)[x] for x in ("freunde", "anfragen", "gestellt", "einladungen")))
+    sql("update public.anwesenheit set zuletzt = now() - interval '2 minutes' where konto = '%s';" % b)
+    pruef("Wer sich zwei Minuten nicht meldet, ist nicht mehr da", stand(a)["freunde"][0]["da"] is False)
+
+    pruef("Einladen", fr(a, "freund_einladen", b, "abcd-efgh-ijkl", "0.34")["ok"])
+    pruef("... nicht im Sekundentakt", "GERADE" in fr(a, "freund_einladen", b, "abcd-efgh-ijkl", "0.34")["fehler"])
+    pruef("... nicht mit irgendeinem Text als Code",
+          "CODE" in fr(a, "freund_einladen", b, "http://boese.example/x", "")["fehler"])
+    e = stand(b)["einladungen"]
+    pruef("Die Einladung kommt an, mit Code und Version", len(e) == 1 and e[0]["name"] == "neuname"
+          and e[0]["code"] == "abcd-efgh-ijkl" and e[0]["version"] == "0.34", e)
+    fr(c, "freund_einladen", a, "", "")
+    pruef("Ein Dritter raeumt sie nicht weg", len(stand(b)["einladungen"]) == 1)
+    fr(b, "freund_einladen", a, "", "")
+    pruef("Erledigt ist sie weg", stand(b)["einladungen"] == [])
+    sql("update public.einladung set zeit = now();")
+    fr(a, "freund_einladen", b, "abcd-efgh-ijkl", "0.34")
+    sql("update public.einladung set zeit = now() - interval '11 minutes';")
+    pruef("Nach zehn Minuten gilt sie nicht mehr", stand(b)["einladungen"] == [])
+
+    fr(b, "freund_entfernen", a)
+    pruef("Austragen gilt fuer beide", stand(a)["freunde"] == [] and stand(b)["freunde"] == [])
+    fr(a, "freund_anfragen", "dritter")
+    fr(c, "freund_antworten", a, False)
+    pruef("Abgelehnt: der Fragende erfaehrt es nicht, beim anderen ist sie weg",
+          namen_von(stand(a)["gestellt"]) == ["dritter"] and stand(c)["anfragen"] == [])
+    fr(a, "freund_entfernen", c)
+    weg = stand(a)["gestellt"] == []
+    fr(a, "freund_anfragen", "dritter")
+    pruef("... und noch einmal fragen kommt nicht noch einmal an",
+          weg and namen_von(stand(a)["gestellt"]) == ["dritter"] and stand(c)["anfragen"] == [])
+    p = fr(c, "freund_anfragen", "neuname")
+    pruef("... wer abgelehnt hat, kann es sich anders ueberlegen",
+          p.get("stand") == "freunde" and namen_von(stand(a)["freunde"]) == ["dritter"], p)
+    fr(b, "freund_anfragen", "neuname")
+    p = fr(a, "freund_anfragen", "zweiter")
+    pruef("Fragen beide, sind sie Freunde", p.get("stand") == "freunde", p)
+
     print("\n-- Loeschen --")
     rpc("admin_kosmetik_schreiben", W, b, "VE9O", "", "")
     p = rpc("admin_loeschen", "falsch", b)
@@ -371,6 +462,8 @@ try:
                           (select count(*) from gefecht where konto = '{0}') +
                           (select count(*) from kosmetik where konto = '{0}');""".format(b))
     pruef("Konto, Profil, Runden und Kosmetik sind weg", reste == "0", reste)
+    pruef("Freundschaften, Einladungen und Anwesenheit auch", namen_von(stand(a)["freunde"]) == ["dritter"]
+          and sql("select count(*) from public.anwesenheit where konto = '%s';" % b) == "0")
     p = rpc("admin_loeschen", W, b)
     pruef("Ein zweites Mal: nicht gefunden, kein Fehler",
           not p["ok"] and "NICHT GEFUNDEN" in p["fehler"], p)

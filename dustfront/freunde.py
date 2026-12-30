@@ -2,35 +2,39 @@
 DUSTFRONT - Freunde und Einladungen (seit 0.34.240)
 ===================================================
 
-Gewuenscht: Online-Features "erstmal nur zum Test". Diese Liste ist darum
-zweigeteilt, und man sieht immer, was was ist:
+**Angemeldet** laeuft alles ueber den Server des Kontos (seit 0.34.253,
+docs/KONTO.md 5.10): Anfragen, Zusagen, wer gerade da ist, und Einladungen in
+die eigene Lobby. `Dienst` fragt alle K.FREUNDE["abruf"] Sekunden nach und sagt
+dabei zugleich, dass man selbst da ist. Jede Anfrage laeuft in einem eigenen
+Faden, das Spiel wartet nie.
 
-* **Eigene Freunde** traegt man mit ihrem Namen ein. Eine Freundestabelle auf
-  dem Server gibt es noch nicht; was sich ueber einen Freund sagen laesst,
-  steht in der Serverliste (serverliste.py): haengt dort eine Lobby unter
-  seinem Namen, ist er da, und BEITRETEN fuehrt wirklich hin. Sonst weiss das
-  Spiel nichts ueber ihn - und behauptet dann auch nicht, er sei offline.
-* **Beispielfreunde** (K.FREUNDE["beispiele"]) sind erfunden. Sie wechseln ihren
-  Zustand, laden ein und antworten auf Einladungen, damit man die Seite im
-  Betrieb sieht. Jede ihrer Zeilen traegt das Schild TEST, und beitreten kann
-  man ihnen nicht. Ein Schalter blendet sie aus.
+**Ohne Anmeldung** (oder wenn der Server die Tabellen nicht hat) bleibt es bei
+der Liste von 0.34.240: man traegt Namen ein, und haengt unter einem davon eine
+Lobby in der Serverliste, ist er da. Sonst weiss das Spiel nichts ueber ihn -
+und behauptet dann auch nicht, er sei offline. Dazu gibt es dort und im
+Testmodus **Beispielfreunde** (K.FREUNDE["beispiele"]): erfunden, mit dem
+Schild TEST, und beitreten kann man ihnen nicht. Ein Schalter blendet sie aus.
 
-Dieses Modul rechnet nur; die Seite zeichnet freundeseite.py. Ueber das Netz
-geht nichts Neues.
+Was vom Server kommt, haben andere Spieler geschrieben: Codes gehen durch
+`online.code_lesen`, Namen durch `_schild`. Die Seite zeichnet freundeseite.py.
 """
 
 from __future__ import annotations
 
 import random
+import sys
 
 from . import config as K
 from . import netz
+from . import serverliste
 
 F = K.FREUNDE
 
 # Zustaende, in der Reihenfolge der Liste. "unbekannt": ein eigener Freund,
 # von dem gerade keine Lobby aushaengt.
-RANG = {"lobby": 0, "runde": 1, "online": 2, "unbekannt": 3, "offline": 4}
+# Vom Server kommen dazu: "gestellt" (Anfrage ohne Antwort) und "lokal" (hier
+# eingetragen, aber noch nicht angefragt).
+RANG = {"lobby": 0, "runde": 1, "online": 2, "unbekannt": 3, "offline": 4, "gestellt": 5, "lokal": 6}
 
 
 # ══════════════════════════════════════════════════════════════════
@@ -73,7 +77,7 @@ def entfernen(opt, name: str) -> None:
 
 def _eintrag(name: str, zustand: str, test: bool, **mehr) -> dict:
     e = dict(name=name, zustand=zustand, test=test, modus="", karte="",
-             spieler=0, hoechstens=0, lobby=None)
+             spieler=0, hoechstens=0, lobby=None, konto="", wo="")
     e.update(mehr)
     return e
 
@@ -109,10 +113,16 @@ def liste(opt, lobbys: list, jetzt: float) -> list:
             raus.append(_eintrag(name, "lobby" if e["lobby"] else "runde", False, modus=e["modus"],
                                  karte=e["karte"], spieler=e["spieler"],
                                  hoechstens=e["hoechstens"], lobby=e))
-    if opt["freunde_beispiele"]:
-        raus += [beispiel(n, jetzt) for n in F["beispiele"]]
-    # Echte vor erfundenen, darin nach Zustand und Name.
-    return sorted(raus, key=lambda e: (e["test"], RANG[e["zustand"]], e["name"]))
+    return sortiert(raus + beispiele(opt, jetzt))
+
+
+def beispiele(opt, jetzt: float) -> list:
+    return [beispiel(n, jetzt) for n in F["beispiele"]] if opt["freunde_beispiele"] else []
+
+
+def sortiert(eintraege: list) -> list:
+    """Echte vor erfundenen, darin nach Zustand und Name."""
+    return sorted(eintraege, key=lambda e: (e["test"], RANG[e["zustand"]], e["name"]))
 
 
 def zustand_text(e: dict) -> str:
@@ -122,7 +132,11 @@ def zustand_text(e: dict) -> str:
     if z == "runde":
         return " ".join(t for t in ("IN RUNDE %d/%d" % (e["spieler"], e["hoechstens"]),
                                     e["modus"], e["karte"]) if t).upper()
-    return {"online": "ONLINE", "offline": "OFFLINE"}.get(z, "KEINE OFFENE LOBBY")
+    if z == "online" and e["wo"]:
+        return "IN EINER LOBBY" if e["wo"] == "lobby" else "IN EINER RUNDE"
+    return {"online": "ONLINE", "offline": "OFFLINE", "gestellt": "ANFRAGE GESCHICKT",
+            "lokal": "NOCH NICHT ANGEFRAGT", "anfrage": "WILL BEFREUNDET SEIN",
+            "einladung": "LÄDT DICH EIN"}.get(z, "KEINE OFFENE LOBBY")
 
 
 def hindernis(e: dict) -> str:
@@ -138,12 +152,213 @@ def hindernis(e: dict) -> str:
 
 
 # ══════════════════════════════════════════════════════════════════
+# Vom Server (KONTO.md 5.10)
+# ══════════════════════════════════════════════════════════════════
+
+def _schild(name) -> str:
+    """Ein fremder Kontoname, so dass ihn die Schrift zeigen kann."""
+    return "".join(c for c in str(name or "").upper() if c.isalnum() and c.isascii() or c in "-_")[:24] or "?"
+
+
+def _zeilen(stand: dict, was: str) -> list:
+    roh = stand.get(was)
+    return [z for z in roh if isinstance(z, dict) and z.get("konto")] if isinstance(roh, list) else []
+
+
+def vom_server(stand: dict, opt) -> list:
+    """Freunde, gestellte Anfragen und was hier nur eingetragen ist."""
+    raus = []
+    for z in _zeilen(stand, "freunde"):
+        lobby = serverliste.eintrag_aus_zeile(z.get("lobby"))
+        mehr = dict(konto=str(z["konto"]), wo=str(z.get("wo") or "") if z.get("da") else "")
+        if lobby is not None:
+            zustand = "lobby" if lobby["lobby"] else "runde"
+            mehr.update(modus=lobby["modus"], karte=lobby["karte"], spieler=lobby["spieler"],
+                        hoechstens=lobby["hoechstens"], lobby=lobby)
+        else:
+            zustand = "online" if z.get("da") else "offline"
+        raus.append(_eintrag(_schild(z.get("name")), zustand, False, **mehr))
+    for z in _zeilen(stand, "gestellt"):
+        raus.append(_eintrag(_schild(z.get("name")), "gestellt", False, konto=str(z["konto"])))
+    # Die Liste von frueher: angefragt wird nur, wen man selbst anklickt.
+    # Eingetragene Namen sind auf `namenslaenge` gekuerzt, Kontonamen nicht.
+    da = {e["name"][:K.NETZ["namenslaenge"]] for e in raus}
+    return raus + [_eintrag(n, "lokal", False) for n in namen(opt) if n not in da]
+
+
+def post(stand: dict) -> list:
+    """Einladungen und Freundschaftsanfragen, die auf eine Antwort warten."""
+    from . import online
+    raus = []
+    for z in _zeilen(stand, "einladungen"):
+        code = online.code_lesen(str(z.get("code") or ""))
+        if code:
+            raus.append(_eintrag(_schild(z.get("name")), "einladung", False, konto=str(z["konto"]),
+                                 lobby=dict(adresse=code, version=str(z.get("version") or "")[:16], spieler=0,
+                                            hoechstens=1, passwort=False, zeit=z.get("zeit"))))
+    return raus + [_eintrag(_schild(z.get("name")), "anfrage", False, konto=str(z["konto"]))
+                   for z in _zeilen(stand, "anfragen")]
+
+
+def wo(app) -> str:
+    """Was Freunde ueber einen erfahren: in einer Lobby, in einer Runde, oder
+    nur, dass man da ist. Der Testmodus ist keine Runde."""
+    test = getattr(sys.modules.get("dustfront.testmodus"), "Testmodus", ())
+    for szene in reversed(app.stapel):
+        lobby = getattr(szene, "in_lobby", None)
+        if lobby is not None and not isinstance(szene, test):
+            return "lobby" if lobby else "runde"
+    return ""
+
+
+class Dienst:
+    """Haelt den Stand vom Server und schickt, was man anklickt."""
+
+    def __init__(self, app) -> None:
+        self.app = app
+        self.seite = None                # die offene Seite FREUNDE, sonst None
+        self._auftrag = serverliste._Auftrag()
+        self._leeren("")
+
+    def _leeren(self, kennung: str) -> None:
+        self._kennung = kennung
+        self.stand = None                # die letzte Antwort von freunde_stand
+        self.fehler = ""
+        self.fehlt = False               # der Server hat die Tabellen nicht
+        self._rest = 0.0
+        self._schlange = []              # (was, Werte, Satz danach)
+        self._gesehen = set()            # was schon gemeldet wurde
+
+    @property
+    def aktiv(self) -> bool:
+        """Laufen Freunde ueber den Server? Sonst gilt die Liste von 0.34.240."""
+        return serverliste.angemeldet_mit_server(self.app) and not self.fehlt
+
+    def sagen(self, text: str) -> None:
+        if self.seite is not None:
+            self.seite.sagen(text, 5.0)
+        else:
+            self.app.ansagen(text, 5.0)
+
+    # ---- Was man anklickt ---------------------------------------------
+    def _schicken(self, was: str, danach: str, **werte) -> None:
+        if len(self._schlange) < 10:
+            self._schlange.append((was, werte, danach))
+
+    def anfragen(self, name: str) -> None:
+        self._schicken("freund_anfragen", name, p_name=name)
+
+    def antworten(self, konto: str, ja: bool) -> None:
+        self._raus("anfragen", konto)
+        self._schicken("freund_antworten", "IHR SEID JETZT FREUNDE" if ja else "", p_konto=konto, p_ja=ja)
+
+    def entfernen(self, konto: str) -> None:
+        self._raus("freunde", konto)
+        self._raus("gestellt", konto)
+        self._schicken("freund_entfernen", "", p_konto=konto)
+
+    def einladen(self, konto: str, code: str) -> None:
+        self._schicken("freund_einladen", "EINLADUNG GESCHICKT", p_konto=konto, p_code=code,
+                       p_version=K.VERSION)
+
+    def einladung_weg(self, konto: str) -> None:
+        self._raus("einladungen", konto)
+        self._schicken("freund_einladen", "", p_konto=konto, p_code="", p_version="")
+
+    def _raus(self, was: str, konto: str) -> None:
+        # Gleich aus dem Bild; die naechste Antwort des Servers bestaetigt es.
+        if self.stand is not None:
+            self.stand[was] = [z for z in _zeilen(self.stand, was) if str(z["konto"]) != konto]
+
+    # ---- Ablauf -------------------------------------------------------
+    def schritt(self, dt: float) -> None:
+        konto = getattr(self.app, "_konto", None)
+        kennung = konto.kennung if serverliste.angemeldet_mit_server(self.app) else ""
+        if kennung != self._kennung:
+            self._leeren(kennung)
+        a = self._auftrag
+        if a.ergebnis is not None and not a.laeuft:
+            (wer, was, werte, danach), antwort = a.ergebnis
+            a.ergebnis = None
+            if wer == self._kennung:
+                self._fertig(konto, was, werte, danach, antwort)
+        self._rest -= dt
+        if self.seite is not None:
+            self._rest = min(self._rest, F["abruf_seite"])
+        if not kennung or a.laeuft or konto.marke_kommt or self.fehlt and self._rest > 0.0:
+            return
+        if self._schlange:
+            auftrag = self._schlange.pop(0)
+            self._rest = 0.0             # danach gleich den neuen Stand holen
+        elif self._rest <= 0.0:
+            auftrag = ("freunde_stand", dict(p_wo=wo(self.app)), "")
+            self._rest = F["abruf"]
+        else:
+            return
+        self._starten(konto, kennung, *auftrag)
+
+    def _starten(self, konto, kennung: str, was: str, werte: dict, danach: str) -> None:
+        token, ablage = konto.sitzung, konto.ablage
+        kopf = (kennung, was, werte, danach)
+
+        def arbeit():
+            from .ablage import schlecht
+            try:
+                return kopf, ablage.freunde(token, was, **werte)
+            except Exception as fehler:          # noqa: BLE001  nie das Spiel stoeren
+                return kopf, schlecht(str(fehler)[:80].upper())
+
+        self._auftrag.starten(arbeit)
+
+    def _fertig(self, konto, was: str, werte: dict, danach: str, antwort) -> None:
+        if not antwort and konto.abgelaufen(antwort.fehler):
+            if konto.erneuern_marke:
+                # Wird gerade erneuert (marke_kommt), danach geht es weiter.
+                self._rest = 0.0
+                if was != "freunde_stand":
+                    self._schlange.insert(0, (was, werte, danach))
+            else:
+                self.fehler = "ANMELDUNG ABGELAUFEN - MELDE DICH NEU AN"
+                if was != "freunde_stand":
+                    self.sagen(self.fehler)
+            return
+        if was == "freunde_stand":
+            if antwort:
+                self.stand, self.fehler, self.fehlt = antwort.daten, "", False
+                self._melden()
+                return
+            self.fehler = antwort.fehler
+            if serverliste._nicht_eingerichtet(antwort.fehler):
+                self.fehlt, self._rest = True, 600.0
+            return
+        if not antwort:
+            self.sagen(antwort.fehler)
+            return
+        if was == "freund_anfragen":
+            entfernen(self.app.opt, danach.upper()[:K.NETZ["namenslaenge"]])
+            self.app.opt.speichern()
+            danach = ("IHR SEID JETZT FREUNDE" if antwort.daten.get("stand") == "freunde"
+                      else "ANFRAGE AN %s GESCHICKT" % _schild(danach))
+        if danach:
+            self.sagen(danach)
+
+    def _melden(self) -> None:
+        """Neues in der Post einmal ansagen, egal, wo man gerade ist."""
+        for e in post(self.stand):
+            marke = (e["zustand"], e["konto"], (e["lobby"] or {}).get("zeit"))
+            if marke in self._gesehen:
+                continue
+            self._gesehen.add(marke)
+            self.sagen("%s %s" % (e["name"], zustand_text(e)))
+
+
+# ══════════════════════════════════════════════════════════════════
 # Einladungen
 # ══════════════════════════════════════════════════════════════════
 
 class Einladungen:
-    """Was diese Sitzung an Einladungen kennt. Bisher nur von und an
-    Beispielfreunde: fuer echte fehlt der Weg ueber den Server."""
+    """Was diese Sitzung an Einladungen kennt. Nur von und an
+    Beispielfreunde; echte laufen ueber `Dienst`."""
 
     def __init__(self) -> None:
         self.erledigt = set()            # (Name, Takt): angenommen oder abgelehnt
