@@ -9,7 +9,7 @@ am Ende ausgefranst, mit dem Logo der Mannschaft (logos.py), an einem Mast aus
 Rohrstuecken zwischen Sandsaecken.
 
 Das Tuch wird einmal flach gemalt (`tuch`). Je Bild kommt nur dazu, was der
-Wind tut: die Falten wandern als Bild aus Licht und Schatten darueber, dann
+Wind tut: die Falten wandern als Schattenbild darueber, dann
 rutscht jede Pixelspalte um die Hoehe der Welle. Das kostet je Bild rund eine
 Millisekunde, ohne numpy.
 
@@ -37,7 +37,10 @@ FUSS = (52, 262)                         # ... und wo darin der Mast im Boden st
 TUCH = {0: ((196, 84, 32), (112, 40, 18), (238, 168, 96)),
         1: ((44, 98, 178), (20, 44, 92), (138, 184, 232)),
         -1: ((184, 164, 120), (106, 86, 58), (226, 210, 170))}
-FALTEN = (0.52, 0.66, 0.82, 0.94, 1.0)   # Stufen statt Verlauf: Pixelstil
+# Stufen statt Verlauf: Pixelstil. Nur Schatten, kein Glanz, und eng beieinander:
+# mit Lichtkanten und tiefen Falten sah das Tuch nach Seide aus (gemeldet).
+FALTEN = (0.70, 0.78, 0.86, 0.92, 0.96)
+WELLEN = (4.2, 1.1)                      # Ausschlag der grossen und der kleinen Welle
 
 _TUCH: dict = {}
 _LICHT: dict = {}
@@ -138,14 +141,12 @@ def _schraeg(y: float) -> float:
     return y * 0.24 + 4.0 * math.sin(y * 0.055)
 
 
-def _licht() -> tuple:
-    """(Schatten, Glanz) der Falten: eine Welle breiter als das Tuch, damit
-    man sie durchschieben kann. In Stufen, die Grenzen gerastert."""
+def _licht() -> pygame.Surface:
+    """Die Schatten der Falten: eine Welle breiter als das Tuch, damit man sie
+    durchschieben kann. In Stufen, die Grenzen gerastert."""
     if not _LICHT:
         b = BREIT + WELLE
         schatten = pygame.Surface((b, HOCH))
-        glanz = pygame.Surface((b, HOCH))
-        glanz.fill((0, 0, 0))
         n = len(FALTEN)
         for y in range(HOCH):
             for x in range(WELLE):
@@ -156,11 +157,9 @@ def _licht() -> tuple:
                 f = FALTEN[stufe]
                 # Schatten kippt ins Kalte, wie ueberall am Abend.
                 ton = (int(255 * f), int(255 * (f * 0.97 + 0.01)), int(255 * min(1.0, f * 0.92 + 0.08)))
-                hell = (30, 24, 15) if h > n - 0.75 else (0, 0, 0)
                 for xx in range(x, b, WELLE):
                     schatten.set_at((xx, y), ton)
-                    glanz.set_at((xx, y), hell)
-        _LICHT["bild"] = (schatten, glanz)
+        _LICHT["bild"] = schatten
     return _LICHT["bild"]
 
 
@@ -215,11 +214,9 @@ def wehend(team: int, t: float, wind: float = 1.0) -> pygame.Surface:
     Wind. Der Mast ist die linke Kante, die Oberkante liegt auf Hoehe RAND."""
     wind = max(0.0, min(1.0, wind))
     flach = tuch(team).copy()
-    schatten, glanz = _licht()
-    weg = int(t * 74.0) % WELLE
+    weg = int(t * 62.0) % WELLE
     ausschnitt = (WELLE - weg, 0, BREIT, HOCH)
-    flach.blit(schatten, (0, 0), ausschnitt, special_flags=pygame.BLEND_RGB_MULT)
-    flach.blit(glanz, (0, 0), ausschnitt, special_flags=pygame.BLEND_RGB_ADD)
+    flach.blit(_licht(), (0, 0), ausschnitt, special_flags=pygame.BLEND_RGB_MULT)
     # Schlaff faltet es sich zusammen: kuerzer, und das freie Ende sackt ab.
     lang = 0.20 + 0.80 * wind
     raus = pygame.Surface((BREIT + 2, HOCH + 2 * RAND + 60), pygame.SRCALPHA)
@@ -228,8 +225,8 @@ def wehend(team: int, t: float, wind: float = 1.0) -> pygame.Surface:
     for x in range(breit):
         a = x / BREIT / lang
         q = min(BREIT - 1, int(x / lang))
-        h = (math.sin(math.tau * (q - weg) / WELLE) * 7.5
-             + math.sin(math.tau * (q - t * 118.0) / 51.0) * 2.2) * min(1.0, a * 1.7) * (0.25 + 0.75 * wind)
+        h = (math.sin(math.tau * (q - weg) / WELLE) * WELLEN[0]
+             + math.sin(math.tau * (q - t * 98.0) / 51.0) * WELLEN[1]) * min(1.0, a * 1.7) * (0.25 + 0.75 * wind)
         raus.blit(flach, (x + 1, RAND + int(round(h + sack * a + 5.0 * a * a))), (q, 0, 1, HOCH))
     # Ein dunkler Rand haelt es vor dem Boden zusammen, wie bei allen Figuren.
     maske = pygame.mask.from_surface(raus, 60).to_surface(setcolor=(30, 16, 10), unsetcolor=(0, 0, 0, 0))
