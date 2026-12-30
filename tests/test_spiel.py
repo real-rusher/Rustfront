@@ -35566,6 +35566,65 @@ _a255.zeiger.fokus(True)
 _a255.zeiger.fuehren(); _a255.zeiger.fuehren()
 pruef("Zurueck aus einem anderen Fenster: einmal neu gesetzt", (_vor255, len(_a255.gesetzt)) == (2, 3))
 
+# ══════════════════════════════════════════════════════════════════
+# Gewuenscht: "Die Person ist ja nicht am Hoppen, sie geht ja, das heisst,
+# die muessen versetzt erscheinen."
+print("\n-- 0.34.256: Fussspuren im Schnee, ein Fuss nach dem anderen")
+import types as _ty256
+from dustfront import testmodus as _TM256, gastwirkung as _GW256
+from dustfront.entities import Spieler as _Sp256
+
+_tm256 = _TM256.Testmodus(app, karte="schneefeld")
+_w256 = _tm256.welt
+_bot256 = _tm256.bot_setzen(pygame.Vector2(23, 4) * K.TILE, 0, {"team": 0})
+
+
+def _gehen256(richtung_):
+    """Laeuft zwei Sekunden dorthin; gibt je Abdruck (vorwaerts, quer, Drehung)."""
+    r_ = pygame.Vector2(richtung_).normalize()
+    _bot256.pos.update(pygame.Vector2(23, 4) * K.TILE)
+    _bot256.tempo.update(0, 0)
+    _bot256.weg = 0.0
+    _w256.schneespuren.clear()
+    for _ in range(int(2.0 / K.FIXED_DT)):
+        _bot256.will = pygame.Vector2(r_)
+        _Sp256.schritt(_bot256, K.FIXED_DT)
+    raus_ = []
+    for x_, y_, _e, _z, winkel_ in _w256.schneespuren:
+        ab_ = pygame.Vector2(x_, y_) - pygame.Vector2(23, 4) * K.TILE
+        dreh_ = (winkel_ - math.degrees(math.atan2(r_.y, r_.x)) + 180.0) % 360.0 - 180.0
+        raus_.append((ab_.dot(r_), ab_.dot(pygame.Vector2(-r_.y, r_.x)), dreh_))
+    return raus_
+
+
+for _name256, _r256 in (("rechts", (1, 0)), ("unten", (0, 1)), ("schraeg", (1, 1))):
+    _s256 = _gehen256(_r256)
+    pruef("Nach %s: links und rechts wechseln sich ab, nie zwei auf gleicher Hoehe" % _name256,
+          len(_s256) >= 6 and all(a_[1] * b_[1] < 0 and b_[0] - a_[0] > K.FUSSSPUR["schritt"] * 0.8
+                                  for a_, b_ in zip(_s256, _s256[1:])), str(_s256[:3]))
+    pruef("... und jeder Abdruck zeigt in die Laufrichtung, die Spitze leicht nach aussen",
+          all(0 < d_ * (1 if q_ > 0 else -1) <= K.FUSSSPUR["auswaerts"] + 1.0 for _v, q_, d_ in _s256), str(_s256[:3]))
+
+# Der Gast bekommt jeden Abdruck einzeln und legt ihn genauso hin.
+_post256 = []
+_w256.kleinkram = lambda art_, pos_, ebene_, *werte_: _post256.append((art_, pygame.Vector2(pos_), ebene_, list(werte_)))
+_gehen256((1, 1))
+_w256.kleinkram = None
+_gast256 = _TM256.Testmodus(app, karte="schneefeld").welt
+for _a256, _p256, _e256, _v256 in _post256:
+    if _a256 == "f":
+        _GW256.WirkungTeil._kleinkram_zeigen(_ty256.SimpleNamespace(welt=_gast256), _p256, _e256, _a256, _v256)
+pruef("Beim Gast liegen dieselben Abdruecke in derselben Richtung",
+      len(_gast256.schneespuren) == len(_w256.schneespuren) >= 6
+      and all(abs(a_[0] - b_[0]) < 0.1 and abs(a_[1] - b_[1]) < 0.1 and abs(a_[4] - b_[4]) < 2.0
+              for a_, b_ in zip(_gast256.schneespuren, _w256.schneespuren)))
+
+# Das Bild: laenger als breit, und mit der Richtung gedreht.
+_quer256 = _tm256.renderer._schneespur_bild(0.0, 120).get_bounding_rect(40)
+_hoch256 = _tm256.renderer._schneespur_bild(90.0, 120).get_bounding_rect(40)
+pruef("Der Abdruck ist laenger als breit und dreht sich mit",
+      _quer256.w > _quer256.h * 1.5 and _hoch256.h > _hoch256.w * 1.5, "%s %s" % (_quer256, _hoch256))
+
 print("\n-- 0.34.258: Siegesflagge und Logos")
 from dustfront import flagge as _FL258, logos as _LO258, sequenz as _SQ258
 
