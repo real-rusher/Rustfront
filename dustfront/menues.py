@@ -879,7 +879,7 @@ class Einstellungen(Menue):
         from . import zeiger
         o = self.app.opt
         bild = zeiger.bild(o["fadenkreuz"], o["fadenkreuz_farbe"], o["fadenkreuz_groesse"], self.app.zeiger.mass())
-        # So viele Bildschirmpixel hat ein Spielpixel (seit 0.34.254):
+        # So viele Bildschirmpixel hat ein Spielpixel (seit 0.34.255):
         # die Probe zeigt es so gross, wie es im Gefecht wirklich ist.
         echt = zeiger.fenster_skala(self.app)
         for i, boden in enumerate(((122, 94, 62), (206, 212, 216), (26, 24, 30))):

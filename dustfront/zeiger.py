@@ -8,7 +8,7 @@ Alles rund ums Fenster, was mit der Welt nichts zu tun hat:
   ist der Zeiger im Gefecht ein Fadenkreuz (GRAFIK: Form, Farbe, Groesse), im
   Menue wieder der Pfeil. Es ist ein echter Mauszeiger des Systems und kein
   gezeichnetes Bild: so haengt es nie hinter der Hand her, auch bei 20 Bildern.
-  Seit 0.34.254 waechst es mit dem Fenster mit (`Zeiger.mass`).
+  Seit 0.34.255 waechst es mit dem Fenster mit (`Zeiger.mass`).
 * **Maus festhalten.** Mit zwei Bildschirmen rutschte die Maus beim Zielen
   hinaus, und der naechste Klick traf ein anderes Programm. Solange man
   spielt, bleibt sie im Fenster (VIDEO: MAUS FESTHALTEN); in jedem Menue und
@@ -113,7 +113,7 @@ class Zeiger:
 
     def mass(self) -> float:
         """Wie viel groesser als auf 1920 x 1080 das Fadenkreuz sein muss,
-        damit es im Bild gleich gross ist (seit 0.34.254). Vorher hatte es
+        damit es im Bild gleich gross ist (seit 0.34.255). Vorher hatte es
         ueberall dieselben Pixel: auf feinen Bildschirmen waren die Striche
         ein Viertel Spielpixel duenn und verschwanden vor Sand und Rauch.
         Nie kleiner als 1 - im kleinen Fenster saehe man sonst nichts."""
