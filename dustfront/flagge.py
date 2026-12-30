@@ -1,5 +1,5 @@
 """
-DUSTFRONT - Die grosse Flagge der Schlussszene (seit 0.34.255)
+DUSTFRONT - Die grosse Flagge der Schlussszene (seit 0.34.258)
 ==============================================================
 
 Gewuenscht: die Flagge im Siegesclip "komplett neu, dass sie auch wirklich gut

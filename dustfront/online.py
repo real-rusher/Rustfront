@@ -339,6 +339,78 @@ def host(code: str) -> str:
     return code + O["endung"]
 
 
+def name_steht(code: str) -> bool | None:
+    """Findet das Internet den Namen zu diesem Code schon (seit 0.34.254)?
+
+    None: nicht zu erfahren (kein Netz, Dienst gesperrt) - dann geht alles
+    weiter wie ohne die Frage. Blockiert, also nur aus einem Faden rufen.
+    """
+    if os.environ.get("DUSTFRONT_OHNE_LADEN", "") not in ("", "0"):
+        return None                       # die Pruefungen fragen nichts im Netz
+    import json
+    import urllib.request
+    from . import ablage
+    url = O["namen_quelle"].format(name=host(code))
+    try:
+        anfrage = urllib.request.Request(url, headers={
+            "Accept": "application/dns-json", "User-Agent": "dustfront"})
+        with ablage.oeffnen(anfrage, url, wartezeit=O["namen_frist"]) as antwort:
+            daten = json.loads(antwort.read(65536).decode("utf-8"))
+        stand = daten.get("Status")
+        if stand == 3:                    # NXDOMAIN: den Namen gibt es nicht
+            return False
+        return bool(daten.get("Answer")) if stand == 0 else None
+    except Exception:                     # noqa: BLE001  nie das Spiel stoeren
+        return None
+
+
+class Namenswache:
+    """Fragt in einem eigenen Faden, bis der Name eines Codes im Internet
+    steht (seit 0.34.254).
+
+    GRUND: "Registered tunnel connection" heisst nur, dass der Gastgeber mit
+    Cloudflare verbunden ist. Den Namen traegt Cloudflare getrennt davon ein,
+    und das dauerte im Dezember 2026 Minuten. Bis dahin scheitert jeder
+    Beitritt mit CODE FALSCH ODER ZU, obwohl beides nicht stimmt.
+
+    `antwort`: "" (noch keine), "nein", "ja" oder "unbekannt".
+    """
+
+    def __init__(self, code: str) -> None:
+        self.code = code
+        self.antwort = ""
+        self.seit = time.monotonic()
+        self._halt = threading.Event()
+        threading.Thread(target=self._fragen, name="namenswache",
+                         daemon=True).start()
+
+    def _fragen(self) -> None:
+        while not self._halt.is_set():
+            steht = name_steht(self.code)
+            if steht:
+                self.antwort = "ja"
+                return
+            if steht is False:
+                self.antwort = "nein"
+            elif self.antwort != "nein":
+                # Ein Aussetzer nach einem klaren Nein aendert daran nichts.
+                self.antwort = "unbekannt"
+                return
+            self._halt.wait(O["namen_takt"])
+
+    @property
+    def frei(self) -> bool:
+        """Steht der Name - oder ist es nicht zu erfahren?"""
+        return self.antwort in ("ja", "unbekannt")
+
+    @property
+    def uhr(self) -> str:
+        return "%d:%02d" % divmod(int(time.monotonic() - self.seit), 60)
+
+    def schliessen(self) -> None:
+        self._halt.set()
+
+
 def freier_port() -> int:
     """Ein freier Port auf 127.0.0.1 - nur dort, nie nach aussen."""
     s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -357,6 +429,8 @@ def _ernst(zeile: str) -> bool:
 def _fehler_kurz(zeile: str) -> str:
     """Aus einer Fehlerzeile von cloudflared etwas, das man lesen kann."""
     z = zeile.lower()
+    if "status 429" in z:
+        return "ZU VIELE NEUE CODES - VERSUCHT ES GLEICH"
     # Zuerst der Gast: seine Zeile nennt auch "trycloudflare" (die Adresse
     # der Lobby), meint aber, dass dort niemand antwortet.
     if "websocket" in z or "failed to connect to origin" in z:
@@ -535,10 +609,32 @@ class Tunnel:
         self._neustarts = 0
         self._neu_um = 0.0
         self._lader: Lader | None = None
+        self._wache: Namenswache | None = None     # seit 0.34.254
         self._starten()
+
+    def _wache_weg(self) -> None:
+        if self._wache is not None:
+            self._wache.schliessen()
+            self._wache = None
+
+    @property
+    def erreichbar(self) -> bool:
+        """Kommt ein Gast mit dem Code schon durch (seit 0.34.254)? `bereit`
+        heisst nur: der Gastgeber haengt an Cloudflare."""
+        return self.bereit and self._wache is not None and self._wache.frei
+
+    @property
+    def wartezeit(self) -> str:
+        """Wie lange der Code schon auf seine Freischaltung wartet."""
+        return self._wache.uhr if self._wache is not None else "0:00"
+
+    @property
+    def laeuft(self) -> bool:
+        return self._p is not None and self._p.laeuft
 
     def _starten(self) -> None:
         self.code, self.bereit, self.fehler = "", False, ""
+        self._wache_weg()
         if not geraet.prozesse_erlaubt():
             # iOS (seit 0.34.20): kein zweites Programm, also kein Tunnel.
             # Beitreten geht (wszugang.py), aufmachen nur im LAN.
@@ -591,6 +687,7 @@ class Tunnel:
             treffer = ADRESSE_MUSTER.search(zeile)
             if treffer and not self.code and "api.trycloudflare" not in zeile:
                 self.code = treffer.group(1)
+                self._wache = Namenswache(self.code)
             if "Registered tunnel connection" in zeile:
                 self.bereit = True
                 self.fehler = ""
@@ -603,13 +700,17 @@ class Tunnel:
                 # sind meist Ratschlaege von cloudflared dazu.
                 self.fehler = _fehler_kurz(zeile)
         if not self._p.laeuft:
-            ernste = [z for z in self._p.zeilen if _ernst(z)]
+            # "status 429" (zu viele neue Tunnel) schreibt cloudflared ohne ERR.
+            ernste = [z for z in self._p.zeilen if "status 429" in z] or \
+                [z for z in self._p.zeilen if _ernst(z)]
             self._p.beenden()
             self._p = None
             self.bereit = False
             self.fehler = _fehler_kurz(ernste[0]) if ernste else \
                 "CLOUDFLARED IST STEHEN GEBLIEBEN"
-            self._neu_um = time.monotonic() + O["neustart_nach"]
+            self._wache_weg()
+            # Jedes Mal laenger: wer Cloudflare zu oft fragt, wird gesperrt.
+            self._neu_um = time.monotonic() + O["neustart_nach"] * 3 ** self._neustarts
             return
         if not self.bereit and not self.fehler \
                 and time.monotonic() - self._seit > O["start_frist"]:
@@ -619,6 +720,7 @@ class Tunnel:
         if self._p is not None:
             self._p.beenden()
             self._p = None
+        self._wache_weg()
         self.bereit = False
         self._neu_um = 0.0
 
@@ -633,9 +735,94 @@ class Tunnel:
         return "STARTET ..." if not self.code else "VERBINDET ..."
 
 
+# Der Tunnel der letzten eigenen Lobby (seit 0.34.254). GRUND: Wer kurz
+# woanders beitritt und zurueckkommt, bekam jedes Mal einen neuen Code, der
+# wieder Minuten brauchte - und nach einigen Malen gibt Cloudflare gar keinen
+# mehr her (429). So bleibt der Code, solange das Spiel laeuft. Hinter dem
+# Tunnel lauscht waehrenddessen niemand: wer anklopft, wird abgewiesen.
+_abgestellt: list = []
+
+
+def abstellen(tunnel: Tunnel) -> None:
+    """Den Tunnel einer geschlossenen Lobby fuer die naechste aufheben."""
+    abgestellte_schliessen()
+    if tunnel.laeuft:
+        _abgestellt.append(tunnel)
+    else:
+        tunnel.schliessen()
+
+
+def abgestellter_port() -> int:
+    """Auf welchem Port die naechste Lobby ihren Code behielte, sonst 0."""
+    return _abgestellt[0].port if _abgestellt and _abgestellt[0].laeuft else 0
+
+
+def tunnel_fuer(port: int) -> Tunnel:
+    """Der aufgehobene Tunnel, wenn er zu diesem Port fuehrt, sonst ein neuer."""
+    if abgestellter_port() == int(port):
+        return _abgestellt.pop()
+    abgestellte_schliessen()
+    return Tunnel(port)
+
+
+def abgestellte_schliessen() -> None:
+    while _abgestellt:
+        _abgestellt.pop().schliessen()
+
+
 # ══════════════════════════════════════════════════════════════════
 # Gast: der Zugang
 # ══════════════════════════════════════════════════════════════════
+
+class GeduldigerZugang:
+    """Wie Zugang(), wartet aber erst, bis der Code im Internet steht (seit
+    0.34.254, siehe Namenswache). `wartet` ist dann True; ESC bricht ab."""
+
+    def __init__(self, code: str) -> None:
+        self.code = code
+        self._fehler = ""
+        self._zugang = None
+        self._wache = Namenswache(code)
+
+    @property
+    def wartet(self) -> bool:
+        return self._zugang is None and self._wache.antwort == "nein"
+
+    @property
+    def uhr(self) -> str:
+        return self._wache.uhr
+
+    @property
+    def fehler(self) -> str:
+        return self._fehler or (self._zugang.fehler if self._zugang is not None else "")
+
+    @property
+    def bereit(self) -> bool:
+        return self._zugang is not None and self._zugang.bereit
+
+    @property
+    def laedt(self) -> bool:
+        return bool(getattr(self._zugang, "laedt", False))
+
+    @property
+    def adresse(self) -> str:
+        return self._zugang.adresse if self._zugang is not None else ""
+
+    def schritt(self) -> None:
+        if self._zugang is not None:
+            self._zugang.schritt()
+        elif not self._fehler:
+            if self._wache.frei:
+                self._zugang = Zugang(self.code)
+            elif time.monotonic() - self._wache.seit > O["namen_geduld"]:
+                self._wache.schliessen()
+                self._fehler = "LOBBY NICHT ERREICHBAR - CODE FALSCH ODER ZU"
+
+    def schliessen(self) -> None:
+        self._wache.schliessen()
+        if self._zugang is not None:
+            self._zugang.schliessen()
+
 
 def Zugang(code: str):
     """Der Weg eines Gastes zu einem Code - mit cloudflared, oder ohne.

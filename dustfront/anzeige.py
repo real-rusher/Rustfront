@@ -224,7 +224,14 @@ class Anzeige:
                 # ueberall herein. Die Adresse im LAN nur, wenn die Lobby
                 # dort ueberhaupt zu sehen ist.
                 code = g.gastgeber.code
-                if code:
+                if code and not g.gastgeber.erreichbar:
+                    # Seit 0.34.254: der Code ist da, aber noch kommt niemand
+                    # damit herein (online.Namenswache).
+                    _text(ziel, "CODE: " + code.upper(), 10, y + 9, K.C_MUTED)
+                    y += 9
+                    _text(ziel, "WIRD FREIGESCHALTET ... " + g.gastgeber.tunnel.wartezeit,
+                          10, y + 9, K.C_AMBER)
+                elif code:
                     _text(ziel, "CODE: " + code.upper(), 10, y + 9, K.C_AMBER)
                 elif g.gastgeber.tunnel is not None:
                     _text(ziel, "CODE: " + g.gastgeber.tunnel.beschreibung()[:30],
