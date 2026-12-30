@@ -772,9 +772,9 @@ class MultiplayerPage(Page):
                    accent=C_ORANGE),
             Action("FREUNDE", lambda a: a.start_game("freunde"),
                    info=("WER HAT GERADE EINE LOBBY OFFEN?",
-                         "TRAG DEINE FREUNDE MIT IHREM KONTONAMEN EIN. HÄNGT "
-                         "IHRE LOBBY IN DER LISTE, TRITTST DU MIT EINEM KLICK BEI.",
-                         "> NAMEN MIT DEM SCHILD TEST SIND ERFUNDENE BEISPIELE."),
+                         "FRAG FREUNDE MIT IHREM KONTONAMEN AN, SIEH, WER DA IST, "
+                         "UND LADE SIE IN DEINE LOBBY EIN.",
+                         "> DAFÜR MUSST DU BEIM KONTO ANGEMELDET SEIN."),
                    accent=C_TEAL),
             Spacer(5),
             Action("ZURÜCK", lambda a: a.goto("main"),

@@ -3251,7 +3251,7 @@ class Testmodus(Gefecht):
         elif schluessel == "freunde" and ausloesen:
             from .freundeseite import Freunde
             self.menue_offen = False
-            self.app.schieben(Freunde(self.app))
+            self.app.schieben(Freunde(self.app, test=True))
         elif schluessel == "funk":
             arten = list(FUNKBILDER)
             self.funk_probe = (self.funk_probe + schritt) % len(arten)

@@ -1120,6 +1120,93 @@ else:
         ablage.tls_kontext(neu=True)
         https.shutdown()
 
+# ══════════════════════════════════════════════════════════════════
+print("\n-- 0.34.253: Die Anmeldung laeuft nicht mehr nach einer Stunde ab --")
+import base64 as _b64
+import time
+
+
+def marke_bauen(ab, bis, wer="id-1"):
+    teil = _b64.urlsafe_b64encode(json.dumps({"iat": ab, "exp": bis, "sub": wer}).encode()).decode().rstrip("=")
+    return "kopf.%s.siegel" % teil
+
+
+class Erneuerer:
+    """Nur, was fuer das Erneuern zaehlt: jede Marke geht genau einmal."""
+    art = "netz"
+
+    def __init__(self):
+        self.gueltig, self.rufe, self.netz_weg, self.dauer = "ern-0", [], False, 3600
+
+    def erneuern(self, marke):
+        self.rufe.append(marke)
+        if self.netz_weg:
+            return ablage.schlecht("SERVER NICHT ERREICHBAR (WEG)")
+        if marke != self.gueltig:
+            return ablage.schlecht("INVALID REFRESH TOKEN: ALREADY USED")
+        self.gueltig = "ern-%d" % len(self.rufe)
+        jetzt = int(time.time())
+        return ablage.gut({"kennung": "id-1", "name": "", "erneuern": self.gueltig,
+                           "sitzung": marke_bauen(jetzt, jetzt + self.dauer)})
+
+    def kosmetik_lesen(self, sitzung):
+        return ablage.gut({"ton": "", "bild": ""})
+
+
+def erneuer_konto(ordner, ab=-7200, bis=-3600, server=None):
+    ordner.mkdir(parents=True, exist_ok=True)
+    jetzt = int(time.time())
+    (ordner / konto_modul.SITZUNG_DATEI).write_text(json.dumps({
+        "art": "netz", "kennung": "id-1", "name": "MEISTER",
+        "sitzung": marke_bauen(jetzt + ab, jetzt + bis), "erneuern": "ern-0"}), encoding="utf-8")
+    server = server or Erneuerer()
+    return konto_modul.Konto(ablage_=server, ordner=ordner, mit_faden=False), server
+
+
+k_, s_ = erneuer_konto(arbeitsordner / "ern1")
+alt_ = k_.sitzung
+k_.schritt(0.1)
+pruef("Eine abgelaufene Anmeldung von der Platte wird erneuert, der Name bleibt",
+      k_.sitzung != alt_ and k_.erneuern_marke == "ern-1" and k_.name == "MEISTER" and not k_.fehler, k_.fehler)
+pruef("... und steht gleich auf der Platte",
+      json.loads((arbeitsordner / "ern1" / konto_modul.SITZUNG_DATEI).read_text())["erneuern"] == "ern-1")
+for _ in range(100):
+    k_.schritt(1.0)
+pruef("... und danach ist Ruhe", len(s_.rufe) == 1, str(s_.rufe))
+k_.abgelaufen("JWT EXPIRED")
+k_.schritt(0.1)
+pruef("Sagt der Server JWT EXPIRED, wird auch vor der Zeit erneuert", len(s_.rufe) == 2 and not k_.marke_kommt)
+k_, s_ = erneuer_konto(arbeitsordner / "ern2", 0, 3600)
+k_.schritt(0.1)
+pruef("Eine frische Marke bleibt", s_.rufe == [])
+k_, s_ = erneuer_konto(arbeitsordner / "ern3")
+s_.netz_weg = True
+k_.schritt(0.1)
+k_.schritt(0.1)
+pruef("Ohne Netz: ein Versuch, dann Pause, angemeldet bleibt man", len(s_.rufe) == 1 and k_.angemeldet)
+s_.netz_weg = False
+k_.schritt(K.KONTO["ruhe_nach_fehler"] + 1)
+pruef("... und spaeter klappt es", k_.erneuern_marke == "ern-2", k_.erneuern_marke)
+# Zwei Spiele auf einem Rechner teilen sich die Datei.
+k_, s_ = erneuer_konto(arbeitsordner / "ern4")
+zwei_ = konto_modul.Konto(ablage_=s_, ordner=arbeitsordner / "ern4", mit_faden=False)
+k_.schritt(0.1)
+zwei_.schritt(0.1)
+pruef("Zwei Spiele zugleich: das zweite nimmt die neue Marke, statt die alte noch einmal zu schicken",
+      len(s_.rufe) == 1 and zwei_.sitzung == k_.sitzung, str(s_.rufe))
+k_, s_ = erneuer_konto(arbeitsordner / "ern5")
+zwei_ = konto_modul.Konto(ablage_=s_, ordner=arbeitsordner / "ern5", mit_faden=False)
+k_.schritt(0.1)
+zwei_.sitzung_speichern()
+pruef("... und schreibt die alte nicht ueber die neue",
+      json.loads((arbeitsordner / "ern5" / konto_modul.SITZUNG_DATEI).read_text())["erneuern"] == "ern-1")
+k_, s_ = erneuer_konto(arbeitsordner / "ern6")
+s_.gueltig = "eine andere"
+k_.schritt(0.1)
+k_.schritt(100.0)
+pruef("Nimmt der Server sie nicht mehr: einmal fragen, dann ein klarer Satz",
+      len(s_.rufe) == 1 and "MELDE DICH NEU AN" in k_.fehler and k_.angemeldet, k_.fehler)
+
 shutil.rmtree(arbeitsordner, ignore_errors=True)
 print()
 print("FEHLER:", fails or "keine")

@@ -1011,8 +1011,8 @@ Funktion, die Sperre und den Zeilenschutz.
 Seit 0.34.240 liest auch die Seite FREUNDE (`dustfront/freunde.py`) diese
 Liste: ein eingetragener Freund ist da, wenn eine Lobby unter seinem Namen
 aushaengt. Den Namen schreibt der Klient des Gastgebers, der Server prueft
-ihn nicht gegen das Konto. Fuer echte Freundschaften (Anfrage, Zusage,
-Einladung) braucht es spaeter eigene Tabellen.
+ihn nicht gegen das Konto. Das gilt nur noch ohne Anmeldung; angemeldet laufen
+Freunde ueber 5.10.
 
 Unter LOBBY BEITRETEN stehen seit 0.34.155 neben den Lobbys im eigenen Netz alle
 Lobbys mit Online-Code, deren Gastgeber angemeldet ist und IN DER
@@ -1084,6 +1084,246 @@ SERVERLISTE aus (EINSTELLUNGEN > NETZ) oder setzt ein Kennwort.
 Zeile; stuerzt es ab, ist sie nach 90 Sekunden unsichtbar und wird beim
 naechsten Aushaengen desselben Kontos ueberschrieben.
 
+### 5.10 Freunde und Einladungen (seit 0.34.253)
+
+Anfrage, Zusage, wer gerade da ist, und Einladungen in die eigene Lobby
+(`dustfront/freunde.py`). Drei Tabellen, an die **kein Klient** direkt
+herankommt: sie haben Zeilenschutz ohne eine einzige Regel, und die Rechte
+sind entzogen. Alles laeuft ueber fuenf Funktionen, die nur Angemeldete rufen
+duerfen und die immer nur fuer `auth.uid()` handeln.
+
+* **Der Name** ist der Anmeldename (aus der Adresse des Kontos), nicht der aus
+  `profil` und nicht der aus der Serverliste: die beiden kann ein veraenderter
+  Klient frei waehlen, den Anmeldenamen nicht.
+* **Wo jemand ist**, erfahren nur bestaetigte Freunde. Die Lobby zum Beitreten
+  kommt aus der Serverliste (5.9) und fehlt, wenn jemand dort nicht aushaengt.
+* **Eine Ablehnung sagt niemand weiter:** beim Fragenden steht die Anfrage
+  weiter als geschickt, und noch einmal fragen kommt nicht noch einmal an. Wer
+  abgelehnt hat, kann es sich anders ueberlegen und selbst anfragen.
+
+Einmal im SQL-Editor ausfuehren; ein zweites Mal schadet nicht.
+
+```sql
+-- Eine Zeile je Paar. stand: 'offen' (angefragt), 'freunde', 'abgelehnt',
+-- 'still' (abgelehnt, und der Fragende hat sie aus seiner Liste genommen).
+create table if not exists public.freundschaft (
+  von    uuid not null references auth.users (id) on delete cascade,
+  an     uuid not null references auth.users (id) on delete cascade,
+  stand  text not null default 'offen'
+         check (stand in ('offen', 'freunde', 'abgelehnt', 'still')),
+  seit   timestamptz not null default now(),
+  primary key (von, an),
+  check (von <> an)
+);
+-- A fragt B und B fragt A ist dieselbe Freundschaft, auch im selben Augenblick.
+create unique index if not exists freundschaft_paar
+  on public.freundschaft (least(von, an), greatest(von, an));
+create index if not exists freundschaft_an on public.freundschaft (an);
+
+create table if not exists public.einladung (
+  von      uuid not null references auth.users (id) on delete cascade,
+  an       uuid not null references auth.users (id) on delete cascade,
+  code     text not null check (char_length(code) between 8 and 80
+                                and code ~ '^[a-z0-9-]+$'),
+  version  text not null default '' check (char_length(version) <= 16),
+  zeit     timestamptz not null default now(),
+  primary key (von, an)
+);
+create index if not exists einladung_an on public.einladung (an);
+
+create table if not exists public.anwesenheit (
+  konto    uuid primary key references auth.users (id) on delete cascade,
+  wo       text not null default '' check (wo in ('', 'lobby', 'runde')),
+  zuletzt  timestamptz not null default now()
+);
+
+alter table public.freundschaft enable row level security;
+alter table public.einladung    enable row level security;
+alter table public.anwesenheit  enable row level security;
+revoke all on public.freundschaft, public.einladung, public.anwesenheit
+  from public, anon, authenticated;
+
+-- Innere Hilfen, von aussen nicht zu rufen.
+create or replace function public.freund_name(p_konto uuid) returns text
+language sql stable security definer set search_path = '' as $$
+  select split_part(u.email, '@', 1) from auth.users u where u.id = p_konto
+$$;
+
+create or replace function public.sind_freunde(p_a uuid, p_b uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.freundschaft f
+                  where f.stand = 'freunde'
+                    and ((f.von = p_a and f.an = p_b) or (f.von = p_b and f.an = p_a)))
+$$;
+
+-- Alles auf einmal: meldet "ich bin da" und gibt zurueck, was man wissen darf.
+create or replace function public.freunde_stand(p_wo text default '') returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare ich uuid := auth.uid();
+begin
+  if ich is null then
+    return jsonb_build_object('ok', false, 'fehler', 'NICHT ANGEMELDET');
+  end if;
+  insert into public.anwesenheit as a (konto, wo, zuletzt)
+  values (ich, case when p_wo in ('lobby', 'runde') then p_wo else '' end, now())
+  on conflict (konto) do update set wo = excluded.wo, zuletzt = excluded.zuletzt;
+  return jsonb_build_object(
+    'ok', true,
+    'freunde', coalesce((
+      select jsonb_agg(jsonb_build_object(
+               'konto', x.wer, 'name', public.freund_name(x.wer),
+               'da', coalesce(a.zuletzt > now() - interval '90 seconds', false),
+               'wo', coalesce(a.wo, ''),
+               'lobby', case when l.konto is null then null else jsonb_build_object(
+                 'code', l.code, 'name', l.name, 'version', l.version,
+                 'spieler', l.spieler, 'hoechstens', l.hoechstens, 'lobby', l.lobby,
+                 'modus', l.modus, 'karte', l.karte, 'passwort', l.passwort) end))
+        from (select case when f.von = ich then f.an else f.von end as wer
+                from public.freundschaft f
+               where f.stand = 'freunde' and ich in (f.von, f.an) limit 200) x
+        left join public.anwesenheit a on a.konto = x.wer
+        left join public.lobby l on l.konto = x.wer
+              and l.aktualisiert > now() - interval '90 seconds'), '[]'::jsonb),
+    'anfragen', coalesce((
+      select jsonb_agg(jsonb_build_object('konto', y.von, 'name', public.freund_name(y.von))
+                       order by y.seit)
+        from (select f.von, f.seit from public.freundschaft f
+               where f.an = ich and f.stand = 'offen' order by f.seit limit 50) y), '[]'::jsonb),
+    'gestellt', coalesce((
+      select jsonb_agg(jsonb_build_object('konto', f.an, 'name', public.freund_name(f.an))
+                       order by f.seit)
+        from public.freundschaft f
+       where f.von = ich and f.stand in ('offen', 'abgelehnt')), '[]'::jsonb),
+    'einladungen', coalesce((
+      select jsonb_agg(jsonb_build_object('konto', e.von, 'name', public.freund_name(e.von),
+                                          'code', e.code, 'version', e.version,
+                                          'zeit', extract(epoch from e.zeit)::bigint)
+                       order by e.zeit desc)
+        from public.einladung e
+        join public.anwesenheit a on a.konto = e.von
+             and a.zuletzt > now() - interval '90 seconds'
+       where e.an = ich and e.zeit > now() - interval '10 minutes'
+         and public.sind_freunde(e.von, ich)), '[]'::jsonb));
+end $$;
+
+create or replace function public.freund_anfragen(p_name text) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare ich uuid := auth.uid(); wer uuid; f public.freundschaft;
+begin
+  if ich is null then
+    return jsonb_build_object('ok', false, 'fehler', 'NICHT ANGEMELDET');
+  end if;
+  select u.id into wer from auth.users u
+   where split_part(u.email, '@', 1) = lower(trim(coalesce(p_name, ''))) limit 1;
+  if wer is null then
+    return jsonb_build_object('ok', false, 'fehler', 'DIESES KONTO GIBT ES NICHT');
+  end if;
+  if wer = ich then
+    return jsonb_build_object('ok', false, 'fehler', 'DAS BIST DU SELBST');
+  end if;
+  if (select count(*) from public.freundschaft x
+       where x.von = ich and x.stand <> 'freunde') >= 50
+     or (select count(*) from public.freundschaft x
+          where ich in (x.von, x.an) and x.stand = 'freunde') >= 200 then
+    return jsonb_build_object('ok', false, 'fehler', 'ZU VIELE ANFRAGEN ODER FREUNDE');
+  end if;
+  insert into public.freundschaft (von, an) values (ich, wer) on conflict do nothing;
+  if found then
+    return jsonb_build_object('ok', true, 'stand', 'gestellt');
+  end if;
+  select * into f from public.freundschaft x
+   where (x.von = ich and x.an = wer) or (x.von = wer and x.an = ich) for update;
+  if f.stand = 'freunde' then
+    return jsonb_build_object('ok', false, 'fehler', 'IHR SEID SCHON FREUNDE');
+  end if;
+  if f.von = wer then
+    -- Der andere hat schon gefragt (auch wenn man damals ablehnte): das ist ein Ja.
+    update public.freundschaft x set stand = 'freunde', seit = now()
+     where x.von = wer and x.an = ich;
+    return jsonb_build_object('ok', true, 'stand', 'freunde');
+  end if;
+  update public.freundschaft x set stand = 'abgelehnt'
+   where x.von = ich and x.an = wer and x.stand = 'still';
+  return jsonb_build_object('ok', true, 'stand', 'gestellt');
+end $$;
+
+create or replace function public.freund_antworten(p_konto uuid, p_ja boolean) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+begin
+  update public.freundschaft x
+     set stand = case when p_ja then 'freunde' else 'abgelehnt' end, seit = now()
+   where x.von = p_konto and x.an = auth.uid() and x.stand = 'offen';
+  if not found then
+    return jsonb_build_object('ok', false, 'fehler', 'DIE ANFRAGE GIBT ES NICHT MEHR');
+  end if;
+  return jsonb_build_object('ok', true);
+end $$;
+
+-- Austragen, oder eine eigene Anfrage zuruecknehmen.
+create or replace function public.freund_entfernen(p_konto uuid) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare ich uuid := auth.uid();
+begin
+  delete from public.freundschaft x
+   where (x.stand = 'freunde' and ((x.von = ich and x.an = p_konto)
+                                or (x.von = p_konto and x.an = ich)))
+      or (x.stand = 'offen' and x.von = ich and x.an = p_konto);
+  update public.freundschaft x set stand = 'still'
+   where x.stand = 'abgelehnt' and x.von = ich and x.an = p_konto;
+  delete from public.einladung e
+   where (e.von = ich and e.an = p_konto) or (e.von = p_konto and e.an = ich);
+  return jsonb_build_object('ok', true);
+end $$;
+
+-- p_code leer: die Einladung VON p_konto ist erledigt (angenommen oder abgelehnt).
+create or replace function public.freund_einladen(p_konto uuid, p_code text default '',
+                                                  p_version text default '') returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare ich uuid := auth.uid();
+begin
+  if coalesce(p_code, '') = '' then
+    delete from public.einladung e where e.von = p_konto and e.an = ich;
+    return jsonb_build_object('ok', true);
+  end if;
+  if ich is null or not public.sind_freunde(ich, p_konto) then
+    return jsonb_build_object('ok', false, 'fehler', 'IHR SEID KEINE FREUNDE');
+  end if;
+  if p_code !~ '^[a-z0-9-]{8,80}$' then
+    return jsonb_build_object('ok', false, 'fehler', 'UNGUELTIGER CODE');
+  end if;
+  insert into public.einladung as e (von, an, code, version, zeit)
+  values (ich, p_konto, p_code, left(coalesce(p_version, ''), 16), now())
+  on conflict (von, an) do update
+     set code = excluded.code, version = excluded.version, zeit = excluded.zeit
+   where e.zeit < now() - interval '15 seconds';
+  if not found then
+    return jsonb_build_object('ok', false, 'fehler', 'GERADE ERST EINGELADEN');
+  end if;
+  return jsonb_build_object('ok', true);
+end $$;
+
+revoke all on function public.freund_name(uuid), public.sind_freunde(uuid, uuid)
+  from public, anon, authenticated;
+revoke all on function public.freunde_stand(text), public.freund_anfragen(text),
+  public.freund_antworten(uuid, boolean), public.freund_entfernen(uuid),
+  public.freund_einladen(uuid, text, text) from public, anon;
+grant execute on function public.freunde_stand(text), public.freund_anfragen(text),
+  public.freund_antworten(uuid, boolean), public.freund_entfernen(uuid),
+  public.freund_einladen(uuid, text, text) to authenticated;
+```
+
+**Was dort steht:** wer mit wem befreundet ist, wann jemand zuletzt gespielt
+hat, und je Paar hoechstens eine Einladung (gilt zehn Minuten). Wird ein Konto
+geloescht, gehen seine Zeilen mit. Der Sicherheitsberater von Supabase meldet
+die fuenf Funktionen als "SECURITY DEFINER, von Angemeldeten aufrufbar" - das
+ist hier Absicht.
+
+**Die Anmeldung haelt** (seit 0.34.253): eine Sitzungsmarke gilt bei Supabase
+meist eine Stunde. Das Spiel holt fuenf Minuten vorher mit der
+Erneuerungsmarke eine neue (`Konto._frisch_halten`). Jede Erneuerungsmarke geht
+nur einmal; laufen zwei Spiele auf einem Rechner, nimmt das zweite darum die
+Marke, die das erste schon in `sitzung.json` geschrieben hat.
+
 ## 6. Ohne Server
 
 Alles laeuft weiter, nur eben auf diesem Rechner:
@@ -1137,7 +1377,7 @@ vorbelegt wird.
 | `dustfront/konto.py` | Anmeldung, Profil, Loadouts, Journal, der Faden fuers Netz |
 | `dustfront/config.py` | `WERTE`, `WAFFEN_WERTE`, `LOADOUT`, `KONTO` |
 | `tests/test_konto.py` | Alles davon, ohne Netz - mit nachgebautem Server |
-| `tests/test_admin_sql.py` | Das SQL aus 5.2 bis 5.8 gegen ein lokales PostgreSQL |
+| `tests/test_admin_sql.py` | Das SQL aus 5.2 bis 5.10 gegen ein lokales PostgreSQL |
 | `tests/kontoseite_browser.py` | Die Kontoseite in Chromium, mit vorgetaeuschtem Server |
 | `<Benutzerordner>/konten.json` | Lokale Konten (nur ohne Server) |
 | `<Benutzerordner>/sitzung.json` | Die laufende Anmeldung und das Profil |

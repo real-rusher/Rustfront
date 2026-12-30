@@ -129,6 +129,7 @@ Testmodus). Diese Seite bekommt dazu eine Zeile:
 
 | Seit | Was im Testmodus dazukam |
 | --- | --- |
+| 0.34.253 | Testmenue (ZEIT / ANSICHT): **FREUNDE UND EINLADUNGEN** zeigt die Beispielfreunde (TEST) jetzt auch, wenn man angemeldet ist, unter den echten vom Server. Pruefungen: Abschnitt 0.34.253 in `tests/test_spiel.py` und `tests/test_konto.py`, der Server in `tests/test_admin_sql.py`. |
 | 0.34.252 | Nichts Neues zum Einschalten - beim ATOMSCHLAG stockt das Bild im Augenblick des Einschlags kuerzer. Pruefungen: Abschnitt 0.34.252 in `tests/test_spiel.py` |
 | 0.34.251 | Nichts Neues zum Einschalten - der erste ATOMSCHLAG nach dem Programmstart zaehlt fluessiger herunter, die Bombe sieht gleich aus. Pruefungen: Abschnitt 0.34.251 in `tests/test_spiel.py` |
 | 0.34.250 | Nichts Neues zum Einschalten - Szenen (ZWISCHENSEQUENZEN, KINO) beginnen schneller. Pruefungen: Abschnitt 0.34.250 in `tests/test_spiel.py`. |
