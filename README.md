@@ -311,6 +311,8 @@ Mehrspieler wird direkt aus dem Hauptmenü gestartet. Gastgeber und Gäste
 müssen dieselbe Spielversion verwenden. Details zu Lobby, Protokoll,
 Spielarten und Versionsgeschichte stehen in
 [`docs/MEHRSPIELER.md`](docs/MEHRSPIELER.md).
+Kommt beim Beitreten LOBBY NICHT ERREICHBAR:
+[`docs/LOBBY_BEITRITT.md`](docs/LOBBY_BEITRITT.md).
 
 Mehrere Leute auf einer Karte, in vielen Spielarten. Nach der Runde steht
 die Liste, und sie wandert in eine Bestenliste im Benutzerordner.
