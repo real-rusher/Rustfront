@@ -35389,6 +35389,116 @@ app.ansage = _ansage_alt253
 for _n253, _v253 in _sich253.items():
     app.opt[_n253] = _v253
 
+# ── 0.34.256: In den Szenen sieht man, woher die Raketen kommen ──
+print("\n-- 0.34.256: Szenen zeigen den Werfer zu den Raketen")
+# Gemeldet: "In einigen Clips wurden Fahrzeuge wie der Werfer nicht gezeigt,
+# sondern nur die Raketen." Jede Rakete kommt darum aus einem Fahrzeug oder von
+# einer Figur - oder die Szene zeigt den Werfer beim Schiessen.
+from dustfront import sequenz as _sq256, sequenz_flug as _fl256
+_sq256.laden()
+
+
+def _quellen256(kennung, karte=""):
+    """(Raketen, davon ohne Schuetzen im Bild, Sekunden mit Werfer im Bild, Arten je im Bild)"""
+    a_ = _sq256.Abspieler(app, [kennung], dict(karte=karte) if karte else None, saat=3, stumm=True)
+    a_.zeichnen(app.flaeche, 1.0)
+    kennt_, ohne_, werfer_, arten_ = [], 0, 0.0, set()
+    for _ in range(int(40.0 / K.FIXED_DT)):
+        a_.schritt(K.FIXED_DT)
+        if a_.fertig:
+            break
+        if a_.regie is None:
+            a_.zeichnen(app.flaeche, 1.0)
+            continue
+        b_, kam_ = a_.buehne, a_.buehne.kamera
+        halb_ = (K.GAME_W / 2 * kam_.zoom, (K.GAME_H / 2 - K.SEQUENZ["balken"]) * kam_.zoom)
+        hell_ = a_.regie.schwarz < 0.5
+
+        def drin_(p_):
+            return hell_ and abs(p_.x - kam_.pos.x) < halb_[0] and abs(p_.y - kam_.pos.y) < halb_[1]
+        da_ = {f_.art for f_ in b_.fahrzeuge if drin_(f_.pos)}
+        arten_ |= da_
+        werfer_ += K.FIXED_DT * ("werfer" in da_)
+        for f_ in b_.flug:
+            if isinstance(f_, _fl256.Rakete) and not any(f_ is x_ for x_ in kennt_):
+                kennt_.append(f_)
+                nah_ = [w_ for w_ in list(b_.fahrzeuge) + [r_.k for r_ in b_.rollen if getattr(r_, "k", None)]
+                        if w_.pos.distance_to(f_.von) < 90.0 and drin_(w_.pos)]
+                ohne_ += not nah_
+    a_.abbrechen()
+    return len(kennt_), ohne_, werfer_, arten_
+
+
+for _k256, _karte256 in (("vorspann", ""), ("m_schlacht", ""), ("m_schlacht", "kanalstadt"), ("m_konvoi", ""),
+                         ("n_rueckzug", ""), ("n_rueckzug", "flusstal"), ("k_flusstal", ""), ("k_heerstrasse", ""),
+                         ("m_ueberfall", ""), ("e_heli", ""), ("pk_sterne", ""), ("pk_warten", "")):
+    _q256 = _quellen256(_k256, _karte256)
+    pruef("%s%s: zu den Raketen sieht man, wer schiesst" % (_k256, " auf " + _karte256 if _karte256 else ""),
+          _q256[0] > 0 and (_q256[1] == 0 or _q256[2] >= 1.0), "%d Raketen, %d ohne Schuetzen im Bild, Werfer %.1f s"
+          % _q256[:3])
+    if _k256 == "m_ueberfall":
+        pruef("ÜBERFALL: die ganze Kolonne kommt ins Bild, auch der Panzer am Ende",
+              {"krad", "panzerwagen", "trosswagen", "funkwagen", "werfer", "panzer"} <= _q256[3], str(sorted(_q256[3])))
+
+# Gemeldet: "Beim Siegesclip Kopf oder Zahl schaut das blaue Team in die falsche Richtung."
+_blick256 = []
+
+
+def _muenze256(r_, b_):
+    if not _blick256 and r_.t > 1.0:
+        _blick256.extend((w_.k.team, math.cos(math.radians(w_.blick_winkel))) for w_ in b_.rollen if hasattr(w_, "blick_winkel"))
+
+
+_szene228("u_muenze", _muenze256)
+pruef("KOPF ODER ZAHL: Rot schaut nach rechts, Blau nach links, beide zur Muenze",
+      len(_blick256) == 8 and all(c_ > 0.9 if t_ == 0 else c_ < -0.9 for t_, c_ in _blick256), str(_blick256))
+
+# Gemeldet: "Beim Clip Guten Morgen sind einige der Mechs manchmal stuck."
+_weg256 = {}
+
+
+def _mechs256(r_, b_):
+    for f_ in b_.fahrzeuge:
+        if f_.art in ("schreiter", "brecher", "glutstampfer", "bollwerk"):
+            _weg256.setdefault(f_.art, []).append((r_.t, f_.pos.y))
+
+
+_szene228("e_mech", _mechs256)
+_spaet256 = {a_: round(w_[-1][1] - min(w_, key=lambda e_: abs(e_[0] - (w_[-1][0] - 1.5)))[1]) for a_, w_ in _weg256.items()}
+pruef("GUTEN MORGEN: alle vier Mechs gehen bis zum Schluss weiter, keiner bleibt an einer Kiste haengen",
+      len(_spaet256) == 4 and min(_spaet256.values()) > 30,
+      "%s, zuletzt %s" % ({a_: round(w_[-1][1] - w_[0][1]) for a_, w_ in _weg256.items()}, _spaet256))
+
+# Gemeldet: "Bei Vorfahrt ist zum Teil der Panzer in Teilen des Terrains drin
+# und Büsche befinden sich auf dem Podest." Auf jeder Karte, bei allen dreien.
+from dustfront import sequenz_ende as _se256
+_licht_echt256, _mitte256, _voll256 = _se256._podest_licht, {}, []
+
+
+def _licht256(r_, m_):
+    _mitte256["m"] = pygame.Vector2(m_)
+    return _licht_echt256(r_, m_)
+
+
+_se256._podest_licht = _licht256
+for _karte256 in ("arena", "flusstal", "heerstrasse", "kanalstadt", "schneefeld", "staubtal", "staubtal_offen", "stellung"):
+    for _k256 in ("p_panzer", "p_marsch", "p_kapseln"):
+        _a256 = _sq256.Abspieler(app, [_k256], dict(karte=_karte256), saat=3, stumm=True)
+        _a256.zeichnen(app.flaeche, 1.0)
+        for _ in range(4):
+            _a256.schritt(K.FIXED_DT)
+        _m256, _e256 = _mitte256["m"], _a256.buehne.welt.ebene(0)
+        _tief256 = 300 if _k256 == "p_panzer" else 130          # dort faehrt der Panzer los
+        for _y256 in range(int(_m256.y - 160), int(_m256.y + _tief256), 16):
+            for _x256 in range(int(_m256.x - 200), int(_m256.x + 201), 16):
+                _d256 = _e256.daten(_x256 // K.TILE, _y256 // K.TILE)
+                if _d256["fest"] or _d256.get("sperrt") or _d256.get("loch"):
+                    _voll256.append((_karte256, _k256, _d256["name"]))
+        _a256.abbrechen()
+_se256._podest_licht = _licht_echt256
+pruef("Podest: auf keiner Karte steht etwas auf dem Podest oder in der Anfahrt des Panzers",
+      bool(_mitte256) and not _voll256, str(sorted(set(_voll256))[:6]))
+
 print()
 print("FEHLER:", fails or "keine")
 pygame.quit()
