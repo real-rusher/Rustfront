@@ -17,6 +17,7 @@ from . import art_figuren as figuren
 from . import auftritt
 from . import config as K
 from . import effekte
+from . import flagge
 from . import podest_bild
 from .font import SCHRIFT
 from .sequenz import V, szene
@@ -186,44 +187,31 @@ def _parade(r):
 def _fahne(r):
     f = r.feld(16, 11).kulisse()
     m = f.mitte
-    t = _team(r)
-    farbe = K.TEAMS["kombi"][t]["hud"]
-    dunkel = K.TEAMS["kombi"][t]["hud_dunkel"]
-    leute = r.trupp([m + V(-24, 34), m + V(30, 36), m + V(0, 48)], t)
-    leute.append(r.held(m + V(-6, 20), -90))
+    # Ohne Mannschaften (KOOP) weht die Flagge des freien Teams.
+    t = _team(r) if r.lage.get("mit_teams", True) else -1
+    if "sieger" not in r.lage:
+        t = r.rnd.choice((0, 1, -1))     # im KINO reihum, sonst saehe man dort nur Rot
+    leute = r.trupp([m + V(-47, 15), m + V(50, 20), m + V(-24, 28)], t)
+    platz = m + V(15, 28)
+    leute.append(r.held(platz, -90) if t == r.ich["team"] else r.figur(platz, t, r.ich["skin"], r.ich["waffe"], -90))
     for k in leute:
-        k.schau(m + V(20, -100))
+        k.schau(m + V(24, -70))
     r.ton = ABEND
-    zustand = {"hoch": 0.0}
+    zustand = {"hoch": 0.0, "wind": 0.0}
+    # Einmal vorab: Tuch und Falten entstehen im Schwarzbild, nicht beim Hissen.
+    flagge.wehend(t, 0.0)
 
     def fahne(ziel, regie):
         kam = regie.b.kamera
-        fuss = kam.zu_bild(m)
-        z = max(0.4, kam.zoom)
-        lang = 96 / z * zustand["hoch"]
-        spitze = fuss + V(10 / z, -lang)
-        pygame.draw.line(ziel, (28, 22, 18), fuss + V(1, 1), spitze + V(1, 1), 4)
-        pygame.draw.line(ziel, (150, 138, 120), fuss, spitze, 2)
-        if zustand["hoch"] < 0.35:
-            return
-        b, h = 62 / z, 34 / z
-        oben, unten = [], []
-        for i in range(13):
-            x = i / 12.0
-            y = math.sin(regie.t * 5.4 - i * 0.62) * 4.6 / z * x
-            oben.append(spitze + V(b * x, y + 2))
-            unten.append(spitze + V(b * x, y + h))
-        pygame.draw.polygon(ziel, farbe, oben + unten[::-1])
-        for i in range(12):
-            if math.cos(regie.t * 5.4 - i * 0.62) > 0.25:
-                pygame.draw.polygon(ziel, dunkel, (oben[i], oben[i + 1], unten[i + 1], unten[i]))
-        pygame.draw.lines(ziel, (28, 22, 18), True, oben + unten[::-1], 1)
+        flagge.zeichnen(ziel, kam.zu_bild(m), kam.zoom, t, regie.t, zustand["hoch"], zustand["wind"], regie.ton)
     r.malen.append(fahne)
-    r.kamera(m, 0.42)
+    # Der Zoom bleibt bei 0.5: dort liegt das Tuch Pixel auf Pixel.
+    r.kamera(m + V(8, -33), 0.5)
     yield 0.8
     r.sprich("PIONIER", "Drei, zwei, eins, hoch damit.")
-    r.ueber(1.8, lambda x: zustand.__setitem__("hoch", x))
-    r.fahrt(m + V(20, -30), 3.2, 0.6)
+    r.ueber(1.9, lambda x: zustand.__setitem__("hoch", x))
+    r.nach(1.2, lambda: r.ueber(1.1, lambda x: zustand.__setitem__("wind", x)))
+    r.fahrt(m + V(24, -33), 3.2, 0.5)
     yield 2.4
     r.klang("won_match", 0.7)
     _sieg_titel(r, "DER HÜGEL GEHÖRT UNS. AUCH WENN ES KEINER IST.")

@@ -30,6 +30,8 @@ Einstellungen, Reiter SPIEL: **ZWISCHENSEQUENZEN** AN / NUR NEUE / AUS,
 | `dustfront/sequenz_postkarten.py` | die Postkarten |
 | `dustfront/sequenz_flug.py` | was fliegt und versinkt: Raketen, Granaten, Flaschen, Flieger (seit 0.34.228) |
 | `dustfront/podest_bild.py` | das Siegerpodest aus Bloecken (seit 0.34.228) |
+| `dustfront/flagge.py` | die Flagge in FLAGGE ZEIGEN: Tuch, Falten, Mast (seit 0.34.259) |
+| `dustfront/logos.py` | die Logos der Mannschaften, dazu sechs auf Vorrat; wer welches traegt, steht in `K.TEAMS` (seit 0.34.259) |
 | `dustfront/sequenz_teil.py` | der Teil im Gefecht: Vorspann, Schluss, Funkbilder |
 | `dustfront/kinoseite.py` | die Seite KINO |
 | `config.SEQUENZ` | alle Zahlen: Balken, Wartezeiten, Fenster, Wetter |

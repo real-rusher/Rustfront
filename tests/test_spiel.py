@@ -35735,6 +35735,39 @@ _se258._podest_licht = _licht_echt258
 pruef("Podest: auf keiner Karte steht etwas auf dem Podest oder in der Anfahrt des Panzers",
       bool(_mitte258) and not _voll258, str(sorted(set(_voll258))[:6]))
 
+print("\n-- 0.34.259: Siegesflagge und Logos")
+from dustfront import flagge as _FL259, logos as _LO259, sequenz as _SQ259
+
+_namen259 = [_LO259.fuer_team(t_) for t_ in (0, 1, -1)]
+pruef("Rot, Blau und das freie Team haben je ein eigenes Logo, und jedes gibt es",
+      len(set(_namen259)) == 3 and all(n_ in _LO259.LOGOS for n_ in _namen259), str(_namen259))
+_klein259 = {n_: pygame.mask.from_surface(_LO259.bild(n_, 24)).count() for n_ in _LO259.LOGOS}
+pruef("Jedes Logo laesst sich malen und fuellt auch mit 24 Pixeln sein Feld",
+      all(120 < z_ < 520 for z_ in _klein259.values()), str(_klein259))
+
+
+def _breit259(t_, wind_):
+    return pygame.mask.from_surface(_FL259.wehend(0, t_, wind_)).get_bounding_rects()[0].w
+
+
+pruef("Schlaff haengt das Tuch schmal am Mast, im Wind steht es weit ab",
+      _breit259(1.0, 0.0) < 50 and _breit259(1.0, 1.0) > 140, "%d %d" % (_breit259(1.0, 0.0), _breit259(1.0, 1.0)))
+pruef("... und es bewegt sich",
+      pygame.image.tobytes(_FL259.wehend(0, 1.0), "RGBA") != pygame.image.tobytes(_FL259.wehend(0, 1.2), "RGBA"))
+_gesehen259, _alt259 = [], _FL259.zeichnen
+_FL259.zeichnen = lambda ziel_, fuss_, zoom_, team_, *a_, **k_: _gesehen259.append(team_)
+_bild259 = pygame.Surface((K.GAME_W, K.GAME_H))
+for _lage259 in (dict(sieger=0, mit_teams=True), dict(sieger=1, mit_teams=True), dict(sieger=-1, mit_teams=False)):
+    _a259 = _SQ259.Abspieler(app, ["s_fahne"], dict(_lage259, karte="staubtal_offen"), saat=1)
+    _a259.zeichnen(_bild259, 1.0)
+    for _ in range(3):
+        _a259.schritt(K.FIXED_DT)
+    _a259.zeichnen(_bild259, 1.0)
+    _a259.abbrechen()
+_FL259.zeichnen = _alt259
+pruef("Im Siegesclip weht die Flagge der Sieger, ohne Mannschaften die freie", _gesehen259 == [0, 1, -1],
+      str(_gesehen259))
+
 print()
 print("FEHLER:", fails or "keine")
 pygame.quit()
