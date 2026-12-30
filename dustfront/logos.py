@@ -1,5 +1,5 @@
 """
-DUSTFRONT - Die Logos der Mannschaften und Fraktionen (seit 0.34.258)
+DUSTFRONT - Die Logos der Mannschaften und Fraktionen (seit 0.34.259)
 =====================================================================
 
 Gewuenscht: ein bestimmtes Logo fuer Rot, eins fuer Blau, eins fuer das freie

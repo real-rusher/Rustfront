@@ -526,12 +526,15 @@ def _rueckzug(r):
     leute.append(r.held(f(23, 5), 180))
     for i, k in enumerate(leute):
         r.nach(0.12 * i, lambda k=k: k.gehe(V(f(-14, 0).x, k.pos.y), gang=1.0))
-    r.kamera(f(18, 5), 0.85)
-    r.fahrt(f(8, 5), 3.8, 0.85, "gerade")
-    # Von rechts oben kommt die Antwort: jede Rakete knapp hinter den Letzten.
+    # Hinter ihnen steht, was sie vertreibt; die Kamera weicht mit zurueck und
+    # wird dabei weiter, damit man den Werfer noch schiessen sieht.
+    feuer = r.werfer(f(26.6, 2.6), 180, 1 - t, f(12, 5))
+    r.kamera(f(19.5, 5), 1.15)
+    r.fahrt(f(9, 5), 3.8, 1.35)
+    # Von dort kommt die Antwort: jede Rakete knapp hinter den Letzten.
     for i in range(7):
-        p = f(23.5 - 2.4 * i, 1 + (i * 3) % 8)
-        r.nach(0.1 + 0.46 * i, lambda p=p: r.rakete(p + V(330, -250), p, 0.75, hoch=40, wucht=0.9, stumm=True))
+        p = f(22.5 - 2.3 * i, 1 + (i * 3) % 8)
+        r.nach(0.1 + 0.46 * i, lambda p=p: r.abschuss(feuer, p, 0.75, hoch=60, wucht=0.9))
     r.sprich("FUNK", "Wir ziehen uns geordnet zurück!")
     yield 3.8
     r.fahrt(f(6, 5), 0.6, 0.7)
@@ -772,7 +775,7 @@ def _muenze(r):
     a = r.figur(m - V(34, 0), 0, "nomad", "sturm", 0)
     b = r.figur(m + V(34, 0), 1, "viper", "sturm", 180)
     r.trupp([m + V(-120, -30 + 26 * i) for i in range(3)], 0)
-    r.trupp([m + V(120, -30 + 26 * i) for i in range(3)], 1)
+    r.trupp([m + V(120, -30 + 26 * i) for i in range(3)], 1, blick=180)
     a.schau(b), b.schau(a)
     muenze = {"t0": None, "da": True}
 
@@ -845,7 +848,15 @@ def _podest_bauen(r, m, ohne_ersten: bool = False) -> list:
     zurueck, wo man auf den Bloecken steht.
 
     Es ist ein Ding der Welt, kein Bild auf dem Boden: Krater und Brandflecken
-    liegen darunter, und wer darauf steht, wird danach gezeichnet."""
+    liegen darunter, und wer darauf steht, wird danach gezeichnet.
+
+    Vorher wird der Platz geraeumt (gemeldet: "Büsche befinden sich auf dem
+    Podest", der Panzer steckte im Gelaende): Kisten, Baeume und Mauern werden
+    sonst durch das Podest hindurch gezeichnet. Mit Rampe auch die Anfahrt
+    des Panzers, sonst der Weg der drei von links und rechts."""
+    r.raeumen((m.x - 210, m.y - 170, 420, 480 if ohne_ersten else 310))
+    if not ohne_ersten:
+        r.raeumen((m.x - 290, m.y - 30, 560, 90))
     bild = podest_bild.bild(ohne_ersten)
     d = r.ding("kiste", m - V(0, 60), 0.0, 1.0)
     d.w.schatten = False

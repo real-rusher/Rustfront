@@ -827,6 +827,25 @@ class Regie:
     def feld(self, breite: int, hoehe: int, bei=None, nr: int = 0) -> "Feld":
         return Feld.suchen(self, breite, hoehe, bei, nr)
 
+    def raeumen(self, rechteck) -> None:
+        """Alles Feste, Loecher und Wasser in diesem Rechteck (Weltpixel) weg,
+        damit dort etwas stehen oder fahren kann (seit 0.34.258). Der Boden
+        kommt von der naechsten freien Kachel - so passt er zur Umgebung."""
+        welt = self.b.welt
+        e = welt.ebene(0)
+        r = pygame.Rect(rechteck)
+
+        def frei(x, y):
+            d = e.daten(x, y)
+            return not (d["fest"] or d.get("sperrt") or d.get("seicht") or d.get("loch") or d.get("treppe"))
+        orte = [(x, y) for y in range(max(1, r.top // K.TILE), min(e.hoehe - 1, (r.bottom - 1) // K.TILE + 1))
+                for x in range(max(1, r.left // K.TILE), min(e.breite - 1, (r.right - 1) // K.TILE + 1))]
+        gut = [(x, y, e.kachel(x, y)) for x, y in orte if frei(x, y)]
+        for x, y in orte:
+            if not frei(x, y):
+                e.setzen(x, y, min(gut, key=lambda g: (g[0] - x) ** 2 + (g[1] - y) ** 2)[2] if gut else K.BODEN)
+        welt._wege = None
+
     # ── Besetzung ───────────────────────────────────────────────────
     def figur(self, ort, team: int = -1, skin: str = "", waffe: str = "sturm", blick: float = 0.0) -> Rolle:
         k = self.b.puppe_setzen(V(ort), 0, {"team": max(0, team), "waffe_figur": waffe, "aussehen": ""})
@@ -996,6 +1015,33 @@ class Regie:
         r = Rolle(self, k)
         self.b.rollen.append(r)
         return r
+
+    def werfer(self, ort, winkel: float = 0.0, team: int = 0, ziel=None) -> Wagen:
+        """Ein Raketenwerfer in Stellung: Stuetzen unten, Gestell gehoben und
+        schon auf `ziel` gerichtet (seit 0.34.258). Was in einer Szene als
+        Raketenfeuer herunterkommt, hat so einen, den man sieht."""
+        w = self.wagen("werfer", ort, winkel, team)
+        b = w.b
+        b.phase, b.fortschritt = 2, 1.0
+        # Ein Zufallstreffer der Komparsen waere die groesste Explosion des Spiels.
+        b.leben = b.max_leben = 1e6
+        if ziel is not None:
+            w.schau(V(ziel))
+            weg = V(ziel) - b.rohr_mitte()
+            b.rohr_rel = (math.degrees(math.atan2(weg.y, weg.x)) - b.winkel + 180.0) % 360.0 - 180.0
+        return w
+
+    def abschuss(self, werfer, nach, sek: float = 1.4, **w):
+        """Eine einzelne Rakete aus dem naechsten vollen Rohr von `werfer`, mit
+        Muendungsfeuer und Rueckstrahl. Alles Weitere wie bei `rakete`."""
+        b = werfer.b
+        folge = K.WERFER["salve"]["reihenfolge"]
+        if not b.rohre:
+            b.rohre = 63
+        rohr = next(i for i in folge if b.rohre >> i & 1)
+        von, hoehe = b.muendung(rohr), b.muendung_hoehe(rohr)
+        self.b._werfer_start(b, rohr)            # Blitz, Rauch und Ton
+        return self.rakete(von, nach, sek, ab=hoehe, **dict({"hoch": 130.0, "stumm": True}, **w))
 
     def salve(self, werfer, punkt) -> None:
         """Eine echte Salve des Raketenwerfers: sechs Raketen aus den Rohren,

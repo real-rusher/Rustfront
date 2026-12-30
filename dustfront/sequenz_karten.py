@@ -121,6 +121,8 @@ def _flusstal(r):
         (179, 171, "SÜDBRÜCKE", "WIE DIE NORDBRÜCKE, NUR SÜDLICHER", 1.45, suedbruecke)))
     m = _k(164, 92)
     r.schriften = []
+    # Der Werfer steht auf der Wiese am anderen Ufer und trifft meistens den Fluss.
+    feuer = r.werfer(m + V(430, -130), 180, 1, m + V(60, 0))
     r.kamera(m + V(-60, 30), 1.7)
     r.fahrt(m + V(20, -20), 3.8, 1.95)
     for i, (x, y, wasser) in enumerate(((-60, -120, True), (190, -40, False), (-20, 60, True), (240, 110, False))):
@@ -130,8 +132,8 @@ def _flusstal(r):
             effekte.spritzer(r.b.welt, r.rnd, p.x, p.y, 0, 60, 34, 130.0)
             r.klang("platsch", 0.8)
             r.beben(2.5)
-        r.nach(0.5 + 0.55 * i, lambda p=p, wasser=wasser, klatsch=klatsch: r.rakete(
-            p + V(-560, -170), p, 0.95, hoch=130, wucht=0.0 if wasser else 1.1, danach=klatsch if wasser else None))
+        r.nach(0.5 + 0.55 * i, lambda p=p, wasser=wasser, klatsch=klatsch: r.abschuss(
+            feuer, p, 0.95, hoch=110, wucht=0.0 if wasser else 1.1, danach=klatsch if wasser else None))
     r.titel("FLUSSTAL", "SCHÖN HIER. LEIDER WISSEN DAS ALLE.", 3.4)
     yield 3.7
 

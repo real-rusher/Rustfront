@@ -30,8 +30,8 @@ Einstellungen, Reiter SPIEL: **ZWISCHENSEQUENZEN** AN / NUR NEUE / AUS,
 | `dustfront/sequenz_postkarten.py` | die Postkarten |
 | `dustfront/sequenz_flug.py` | was fliegt und versinkt: Raketen, Granaten, Flaschen, Flieger (seit 0.34.228) |
 | `dustfront/podest_bild.py` | das Siegerpodest aus Bloecken (seit 0.34.228) |
-| `dustfront/flagge.py` | die Flagge in FLAGGE ZEIGEN: Tuch, Falten, Mast (seit 0.34.258) |
-| `dustfront/logos.py` | die Logos der Mannschaften, dazu sechs auf Vorrat; wer welches traegt, steht in `K.TEAMS` (seit 0.34.258) |
+| `dustfront/flagge.py` | die Flagge in FLAGGE ZEIGEN: Tuch, Falten, Mast (seit 0.34.259) |
+| `dustfront/logos.py` | die Logos der Mannschaften, dazu sechs auf Vorrat; wer welches traegt, steht in `K.TEAMS` (seit 0.34.259) |
 | `dustfront/sequenz_teil.py` | der Teil im Gefecht: Vorspann, Schluss, Funkbilder |
 | `dustfront/kinoseite.py` | die Seite KINO |
 | `config.SEQUENZ` | alle Zahlen: Balken, Wartezeiten, Fenster, Wetter |
@@ -56,6 +56,12 @@ def _beispiel(r):
 * `yield sekunden` wartet, `yield from r.bis(lambda: bedingung)` wartet auf etwas.
 * Alles aus dem Testmodus geht: `r.wagen`, `r.bot`, `r.zombie`, `r.explosion`,
   `r.buehne` ist ein ganzer Testmodus ohne Leitung und ohne Tastatur.
+* Raketen kommen nie aus dem Nichts (seit 0.34.258): `w = r.werfer(ort, winkel, team, ziel)`
+  stellt einen Werfer in Stellung, `r.abschuss(w, nach)` schiesst eine Rakete aus seinem
+  Rohr. Steht er woanders, zeigt ihn ein Schnitt (`_werferbild` in den Postkarten).
+* Steht oder faehrt etwas Grosses an einer festen Stelle, raeumt `r.raeumen(rechteck)` den
+  Platz (Weltpixel): `kulisse` stellt sonst Kisten und Baeume hin, und auf kleinen Karten
+  ragt das Feld ins Gelaende.
 * Gruppe und `fuer` entscheiden, wann sie kommt (`fuer="konvoi"`: vor KONVOI).
 * `dauer` muss auf eine Sekunde stimmen; vor einer Runde hoechstens
   `auftakt_hoechstens`. Beides prueft `tests/test_verhalten.py` (szenen_1 bis 4),
