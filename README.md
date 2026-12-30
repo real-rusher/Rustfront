@@ -6,7 +6,7 @@ Ausrüstung, Steuerung und Darstellung an.
 
 Geschrieben in Python mit pygame-ce. Schulprojekt, in Arbeit.
 
-**Aktuell: Version 0.34.253, PRE-ALPHA.** Was das heisst, steht weiter unten
+**Aktuell: Version 0.34.255, PRE-ALPHA.** Was das heisst, steht weiter unten
 unter [Versionsnummern](#versionsnummern).
 
 ## Mitwirkende
@@ -961,6 +961,7 @@ Die Phase hängt nur davon ab, wie weit das Spiel ist, nicht von der Nummer.
 
 | Version | Was dazukam |
 | --- | --- |
+| 0.34.255 | **Neue Siegesflagge und Logos fuer die Mannschaften** (gewuenscht). Die Flagge in der Schlussszene FLAGGE ZEIGEN ist komplett neu: eine geflickte, ausgefranste Zeltbahn mit Falten, die im Wind wandern, an einem Mast aus Rohrstuecken zwischen Sandsaecken; sie wird schlaff hochgezogen und geht oben auf (`flagge.py`). **Logos** (`logos.py`): ROT hat den WIDDER, BLAU den FALKEN, das freie Team (ohne Mannschaft, z. B. KOOP) den SKORPION; WOLF, KOBRA, KOLOSS, GASMASKE, KAKTUS und HUHN liegen fuer spaetere Fraktionen bereit. Im KINO wechselt die Flagge zwischen den dreien. **Netz/Gefecht: nein**, wie jede Version brauchen Gastgeber und Gast dieselbe |
 | 0.34.253 | **Freunde und Einladungen laufen ueber den Server** (gewuenscht: "Richte bitte den Server fuer das Freunde-System ein"). Wer beim Konto angemeldet ist, fragt andere mit ihrem Kontonamen an, sieht, wer da ist (Lobby, Runde, online, offline), tritt bei und laedt aus der eigenen Lobby mit einem Klick ein; Anfragen und Einladungen werden angesagt, auch mitten im Spiel (`freunde.Dienst`, `freundeseite.py`, `K.FREUNDE`). Auf dem Server: drei Tabellen, an die kein Klient direkt herankommt, und fuenf Funktionen (`docs/KONTO.md` 5.10, geprueft in `tests/test_admin_sql.py`). Alte Eintraege stehen als NOCH NICHT ANGEFRAGT in der Liste. Beispielfreunde (TEST) gibt es nur noch ohne Anmeldung und im Testmodus. **Netz:** eine Anfrage alle 30 s an den Konto-Server (8 s mit offener Seite), HTTPS 443; am Protokoll zwischen Gastgeber und Gast aendert sich nichts. **Behoben:** die Anmeldung wurde nie erneuert; nach Ablauf der Sitzungsmarke (bei Supabase meist eine Stunde) gingen Abgleich und Serverliste nicht mehr, bis man sich neu anmeldete. Jetzt holt das Spiel rechtzeitig eine neue. |
 | 0.34.252 | **Der Atomschlag haelt das Bild beim Einschlag kuerzer an.** Er faellt auf manchen Karten Hunderte Mauern, Kisten und Straeucher im selben Augenblick, und fuer jede einzelne wurden die Wegenetze der Bots neu gerechnet. Jetzt geschieht das je Ebene einmal, mit demselben Ergebnis (`World.kacheln_aendern`). Beim Gast genauso, wenn die Aenderungen gesammelt ankommen; am Netz selbst aendert sich nichts |
 | 0.34.251 | **Der Countdown des ersten Atomschlags laeuft fluessiger.** Die 28 Bilder der fallenden Bombe hat das Spiel bisher selbst ausgerechnet, Punkt fuer Punkt, und zwar in den ersten Sekunden der ersten Rueckzaehlung nach dem Programmstart. Jetzt liegen sie fertig bei (`assets/gebaut`, 49 KB) und sind in wenigen Millisekunden geladen; sie sehen Pixel fuer Pixel gleich aus. Wer die Zahlen in `K.ATOMBOMBE` aendert, fuer den rechnet das Spiel wie bisher; neue Dateien schreibt `python tools/atombombe_bilder.py`. Am Netz aendert sich nichts |

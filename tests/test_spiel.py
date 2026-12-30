@@ -35389,6 +35389,39 @@ app.ansage = _ansage_alt253
 for _n253, _v253 in _sich253.items():
     app.opt[_n253] = _v253
 
+print("\n-- 0.34.255: Siegesflagge und Logos")
+from dustfront import flagge as _FL255, logos as _LO255, sequenz as _SQ255
+
+_namen255 = [_LO255.fuer_team(t_) for t_ in (0, 1, -1)]
+pruef("Rot, Blau und das freie Team haben je ein eigenes Logo, und jedes gibt es",
+      len(set(_namen255)) == 3 and all(n_ in _LO255.LOGOS for n_ in _namen255), str(_namen255))
+_klein255 = {n_: pygame.mask.from_surface(_LO255.bild(n_, 24)).count() for n_ in _LO255.LOGOS}
+pruef("Jedes Logo laesst sich malen und fuellt auch mit 24 Pixeln sein Feld",
+      all(120 < z_ < 520 for z_ in _klein255.values()), str(_klein255))
+
+
+def _breit255(t_, wind_):
+    return pygame.mask.from_surface(_FL255.wehend(0, t_, wind_)).get_bounding_rects()[0].w
+
+
+pruef("Schlaff haengt das Tuch schmal am Mast, im Wind steht es weit ab",
+      _breit255(1.0, 0.0) < 50 and _breit255(1.0, 1.0) > 140, "%d %d" % (_breit255(1.0, 0.0), _breit255(1.0, 1.0)))
+pruef("... und es bewegt sich",
+      pygame.image.tobytes(_FL255.wehend(0, 1.0), "RGBA") != pygame.image.tobytes(_FL255.wehend(0, 1.2), "RGBA"))
+_gesehen255, _alt255 = [], _FL255.zeichnen
+_FL255.zeichnen = lambda ziel_, fuss_, zoom_, team_, *a_, **k_: _gesehen255.append(team_)
+_bild255 = pygame.Surface((K.GAME_W, K.GAME_H))
+for _lage255 in (dict(sieger=0, mit_teams=True), dict(sieger=1, mit_teams=True), dict(sieger=-1, mit_teams=False)):
+    _a255 = _SQ255.Abspieler(app, ["s_fahne"], dict(_lage255, karte="staubtal_offen"), saat=1)
+    _a255.zeichnen(_bild255, 1.0)
+    for _ in range(3):
+        _a255.schritt(K.FIXED_DT)
+    _a255.zeichnen(_bild255, 1.0)
+    _a255.abbrechen()
+_FL255.zeichnen = _alt255
+pruef("Im Siegesclip weht die Flagge der Sieger, ohne Mannschaften die freie", _gesehen255 == [0, 1, -1],
+      str(_gesehen255))
+
 print()
 print("FEHLER:", fails or "keine")
 pygame.quit()
