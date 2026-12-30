@@ -35500,6 +35500,72 @@ _on254.abgestellte_schliessen()
 _on254.alle_beenden()
 del os.environ["DUSTFRONT_CLOUDFLARED"]
 
+# ══════════════════════════════════════════════════════════════════
+print("\n-- 0.34.255: Das Fadenkreuz waechst mit dem Bildschirm")
+from dustfront import zeiger as _ZG255
+
+
+class _Szene255:
+    def zielt_mit_maus(self):
+        return True
+
+
+class _App255:
+    headless, vollbild, touch, fenster = False, True, None, True
+
+    def __init__(self, masse):
+        self.masse, self.oben = masse, _Szene255()
+        self.opt = dict(fadenkreuz="kreuz", fadenkreuz_farbe="creme", fadenkreuz_groesse="mittel", maus_halten="nie")
+        self.zeiger = _ZG255.Zeiger(self)
+        self.gesetzt = []
+        self.zeiger._setzen = self.gesetzt.append
+
+    def _fenster_masse(self):
+        return self.masse
+
+
+def _strich255(b_):
+    """Dicke des hellen Strichs im oberen Arm, in Bildschirmpixeln."""
+    y_ = b_.get_height() // 4
+    return sum(1 for x_ in range(b_.get_width()) if b_.get_at((x_, y_))[0] > 150)
+
+
+_mass255 = {n_: _App255(m_).zeiger.mass() for n_, m_ in (
+    ("klein", (640, 360)), ("hd", (1920, 1080)), ("laptop", (2560, 1600)), ("4k", (3840, 2160)))}
+pruef("Mass: 1 auf 1920 x 1080 und in kleinen Fenstern, 1.33 auf 2560 x 1600, 2 auf 4K",
+      _mass255 == {"klein": 1.0, "hd": 1.0, "laptop": 1.33, "4k": 2.0}, str(_mass255))
+_b255 = {n_: _ZG255.bild("kreuz", "creme", "mittel", m_) for n_, m_ in _mass255.items()}
+pruef("... Kreuz und Striche wachsen mit",
+      [_b255[n_].get_width() for n_ in ("hd", "laptop", "4k")] == [25, 33, 51]
+      and [_strich255(_b255[n_]) for n_ in ("hd", "laptop", "4k")] == [1, 3, 3],
+      str([(n_, b_.get_width(), _strich255(b_)) for n_, b_ in _b255.items()]))
+_schief255 = []
+for _f255 in _ZG255.FORMEN[:-1]:
+    for _g255 in _ZG255.GROESSEN:
+        for _m255 in (1.0, 1.33, 1.5, 2.0, 2.67, 4.0):
+            _x255 = _ZG255.bild(_f255, "creme", _g255, _m255)
+            _mi255 = _x255.get_width() // 2
+            _r255 = _x255.get_bounding_rect()
+            if (_x255.get_width() % 2 == 0 or _x255.get_at((_mi255, _mi255))[0] < 150
+                    or abs(_r255.left + _r255.right - _x255.get_width()) > 1
+                    or abs(_r255.top + _r255.bottom - _x255.get_height()) > 1):
+                _schief255.append((_f255, _g255, _m255, tuple(_r255), _x255.get_size()))
+pruef("... jede Form und Groesse hat ihren hellen Punkt genau in der Mitte und ist nicht abgeschnitten",
+      not _schief255, str(_schief255[:4]))
+_a255 = _App255((1920, 1080))
+for _ in range(3):
+    _a255.zeiger.fuehren()
+_a255.masse = (3840, 2160)
+for _ in range(3):
+    _a255.zeiger.fuehren()
+pruef("Ein anderes Fenster: neu gesetzt, sonst nicht", [g_[3] for g_ in _a255.gesetzt] == [1.0, 2.0], str(_a255.gesetzt))
+_a255.zeiger.fokus(False)
+_a255.zeiger.fuehren()
+_vor255 = len(_a255.gesetzt)
+_a255.zeiger.fokus(True)
+_a255.zeiger.fuehren(); _a255.zeiger.fuehren()
+pruef("Zurueck aus einem anderen Fenster: einmal neu gesetzt", (_vor255, len(_a255.gesetzt)) == (2, 3))
+
 print()
 print("FEHLER:", fails or "keine")
 pygame.quit()
