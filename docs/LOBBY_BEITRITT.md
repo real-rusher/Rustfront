@@ -1,7 +1,7 @@
 # Lobby beitreten: sofort statt nach 10 Minuten
 
 Warum man einer Lobby zeitweise erst nach 10 bis 20 Minuten beitreten konnte,
-wie es seit **0.34.261** geht und was zu tun ist, wenn es klemmt. Wie das Netz
+wie es seit **0.34.261** (nachgebessert in 0.34.262) geht und was zu tun ist, wenn es klemmt. Wie das Netz
 im Ganzen aufgebaut ist, steht in [`MEHRSPIELER.md`](MEHRSPIELER.md).
 
 ## Kurz gesagt
@@ -11,8 +11,8 @@ Bisher bestellte jede Lobby bei Cloudflare einen neuen Namen, und seit Dezember
 die Lobby einen **festen Tunnel**, dessen Adresse laengst im Internet steht.
 Klappt das nicht, nimmt sie von selbst den alten Weg mit Wartezeit.
 
-**Damit es wirkt, muss der Besitzer einmal `werkzeug_vermittler.py`
-ausfuehren** (siehe unten). Vorher laeuft alles wie in 0.34.260.
+**Eingerichtet ist es seit dem 30.12.2026, mit 60 Tunneln.** Ohne
+Einrichtung laeuft alles wie in 0.34.260.
 
 ## So haengt es zusammen
 
@@ -42,7 +42,9 @@ englische heissen alter Weg. Er bleibt gleich, solange das Spiel laeuft.
 
 `py werkzeug_vermittler.py --nur-test` macht nur die Probe, ohne Schluessel.
 Noch einmal einrichten ist noetig, wenn sich `vermittler.mjs` aendert. Laufende
-Lobbys bekommen dabei einen neuen Code.
+Lobbys bekommen dabei einen neuen Code. In den ersten Sekunden danach kennen
+noch nicht alle Rechner von Cloudflare das Programm und antworten mit 404; das
+Werkzeug wartet das seit 0.34.262 ab, bevor es probiert.
 
 ## Was gemessen wurde (30.12.2026)
 
@@ -55,7 +57,10 @@ Gastgeber und Gaeste auf demselben Rechner:
 | Ein Gast | 120 von 120 Nachrichten, Ping 41 ms |
 | 29 Gaeste, 40 Sekunden | 34.800 von 34.800 Nachrichten, Ping in der Mitte 56 ms, 95 % unter 128 ms, einmal 924 ms |
 
-Das war ein Vorversuch mit derselben Technik, noch nicht dieses Programm.
+Das war ein Vorversuch mit derselben Technik, noch nicht dieses Programm. Mit
+dem Spiel selbst, am selben Abend auf demselben PC direkt nach dem Einrichten:
+Lobby offen nach 1,7 s, Gast drin nach 0,3 s, Ping 45 ms. Zwei Lobbys davor
+scheiterten noch, eine nachweislich an der 404 von eben.
 **Offen** ist der Beitritt zwischen zwei PCs an verschiedenen Anschluessen und
 auf verwalteten PCs.
 

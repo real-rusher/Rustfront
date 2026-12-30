@@ -53,9 +53,10 @@ import urllib.request
 from . import config as K
 from . import online
 from . import plattform as geraet
-from .wszugang import WsZugang, _MAGIE, _maskieren
+from .wszugang import HandschlagFehler, WebSocket, WsZugang, _MAGIE, _maskieren
 
 F = K.ONLINE["feste"]
+KENNUNG = "dustfront"            # User-Agent: mit dem lief der Vorversuch (docs/LOBBY_BEITRITT.md)
 
 # Die Woerter der eigenen Codes. Kurz, ohne Umlaute, am Telefon zu verstehen.
 # Neue duerfen dazu, solange sie nur aus a bis z bestehen (2 bis 12 Zeichen).
@@ -143,6 +144,31 @@ def anfragen(pfad: str, daten=None) -> dict:
         raise Absage(0, str(getattr(e, "reason", None) or e).upper()[:40])
 
 
+def kommt_durch(code: str) -> bool:
+    """Kaeme jetzt ein Gast herein? Fragt von draussen, also aus einem Faden.
+
+    Macht denselben Handschlag wie ein Gast. GRUND (30.12.2026): eine
+    gewoehnliche Anfrage kam schon durch, der erste Beitritt danach noch nicht."""
+    ziel = urllib.parse.urlsplit(F["adresse"])
+    try:
+        WebSocket.verbinden(ziel.hostname, ziel.port or 443, ziel.scheme == "https", frist=F["frist"],
+                            pfad="/da/" + code, kennung=KENNUNG).schliessen()
+        return True
+    except HandschlagFehler as e:
+        if e.status:
+            return False
+    # Python kommt hier selbst nicht durch (Zertifikat, siehe FesterZugang):
+    # dann genuegt die Anfrage ohne WebSocket, die kann auch Windows pruefen.
+    from . import ablage
+    url = F["adresse"] + "/da/" + code
+    try:
+        a = urllib.request.Request(url, headers={"User-Agent": KENNUNG})
+        with ablage.oeffnen(a, url, wartezeit=F["frist"]) as antwort:
+            return antwort.read(16) == b"da"
+    except Exception:                           # noqa: BLE001  gleich noch einmal
+        return False
+
+
 # ══════════════════════════════════════════════════════════════════
 # Beim Gastgeber: WebSocket auspacken
 # ══════════════════════════════════════════════════════════════════
@@ -205,11 +231,14 @@ class WsTor:
             for z in zeilen[1:]:
                 name, _, wert = z.partition(":")
                 felder[name.strip().lower()] = wert.strip()
+            schluessel = felder.get("sec-websocket-key", "")
             if pfad == "/da/" + self.code:
                 # Die Probe des Gastgebers: kommt man von draussen bis hierher?
-                self._antworten(s, "200 OK", "da")
+                if schluessel:
+                    s.sendall(self._zusage(schluessel) + self.rahmen(struct.pack(">H", 1000), 0x8))
+                else:
+                    self._antworten(s, "200 OK", "da")
                 return
-            schluessel = felder.get("sec-websocket-key", "")
             if pfad != "/" + self.code or not schluessel:
                 self._antworten(s, "404 Not Found", "")
                 return
@@ -223,9 +252,7 @@ class WsTor:
                 return
             spiel.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
             spiel.settimeout(None)
-            gegen = base64.b64encode(hashlib.sha1(schluessel.encode("latin-1") + _MAGIE).digest())
-            s.sendall(b"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n"
-                      b"Connection: Upgrade\r\nSec-WebSocket-Accept: " + gegen + b"\r\n\r\n")
+            s.sendall(self._zusage(schluessel))
             s.settimeout(None)
             schreiben = threading.Lock()
             threading.Thread(target=self._hinaus, args=(spiel, s, schreiben), daemon=True).start()
@@ -235,6 +262,12 @@ class WsTor:
         finally:
             for x in (s, spiel):
                 self._weg(x)
+
+    @staticmethod
+    def _zusage(schluessel: str) -> bytes:
+        gegen = base64.b64encode(hashlib.sha1(schluessel.encode("latin-1") + _MAGIE).digest())
+        return (b"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n"
+                b"Connection: Upgrade\r\nSec-WebSocket-Accept: " + gegen + b"\r\n\r\n")
 
     @staticmethod
     def _antworten(s, status: str, text: str) -> None:
@@ -442,14 +475,7 @@ class FesterTunnel:
         da = False
         while not halt.is_set():
             if not da and haengt.is_set():
-                try:
-                    from . import ablage
-                    url = F["adresse"] + "/da/" + code
-                    a = urllib.request.Request(url, headers={"User-Agent": "dustfront"})
-                    with ablage.oeffnen(a, url, wartezeit=F["frist"]) as antwort:
-                        da = antwort.read(16) == b"da"
-                except Exception:               # noqa: BLE001  gleich noch einmal
-                    pass
+                da = kommt_durch(code)
                 if da:
                     post.put(("da", ""))
             if time.monotonic() >= naechste:
@@ -582,7 +608,7 @@ class FesterZugang:
         self._reserve = False
         ziel = urllib.parse.urlsplit(F["adresse"])
         self._weg = WsZugang(code, ziel=(ziel.hostname, ziel.port or 443), tls=ziel.scheme == "https",
-                             name=ziel.hostname, pfad="/" + code, geduld=F["geduld"])
+                             name=ziel.hostname, pfad="/" + code, geduld=F["geduld"], kennung=KENNUNG)
 
     @property
     def adresse(self) -> str:
@@ -595,6 +621,11 @@ class FesterZugang:
     @property
     def fehler(self) -> str:
         return "" if self._andersherum else self._weg.fehler
+
+    @property
+    def genau(self) -> str:
+        """Die letzte Absage im Wortlaut (werkzeug_vermittler.py)."""
+        return getattr(self._weg, "genau", "") or self._weg.fehler
 
     @property
     def laedt(self) -> bool:

@@ -785,7 +785,7 @@ sich die Lobby zuerst einen festen Tunnel (`feste_tunnel.FesterTunnel`):
   Schluessel des Tunnels fuer cloudflared, `schluessel` weist die Leihe nach.
   `POST /api/halten` alle 60 s, `POST /api/schliessen` am Ende; ohne Meldung
   laeuft die Leihe nach 150 s ab. Antwort 410 heisst: weg, neu leihen.
-* `GET /da/CODE` ist die Probe des Gastgebers: erst wenn sie von draussen bis
+* `GET /da/CODE` (seit 0.34.262 als WebSocket, wie ein Gast) ist die Probe des Gastgebers: erst wenn sie von draussen bis
   zu ihm durchkommt, gilt die Lobby als `bereit` und `erreichbar`.
 * `GET /CODE` mit `Upgrade: websocket` ist der Beitritt. Die Spieldaten laufen
   am Vermittler vorbei; ein Beitritt zaehlt dort als eine Anfrage.

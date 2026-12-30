@@ -87,15 +87,12 @@ def schluessel_holen() -> tuple:
 ============================================================
  SCHRITT 2 von 3: Auf der Seite von Cloudflare
 ============================================================
- a) Unter "Permissions" (Berechtigungen) auf "+ Add more"
-    (Weitere hinzufuegen) klicken und in der neuen Zeile
-    von links nach rechts waehlen:
-        Account  |  Connectivity Directory  |  Admin
-    Diesmal ist diese Zeile noetig.
- b) Ganz unten "Continue to summary"
-    (Weiter zur Zusammenfassung)
- c) "Create Token" (Token erstellen)
- d) Neben dem langen Schluessel auf "Copy" (Kopieren)
+ a) In das Feld "Search for permission groups..." klicken
+    und Connectivity eintippen.
+ b) Bei "Connectivity Directory" den Haken bei Admin setzen.
+    Den Suchtext wieder loeschen, sonst nichts aendern.
+ c) Ganz unten weiter, dann "Create token".
+ d) Neben dem langen Schluessel auf "Copy" (Kopieren).
 
 ============================================================
  SCHRITT 3 von 3: Hier einfuegen
@@ -210,6 +207,21 @@ def schluessel_ablegen(adresse: str, tunnel: list, nachweis: str, frist: float =
     raise SystemExit(" Die Adresse %s antwortet nicht: %s" % (adresse, letzte))
 
 
+def einpendeln(adresse: str, frist: float = 120.0) -> None:
+    """Ein frisch hochgeladenes Programm ist nicht sofort ueberall bei Cloudflare.
+    Wartet, bis es zehnmal hintereinander antwortet."""
+    from dustfront import ablage
+    ende, treffer = time.monotonic() + frist, 0
+    while treffer < 10 and time.monotonic() < ende:
+        try:
+            a = urllib.request.Request(adresse + "/api/stand", headers={"User-Agent": "dustfront"})
+            with ablage.oeffnen(a, adresse + "/api/stand", wartezeit=10.0) as antwort:
+                treffer = treffer + 1 if json.loads(antwort.read().decode("utf-8")).get("tunnel") else 0
+        except Exception:                       # noqa: BLE001
+            treffer = 0
+        time.sleep(0.5)
+
+
 def ausprobieren(mal: int = 3) -> bool:
     """Den ganzen Weg mit dem Spiel selbst: Lobby auf, Gast hinein, hin und zurueck."""
     import statistics
@@ -240,6 +252,7 @@ def ausprobieren(mal: int = 3) -> bool:
                 time.sleep(0.005)
             if not zugang.bereit:
                 print("   Lobby %d: Beitritt ging nicht: %s" % (i + 1, zugang.fehler))
+                print("            Antwort: %s" % getattr(zugang._zugang, "genau", "?"))
                 continue
             gast = netz.Gast(zugang.adresse, zugang=zugang)
             nummern, zeiten = [], []
@@ -310,6 +323,7 @@ def main() -> int:
             print(" (dustfront/config.py, ONLINE, feste, adresse). Bitte in den Chat schicken.")
             K.ONLINE["feste"]["adresse"] = adresse
     print("4. Mit dem Spiel ausprobieren")
+    einpendeln(K.ONLINE["feste"]["adresse"])
     gut = ausprobieren()
     print("\n============================================================")
     print(" FERTIG. ALLES GEHT." if gut else " EINGERICHTET, ABER DIE PROBE GING NICHT GANZ.")

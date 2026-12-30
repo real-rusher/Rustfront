@@ -22,6 +22,7 @@ class Vermittler:
         self.leihen: dict = {}           # nr -> dict(code, port, schluessel)
         self.gerufen: list = []          # (Pfad, Antwort), zum Nachsehen
         self.stoerung = 0                # so viele naechste Beitritte mit 502 beantworten
+        self.fremd = 0                   # ... mit einer 404-Seite, die nicht vom Vermittler ist
         self._sperre = threading.Lock()
         self._l = socket.socket()
         self._l.bind(("127.0.0.1", 0))
@@ -83,6 +84,11 @@ class Vermittler:
                 self._antworten(s, status, json.dumps(daten))
                 return
             code = teile[-1] if teile else ""
+            if teile[0] != "da" and self.fremd > 0:
+                self.fremd -= 1
+                s.sendall(b"HTTP/1.1 404 Not Found\r\nContent-Type: text/html\r\nContent-Length: 13\r\n"
+                          b"Connection: close\r\n\r\n<html></html>")
+                return
             with self._sperre:
                 port = next((l["port"] for l in self.leihen.values() if l["code"] == code), 0)
                 gestoert = port and teile[0] != "da" and self.stoerung > 0
@@ -102,7 +108,7 @@ class Vermittler:
 
     @staticmethod
     def _antworten(s, status: int, text: str) -> None:
-        s.sendall(("HTTP/1.1 %d X\r\nContent-Length: %d\r\nConnection: close\r\n\r\n%s" % (status, len(text), text)).encode())
+        s.sendall(("HTTP/1.1 %d X\r\nContent-Type: application/json\r\nContent-Length: %d\r\nConnection: close\r\n\r\n%s" % (status, len(text), text)).encode())
 
     @staticmethod
     def _reichen(a, b) -> None:

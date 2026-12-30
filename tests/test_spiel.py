@@ -35908,6 +35908,15 @@ _neu261.tunnel_setzen(True)
 pruef("Die naechste eigene Lobby hat wieder denselben Code",
       _bis261(lambda: (_neu261.annehmen(), _neu261.erreichbar)[1]) and _neu261.code == _code261, _neu261.code)
 
+_v261.fremd = 2                      # gemeldet 30.12.2026: der erste Beitritt ging nicht, der Tunnel stand
+_z261 = _on261.GeduldigerZugang(_code261)
+pruef("0.34.262: Antwortet Cloudflare statt des Vermittlers mit 404, klopft der Gast noch einmal an",
+      _bis261(lambda: (_z261.schritt(), _z261.bereit)[1]) and _v261.fremd == 0, _z261.fehler)
+_z261.schliessen()
+_bis261(lambda: (_neu261.annehmen(), _neu261.spuelen(), _neu261.holen(), not _neu261.leitungen)[3])
+pruef("0.34.262: Der Gastgeber prueft mit demselben Handschlag, den ein Gast macht",
+      _ft261.kommt_durch(_code261) and not _ft261.kommt_durch("adler-adler-adler-adler")
+      and not _neu261.annehmen())
 _z261 = _on261.GeduldigerZugang("adler-adler-adler-adler")
 _bis261(lambda: (_z261.schritt(), _z261.fehler)[1], (), 5.0)
 pruef("Ein falscher eigener Code: gleich der Grund, kein Warten", "CODE FALSCH" in _z261.fehler and not _z261.wartet,
