@@ -35500,18 +35500,143 @@ _on254.abgestellte_schliessen()
 _on254.alle_beenden()
 del os.environ["DUSTFRONT_CLOUDFLARED"]
 
+# ══════════════════════════════════════════════════════════════════
+print("\n-- 0.34.255: Das Fadenkreuz waechst mit dem Bildschirm")
+from dustfront import zeiger as _ZG255
+
+
+class _Szene255:
+    def zielt_mit_maus(self):
+        return True
+
+
+class _App255:
+    headless, vollbild, touch, fenster = False, True, None, True
+
+    def __init__(self, masse):
+        self.masse, self.oben = masse, _Szene255()
+        self.opt = dict(fadenkreuz="kreuz", fadenkreuz_farbe="creme", fadenkreuz_groesse="mittel", maus_halten="nie")
+        self.zeiger = _ZG255.Zeiger(self)
+        self.gesetzt = []
+        self.zeiger._setzen = self.gesetzt.append
+
+    def _fenster_masse(self):
+        return self.masse
+
+
+def _strich255(b_):
+    """Dicke des hellen Strichs im oberen Arm, in Bildschirmpixeln."""
+    y_ = b_.get_height() // 4
+    return sum(1 for x_ in range(b_.get_width()) if b_.get_at((x_, y_))[0] > 150)
+
+
+_mass255 = {n_: _App255(m_).zeiger.mass() for n_, m_ in (
+    ("klein", (640, 360)), ("hd", (1920, 1080)), ("laptop", (2560, 1600)), ("4k", (3840, 2160)))}
+pruef("Mass: 1 auf 1920 x 1080 und in kleinen Fenstern, 1.33 auf 2560 x 1600, 2 auf 4K",
+      _mass255 == {"klein": 1.0, "hd": 1.0, "laptop": 1.33, "4k": 2.0}, str(_mass255))
+_b255 = {n_: _ZG255.bild("kreuz", "creme", "mittel", m_) for n_, m_ in _mass255.items()}
+pruef("... Kreuz und Striche wachsen mit",
+      [_b255[n_].get_width() for n_ in ("hd", "laptop", "4k")] == [25, 33, 51]
+      and [_strich255(_b255[n_]) for n_ in ("hd", "laptop", "4k")] == [1, 3, 3],
+      str([(n_, b_.get_width(), _strich255(b_)) for n_, b_ in _b255.items()]))
+_schief255 = []
+for _f255 in _ZG255.FORMEN[:-1]:
+    for _g255 in _ZG255.GROESSEN:
+        for _m255 in (1.0, 1.33, 1.5, 2.0, 2.67, 4.0):
+            _x255 = _ZG255.bild(_f255, "creme", _g255, _m255)
+            _mi255 = _x255.get_width() // 2
+            _r255 = _x255.get_bounding_rect()
+            if (_x255.get_width() % 2 == 0 or _x255.get_at((_mi255, _mi255))[0] < 150
+                    or abs(_r255.left + _r255.right - _x255.get_width()) > 1
+                    or abs(_r255.top + _r255.bottom - _x255.get_height()) > 1):
+                _schief255.append((_f255, _g255, _m255, tuple(_r255), _x255.get_size()))
+pruef("... jede Form und Groesse hat ihren hellen Punkt genau in der Mitte und ist nicht abgeschnitten",
+      not _schief255, str(_schief255[:4]))
+_a255 = _App255((1920, 1080))
+for _ in range(3):
+    _a255.zeiger.fuehren()
+_a255.masse = (3840, 2160)
+for _ in range(3):
+    _a255.zeiger.fuehren()
+pruef("Ein anderes Fenster: neu gesetzt, sonst nicht", [g_[3] for g_ in _a255.gesetzt] == [1.0, 2.0], str(_a255.gesetzt))
+_a255.zeiger.fokus(False)
+_a255.zeiger.fuehren()
+_vor255 = len(_a255.gesetzt)
+_a255.zeiger.fokus(True)
+_a255.zeiger.fuehren(); _a255.zeiger.fuehren()
+pruef("Zurueck aus einem anderen Fenster: einmal neu gesetzt", (_vor255, len(_a255.gesetzt)) == (2, 3))
+
+# ══════════════════════════════════════════════════════════════════
+# Gewuenscht: "Die Person ist ja nicht am Hoppen, sie geht ja, das heisst,
+# die muessen versetzt erscheinen."
+print("\n-- 0.34.256: Fussspuren im Schnee, ein Fuss nach dem anderen")
+import types as _ty256
+from dustfront import testmodus as _TM256, gastwirkung as _GW256
+from dustfront.entities import Spieler as _Sp256
+
+_tm256 = _TM256.Testmodus(app, karte="schneefeld")
+_w256 = _tm256.welt
+_bot256 = _tm256.bot_setzen(pygame.Vector2(23, 4) * K.TILE, 0, {"team": 0})
+
+
+def _gehen256(richtung_):
+    """Laeuft zwei Sekunden dorthin; gibt je Abdruck (vorwaerts, quer, Drehung)."""
+    r_ = pygame.Vector2(richtung_).normalize()
+    _bot256.pos.update(pygame.Vector2(23, 4) * K.TILE)
+    _bot256.tempo.update(0, 0)
+    _bot256.weg = 0.0
+    _w256.schneespuren.clear()
+    for _ in range(int(2.0 / K.FIXED_DT)):
+        _bot256.will = pygame.Vector2(r_)
+        _Sp256.schritt(_bot256, K.FIXED_DT)
+    raus_ = []
+    for x_, y_, _e, _z, winkel_ in _w256.schneespuren:
+        ab_ = pygame.Vector2(x_, y_) - pygame.Vector2(23, 4) * K.TILE
+        dreh_ = (winkel_ - math.degrees(math.atan2(r_.y, r_.x)) + 180.0) % 360.0 - 180.0
+        raus_.append((ab_.dot(r_), ab_.dot(pygame.Vector2(-r_.y, r_.x)), dreh_))
+    return raus_
+
+
+for _name256, _r256 in (("rechts", (1, 0)), ("unten", (0, 1)), ("schraeg", (1, 1))):
+    _s256 = _gehen256(_r256)
+    pruef("Nach %s: links und rechts wechseln sich ab, nie zwei auf gleicher Hoehe" % _name256,
+          len(_s256) >= 6 and all(a_[1] * b_[1] < 0 and b_[0] - a_[0] > K.FUSSSPUR["schritt"] * 0.8
+                                  for a_, b_ in zip(_s256, _s256[1:])), str(_s256[:3]))
+    pruef("... und jeder Abdruck zeigt in die Laufrichtung, die Spitze leicht nach aussen",
+          all(0 < d_ * (1 if q_ > 0 else -1) <= K.FUSSSPUR["auswaerts"] + 1.0 for _v, q_, d_ in _s256), str(_s256[:3]))
+
+# Der Gast bekommt jeden Abdruck einzeln und legt ihn genauso hin.
+_post256 = []
+_w256.kleinkram = lambda art_, pos_, ebene_, *werte_: _post256.append((art_, pygame.Vector2(pos_), ebene_, list(werte_)))
+_gehen256((1, 1))
+_w256.kleinkram = None
+_gast256 = _TM256.Testmodus(app, karte="schneefeld").welt
+for _a256, _p256, _e256, _v256 in _post256:
+    if _a256 == "f":
+        _GW256.WirkungTeil._kleinkram_zeigen(_ty256.SimpleNamespace(welt=_gast256), _p256, _e256, _a256, _v256)
+pruef("Beim Gast liegen dieselben Abdruecke in derselben Richtung",
+      len(_gast256.schneespuren) == len(_w256.schneespuren) >= 6
+      and all(abs(a_[0] - b_[0]) < 0.1 and abs(a_[1] - b_[1]) < 0.1 and abs(a_[4] - b_[4]) < 2.0
+              for a_, b_ in zip(_gast256.schneespuren, _w256.schneespuren)))
+
+# Das Bild: laenger als breit, und mit der Richtung gedreht.
+_quer256 = _tm256.renderer._schneespur_bild(0.0, 120).get_bounding_rect(40)
+_hoch256 = _tm256.renderer._schneespur_bild(90.0, 120).get_bounding_rect(40)
+pruef("Der Abdruck ist laenger als breit und dreht sich mit",
+      _quer256.w > _quer256.h * 1.5 and _hoch256.h > _hoch256.w * 1.5, "%s %s" % (_quer256, _hoch256))
+
 # ── 0.34.259: Das neue Lagerfeuer in den Szenen ──────────────────────
 print("\n-- 0.34.259: Lagerfeuer in den Szenen")
-from dustfront import lagerfeuer as _LF257, sequenz as _SQ257
+from dustfront import lagerfeuer as _LF259, sequenz as _SQ259
 _z259 = pygame.Surface((K.GAME_W, K.GAME_H))
 for _k259 in ("s_feuer", "n_horde", "u_feuer", "pk_sterne"):
-    _a259 = _SQ257.Abspieler(app, [_k259], {"sieger": 0, "karte": "staubtal_offen"}, saat=5, stumm=True)
+    _a259 = _SQ259.Abspieler(app, [_k259], {"sieger": 0, "karte": "staubtal_offen"}, saat=5, stumm=True)
     _a259.zeichnen(_z259, 1.0)
     for _ in range(100):
         _a259.schritt(1.0 / 60.0)
     _a259.zeichnen(_z259, 1.0)
     _r259 = _a259.regie
-    _feuer259 = [f.__self__ for f in _r259.leuchten if isinstance(getattr(f, "__self__", None), _LF257.Lagerfeuer)]
+    _feuer259 = [f.__self__ for f in _r259.leuchten if isinstance(getattr(f, "__self__", None), _LF259.Lagerfeuer)]
     pruef("%s: ein Lagerfeuer brennt" % _k259, len(_feuer259) == 1, str(len(_feuer259)))
     _p259 = _r259.b.kamera.zu_bild(_feuer259[0].m)
     _g259 = 1.0 / _r259.b.kamera.zoom
@@ -35529,9 +35654,9 @@ for _k259 in ("s_feuer", "n_horde", "u_feuer", "pk_sterne"):
         pruef("s_feuer: wer am Feuer steht, wirft einen Schatten", _licht259(20) + 20 < _licht259(55),
               str((_licht259(20), _licht259(55))))
     _a259.abbrechen()
-_bilder259 = [pygame.image.tobytes(_LF257.flammenbild(i / 20.0), "RGBA") for i in range(60)]
+_bilder259 = [pygame.image.tobytes(_LF259.flammenbild(i / 20.0), "RGBA") for i in range(60)]
 pruef("Die Flammen bewegen sich in jedem Bild", all(a != b for a, b in zip(_bilder259, _bilder259[1:])))
-_hoch259 = [_LF257.flammenbild(i / 20.0).get_bounding_rect().h for i in range(400)]
+_hoch259 = [_LF259.flammenbild(i / 20.0).get_bounding_rect().h for i in range(400)]
 pruef("Das Feuer faellt nie in sich zusammen", min(_hoch259) > 24, str(min(_hoch259)))
 
 print()

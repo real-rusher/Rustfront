@@ -1164,7 +1164,7 @@ class App:
         """Das Fenster ist nach vorn gekommen oder in den Hintergrund
         gegangen (seit 0.34.227): Maus freigeben, auf Wunsch den Ton aus, und
         ein Spiel, das man anhalten kann, haelt an."""
-        self.zeiger.im_fokus = da
+        self.zeiger.fokus(da)
         stumm = not da and not self.opt["ton_hintergrund"]
         self.stumm = stumm
         self.klaenge.lautstaerke_setzen(0.0 if stumm else self.opt["ton_gesamt"] / 100.0,
