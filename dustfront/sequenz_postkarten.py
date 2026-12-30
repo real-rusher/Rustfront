@@ -515,7 +515,28 @@ def _huhnjagd(r):
     yield 3.4
 
 
-@szene("pk_sterne", "postkarte", "STERNSCHNUPPEN", "Wünsch dir was. Schnell.", karte="staubtal_offen", dauer=12.0)
+def _stellung_fern(r, team: int, richtung: float):
+    """Ein Werfer mit Bedienung, weit weg vom Rest der Szene."""
+    g = r.feld(12, 8, nr=1)
+    w = r.werfer(g.mitte, 0, team, g.mitte + V(900, 0).rotate(richtung))
+    r.figur(g.mitte + V(74, 50), team, "grenadier", "mp", 0).schau(g.mitte + V(900, 0).rotate(richtung))
+    if r.lichter:
+        r.lichter.append((g.mitte, 230, (255, 226, 180), 0))
+    return w
+
+
+def _werferbild(r, werfer, zahl: int):
+    """Schnitt auf den Werfer, der `zahl` Raketen abschiesst (etwa 1,6 s). Wo
+    sie einschlagen, zeigt danach die Szene: diese hier fliegen nur davon."""
+    r.kamera(werfer.pos + V(50, -20), 0.75)
+    r.fahrt(werfer.pos + V(70, -40), 1.8, 0.85)
+    for i in range(zahl):
+        r.nach(0.2 + 0.28 * i, lambda i=i: r.abschuss(werfer, V(werfer.blick) + V(0, 60 * i - 90), 1.8, hoch=260,
+                                                        wucht=0.0))
+    yield 1.7
+
+
+@szene("pk_sterne", "postkarte", "STERNSCHNUPPEN", "Wünsch dir was. Schnell.", karte="staubtal_offen", dauer=14.5)
 def _sterne(r):
     f = r.feld(18, 10).kulisse()
     m = f.mitte
@@ -537,6 +558,7 @@ def _sterne(r):
                           (int(p.x - 7 * i), int(p.y - 1.5 * i), max(1, 4 - i // 4), max(1, 3 - i // 5)),
                           special_flags=pygame.BLEND_RGB_ADD)
     r.malen.append(himmel)
+    werfer = _stellung_fern(r, 1, -20)
     yield 1.7
     r.sprich("SANITÄTERIN", "Eine Sternschnuppe! Wünsch dir was!")
     yield 2.4
@@ -547,6 +569,10 @@ def _sterne(r):
     r.sprich("NOMADE", "Das war Artillerie.")
     yield 1.6
     r.sprich("SANITÄTERIN", "...so viele Wünsche.")
+    yield 0.8
+    # Woher die Sternschnuppen kommen: der Werfer ein paar Huegel weiter.
+    yield from _werferbild(r, werfer, 4)
+    r.kamera(m, 0.62)
     for i, (x, y) in enumerate(((-150, -84), (-20, -112), (168, -30), (-176, 14), (60, -70), (-90, -50), (150, 70))):
         r.nach(0.3 + 0.28 * i, lambda x=x, y=y: r.rakete(m + V(x - 440, y - 300), m + V(x, y), 1.0, hoch=60, wucht=1.0,
                                                           stumm=True))
@@ -653,13 +679,14 @@ def _heimweg(r):
     yield 2.6
 
 
-@szene("pk_warten", "postkarte", "WARTESCHLEIFE", "Ihr Anruf ist uns wichtig.", karte="stellung", dauer=11)
+@szene("pk_warten", "postkarte", "WARTESCHLEIFE", "Ihr Anruf ist uns wichtig.", karte="stellung", dauer=12.7)
 def _warten(r):
     f = r.feld(14, 9)
     m = f.mitte
     r.wagen("funkwagen", m + V(-70, -10), 10, 0, leer=True)
     k = r.figur(m + V(10, 24), 0, "funker", "mp", 200)
     r.trupp([m + V(80, -40), m + V(100, 30)], 0)
+    werfer = _stellung_fern(r, 1, 200)
 
     def musik(ziel, regie):
         for i in range(4):
@@ -674,11 +701,16 @@ def _warten(r):
     yield 0.8
     r.sprich("ANSAGE", "Sie sind auf Platz zwei der Warteschlange.")
     yield 3.0
-    r.sprich("FUNKER", "Wir werden beschossen!")
+    r.sprich("FUNKER", "Wir werden beschossen!", 3.0)
+    yield 0.5
+    # Man sieht auch, von wem.
+    yield from _werferbild(r, werfer, 4)
+    r.kamera(m, 0.62)
+    r.fahrt(m, 6.0, 0.7)
     for i, (x, y) in enumerate(((120, -66), (-150, 62), (30, 92))):
         r.nach(0.3 + 0.7 * i, lambda x=x, y=y: r.rakete(m + V(x + 330, y - 210), m + V(x, y), 0.8, hoch=50, wucht=0.9))
-    yield 2.9
+    yield 2.4
     r.sprich("ANSAGE", "Sie sind auf Platz drei der Warteschlange.")
     r.blase(k, "...", 2.0)
-    r.nach(1.6, lambda: r.rakete(m + V(-420, -190), m + V(-96, -70), 0.9, hoch=60, wucht=0.9))
+    r.nach(1.6, lambda: r.rakete(m + V(250, -270), m + V(-96, -70), 0.9, hoch=60, wucht=0.9))
     yield 3.8
