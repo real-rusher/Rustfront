@@ -108,12 +108,14 @@ def _vorspann(r):
     leute = [x for x in r.b.rollen if hasattr(x, "gang")][3:]
     for i, w in enumerate(leute):
         w.gehe(g(22, 3 + 1.4 * i), gang=0.6)
+    # Das Raketenfeuer am Schluss kommt aus zwei Werfern hinter ihnen.
+    feuer = [r.werfer(g(-2.4, y), 0, 0, g(19, 6.5)) for y in (4.2, 8.8)]
     r.kamera(g(4, 7), 1.0)
     r.auf(0.3)
-    r.fahrt(g(12, 7), 7.0, 1.5)
+    r.fahrt(g(10.4, 7), 7.0, 1.5)
     yield 2.6
     for i in range(5):
-        r.nach(i * 0.45, lambda i=i: r.rakete(g(4 + i, -9), g(17 + 1.2 * i, 1.5 + (i * 5) % 11), 1.3, hoch=130))
+        r.nach(i * 0.45, lambda i=i: r.abschuss(feuer[i % 2], g(17 + 1.2 * i, 1.5 + (i * 5) % 11), 1.3))
     r.titel("DUSTFRONT", "SCHROTT, STAUB UND SCHLECHTE ENTSCHEIDUNGEN", 5.0, K.C_AMBER)
     yield 4.6
     r.zu(0.6)
@@ -361,6 +363,8 @@ def _schlacht(r):
     blau = r.trupp([f(24.3, 3 + 0.95 * i) for i in range(8)], 1, blick=180)
     for k in blau:
         k.schau(f(8, 6.5))
+    # Jede Seite hat ihren Werfer im Bild: von dort kommt nachher das Raketenfeuer.
+    feuer = [r.werfer(f(1.2, 4.2), 0, 0, f(23, 6.5)), r.werfer(f(29.2, 9.4), 180, 1, f(9, 6.5))]
     r.kamera(f(2, 6), 0.8)
     r.ort("FRONTABSCHNITT", "VERSTÄRKUNG IST UNTERWEGS. SIE SIND ES.")
     r.fahrt(f(8, 6.5), 3.0, 1.0)
@@ -383,9 +387,9 @@ def _schlacht(r):
     for i, k in enumerate(blau):
         k.schau(leute[i % len(leute)]).haelt = True
     for i in range(8):
-        von, nach = (f(-6, -12), f(20 + (i * 3) % 8, 1.5 + (i * 5) % 11)) if i % 2 else \
-            (f(36, -12), f(4 + (i * 5) % 11, 1.5 + (i * 7) % 11))
-        r.nach(0.35 * i, lambda von=von, nach=nach: r.rakete(von, nach, 1.4, hoch=170, wucht=0.9))
+        wer, nach = (feuer[0], f(20 + (i * 3) % 8, 1.5 + (i * 5) % 11)) if i % 2 else \
+            (feuer[1], f(4 + (i * 5) % 11, 1.5 + (i * 7) % 11))
+        r.nach(0.35 * i, lambda wer=wer, nach=nach: r.abschuss(wer, nach, 1.4, hoch=150, wucht=0.9))
     yield 1.2
     heli = r.wagen("kampfheli", f(-6, 4), 0, 0)
     heli.b.luft = True
@@ -597,14 +601,18 @@ def _konvoi(r):
     yield 1.9
     r.sprich("FUNK", "Nein.")
     yield 1.2
-    # Aus dem Hinterhalt: die Rakete kommt von oben rechts, knapp vorbei.
-    r.rakete(wagen[0].pos + V(330, -250), wagen[0].pos + V(96, -34), 0.75, hoch=20, wucht=0.9)
-    r.fahrt(None, 0.8, 1.05)
-    yield 0.75
+    # Aus dem Hinterhalt, knapp vorbei: man sieht, wer da schiesst.
+    feinde = r.trupp([wagen[1].pos + V(150 + 40 * i, -190 + 14 * i) for i in range(5)], 1)
+    schuetze = feinde[2]
+    for k in feinde:
+        k.schau(wagen[0])
+    r.fahrt(None, 0.5, 1.25)
+    yield 0.4
+    r.rakete(schuetze.pos, wagen[0].pos + V(96, -34), 0.55, hoch=8, wucht=0.9)
+    yield 0.55
     r.blase(neben[0], "!")
     for w in wagen:
         w.halt()
-    feinde = r.trupp([wagen[1].pos + V(150 + 40 * i, -190 + 14 * i) for i in range(5)], 1)
     for k in feinde:
         k.gehe(wagen[1].pos + V(80, -80)).haelt = True
         k.schau(wagen[1])
@@ -687,7 +695,8 @@ def _ueberfall(r):
     for k in lauer:
         k.schau(f(14, 3))
     arten = ("krad", "panzerwagen", "trosswagen", "funkwagen", "werfer", "panzer")
-    zug = [r.wagen(a, f(-4 * i + 7, 3.5), 0, 1) for i, a in enumerate(arten)]
+    # Dicht genug, dass auch der Panzer am Ende noch ins Bild kommt.
+    zug = [r.wagen(a, f(-3.6 * i + 8, 3.5), 0, 1) for i, a in enumerate(arten)]
     for w in zug:
         w.fahre(f(60, 3.5), hoechst=64)
     begleiter = r.trupp([f(-4 * i + 8, 5.4) for i in range(5)] + [f(-4 * i + 5, 1.4) for i in range(4)], 1)
@@ -698,7 +707,7 @@ def _ueberfall(r):
     r.ort("HEERSTRASSE, KILOMETER 31", "SIE SIND PÜNKTLICH")
     r.sprich("FUNK", "Keiner schießt, bevor ich es sage.")
     yield 1.8
-    r.fahrt(f(14, 6.6), 3.0, 1.2)
+    r.fahrt(f(12.6, 6.6), 3.0, 1.3)
     yield 2.6
     r.sprich("FUNK", "Noch nicht.")
     yield 1.4
@@ -978,7 +987,7 @@ class _Rakete3:
 def _artillerie(r):
     f = r.feld(36, 13).kulisse(0.4)
     ziel = f(29, 6.5)
-    werfer = [r.wagen("werfer", f(2, 3.4), 0, 0), r.wagen("werfer", f(2, 9.2), 0, 0)]
+    werfer = [r.wagen("werfer", f(2, 4.2), 0, 0), r.wagen("werfer", f(2, 8.8), 0, 0)]
     a = r.figur(f(5.5, 6.4), 0, "funker", "mp", 0)
     b = r.figur(f(4.6, 7.8), 0, "grenadier", "sturm", 0)
     # Das Ziel: eine Stellung mit Mauern, Kisten und Wagen. In der Mitte steht einer.
@@ -993,8 +1002,9 @@ def _artillerie(r):
     for w in werfer:
         w.schau(ziel)
         w.b.phase = 2                    # die Gestelle heben sich
-    r.kamera(f(3.6, 6.3), 0.72)
-    r.fahrt(f(4.4, 6.0), 3.0, 0.85)
+    # Beide Werfer ganz im Bild, auch neben den schwarzen Balken.
+    r.kamera(f(4.4, 6.5), 0.9)
+    r.fahrt(f(5.0, 6.4), 3.0, 1.0)
     r.sprich("FUNKER", "Zielkoordinaten durch. Ohren zu.")
     yield 2.7
     # Eine echte Salve: zwoelf Raketen aus zwoelf Rohren. Wo sie einschlagen,
@@ -1005,7 +1015,7 @@ def _artillerie(r):
     r.nach(0.25, lambda: r.salve(werfer[1], kranz[1::2]))
     for k in (a, b):
         r.nach(0.5, lambda k=k: k.schau(f(30, -6)))
-    r.fahrt(f(5.4, 3.4), 2.4, 1.05)
+    r.fahrt(f(5.6, 5.6), 2.4, 1.15)
     r.beben(2)
     yield 2.0
     # Mit ihnen fliegen: die Kamera haengt an der dritten Rakete.
@@ -1032,7 +1042,7 @@ def _artillerie(r):
     r.blase(mitte, "...", 1.4)
     yield 1.4
     r.schriften = []
-    r.kamera(f(5, 7), 0.55)
+    r.kamera(f(4.6, 7.7), 0.7)
     a.schau(b)
     b.schau(a)
     r.sprich("FUNKER", "Vielleicht etwas weiter links.")
@@ -1077,10 +1087,9 @@ def _heli(r):
     fahrer = []
     for nr, w in enumerate(ziele):
         for seite in (-1, 1):
-            von = heli.pos + V(26, 24 * seite).rotate(heli.b.winkel)
             ende = (lambda w=w: (w.zerstoeren(), r.beben(4))) if seite > 0 else None
-            r.nach(0.6 * nr + 0.1 * (seite + 1), lambda von=von, w=w, ende=ende, s=seite: r.rakete(
-                von, w.pos + V(-10, 12 * s), 0.7, ab=88.0, wucht=1.0, danach=ende))
+            r.nach(0.6 * nr + 0.1 * (seite + 1), lambda w=w, ende=ende, s=seite: r.rakete(
+                heli.pos + V(26, 24 * s).rotate(heli.b.winkel), w.pos + V(-10, 12 * s), 0.7, ab=88.0, wucht=1.0, danach=ende))
         # Der Fahrer springt noch rechtzeitig heraus und rennt.
         r.nach(0.6 * nr + 0.35, lambda w=w: fahrer.append(r.raus(w, w.pos + V(-10, 44))))
         r.nach(0.6 * nr + 0.4, lambda: fahrer[-1] is not None and fahrer[-1].gehe(
@@ -1149,11 +1158,15 @@ def _welle(r):
 
 
 @szene("e_mech", "ereignis", "GUTEN MORGEN", "Vier Mechs wachen auf. Keiner hatte Kaffee.",
-       karte="kanalstadt", dauer=13.5)
+       karte="kanalstadt", dauer=12.0)
 def _mech(r):
     f = r.feld(26, 13).kulisse()
     r.ton = KALT
     arten = ("schreiter", "brecher", "glutstampfer", "bollwerk")
+    # Vier freie Gassen nach unten: die Mechs schieben die Wracks vor sich her,
+    # und an einer Kiste am Feldrand blieben sie damit stehen (gemeldet).
+    for i in range(4):
+        r.raeumen((f(4 + 6 * i, 0).x - 64, f(0, 0).y, 128, 21 * K.TILE))
     mechs = [r.wagen(a, f(4 + 6 * i, 2.6), 90, 0) for i, a in enumerate(arten)]
     texte = ("SCHNELL", "NAH DRAN", "HEISS", "SCHWER")
     # Die geparkten Autos, um die es am Ende geht.
@@ -1171,15 +1184,17 @@ def _mech(r):
     r.kamera(f(13, 5), 1.15)
     for w in mechs:
         w.schau(None)
-        w.fahre(w.pos + V(0, 420), hoechst=70)
-    r.fahrt(f(13, 8), 3.5, 1.4)
+        w.fahre(w.pos + V(0, 345), hoechst=70)
+    r.fahrt(f(13, 9), 4.5, 1.4)
     r.sprich("FUNK", "Vorsicht mit den Autos. Die gehören...")
 
     def platt(dt):
         # Wer auf ein Auto tritt, tritt es platt.
         for w in mechs:
             for a in autos:
-                if not a.b.kaputt and w.pos.distance_to(a.pos) < 76.0:
+                # Der Funkwagen ist laenger: sonst schoebe ihn der Mech nur.
+                nah = 100.0 if a.b.art == "funkwagen" else 76.0
+                if not a.b.kaputt and w.pos.distance_to(a.pos) < nah:
                     a.zerstoeren()
                     r.beben(4)
         return any(not a.b.kaputt for a in autos)
