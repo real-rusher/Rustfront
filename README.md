@@ -6,7 +6,7 @@ Ausrüstung, Steuerung und Darstellung an.
 
 Geschrieben in Python mit pygame-ce. Schulprojekt, in Arbeit.
 
-**Aktuell: Version 0.34.254, PRE-ALPHA.** Was das heisst, steht weiter unten
+**Aktuell: Version 0.34.259, PRE-ALPHA.** Was das heisst, steht weiter unten
 unter [Versionsnummern](#versionsnummern).
 
 ## Mitwirkende
@@ -961,6 +961,7 @@ Die Phase hängt nur davon ab, wie weit das Spiel ist, nicht von der Nummer.
 
 | Version | Was dazukam |
 | --- | --- |
+| 0.34.259 | **Die Lagerfeuer in den Clips sind komplett neu** (gewuenscht: "Mach mal bitte alle Lagerfeuer komplett neu"). Steinring, Asche und verkohlte Scheite, darueber zuengelnde Flammen mit Glut, Funken und duennem Rauch. Ringsum ist es jetzt richtig Nacht, das Feuer leuchtet warm und flackert, und wer daneben steht, wirft einen Schatten nach aussen. In FEIERABEND, BUFFET, GETEILTES FEUER und STERNSCHNUPPEN (`lagerfeuer.py`, `K.LAGERFEUER`). Am Netz aendert sich nichts |
 | 0.34.254 | **Lobby beitreten geht wieder, auch wenn Cloudflare langsam ist.** Cloudflare schaltet neue Codes oft erst Minuten nach der Vergabe frei; bis dahin kam LOBBY NICHT ERREICHBAR - CODE FALSCH ODER ZU. Jetzt fragt das Spiel nach, ob der Code schon im Internet steht: der Gastgeber sieht WIRD FREIGESCHALTET mit Uhr, in der Serverliste steht seine Lobby erst, wenn man wirklich hineinkommt, und wer den Code eingibt, wartet und tritt von selbst bei (ESC bricht ab). Wer woanders mitspielt und zurueckkommt, behaelt seinen Code. **Betrifft das Netz:** neue Anfrage per HTTPS an cloudflare-dns.com; das Protokoll im Gefecht bleibt gleich |
 | 0.34.253 | **Freunde und Einladungen laufen ueber den Server** (gewuenscht: "Richte bitte den Server fuer das Freunde-System ein"). Wer beim Konto angemeldet ist, fragt andere mit ihrem Kontonamen an, sieht, wer da ist (Lobby, Runde, online, offline), tritt bei und laedt aus der eigenen Lobby mit einem Klick ein; Anfragen und Einladungen werden angesagt, auch mitten im Spiel (`freunde.Dienst`, `freundeseite.py`, `K.FREUNDE`). Auf dem Server: drei Tabellen, an die kein Klient direkt herankommt, und fuenf Funktionen (`docs/KONTO.md` 5.10, geprueft in `tests/test_admin_sql.py`). Alte Eintraege stehen als NOCH NICHT ANGEFRAGT in der Liste. Beispielfreunde (TEST) gibt es nur noch ohne Anmeldung und im Testmodus. **Netz:** eine Anfrage alle 30 s an den Konto-Server (8 s mit offener Seite), HTTPS 443; am Protokoll zwischen Gastgeber und Gast aendert sich nichts. **Behoben:** die Anmeldung wurde nie erneuert; nach Ablauf der Sitzungsmarke (bei Supabase meist eine Stunde) gingen Abgleich und Serverliste nicht mehr, bis man sich neu anmeldete. Jetzt holt das Spiel rechtzeitig eine neue. |
 | 0.34.252 | **Der Atomschlag haelt das Bild beim Einschlag kuerzer an.** Er faellt auf manchen Karten Hunderte Mauern, Kisten und Straeucher im selben Augenblick, und fuer jede einzelne wurden die Wegenetze der Bots neu gerechnet. Jetzt geschieht das je Ebene einmal, mit demselben Ergebnis (`World.kacheln_aendern`). Beim Gast genauso, wenn die Aenderungen gesammelt ankommen; am Netz selbst aendert sich nichts |

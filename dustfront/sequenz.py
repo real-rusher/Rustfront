@@ -632,6 +632,8 @@ class Regie:
         # Lichter in der Nacht: (wer, Radius, Farbe, Kegel in Grad oder 0).
         # Sie heben den `ton` dort auf; wer schiesst, leuchtet von selbst.
         self.lichter: list = []
+        # Eigene Maler in die Lichtkarte, nach den Lichtern: f(karte, regie).
+        self.leuchten: list = []
         self.wetter = ""
         self.rahmen = ""
         self._flocken: list = []
@@ -1057,6 +1059,8 @@ class Regie:
             self._voll.fill(self.ton)
             if self.lichter:
                 self._lichter_malen()
+            for m in self.leuchten:
+                m(self._voll, self)
             ziel.blit(self._voll, (0, 0), special_flags=pygame.BLEND_RGB_MULT)
         if self.wetter:
             self._wetter_malen(ziel)

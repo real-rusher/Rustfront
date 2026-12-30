@@ -9119,6 +9119,21 @@ SEQUENZ = dict(
     ),
 )
 
+# ── Das Lagerfeuer in den Szenen (seit 0.34.259, lagerfeuer.py) ───────────────────
+LAGERFEUER = dict(
+    nacht=(82, 92, 132),      # so dunkel ist es ringsum (Bild mal Farbe)
+    licht=(214, 142, 62),     # was am Feuer dazukommt: warm, nicht weiss
+    weit=205.0,               # so weit reicht es (Weltpixel)
+    schatten=105.0, schatten_tief=0.8,       # Schatten der Leute: Laenge, wie dunkel am Fuss
+    hof=46.0, hof_farbe=(120, 52, 14),       # Schein direkt um die Flammen
+    ballen=44, steigt=1.25, hoehe=46.0,      # Flammen: Zahl, Umlaeufe je s, Hoehe
+    hitze=46, takt=20,        # Hitze je Ballen, neue Flammenbilder je s
+    # Ab dieser Hitze (0 bis 255) diese Farbe, von aussen nach innen.
+    stufen=((26, (138, 34, 18)), (46, (208, 68, 22)), (76, (246, 124, 32)), (118, (255, 186, 66)),
+            (172, (255, 236, 150))),
+    funken=22,
+)
+
 
 # Die Reihenfolge, in der die Bosse kommen. Reihum, damit man den
 # naechsten kennt und sich darauf einrichten kann - eine Ueberraschung
