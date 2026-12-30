@@ -306,13 +306,13 @@ def wolke(welt, pos, anzahl, tempo, dauer, farbe, ebene, groesse=1,
             dauer * RND.uniform(0.6, 1.2), farbe, groesse, art, reibung, ebene))
 
 
-def schneespur(welt, pos, ebene: int, quer) -> None:
-    """Zwei Fussabdruecke im Schnee, um `quer` links und rechts von `pos`."""
+def schneespur(welt, pos, ebene: int, richtung) -> None:
+    """Ein Fussabdruck im Schnee bei `pos`, die Spitze zeigt nach `richtung`."""
     if welt.kleinkram is not None:
-        welt.kleinkram("f", pos, ebene, round(quer.x, 1), round(quer.y, 1))
-    for seite in (-1, 1):
-        welt.schneespuren.append([pos[0] + quer.x * seite, pos[1] + quer.y * seite, ebene, welt.zeit])
-    if len(welt.schneespuren) > 900:
+        welt.kleinkram("f", pos, ebene, round(richtung.x, 2), round(richtung.y, 2))
+    welt.schneespuren.append([pos[0], pos[1], ebene, welt.zeit,
+                              math.degrees(math.atan2(richtung.y, richtung.x))])
+    if len(welt.schneespuren) > K.FUSSSPUR["hoechstens"]:
         del welt.schneespuren[:100]
 
 
@@ -2635,6 +2635,7 @@ class Spieler(Wesen):
         self.nachlade_rest = 0.0
         self.unverwundbar = 0.0
         self.weg = 0.0                 # fuer Schrittstaub
+        self.fuss = 1                  # welcher Fuss als naechster aufsetzt (1 rechts, -1 links)
         self.ziel = pygame.Vector2(pos) + pygame.Vector2(1, 0)
         self.will = pygame.Vector2(0, 0)
         # Dash statt Sprint (K.DASH). `dash_ladungen` ist, was bereit ist;
@@ -3395,14 +3396,19 @@ class Spieler(Wesen):
             gegangen = self.pos.distance_to(vor)
             self.weg += gegangen
             self.zaehlen("strecke", gegangen)
-            if self.weg > s["stiefel_abstand"]:
+            im_schnee = getattr(self.welt, "satz", "") == "schnee"
+            if self.weg > (K.FUSSSPUR["schritt"] if im_schnee else s["stiefel_abstand"]):
                 self.weg = 0.0
-                if getattr(self.welt, "satz", "") == "schnee":
-                    seit = pygame.Vector2(-self.tempo.y, self.tempo.x)
-                    if seit.length_squared() > 0:
-                        seit.scale_to_length(5.0)
-                    pos = self.pos - self.tempo.normalize() * 5 if self.tempo.length_squared() else self.pos
-                    schneespur(self.welt, pos, self.ebene, seit)
+                if im_schnee and gegangen > 0.0:
+                    # Ein Fuss nach dem anderen (seit 0.34.256). Die Richtung
+                    # ist der gegangene Weg, nicht das Tempo: das zeigt an
+                    # einer Mauer entlang schraeg in sie hinein.
+                    f = K.FUSSSPUR
+                    vorn = (self.pos - vor).normalize()
+                    schneespur(self.welt, self.pos - vorn * f["hinten"]
+                               + pygame.Vector2(-vorn.y, vorn.x) * (f["quer"] * self.fuss),
+                               self.ebene, vorn.rotate(f["auswaerts"] * self.fuss))
+                    self.fuss = -self.fuss
                 elif self.schwimmt or self.welt.seicht(self.pos, self.ebene):
                     # Im Wasser (seit 0.34.131): es spritzt, statt zu stauben.
                     from . import effekte
