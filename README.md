@@ -6,7 +6,7 @@ Ausrüstung, Steuerung und Darstellung an.
 
 Geschrieben in Python mit pygame-ce. Schulprojekt, in Arbeit.
 
-**Aktuell: Version 0.34.252, PRE-ALPHA.** Was das heisst, steht weiter unten
+**Aktuell: Version 0.34.254, PRE-ALPHA.** Was das heisst, steht weiter unten
 unter [Versionsnummern](#versionsnummern).
 
 ## Mitwirkende
@@ -961,6 +961,7 @@ Die Phase hängt nur davon ab, wie weit das Spiel ist, nicht von der Nummer.
 
 | Version | Was dazukam |
 | --- | --- |
+| 0.34.254 | **Lobby beitreten geht wieder, auch wenn Cloudflare langsam ist.** Cloudflare schaltet neue Codes oft erst Minuten nach der Vergabe frei; bis dahin kam LOBBY NICHT ERREICHBAR - CODE FALSCH ODER ZU. Jetzt fragt das Spiel nach, ob der Code schon im Internet steht: der Gastgeber sieht WIRD FREIGESCHALTET mit Uhr, in der Serverliste steht seine Lobby erst, wenn man wirklich hineinkommt, und wer den Code eingibt, wartet und tritt von selbst bei (ESC bricht ab). Wer woanders mitspielt und zurueckkommt, behaelt seinen Code. **Betrifft das Netz:** neue Anfrage per HTTPS an cloudflare-dns.com; das Protokoll im Gefecht bleibt gleich |
 | 0.34.252 | **Der Atomschlag haelt das Bild beim Einschlag kuerzer an.** Er faellt auf manchen Karten Hunderte Mauern, Kisten und Straeucher im selben Augenblick, und fuer jede einzelne wurden die Wegenetze der Bots neu gerechnet. Jetzt geschieht das je Ebene einmal, mit demselben Ergebnis (`World.kacheln_aendern`). Beim Gast genauso, wenn die Aenderungen gesammelt ankommen; am Netz selbst aendert sich nichts |
 | 0.34.251 | **Der Countdown des ersten Atomschlags laeuft fluessiger.** Die 28 Bilder der fallenden Bombe hat das Spiel bisher selbst ausgerechnet, Punkt fuer Punkt, und zwar in den ersten Sekunden der ersten Rueckzaehlung nach dem Programmstart. Jetzt liegen sie fertig bei (`assets/gebaut`, 49 KB) und sind in wenigen Millisekunden geladen; sie sehen Pixel fuer Pixel gleich aus. Wer die Zahlen in `K.ATOMBOMBE` aendert, fuer den rechnet das Spiel wie bisher; neue Dateien schreibt `python tools/atombombe_bilder.py`. Am Netz aendert sich nichts |
 | 0.34.250 | **Szenen beginnen schneller:** der Aufbau jeder Zwischensequenz und jeder Vorschau (KINO, MUSIK-STUDIO, Vorspann der Runde) baute ein Wegenetz auf Vorrat, das die Szene gleich wieder wegwarf. Es entsteht jetzt erst, wenn eine Szene danach fragt (`Buehne.wege_beim_laden`); der Aufbau dauert gemessen noch etwa ein Drittel. In den Szenen, in denen Zombies, Bots oder Kapseln einen Weg suchen, entsteht es hinter dem schwarzen Bild am Anfang (`szene(..., wege=True)`) - vorher stand das Bild dort mitten in der Szene kurz still. Am Ablauf der Szenen aendert sich nichts, am Netz aendert sich nichts, Gastgeber und Gast brauchen aber wie immer dieselbe Version. |

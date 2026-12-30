@@ -417,8 +417,8 @@ class Gastgeber:
     def tunnel_setzen(self, an: bool) -> None:
         """Den Online-Code an- oder abschalten (online.py)."""
         if an and self.tunnel is None:
-            from .online import Tunnel
-            self.tunnel = Tunnel(self.port)
+            from .online import tunnel_fuer
+            self.tunnel = tunnel_fuer(self.port)
         elif not an and self.tunnel is not None:
             self.tunnel.schliessen()
             self.tunnel = None
@@ -428,6 +428,11 @@ class Gastgeber:
         """Der Online-Code, sobald der Tunnel steht, sonst leer."""
         t = self.tunnel
         return t.code if t is not None and t.bereit else ""
+
+    @property
+    def erreichbar(self) -> bool:
+        """Kommt mit dem Code schon jemand herein (seit 0.34.254)?"""
+        return bool(self.code) and self.tunnel.erreichbar
 
     @property
     def adresse(self) -> str:
@@ -508,7 +513,12 @@ class Gastgeber:
             self.sock.close()
         except OSError:
             pass
-        self.tunnel_setzen(False)
+        if self.tunnel is not None:
+            # Nicht zumachen, nur abstellen (seit 0.34.254): die naechste
+            # eigene Lobby behaelt so ihren Code.
+            from .online import abstellen
+            abstellen(self.tunnel)
+            self.tunnel = None
         if self.freigabe is not None:
             # Die Tuer im Router wieder zumachen. Wer das vergisst,
             # hinterlaesst eine offene Stelle, die bis zum naechsten

@@ -812,8 +812,15 @@ draussen. Also lauscht niemand mehr nach draussen:
   einem Job-Objekt mit KILL_ON_JOB_CLOSE: stuerzt das Spiel ab, endet
   cloudflared mit. `DUSTFRONT_CLOUDFLARED` zeigt auf ein anderes Programm
   (die Pruefungen nehmen `tests/attrappe_cloudflared.py`).
-* Der Code wechselt mit jeder neuen Lobby (Quick Tunnels vergeben jedes Mal
-  einen neuen Namen). Bricht der Tunnel ab, startet er nach
+* **"Verbunden" heisst nicht "erreichbar"** (seit 0.34.254). Den Namen eines
+  neuen Tunnels traegt Cloudflare getrennt ein, seit Dezember 2026 oft erst
+  Minuten spaeter (cloudflared, Issue 1835). `online.Namenswache` fragt
+  danach; bis dahin ist `Gastgeber.erreichbar` falsch, die Lobby haengt nicht
+  in der Serverliste, und ein Gast mit dem Code wartet (`GeduldigerZugang`).
+* Der Code bleibt, solange das Spiel laeuft: schliesst die Lobby, wird ihr
+  Tunnel nur abgestellt, und die naechste auf demselben Port nimmt ihn wieder
+  (seit 0.34.254, `online.abstellen`). Nach einem Neustart des Spiels ist er
+  neu. Bricht der Tunnel ab, startet er nach
   `ONLINE["neustart_nach"]` Sekunden neu, hoechstens dreimal hintereinander.
 * Fehler stehen statt des Codes da, in Worten: CLOUDFLARE NICHT
   ERREICHBAR, LOBBY NICHT ERREICHBAR - CODE FALSCH ODER ZU, ... Ein
@@ -2116,6 +2123,7 @@ schickt. **Neue Eintraege kommen unten dazu**, mit Version.
 | 0.34.13 | Gastgeber mit Online-Code | ausgehend | HTTPS 443 (api.trycloudflare.com), TCP 7844 (Cloudflare) | den Quick Tunnel aufbauen | statt des Codes steht CLOUDFLARE NICHT ERREICHBAR; LAN geht weiter |
 | 0.34.13 | Gast mit Code | ausgehend | HTTPS 443 (CODE.trycloudflare.com); lokal 127.0.0.1, freier Port | zur Lobby hinter dem Code | LOBBY NICHT ERREICHBAR, zurueck in die eigene Lobby |
 | 0.34.155 | jeder (MITSPIELEN offen); Gastgeber mit Online-Code und Konto | ausgehend | HTTPS 443 (Konto-Server, Supabase) | die Serverliste lesen bzw. die eigene Lobby aushaengen (serverliste.py) | SERVERLISTE: ... in MITSPIELEN; LAN und Beitreten per Code gehen weiter |
+| 0.34.254 | Gastgeber und Gast mit Code | ausgehend | HTTPS 443 (cloudflare-dns.com) | fragen, ob der Name des Codes schon im Internet steht (`online.Namenswache`) | es wird wie vorher sofort verbunden; ein ganz neuer Code kann dann scheitern |
 
 Was seit 0.32 anders ist als bei den Playtests davor: Frueher oeffnete nur
 der Gastgeber einen Port, jetzt jeder (jeder sitzt in seiner eigenen

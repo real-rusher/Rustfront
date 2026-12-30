@@ -10361,6 +10361,7 @@ for _a73 in (_app_d, _app_e, _app_c):
     for _sz73 in list(_a73.stapel):
         if hasattr(_sz73, "verlassen"):
             _sz73.verlassen()
+_on73.abgestellte_schliessen()     # seit 0.34.254 bleibt der letzte Tunnel stehen
 time.sleep(0.2)
 pruef("Kein cloudflared laeuft weiter, wenn alles zu ist",
       not _on73._laufende, str(len(_on73._laufende)))
@@ -35228,6 +35229,116 @@ pruef("Der Atomschlag faellt viele Kacheln und fragt die Wegenetze dafuer nur ei
 for _was252 in ("log", "frei", "nachbarn", "gebiete", "karte"):
     pruef("... %s: genau wie eine nach der anderen" % _was252, _auf_einmal252[_was252] == _einzeln252[_was252])
 pruef("... und begehbar ist dasselbe wie in einem ganz neu gerechneten Netz", _frisch252)
+
+# ── 0.34.254: Ein Code, den das Internet noch nicht kennt ─────────────────
+# "Lobby nicht erreichbar, Code falsch oder zu" - dabei stimmte der Code und
+# die Lobby war offen. Cloudflare trug den Namen des Tunnels erst Minuten
+# nach der Vergabe ein.
+print("\n-- 0.34.254: Beitreten, waehrend Cloudflare den Code noch freischaltet")
+import tempfile as _tf253
+from dustfront import online as _on253, sitzung as _s253
+from dustfront.core import App as _App253
+os.environ["ATTRAPPE_ORDNER"] = _tf253.mkdtemp()
+os.environ["DUSTFRONT_CLOUDFLARED"] = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "attrappe_cloudflared.py")
+_steht253 = [False]
+_echt253, _on253.name_steht = _on253.name_steht, lambda code_: _steht253[0]
+_takt253, K.ONLINE["namen_takt"] = K.ONLINE["namen_takt"], 0.05
+
+
+def _bis253(bedingung_, apps_, sekunden_=10.0):
+    ende_ = time.time() + sekunden_
+    while time.time() < ende_ and not bedingung_():
+        for a_ in apps_:
+            for sz_ in list(a_._aktive()):
+                sz_.schritt(K.FIXED_DT)
+        time.sleep(0.004)
+    return bool(bedingung_())
+
+
+_wa253, _ga253 = _App253("W", None, headless=True), _App253("G", None, headless=True)
+_neuer_port(); _p253 = _port[0]
+_neuer_port(); _q253 = _port[0]
+_wl253 = _s253.eigene_lobby(_wa253, headless_port=_p253)
+_gl253 = _s253.eigene_lobby(_ga253, headless_port=_q253)
+_wl253.gastgeber.tunnel_setzen(True)
+_code253 = "sample-tunnel-for-%d" % _p253
+pruef("Der Code ist da, aber noch kommt niemand herein - und die Lobby sagt es",
+      _bis253(lambda: _wl253.gastgeber.code == _code253, [_wa253])
+      and not _wl253.gastgeber.erreichbar and "WARTET" in _s253.code_zeile(_wl253),
+      _s253.code_zeile(_wl253))
+_rufe253 = []
+from dustfront import serverliste as _SV253
+_schritt253 = _SV253.Aushang.schritt
+_SV253.Aushang.schritt = lambda s_, dt_, ansage_, code_, an_: _rufe253.append(code_)
+_bis253(lambda: False, [_wa253], 0.1)
+pruef("... und in der Serverliste steht sie so lange nicht", not any(_rufe253), str(_rufe253[:3]))
+_bild253 = pygame.Surface((K.GAME_W, K.GAME_H))
+_wl253.zeichnen(_bild253, 0.5)
+_su253 = _s253.LobbySuche(_ga253, _gl253)
+_ga253.schieben(_su253)
+_su253.verbinden(_code253, "")
+pruef("Wer den Code eingibt, wartet, statt mit CODE FALSCH zurueckzufliegen",
+      _bis253(lambda: _su253._zugang.wartet, [_wa253, _ga253], 3.0)
+      and _ga253.oben is _su253 and not _su253._zugang.fehler)
+_su253.zeichnen(_bild253, 0.5)
+_su253.taste(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_ESCAPE, unicode="", mod=0))
+pruef("ESC bricht nur das Warten ab", _su253._zugang is None and _ga253.oben is _su253)
+_su253.verbinden(_code253, "")
+_bis253(lambda: _su253._zugang.wartet, [_wa253, _ga253], 3.0)
+_steht253[0] = True
+pruef("Sobald der Name steht, geht es von selbst hinein",
+      _bis253(lambda: len(_wl253.kaempfer) == 2, [_wa253, _ga253]))
+pruef("... die Lobby gilt als erreichbar und haengt mit ihrem Code aus",
+      _bis253(lambda: _code253 in _rufe253, [_wa253], 3.0) and _wl253.gastgeber.erreichbar
+      and _s253.code_zeile(_wl253) == _code253.upper(), _s253.code_zeile(_wl253))
+_SV253.Aushang.schritt = _schritt253
+
+# Der Code ueberlebt die Lobby: sonst wartet man nach jedem Ausflug neu.
+_t253 = _wl253.gastgeber.tunnel
+_wl253.verlassen()
+pruef("Geht die Lobby zu, bleibt ihr Tunnel stehen",
+      _on253.abgestellter_port() == _p253 and _t253.laeuft)
+_neu253 = netz.Gastgeber(_p253, nur_lokal=True)
+_neu253.tunnel_setzen(True)
+pruef("... und die naechste Lobby hat sofort denselben, schon erreichbaren Code",
+      _neu253.tunnel is _t253 and _neu253.code == _code253 and _neu253.erreichbar)
+_neu253.tunnel_setzen(False)
+pruef("Den Online-Code abschalten beendet ihn wirklich",
+      not _t253.laeuft and not _on253.abgestellter_port())
+_neu253.schliessen()
+
+# Ein Code, den es nie gibt: irgendwann ist Schluss.
+_steht253[0] = False
+_geduld253, K.ONLINE["namen_geduld"] = K.ONLINE["namen_geduld"], 0.2
+_z253 = _on253.GeduldigerZugang("gibt-es-gar-nicht")
+_ende253 = time.time() + 5.0
+while time.time() < _ende253 and not _z253.fehler:
+    _z253.schritt()
+    time.sleep(0.01)
+pruef("Nach der Geduld steht der Grund da", "CODE FALSCH" in _z253.fehler, _z253.fehler)
+_z253.schliessen()
+# Ist der Namensdienst gesperrt, geht alles wie frueher.
+_on253.name_steht = lambda code_: None
+_z253 = _on253.GeduldigerZugang("gibt-es-gar-nicht")
+_ende253 = time.time() + 5.0
+while time.time() < _ende253 and _z253._zugang is None:
+    _z253.schritt()
+    time.sleep(0.01)
+pruef("Ohne Antwort vom Namensdienst wird wie frueher gleich verbunden",
+      _z253._zugang is not None and not _z253.wartet)
+_z253.schliessen()
+pruef("Gibt Cloudflare keinen Code mehr her (429), steht das da",
+      "ZU VIELE" in _on253._fehler_kurz("quick tunnel provisioning failed with status 429: x"))
+_on253.name_steht = _echt253
+K.ONLINE["namen_takt"], K.ONLINE["namen_geduld"] = _takt253, _geduld253
+for _a253 in (_ga253, _wa253):
+    for _sz253 in list(_a253.stapel):
+        if _sz253 is not _wl253 and hasattr(_sz253, "verlassen"):
+            _sz253.verlassen()
+_on253.abgestellte_schliessen()
+_on253.alle_beenden()
+del os.environ["DUSTFRONT_CLOUDFLARED"]
 
 print()
 print("FEHLER:", fails or "keine")

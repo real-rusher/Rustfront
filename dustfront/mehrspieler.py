@@ -5399,7 +5399,9 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         """Die eigene Lobby in der Serverliste (seit 0.34.155, serverliste.py):
         nur mit Online-Code, angemeldet und eingeschaltet. Der Testmodus und die
         Pruefungen (ohne Tunnel) haengen nie aus."""
-        code = getattr(self.gastgeber, "code", "") or ""
+        # Erst, wenn mit dem Code jemand hereinkommt (seit 0.34.254): sonst
+        # stand die Lobby in der Liste, und jeder Beitritt scheiterte.
+        code = self.gastgeber.code if getattr(self.gastgeber, "erreichbar", False) else ""
         if not code and self.__dict__.get("aushang") is None:
             return
         from . import serverliste
