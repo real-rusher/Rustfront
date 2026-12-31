@@ -48,6 +48,7 @@ import math
 import pygame
 
 from . import config as K
+from . import gl_flaeche
 from . import ui
 from .fahrzeug_konsole import Konsole
 from .font import SCHRIFT
@@ -557,11 +558,15 @@ class Anzeige:
         hoehe = max(8, int(e.pixel_hoehe * f))
         rahmen = pygame.Rect(0, 0, breite, hoehe)
         rahmen.center = (radius, radius)
-        self.minikarte.zeichnen(flaeche, g, rahmen=rahmen, rund=True)
-        # Was ausserhalb des Kreises liegt, wird ganz durchsichtig.
-        flaeche.blit(self._karte_maske, (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
-        ziel.blit(flaeche, (mitte[0] - radius, mitte[1] - radius))
-        pygame.draw.circle(ziel, (84, 66, 48), mitte, radius, 1)
+        if not (hasattr(ziel, "schleier") and self._karte_frei(g)):
+            # Auf der Grafikkarte liegt die scharfe Karte immer genau darueber:
+            # dann gleich nur die (unten).
+            self.minikarte.zeichnen(flaeche, g, rahmen=rahmen, rund=True)
+            # Was ausserhalb des Kreises liegt, wird ganz durchsichtig.
+            flaeche.blit(self._karte_maske, (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
+            gl_flaeche.wechselhaft(ziel, flaeche)
+            ziel.blit(flaeche, (mitte[0] - radius, mitte[1] - radius))
+            pygame.draw.circle(ziel, (84, 66, 48), mitte, radius, 1)
         # Seit 0.34.100 noch einmal in Fensteraufloesung darueber (gewuenscht:
         # "deutlich hoehere Resolution fuer die Minimap"). Nur, wenn nichts
         # davor liegt - ein Menue oder eine andere Szene darueber deckte sie

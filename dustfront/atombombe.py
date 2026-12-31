@@ -48,6 +48,7 @@ import zlib
 import pygame
 
 from . import config as K
+from . import gl_flaeche
 from .pfade import spielordner
 
 _LICHT = (-0.55, -0.45, 0.70)            # woher das Licht kommt: rechts, unten, zum Auge hin
@@ -581,7 +582,8 @@ def zeichnen(ziel, a, alter: float, ecke) -> None:
     sn, cn = math.sin(neigung), math.cos(neigung)
     sb, cb = math.sin(blick), math.cos(blick)
     lang = B["streifen"] * min(1.0, anteil * 3.0 + 0.3)
-    folie = _folie(int(gross * 3.4) + 40, int(lang + gross * 5.0))
+    masse = int(gross * 3.4) + 40, int(lang + gross * 5.0)
+    folie = gl_flaeche.hilfsflaeche(ziel, "luftstreifen", masse) or _folie(*masse)
     fx, fy = folie.get_width() - int(gross * 1.4) - 4, folie.get_height() - 4
     for i in range(4):
         w = rolle + math.radians(45.0 + 90.0 * i)

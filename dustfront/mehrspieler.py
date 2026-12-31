@@ -8155,6 +8155,11 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             self._flughoehen[k.nummer] = k.flug
 
     # ---- Szene ---------------------------------------------------------
+    def auf_grafikkarte(self) -> bool:
+        """Nur das Gefecht selbst (gl_flaeche.py): Ladebild und
+        Zwischensequenzen zeichnet noch der Prozessor (docs/GRAFIKKARTE.md)."""
+        return getattr(self, "_start_bald", None) is None and self._sz is None
+
     def takt_grob_erlaubt(self) -> bool:
         """Grosse Schlachten allein mit Bots (seit 0.34.242, K.TAKT_GROB).
         Mit Gaesten nicht: ihre Vorhersage rechnet in feinen Schritten nach.
@@ -9202,12 +9207,14 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                     # Stelle - der Wagen, wenn man darin sitzt.
                     self._hoch_korrektur = (genau.x - w._zeichen_fest.x, genau.y - w._zeichen_fest.y)
         self.renderer.vignette_an = self._vignette_an()
+        # Zeichnet die Grafikkarte, liegen auch die Hilfsflaechen dort.
+        self.renderer._vorrat.grafik = getattr(ziel, "g", None)
         try:
             # Mit BESTE QUALITAET BEIM ZOOM auch ohne Zoom (seit 0.34.141): sonst
             # stand das Bild bei Zoom 1 auf dem groben Raster, ein Spielpixel
             # drei Fensterpixel, und Figur und Wagen sprangen darauf.
             if (abs(self.kamera.zoom - 1.0) < 0.004 and self.sicht_welt() is None
-                    and not (self._hochaufloesend_an() and ziel is getattr(self.app, "flaeche", None))):
+                    and not (self._hochaufloesend_an() and self._ins_fenster(ziel))):
                 self._welt_bild(ziel, misch)
             else:
                 self._zoom_zeichnen(ziel, misch)
@@ -9711,7 +9718,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         _m = kam.mitte
         ecke_genau = (_m.x - kam.breite / 2 + kam.versatz.x, _m.y - kam.hoehe / 2 + kam.versatz.y)
         ziel_groesse, versatz = (K.GAME_W, K.GAME_H), (0, 0)
-        hoch = self._hochaufloesend_an() and ziel is getattr(self.app, "flaeche", None)
+        hoch = self._hochaufloesend_an() and self._ins_fenster(ziel)
         if hoch:
             # Fuer BESTE QUALITAET kein Einrasten (seit 0.34.141): die Leinwand
             # sprang dabei um bis zu 11 Weltpixel, mit ihr die Perspektive der
@@ -9804,6 +9811,15 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         finally:
             r.groesse, r.vignette_an = (K.GAME_W, K.GAME_H), self._vignette_an()
             kam.pos.update(kamera_vorher)
+        if r._vorrat.grafik is not None:
+            # Die Grafikkarte vergroessert die Leinwand beim Zusammensetzen
+            # (Grafik.zusammensetzen), an ihre genaue Stelle - siehe unten.
+            kx, ky = getattr(self, "_hoch_korrektur", (0.0, 0.0))
+            ziel.g.welt_zeigen(lw, ((ecke_lw.x - ecke_genau[0] + kx) / z,
+                                    (ecke_lw.y - ecke_genau[1] + ky) / z), z)
+            if self._vignette_an():
+                ziel.blit(r._vignette, (0, 0))
+            return
         lage = (-versatz[0], -versatz[1])
         hoch_aus_fenster = self._hochaufloesend_an() and ziel is getattr(self.app, "flaeche", None)
         if z > 1.0 and not hoch_aus_fenster:
@@ -9840,8 +9856,17 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             if vorziehen is not None:
                 vorziehen(self.app.welt_hoch)          # seit 0.34.241, neben der Anzeige her
 
+    def _ins_fenster(self, ziel) -> bool:
+        """Kommt `ziel` so ins Fenster (und nicht in ein Bild dafuer, etwa eine
+        Aufnahme)?"""
+        return ziel is getattr(self.app, "flaeche", None) or self.renderer._vorrat.grafik is not None
+
     def _hochaufloesend_an(self) -> bool:
         """BESTE QUALITAET BEIM ZOOM (GRAFIK, seit 0.34.138)."""
+        if self.renderer._vorrat.grafik is not None:
+            return True                  # auf der Grafikkarte immer, dort kostet es nichts
+        if getattr(self.app, "grafik", None) is not None:
+            return False                 # OPENGL an, aber dieses Bild malt der Prozessor
         try:
             # Mit der Grafikkarte nur, wenn ihr Renderer die Welt aufnimmt
             # (seit 0.34.148, core.App._gpu_ausgeben).

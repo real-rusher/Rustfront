@@ -45,6 +45,7 @@ import pygame
 from . import atombombe
 from . import atompilz
 from . import config as K
+from . import gl_flaeche
 
 
 class Heilfeld:
@@ -418,7 +419,7 @@ def _warnung_zeichnen(ziel, a, m, alter: float) -> None:
     grund = _warnfeld(r)
     ziel.blit(grund, grund.get_rect(center=m))
     breite, hoehe = ziel.get_size()
-    lage = _lage((breite, hoehe))
+    lage = gl_flaeche.hilfsflaeche(ziel, "warnung", (breite, hoehe)) or _lage((breite, hoehe))
     innen = r - W["band"] - 6
     # Der Strahl: ein Faecher, der wie ein Radar umlaeuft und hinter sich
     # verblasst. Je naeher der Einschlag, desto schneller.

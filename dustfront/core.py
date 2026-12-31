@@ -649,6 +649,12 @@ class Szene:
         """Darf App sie bei Ueberlast in doppelten Schritten rechnen?"""
         return False
 
+    def auf_grafikkarte(self) -> bool:
+        """Darf `ziel` beim Zeichnen eine Flaeche der Grafikkarte sein
+        (gl_flaeche.GLFlaeche)? Was ueber einer anderen Szene liegt, ja; ganze
+        Seiten zeichnet weiter der Prozessor - dort kommt es auf Tempo nicht an."""
+        return not self.deckt_zu
+
     def zeichnen(self, ziel: pygame.Surface, alpha: float) -> None:
         """alpha = 0..1 zwischen vorletztem und letztem Schritt."""
 
@@ -658,6 +664,11 @@ class Szene:
 # ══════════════════════════════════════════════════════════════════
 
 class App:
+    # Zeichnen auf der Grafikkarte (gl_flaeche.py): None, solange es aus ist.
+    grafik = None
+    # Warum es nicht ging, obwohl es an ist - steht bei der Bildrate (F3).
+    grafik_grund = ""
+
     def __init__(self, titel="DUSTFRONT", asset_ordner: Path | None = None,
                  headless=False) -> None:
         self.headless = headless
@@ -777,6 +788,7 @@ class App:
         # lebt: set_mode legt das Fenster neu an und raeumt den Renderer ab -
         # wer danach noch eine Textur haelt, gibt sie ein zweites Mal frei.
         war_gpu = self.__dict__.get("gpu", False)
+        self.gl_freigeben()
         self.gpu_freigeben()
         self.gpu = False
         if self.headless:
@@ -791,6 +803,8 @@ class App:
         except pygame.error:
             pass
         modus = self.opt["fenstermodus"] if self.vollbild else "fenster"
+        if self._gl_gewuenscht() and self._gl_setzen(modus):
+            return
         if war_gpu and self._gpu_gewuenscht():
             # GRUND (seit 0.34.150, mit valgrind gefunden): pygame-ce 2.5 liest
             # beim Wechsel von SCALED zu SCALED Speicher, den es gerade
@@ -806,18 +820,7 @@ class App:
             self.viewport_rechnen()
             return
         _gpu_hinweise_weg()
-        if plattform.nur_vollbild():
-            # iOS: der ganze Bildschirm, in der Groesse, die er hat.
-            versuche = [((0, 0), pygame.FULLSCREEN)]
-        elif modus == "randlos":
-            versuche = [(self.desktop_groesse(), pygame.NOFRAME),
-                        (self.desktop_groesse(), pygame.FULLSCREEN)]
-        elif modus == "vollbild":
-            versuche = [(self.desktop_groesse(), pygame.FULLSCREEN),
-                        ((0, 0), pygame.FULLSCREEN)]
-        else:
-            versuche = [(self._fenster_passend(), pygame.RESIZABLE)]
-        for groesse, flags in versuche:
+        for groesse, flags in self._fenster_versuche(modus):
             try:
                 self.fenster = pygame.display.set_mode(groesse, flags)
             except pygame.error:
@@ -829,6 +832,157 @@ class App:
         self.fenster = pygame.display.set_mode(self._fenster_passend(), pygame.RESIZABLE)
         self._fenster_hinlegen("fenster")
         self.viewport_rechnen()
+
+    def _fenster_versuche(self, modus: str) -> list:
+        """[(Groesse, Flags)]: womit das Fenster der Reihe nach versucht wird."""
+        if plattform.nur_vollbild():
+            # iOS: der ganze Bildschirm, in der Groesse, die er hat.
+            return [((0, 0), pygame.FULLSCREEN)]
+        if modus == "randlos":
+            return [(self.desktop_groesse(), pygame.NOFRAME),
+                    (self.desktop_groesse(), pygame.FULLSCREEN)]
+        if modus == "vollbild":
+            return [(self.desktop_groesse(), pygame.FULLSCREEN),
+                    ((0, 0), pygame.FULLSCREEN)]
+        return [(self._fenster_passend(), pygame.RESIZABLE)]
+
+    # ---- Zeichnen auf der Grafikkarte (gl_flaeche.py) ------------------------
+    def _gl_gewuenscht(self) -> bool:
+        """OPENGL an, und geht es hier ueberhaupt? Nicht mit Touch-Steuerung
+        (iOS) und nicht ohne moderngl."""
+        self.grafik_grund = ""
+        if self.headless or not self.opt["opengl"] or plattform.touch_an() or plattform.nur_vollbild():
+            return False
+        from . import gl_flaeche
+        if not gl_flaeche.vorhanden():
+            self.grafik_grund = "MODERNGL FEHLT"
+            return False
+        return True
+
+    def _gl_setzen(self, modus: str) -> bool:
+        """Das Fenster mit OpenGL. False, wenn es nicht geht oder der Treiber
+        nur auf dem Prozessor rechnet - dann der alte Weg."""
+        import moderngl
+        from . import gl_flaeche
+        try:
+            for was, wert in (("GL_CONTEXT_MAJOR_VERSION", 3), ("GL_CONTEXT_MINOR_VERSION", 3),
+                              ("GL_CONTEXT_PROFILE_MASK", pygame.GL_CONTEXT_PROFILE_CORE),
+                              ("GL_CONTEXT_FORWARD_COMPATIBLE_FLAG", 1), ("GL_DOUBLEBUFFER", 1)):
+                # Mac OS gibt OpenGL 3.3 nur mit FORWARD_COMPATIBLE heraus.
+                if hasattr(pygame, was):
+                    pygame.display.gl_set_attribute(getattr(pygame, was), wert)
+        except pygame.error:
+            pass
+        for groesse, flags in self._fenster_versuche(modus):
+            try:
+                self.fenster = pygame.display.set_mode(groesse, flags | pygame.OPENGL | pygame.DOUBLEBUF)
+                ctx = moderngl.create_context(require=330)
+            except Exception as fehler:      # noqa: BLE001  jeder Treiber scheitert anders
+                self.grafik_grund = "GEHT NICHT: %s" % str(fehler)[:60].upper()
+                continue
+            name = str(ctx.info.get("GL_RENDERER", "")).lower()
+            if any(e in name for e in K.OPENGL["ersatz"]) and not K.OPENGL["ohne_grafikkarte"]:
+                self.grafik_grund = "KEINE GRAFIKKARTE GEFUNDEN"
+                ctx.release()
+                break
+            try:
+                self.grafik = gl_flaeche.Grafik(ctx)
+            except Exception as fehler:      # noqa: BLE001
+                gl_flaeche.Grafik.aushaengen()
+                self.grafik_grund = "GEHT NICHT: %s" % str(fehler)[:60].upper()
+                break
+            self._fenster_hinlegen(modus)
+            self.viewport_rechnen()
+            # Auch wenn das Programm ohne laufen() endet: vor pygame.quit.
+            import atexit
+            atexit.register(self.gl_freigeben)
+            return True
+        return False
+
+    def gl_freigeben(self) -> None:
+        """Alles auf der Grafikkarte loslassen, solange es das Fenster gibt."""
+        g = self.grafik
+        self.grafik = None
+        if g is not None:
+            try:
+                g.freigeben()
+                g.ctx.release()
+            except Exception:                # noqa: BLE001  das Fenster ist schon weg
+                pass
+
+    def _gl_bild(self, alpha: float, bild_dauer: float) -> bool:
+        """Ein Bild ueber die Grafikkarte. False: OPENGL ist aus.
+
+        Kann eine Szene etwas nicht dorthin zeichnen (GLNichtMoeglich), malt
+        dieses Bild und jedes weitere dieser Szene der Prozessor, und die
+        Grafikkarte zeigt es nur."""
+        g = self.grafik
+        if g is None:
+            return False
+        from .gl_flaeche import GLNichtMoeglich
+        g.beginnen()
+        szenen = self._sichtbar()
+        masse = self._fenster_masse()
+        weich = self.opt["pixelraster"] == "ruhig"
+        self.hochaufgeloest = []
+        if self.touch is None and all(s.auf_grafikkarte() and not s.__dict__.get("_gl_nicht")
+                                      for s in szenen) and szenen:
+            szene = None
+            try:
+                ziel = g.vorrat("anzeige", (K.GAME_W, K.GAME_H))
+                g.leeren(ziel, 0.0, 0.0, 0.0, 0.0)
+                for szene in szenen:
+                    szene.zeichnen(ziel, alpha)
+                szene = None
+                self._ansage_zeichnen(bild_dauer, ziel)
+                g.zusammensetzen(masse, self.viewport, ziel, weich, self._gl_hoch())
+                self._gl_zeigen(masse)
+                return True
+            except GLNichtMoeglich as grund:
+                g.verwerfen()
+                if szene is not None:
+                    szene._gl_nicht = str(grund)
+                self.grafik_grund = str(grund).upper()
+        self.hochaufgeloest = []
+        self.flaeche.fill(K.C_VOID)
+        for szene in szenen:
+            szene.zeichnen(self.flaeche, alpha)
+        self._ansage_zeichnen(bild_dauer)
+        g.bild_zeigen(masse, self.viewport, self.flaeche, weich, self._gl_hoch())
+        self._gl_zeigen(masse)
+        return True
+
+    def _gl_zeigen(self, masse) -> None:
+        if self.__dict__.get("foto_bald"):
+            self._foto(self.grafik.foto(masse))
+        pygame.display.flip()
+
+    def _gl_hoch(self) -> list:
+        """Was in Fensteraufloesung gemalt wird (hoch_auflegen), als Bilder:
+        [(Flaeche, Rechteck im Fenster)]. Gemalt wird das noch vom Prozessor -
+        darum hoechstens K.OPENGL["hoch_takt"] mal je Sekunde, dazwischen bleibt
+        das Bild stehen (die Minikarte: ihre Punkte sind ohnehin klein)."""
+        raus = []
+        liste, self.hochaufgeloest = self.hochaufgeloest, []
+        merk = self.__dict__.setdefault("_gl_hoch_merk", {})
+        jetzt = time.perf_counter()
+        if len(liste) != len(merk):
+            merk.clear()                 # etwas ging auf oder zu: alles frisch
+        for nr, (rect, maler) in enumerate(liste):
+            ziel = self.zu_fenster(rect)
+            e = merk.get(nr)
+            if e is None or e[1] != tuple(rect) or e[0].get_size() != ziel.size:
+                e = merk[nr] = [pygame.Surface(ziel.size, pygame.SRCALPHA), tuple(rect), 0.0]
+            if jetzt - e[2] >= 1.0 / K.OPENGL["hoch_takt"]:
+                e[2] = jetzt
+                e[0].fill((0, 0, 0, 0))
+                try:
+                    maler(e[0], self.skala)
+                except (pygame.error, ValueError):
+                    continue
+                self.grafik.geaendert(e[0])
+            raus.append((e[0], ziel))
+        return raus
 
     def _fenster_passend(self) -> tuple:
         """Die Fenstergroesse, die auf den Bildschirm passt (seit 0.34.200).
@@ -970,6 +1124,9 @@ class App:
     def _fenster_masse(self) -> tuple:
         """Wie gross das Fenster wirklich ist - mit SCALED meldet die
         Anzeigeflaeche nur 640 x 360."""
+        if self.grafik is not None:
+            # Mit OPENGL behaelt die Anzeigeflaeche die Groesse vom Anlegen.
+            return tuple(pygame.display.get_window_size())
         if getattr(self, "gpu", False):
             fenster_obj = _fenster_objekt()
             if fenster_obj is not None:
@@ -998,7 +1155,7 @@ class App:
                                         self.opt["ton_effekte"] / 100.0)
 
     def viewport_rechnen(self) -> None:
-        fw, fh = self.fenster.get_size()
+        fw, fh = self.fenster.get_size() if self.grafik is None else self._fenster_masse()
         roh = min(fw / K.GAME_W, fh / K.GAME_H)
         ganz = round(roh)
         # Nach oben eingerastet wird das Bild groesser als das Fenster und
@@ -1043,6 +1200,9 @@ class App:
         Faktor Fenster/Spielflaeche. Was gleichzeitig auf der Spielflaeche
         steht, bleibt der Ersatz, wenn es nichts zu vergroessern gibt (die
         Grafikkarte skaliert, Touch-Steuerung, ohne Fenster)."""
+        if self.grafik is not None:
+            self.__dict__.setdefault("hochaufgeloest", []).append((pygame.Rect(rect), maler))
+            return True
         if getattr(self, "gpu", False):
             # Mit dem Renderer (seit 0.34.148): in Fensteraufloesung als Textur.
             if self.__dict__.get("gpu_renderer") is None or getattr(self, "touch", None) is not None:
@@ -1178,18 +1338,19 @@ class App:
     def ansagen(self, text: str, dauer: float = 4.0) -> None:
         self.ansage = (text, dauer)
 
-    def _ansage_zeichnen(self, echt: float) -> None:
+    def _ansage_zeichnen(self, echt: float, ziel=None) -> None:
         text, rest = self.ansage
         if rest <= 0.0:
             return
         self.ansage = (text, rest - echt)
+        ziel = self.flaeche if ziel is None else ziel
         from . import ui
         from .font import SCHRIFT
         text = ui.kuerzen(text, K.GAME_W - 40)
         r = pygame.Rect(0, 0, SCHRIFT.breite(text, 1) + 16, 15)
         r.midbottom = (K.GAME_W // 2, K.GAME_H - 6)
-        ui.kasten(self.flaeche, r, K.C_TEAL, (11, 8, 6), 3)
-        SCHRIFT.zeichnen(self.flaeche, text, r.centerx, r.y + 4, K.C_CREAM, 1, ausrichtung="mitte")
+        ui.kasten(ziel, r, K.C_TEAL, (11, 8, 6), 3)
+        SCHRIFT.zeichnen(ziel, text, r.centerx, r.y + 4, K.C_CREAM, 1, ausrichtung="mitte")
 
     def _foto(self, quelle) -> None:
         """Das fertige Bild sichern (F12). `quelle`: was gerade im Fenster steht."""
@@ -1244,14 +1405,15 @@ class App:
 
             # Begrenzt auf 0..1: pygame-ce wirft bei lerp sonst einen Fehler.
             alpha = min(1.0, max(0.0, self._rest / self._schritt_dt()))
-            self.hochaufgeloest = []
-            self.flaeche.fill(K.C_VOID)
-            for szene in self._sichtbar():
-                szene.zeichnen(self.flaeche, alpha)
-            if self.touch is not None:
-                self.touch.zeichnen(self.flaeche)
-            self._ansage_zeichnen(bild_dauer)
-            self.ausgeben()
+            if not self._gl_bild(alpha, bild_dauer):
+                self.hochaufgeloest = []
+                self.flaeche.fill(K.C_VOID)
+                for szene in self._sichtbar():
+                    szene.zeichnen(self.flaeche, alpha)
+                if self.touch is not None:
+                    self.touch.zeichnen(self.flaeche)
+                self._ansage_zeichnen(bild_dauer)
+                self.ausgeben()
             plattform.tastatur_abgleichen()
         gc.unfreeze()                  # siehe _speicher_ordnen
         self.zeiger.loslassen()
@@ -1262,6 +1424,7 @@ class App:
             from . import musik
             musik.MUSIK.anhalten()
             self.klaenge.werkstatt_anhalten()
+            self.gl_freigeben()
             self.gpu_freigeben()
             pygame.quit()
 

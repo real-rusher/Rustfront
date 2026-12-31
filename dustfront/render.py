@@ -173,12 +173,19 @@ class Flaechenvorrat:
     wird (seit 0.34.241). Beim Zoomen braucht jedes Bild eine andere Groesse;
     eine neue Flaeche dafuer kostete jedes Mal einige MB frischen Speicher."""
 
+    # Diese Zwecke liegen auf der Grafikkarte, wenn das Ziel dort liegt: die
+    # Leinwand der Welt und die Ebenen, die verkleinert auf sie kommen.
+    AUF_GRAFIKKARTE = ("leinwand", "tiefe", "tiefe_deckend", "skaliert", "skaliert_deckend", "linie")
+
     def __init__(self) -> None:
         self._gross: dict = {}
         self._letzte: dict = {}
+        self.grafik = None               # gl_flaeche.Grafik, solange dorthin gezeichnet wird
 
     def holen(self, name: str, groesse, flags: int = 0, vorbild=None) -> pygame.Surface:
         groesse = (int(groesse[0]), int(groesse[1]))
+        if self.grafik is not None and name in self.AUF_GRAFIKKARTE:
+            return self.grafik.vorrat(name, groesse, bool(flags & pygame.SRCALPHA), name == "leinwand")
         art = (flags, None if vorbild is None else (vorbild.get_bitsize(), vorbild.get_masks()))
         letzte = self._letzte.get(name)
         if letzte is not None and letzte[0] == groesse and letzte[1] == art:
@@ -203,6 +210,9 @@ def _ganz_leer(flaeche) -> bool:
     """Sind alle Bytes der Flaeche null - nach fill((0, 0, 0, 0)) nichts
     mehr darauf gezeichnet? Ein Vergleich der rohen Bytes, schneller als
     eine Maske. Im Zweifel (Rand im Speicher, Fehler) False."""
+    leer = getattr(flaeche, "noch_leer", None)
+    if leer is not None:
+        return leer                      # eine Flaeche der Grafikkarte weiss es selbst
     try:
         roh = flaeche.get_buffer().raw
     except (pygame.error, ValueError, AttributeError):
@@ -456,9 +466,14 @@ class Ueberblendung:
     def __init__(self) -> None:
         self.bild: pygame.Surface | None = None
         self.rest = 0.0
+        self.grafik = None               # gl_flaeche.Grafik: dann hebt sie das Bild auf
 
     def merken(self, ziel: pygame.Surface) -> None:
         if self.rest > 0:
+            return
+        self.grafik = getattr(ziel, "g", None)
+        if self.grafik is not None:
+            self.grafik.blende = None    # die letzte Welt liegt noch dort (starten)
             return
         if (self.bild is None or self.bild.get_size() != ziel.get_size()
                 or self.bild.get_masks() != ziel.get_masks()):
@@ -468,6 +483,11 @@ class Ueberblendung:
         self.bild.blit(ziel, (0, 0))
 
     def starten(self) -> None:
+        if self.grafik is not None:
+            self.grafik.welt_festhalten()
+            if self.grafik.blende is not None:
+                self.rest = K.EBENENWECHSEL["ueberblenden"]
+            return
         if self.bild is not None:
             self.rest = K.EBENENWECHSEL["ueberblenden"]
 
@@ -475,9 +495,13 @@ class Ueberblendung:
         self.rest = max(0.0, self.rest - dt)
 
     def zeichnen(self, ziel: pygame.Surface) -> None:
+        t = self.rest / K.EBENENWECHSEL["ueberblenden"]
+        if self.grafik is not None and getattr(ziel, "g", None) is self.grafik:
+            if self.grafik.blende is not None:
+                self.grafik.blende[1] = int(255 * t * t * (3 - 2 * t))
+            return
         if self.rest <= 0 or self.bild is None:
             return
-        t = self.rest / K.EBENENWECHSEL["ueberblenden"]
         self.bild.set_alpha(int(255 * t * t * (3 - 2 * t)))
         ziel.blit(self.bild, (0, 0))
 
@@ -1301,6 +1325,9 @@ class Renderer:
                     continue
                 if dunkel is not None:
                     q = self.dunkel(q, dunkel)
+                elif self._vorrat.grafik is not None:
+                    # Hier kommen Flecken dazu, solange die Runde laeuft.
+                    self._vorrat.grafik.frisch(q, e.dekal_stand.get((kx, ky)))
                 # Nur, wo Flecken liegen (seit 0.34.241): das meiste jeder
                 # Flaeche ist leer und ging trotzdem Pixel fuer Pixel durch.
                 r = e.dekal_rahmen.get((kx, ky)) or q.get_rect()
@@ -3151,7 +3178,9 @@ class Renderer:
                 ziel.blit(skaliert, (-versatz_b[0], -versatz_b[1]))
             if dz > 0:
                 a = int(255 * p["dunst_staerke"] * (1.0 - k))
-                if a > 0:
+                if a > 0 and hasattr(ziel, "schleier"):
+                    ziel.schleier((*p["dunst"], min(255, a)))
+                elif a > 0:
                     self._dunst.fill((*p["dunst"], min(255, a)))
                     ziel.blit(self._dunst, (0, 0))
 

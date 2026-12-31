@@ -44,6 +44,9 @@ VORGABE = {
     # Aus als Vorgabe (gewuenscht: "optional, als Setting im Menue"): der
     # Weg ist neu und auf echten Grafikkarten noch wenig erprobt.
     "gpu_bild": False,
+    # Das ganze Gefecht auf der Grafikkarte zeichnen (gl_flaeche.py). Aus als
+    # Vorgabe, bis der Umbau fertig ist (docs/GRAFIKKARTE.md).
+    "opengl": False,
     # Ton
     "ton_gesamt": 75,
     "ton_effekte": 85,

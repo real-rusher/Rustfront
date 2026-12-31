@@ -7766,6 +7766,22 @@ ANZEIGE = dict(
     gpu_ohne_grafikkarte=False,
 )
 
+# Zeichnen auf der Grafikkarte (gl_flaeche.py, docs/GRAFIKKARTE.md).
+#   bogen: Seite des Bogens, auf dem alle Bilder liegen (Pixel); lagen: so viele
+#   davon am Anfang und hoechstens - je Lage 16 MB auf der Grafikkarte.
+#   einzeln_ab: groessere Bilder bekommen eine Textur fuer sich; nach
+#   einzeln_frist Bildern ohne Gebrauch faellt sie weg.
+#   kreis_als_bild: Kreise bis zu diesem Radius Pixel fuer Pixel wie pygame.
+#   stichprobe: so viele gemerkte Bilder je Bild gegen ihr Original halten.
+#   hoch_takt: so oft je s malt der Prozessor neu, was in Fensteraufloesung
+#   obenauf liegt (die Minikarte).
+#   ohne_grafikkarte: auch mit einem Treiber, der auf dem Prozessor rechnet?
+#   Nein, das waere langsamer als pygame. Die Tests schalten es ein; `ersatz`
+#   sind die Namen solcher Treiber.
+OPENGL = dict(bogen=2048, lagen=(4, 16), einzeln_ab=512, einzeln_frist=600, kreis_als_bild=64,
+              stichprobe=12, hoch_takt=30.0, ohne_grafikkarte=False,
+              ersatz=("llvmpipe", "softpipe", "swrast", "swiftshader", "gdi generic", "basic render"))
+
 # Waffe -> Nummer ihrer Gruppe (seit 0.34.89; gefragt in jedem Bild).
 ALLES_GRUPPE_VON = {w: i for i, (_n, waffen) in enumerate(ALLES_GRUPPEN) for w in waffen}
 
