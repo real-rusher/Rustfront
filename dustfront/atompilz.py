@@ -997,6 +997,12 @@ def schritt(welt, dt: float) -> None:
 
 
 def zeichnen(welt, ziel, ecke) -> None:
+    if hasattr(ziel, "schleier"):
+        # Das Ziel liegt auf der Grafikkarte: dann rechnet sie auch (gl_pilz.py).
+        from . import gl_pilz
+        for p in welt.atompilze:
+            gl_pilz.zeichnen(p, ziel, ecke.x, ecke.y)
+        return
     for p in welt.atompilze:
         p.zeichnen(ziel, ecke.x, ecke.y)
 

@@ -523,6 +523,11 @@ def zeichnen(g, ziel) -> None:
     # Vorgebaut wird nur fuer den, der als erster zuendet: laufen zwei zugleich
     # (je Mannschaft einer), verwuerfen sie sonst jedes Bild den Pilz des anderen.
     naechster = max((a for a in schlaege if not a.gezuendet), key=lambda a: a.alter, default=None)
+    if naechster is not None and hasattr(ziel, "schleier"):
+        # Auf der Grafikkarte ist weniger vorzubereiten, dafuer fuer alle.
+        from . import gl_pilz
+        gl_pilz.vorbereiten(ziel, [a for a in schlaege if not a.gezuendet], K.ATOMSCHLAG["radius"])
+        naechster = None
     for a in schlaege:
         if a.gezuendet:
             continue

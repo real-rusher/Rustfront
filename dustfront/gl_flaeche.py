@@ -46,7 +46,7 @@ from . import config as K
 
 ZAHLEN = 17                      # so viele Zahlen beschreiben ein Stueck
 # Was ein Stueck ist (die Zahl `art` im Shader).
-BILD, FARBE, KREIS, EINZEL, FERTIG = 0.0, 1.0, 2.0, 3.0, 4.0
+BILD, FARBE, KREIS, EINZEL, FERTIG, SCHATTEN = 0.0, 1.0, 2.0, 3.0, 4.0, 5.0
 # Wie ein Stueck auf die Flaeche kommt.
 MISCHEN, ERSETZEN, MALNEHMEN = 0, 1, 2
 
@@ -84,7 +84,12 @@ void main() {
         return;
     }
     else if (wahl.y < 3.5) c = texture(einzel, uv) * farbe;
-    else { aus = texture(einzel, uv) * farbe.a; return; }
+    else if (wahl.y < 4.5) { aus = texture(einzel, uv) * farbe.a; return; }
+    else {                                    // nie dunkler als farbe.a (gl_pilz.py)
+        c = texture(einzel, uv);
+        aus = c.a > farbe.a ? c * (farbe.a / c.a) : c;
+        return;
+    }
     // `zusatz` 1: addieren wie BLEND_RGB_ADD, die Deckkraft zaehlt nicht.
     aus = wahl.z == 1.0 ? vec4(c.rgb, 0.0) : vec4(c.rgb * c.a, c.a);
 }
@@ -642,6 +647,7 @@ class Grafik:
         self.welt = None                 # was zusammensetzen zeigt, siehe welt_zeigen
         self.blende = None               # das vorige Weltbild (render.Ueberblendung)
         self.veraltet: list = []         # was die Pruefung gefunden hat
+        self.pilze = None                # gl_pilz.PilzMaler, beim ersten Atomschlag
         self._runde: list = []           # die Stichprobe: was noch drankommt ...
         self._zurueck: list = []         # ... und was in dieser Runde schon dran war
         self._letzte_welt = None         # die Welt des letzten Bildes (welt_festhalten)
@@ -689,6 +695,9 @@ class Grafik:
         """Alles loslassen, solange es das Fenster noch gibt."""
         self.aushaengen()
         self.aktiv = None
+        if self.pilze is not None:
+            self.pilze.freigeben()
+            self.pilze = None
         for f in self.flaechen.values():
             f.freigeben()
         self.flaechen.clear()
@@ -1013,6 +1022,16 @@ class Grafik:
             w, h = r.w, r.h
         self.dazu((x, y, w, 0.0, 0.0, h, r.x / mb, r.y / mh, r.w / mb, r.h / mh, 0.0, FERTIG, 0.0,
                    1.0, 1.0, 1.0, deck / 255.0))
+        self.spuelen()
+
+    def schatten_auflegen(self, quelle, rect, hoechstens: int) -> None:
+        """Eine GLFlaeche vergroessert auf die aktive, nirgends deckender als
+        `hoechstens`."""
+        self.spuelen()
+        self._flaeche_binden(quelle, False)
+        x, y, w, h = _rect(rect)
+        self.dazu((x, y, w, 0.0, 0.0, h, 0.0, 0.0, quelle.w / float(quelle.mass[0]), quelle.h / float(quelle.mass[1]),
+                   0.0, SCHATTEN, 0.0, 1.0, 1.0, 1.0, hoechstens / 255.0))
         self.spuelen()
 
     def _flaeche_binden(self, quelle, weich) -> None:
