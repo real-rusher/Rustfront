@@ -43,7 +43,8 @@ laufen weiter, und was man dann spawnt, steht sofort in der Welt.
     Enter  loeschen, was am Zeiger liegt
     NUM (angeklickt)  Testmenue
     Esc  Testmenue (Karte, Einstellungen, Gottmodus einzeln, Hauptmenue)
-    W A S D  fliegen, Umschalt  schneller, Mausrad  Sichtweite
+    W A S D  fliegen, Umschalt  schneller, Mausrad  Sichtweite (bis zur
+    ganzen Karte, fernsicht.py)
 
 **Neue Features gehoeren hierher.** Was ab 0.34.28 neu ins Spiel kommt,
 muss hier ausprobierbar sein: als Eintrag im Spawner (`EINTRAEGE`), als
@@ -71,6 +72,7 @@ from .entities import Granate, Nagelfeld, Rakete, Wesen, tod_zeigen
 from . import ausruestung as ausruestung_modul
 from . import fahrzeug as fahrzeug_modul
 from .fahrzeug import Buggy
+from .fernsicht import FernsichtTeil
 from .font import SCHRIFT
 from .goap import erfuellt as goap_erfuellt
 from .mehrspieler import Gefecht, Kaempfer, KampfBeute, KampfGegner
@@ -780,7 +782,7 @@ LADEN_PROBEN = (("AUS - WIE IM SPIEL", "", ""),) + tuple(
     for s, k in zip(K.LADEN["spuren"], K.LADEN["lacke"]))
 
 
-class Testmodus(Gefecht):
+class Testmodus(FernsichtTeil, Gefecht):
     """Ein Gefecht zum Ausprobieren. Siehe oben."""
 
     ki_stopp = False
@@ -1286,7 +1288,9 @@ class Testmodus(Gefecht):
             if not self.info or not getattr(w, "ist_ausruestung", False):
                 continue
             p = kam.zu_bild(w.pos)
-            z = kam.zoom
+            # Bildpunkte je Weltpixel. Bis 0.34.263 stand hier der Zoom selbst:
+            # herausgezoomt wuchsen die Kreise, statt mitzuschrumpfen.
+            z = 1.0 / kam.zoom
             if isinstance(w, ausruestung_modul.Sprengfalle):
                 if w.ausloeser == "draht":
                     a, b = w.draht_enden()
@@ -1406,6 +1410,7 @@ class Testmodus(Gefecht):
         g.pos.x = max(0.0, min(float(ebene.pixel_breite), g.pos.x))
         g.pos.y = max(0.0, min(float(ebene.pixel_hoehe), g.pos.y))
         g.vorher.update(g.pos)
+        self._fern_flug_begrenzen()
         # Kein Vorausschauen zur Maus: die Kamera bleibt, wo man hinfliegt.
         g.ziel = pygame.Vector2(g.pos)
 
@@ -2155,7 +2160,8 @@ class Testmodus(Gefecht):
         """Das Wesen, das dem Zeiger am naechsten liegt (auf der angeschauten
         Ebene), oder None."""
         pos = pygame.Vector2(self._zeiger_welt if pos is None else pos)
-        bestes, weite = None, K.TESTMODUS["greifen"]
+        # In der Fernsicht zaehlen Bildpunkte: 40 Weltpixel waeren dort zwei.
+        bestes, weite = None, max(K.TESTMODUS["greifen"], K.TESTMODUS["fern"]["greifen"] * self.kamera.zoom)
         for w in self.welt.wesen + self.welt.neue:
             if not w.lebt or w is self.ich or w.ebene != self.blick:
                 continue
@@ -2535,7 +2541,7 @@ class Testmodus(Gefecht):
     MENUE = pygame.Rect(92, 12, 456, 336)
     MENUE_BEREICHE = (
         ("SPIEL", ("karte", "match", "match_bots", "neu", "respawn", "wieder", "heilen", "einstellungen", "hauptmenue")),
-        ("ZEIT / ANSICHT", ("zeit", "faktor", "lauftempo", "flug", "info", "sauber", "runde", "karte_alles",
+        ("ZEIT / ANSICHT", ("zeit", "faktor", "lauftempo", "flug", "ganze_karte", "info", "sauber", "runde", "karte_alles",
                             "nebel", "fernglas", "wasser", "ruecken", "laden", "coins", "kino", "freunde", "funk", "marken", "bildrate", "blend", "ruckeln")),
         ("GOTT", ("gott:",)),
         ("KI DER BOTS", ("ki", "ki_daten", "erzwingen", "innen", "verwundete", "sprint", "denktakt", "fliehen",
@@ -2644,6 +2650,7 @@ class Testmodus(Gefecht):
     def verlassen(self) -> None:
         # Ausserhalb des Testmodus zeichnet jede Figur wie im Spiel.
         self._ruecken_probe_setzen(0)
+        self._fernsicht = None          # die Karte im Kleinen, einige zehn MB
         super().verlassen()
 
     def wasser_setzen(self, pos, ebene: int, werte, kachel: int) -> None:
@@ -2797,6 +2804,9 @@ class Testmodus(Gefecht):
             ("faktor", "ZEITFAKTOR", "x%g" % self.zeitfaktor),
             ("ki", "KI", "STOP" if self.ki_stopp else "AN"),
             ("flug", "FLUGTEMPO", "%d PX/S" % K.TESTMODUS["flug"][self.flug_nr % len(K.TESTMODUS["flug"])]),
+            # Seit 0.34.265 (fernsicht.py): so weit hinaus wie das Mausrad ganz am Ende.
+            ("ganze_karte", "GANZE KARTE ZEIGEN (MAUSRAD)",
+             "ENTER" if self.fern_erlaubt() else "NUR OHNE NEBEL"),
             # Die Lobby-Regel LAUFTEMPO (seit 0.34.221) zum Ausprobieren.
             ("lauftempo", "LAUFTEMPO (FIGUREN)", "%d %%" % round(getattr(self, "lauf_faktor", 1.0) * 100)),
             ("info", "INFO (TASTE 8)", INFO_STUFEN[self.info]),
@@ -3205,6 +3215,9 @@ class Testmodus(Gefecht):
             self.blend_beobachter = not self.blend_beobachter
         elif schluessel == "ruckeln":
             self.ruckeln_beobachter = not self.ruckeln_beobachter
+        elif schluessel == "ganze_karte":
+            if ausloesen and self.ganze_karte():
+                self.menue_offen = False         # man will sie ja sehen
         elif schluessel == "sauber":
             self.sauber = not self.sauber
         elif schluessel == "runde":
@@ -3375,6 +3388,10 @@ class Testmodus(Gefecht):
         return not self.sauber
 
     def _welt_bild(self, ziel, misch: float) -> None:
+        if self._fern_kamera is not None:
+            # Weit herausgezoomt (seit 0.34.265, fernsicht.py).
+            self._fernsicht.zeichnen(ziel, self.kamera, self._fern_kamera, misch)
+            return
         if not self.beobachter:
             super()._welt_bild(ziel, misch)
             return
@@ -3396,7 +3413,7 @@ class Testmodus(Gefecht):
         Rand fehlten sie in den ersten Aufnahmen ganz. Ebenso mit NEBEL AUS
         im Testmenue (seit 0.34.54): die Sichtweite reicht dann bis an den
         Rand des Bildes, wie weit man auch herauszoomt."""
-        if self.sauber or not self.nebel:
+        if self.sauber or not self.nebel or self._fern_kamera is not None:
             return None
         return super().sicht_welt()
 
@@ -3445,21 +3462,33 @@ class Testmodus(Gefecht):
             if self.sauber_trupps:
                 self._trupps_zeichnen(ziel)
                 self._armeen_zeichnen(ziel)
-            self._aktionen_zeichnen(ziel)
-            self._zurufe_zeichnen(ziel)
-            self._funk_zeichen_zeichnen(ziel)
+            if not self.fern_texte_weg():
+                self._aktionen_zeichnen(ziel)
+                self._zurufe_zeichnen(ziel)
+                self._funk_zeichen_zeichnen(ziel)
             if self.spawner_offen:
                 self._spawner_zeichnen(ziel)
             if self.menue_offen:
                 self._testmenue_zeichnen(ziel)
             return
-        self._zurufe_zeichnen(ziel)
-        self._funk_zeichen_zeichnen(ziel)
-        self._ausruestung_zeichnen(ziel)
+        if self.fern_texte_weg():
+            # Weit draussen (seit 0.34.265) nur die Linien und Kreise der INFO:
+            # der Text ueber hundert Koepfen laege aufeinander.
+            with self.fern_ohne_schrift():
+                self._ausruestung_zeichnen(ziel)
+                if self.info:
+                    self._info_zeichnen(ziel)
+                    self._trupps_zeichnen(ziel)
+                    self._armeen_zeichnen(ziel)
+        else:
+            self._zurufe_zeichnen(ziel)
+            self._funk_zeichen_zeichnen(ziel)
+            self._ausruestung_zeichnen(ziel)
+            if self.info:
+                self._info_zeichnen(ziel)
+                self._trupps_zeichnen(ziel)
+                self._armeen_zeichnen(ziel)
         if self.info:
-            self._info_zeichnen(ziel)
-            self._trupps_zeichnen(ziel)
-            self._armeen_zeichnen(ziel)
             self._funk_liste_zeichnen(ziel)
         if self.info == 2:
             self._gedanken_zeichnen(ziel)
@@ -3930,6 +3959,8 @@ class Testmodus(Gefecht):
             for w, (ort, ebene, _z) in getattr(h, "beschossen_von", {}).items():
                 if ebene == self.blick:
                     pygame.draw.line(ziel, K.C_ORANGE, p, kam.zu_bild(ort), 1)
+            if self.fern_texte_weg():
+                continue                # auch die Balken gehoeren zum Text
             pygame.draw.rect(ziel, (30, 26, 22), (int(p.x) - 12, int(p.y) + 30, 24, 2))
             pygame.draw.rect(ziel, K.C_CREAM if getattr(k, "sprintet", False) else K.C_MUTED,
                              (int(p.x) - 12, int(p.y) + 30, int(round(24 * getattr(k, "ausdauer", 1.0))), 2))
@@ -4112,7 +4143,7 @@ class Testmodus(Gefecht):
                     continue
                 if b.ort is not None and b.art in ("raeumen", "ruhe", "verteidigen"):
                     m_ = kam.zu_bild(b.ort)
-                    r_ = max(4, int(b.radius * kam.zoom))
+                    r_ = max(4, int(b.radius / kam.zoom))
                     pygame.draw.circle(ziel, farbe, (int(m_.x), int(m_.y)), r_, 1)
                     SCHRIFT.zeichnen(ziel, b.text(), int(m_.x), int(m_.y) - r_ - 10, farbe, 1,
                                      ausrichtung="mitte")
@@ -4140,7 +4171,7 @@ class Testmodus(Gefecht):
                 if b.art == "vip" and b.vip is not None and b.vip.lebt:
                     q = kam.zu_bild(b.vip.pos)
                     pygame.draw.circle(ziel, K.C_AMBER, (int(q.x), int(q.y)),
-                                       max(4, int(K.ARMEE["vip_aussen"] * kam.zoom)), 1)
+                                       max(4, int(K.ARMEE["vip_aussen"] / kam.zoom)), 1)
                     SCHRIFT.zeichnen(ziel, "VIP", int(q.x), int(q.y) - 22, K.C_AMBER, 1, ausrichtung="mitte")
                     if b.ziel is not None:
                         pygame.draw.line(ziel, K.C_AMBER, q, kam.zu_bild(b.ziel), 1)

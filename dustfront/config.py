@@ -4622,6 +4622,52 @@ TESTMODUS = dict(
     # Im Spawner und im Testmenue: wer auf das linke Drittel einer
     # Einstellung tippt, blaettert zurueck (es gibt keine rechte Maustaste).
     touch_zurueck=0.35,
+    # Die Fernsicht (seit 0.34.265, fernsicht.py): nur im Testmodus geht das
+    # Mausrad ueber K.ZOOM hinaus, bis die ganze Karte im Bild ist.
+    fern=dict(
+        ab=max(ZOOM["stufen"]),   # bis hierher zeichnet das Gefecht wie in einer Runde
+        stufen=(2.5, 3.0, 4.0, 5.0, 6.0, 8.0, 10.0, 12.0, 16.0, 20.0),   # dazu: ganze Karte
+        wechsel=0.16,             # so lange blendet das alte Bild an dieser Grenze aus (s)
+        luft=1.02,                # so viel Rand um die ganze Karte
+        # (bis zu diesem Zoom, so viele Weltpixel je Leinwandpixel): die
+        # Leinwand bleibt so gross wie beim weitesten Zoom des Spiels. Der Zoom
+        # durch den Teiler gibt bei jeder Stufe ein Vielfaches von 1/4.
+        teiler=((5.5, 2), (11.0, 4), (99.0, 8)),
+        ganz_ab=4,                # ab diesem Teiler liegt der Boden der ganzen Karte in einem Bild bereit
+        block=256,                # Weltpixel je Block Boden (so gross wie ein Bodenblock des Renderers)
+        angleichen=(6, 30, 120),  # nach so vielen Bloecken bekommt der Grundriss ihren Farbton
+        klippe=14,                # so breit ist die Felswand am Fuss eines Plateaus
+        ansichten=3,              # so viele Blickhoehen (Ebenen) bleiben gemerkt
+        boden_merken=48,          # Bodenbloecke des eigenen Renderers (je 256 KB)
+        fein_merken=400,          # Bloecke beim kleinsten Teiler (je 64 KB)
+        zeit_bloecke=0.007,       # so lange werden je Bild fehlende Bloecke gemalt (s)
+        zeit_vorrat=0.002,        # ... und solche, die noch gar nicht im Bild sind
+        pruefen=24,               # so viele Bloecke je Bild auf Aenderungen ansehen
+        alt_takt=0.04,            # hoechstens so oft einen geaenderten Block neu malen (s)
+        alt_viele=10,             # ... ausser so viele auf einmal: ein Krater
+        zelle=256,                # Weltpixel je Zelle (was sich bewegt), ein Vielfaches jedes Teilers
+        # So lange werden je Bild Zellen neu gemalt (s), nach Teiler: je weiter
+        # weg, desto weniger sieht man, ob eine zwei Bilder alt ist.
+        zeit_zellen={2: 0.006, 4: 0.004, 8: 0.0025},
+        zeit_neue=0.012,          # ... solange welche noch gar kein Bild haben
+        zellen_mindestens=2,
+        # Grosses, das sich dreht (Atomschlag, Peilkreis), in einem Stueck - bis zu
+        # so vielen Zellen; danach so viele Malzeiten Pause, bevor es wieder dran ist.
+        stueck_zellen=110, stueck_pause=3.0,
+        ruhig_takt=0.3,           # Zellen, in denen nur etwas liegt, so oft neu (s)
+        partikel_bis=2,           # Funken und Staub bis zu diesem Teiler
+        figuren_ab=4.5,           # ab diesem Zoom Punkte statt Figuren
+        wagen_ab=11.0,            # ... und Zeichen statt Fahrzeuge
+        texte_bis=4.0,            # Namen und Gedanken ueber den Koepfen nur bis hierher
+        punkt=1.5, ich_pfeil=4.0,
+        greifen=9.0,              # so viele Bildpunkte neben dem Zeiger wird noch gegriffen
+        # Wie weit etwas ueber seinen Ort hinausragt (Weltpixel): in diese
+        # Zellen wird es gemalt.
+        wesen_rand=60.0, wagen_rand=170.0, feuerball_rand=200.0, zonen_rand=170.0,
+        abwurf_rand=180.0, schrift_rand=200.0,
+        rundum=400,               # so viel groesser ist die Flaeche, auf der eine Zelle gemalt wird
+        rundum_stueck=64,         # ... und die eines grossen Stuecks
+    ),
 )
 
 # Zielorientierte KI (seit 0.34.29, goap.py, bot_goap.py, Daten in wesen/).

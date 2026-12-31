@@ -6,7 +6,7 @@ Ausrüstung, Steuerung und Darstellung an.
 
 Geschrieben in Python mit pygame-ce. Schulprojekt, in Arbeit.
 
-**Aktuell: Version 0.34.264, PRE-ALPHA.** Was das heisst, steht weiter unten
+**Aktuell: Version 0.34.265, PRE-ALPHA.** Was das heisst, steht weiter unten
 unter [Versionsnummern](#versionsnummern).
 
 ## Mitwirkende
@@ -209,7 +209,7 @@ der alten weggenommen.
 | Maus links | Schiessen oder schlagen |
 | Maus links im AUTOBALL | Boost |
 | Maus rechts | Einzielen (bei der Scharfschützenwaffe) |
-| Mausrad | Im Gefecht: Sichtweite (weiter weg oder näher; ausserhalb des normalen Bildes Nebel). Im Einzelspiel: Ansicht eine Ebene hoch oder runter |
+| Mausrad | Im Gefecht: Sichtweite (weiter weg oder näher; ausserhalb des normalen Bildes Nebel), im Testmodus bis zur ganzen Karte. Im Einzelspiel: Ansicht eine Ebene hoch oder runter |
 | Strg + Mausrad, Bild hoch / Bild runter | Ansicht eine Ebene hoch oder runter (Gefecht) |
 | Klick aufs Mausrad oder B | Zeichen fürs Team setzen: Ort, Gegner oder Fahrzeug; noch einmal darauf: weg (Gefecht) |
 | 1 bis 9, 0 | Waffe auf Platz 1 bis 10 wählen |
@@ -724,6 +724,7 @@ Das Spiel selbst liegt im Paket `dustfront/`:
 | `musik.py` | Die eingebaute Spielmusik (vier Ebenen, erzeugt sich selbst) |
 | `musiklagen.py`, `musikspieler.py`, `musikstudio.py` | Eigene Musik: in welcher Situation man ist, Abspielen mit Ueberblenden und Filtern, das MUSIK-STUDIO (docs/MUSIK.md) |
 | `testmodus.py` | Der Testmodus: Beobachter, Ziffernblock, Spawner, Gottmodi (docs/TESTMODUS.md) |
+| `fernsicht.py` | Testmodus: weit herauszoomen bis zur ganzen Karte, ohne die Welt in voller Größe zu zeichnen |
 | `render.py` | Kamera, Tiefenwirkung, Schatten, Ziellinie, HUD |
 | `play.py` | Die Spielregel: Wellen, Tod, Neustart |
 | `menues.py` | Pause, Einstellungen, Steuerung, Mitwirkende |
@@ -967,6 +968,7 @@ Die Phase hängt nur davon ab, wie weit das Spiel ist, nicht von der Nummer.
 
 | Version | Was dazukam |
 | --- | --- |
+| 0.34.265 | **Testmodus: herauszoomen bis zur ganzen Karte** (gewuenscht: "dass man im Testmodus noch deutlich weiter rauszoomen kann, sodass man theoretisch auch die ganze Karte sehen kann ... nur fuer den Testmodus"). Das Mausrad geht dort ueber die 2 einer Runde hinaus, auf FLUSSTAL bis 20, auf STAUBTAL bis 22; hinein geht es dorthin, wo der Zeiger steht, und GANZE KARTE ZEIGEN im Testmenue springt hin und zurueck. Weit draussen sind Figuren Punkte in der Farbe ihrer Seite und Fahrzeuge die Zeichen der Minikarte. Die Bildrate bleibt: FLUSSTAL mit 100 Bots und 18 Fahrzeugen braucht ganz im Bild etwa so lange wie bei Zoom 2 (gemessen 9 ms je Bild gegen 7 bis 9; auf dem alten Weg waeren es schon bei Zoom 8 ueber 120 ms). Dafuer liegt der Boden verkleinert bereit, und gemalt wird nur, wo sich etwas bewegt (`fernsicht.py`). Nebenbei behoben: Kreise der INFO (Drohne, Geschuetz, Armeebefehle) wuchsen beim Herauszoomen, statt zu schrumpfen. Einzelheiten in [docs/TESTMODUS.md](docs/TESTMODUS.md). **Netz: nein**, Runden, Gefecht und Karten sind unveraendert. |
 | 0.34.264 | **Faehigkeiten nimmt man erst in die Hand, dann platziert man sie** (gewuenscht: "einmal C und dann hat man die quasi ausgewaehlt und sieht erst dann, wo man sie hinplatzieren kann"). C waehlt Stacheldraht, Fallen, Sandsaecke, Kisten, Selbstschussanlage, Drohne und alle anderen wie eine Waffe aus; vorher ist nichts davon zu sehen. In der Hand zeigt die Vorschau genau, was wohin kommt: hell, wenn es passt, rot mit KEIN PLATZ, wenn nicht, dazu der Bogen der Selbstschussanlage und der Umkreis von Sanitasche, Munitionskiste, Kraehenfuessen und Drohne. Ueber der Hotbar steht LINKSKLICK: PLATZIEREN, RECHTSKLICK: ABBRECHEN. Man kann dabei laufen, schiesst und zielt aber nicht; der Kreis der Faehigkeit leuchtet, und in der Hotbar ist keine Waffe gewaehlt. Noch einmal C, eine Waffe waehlen, einsteigen oder zu Boden gehen legt sie weg. **Vorschau bei jedem Zoom richtig** (gemeldet: "je nach Zoom-Stufe ist es komplett buggy"): der Zoom galt fuer sie doppelt, bei 1,75 stand sie 178 Bildpunkte neben der Stelle, bei 2 sogar 204; jetzt hoechstens rund einen. Vorschau und Hinlegen fragen dieselbe Funktion (`ausruestung.werkzeug_lage`). Neu ist damit, dass auch die anderen Faehigkeiten Platz brauchen: in eine Wand hinein geht nichts mehr. Beim Gast liegt es genau dort, wo er es sah, auch im Laufen mit 300 ms Ping. **Netz: ja** (`docs/MEHRSPIELER.md`), Gastgeber und Gast brauchen 0.34.264. |
 | 0.34.263 | **Der Online-Code sind nur noch zwei Woerter**, zum Beispiel WOLF-KAKTUS (gewuenscht: "Koennen wir den Code auch vereinfachen"). Beim Eintippen geht auch ein Leerzeichen, alles zusammen, klein geschrieben oder ein Umlaut; bei einem Tippfehler fragt das Spiel MEINST DU WOLF-KAKTUS?. Am Server und bei Cloudflare ist nichts neu einzurichten: innen haengt das Spiel an jeden Code dasselbe Ende an. Zwei Woerter sind rund 152.000 Codes, wer unter sich bleiben will, nimmt ein Kennwort. Weicht das Spiel auf den alten Weg aus, sind es weiter vier englische Woerter. **Serverliste und Freunde** gehen mit den festen Tunneln: Eine Pruefung spielt jetzt Aushaengen, Suchen, BEITRETEN bei einem Freund und eine Einladung einmal ganz durch. **Netz: ja**, Gastgeber und Gast brauchen 0.34.263. |
 | 0.34.262 | **Feste Tunnel: der erste Beitritt scheitert nicht mehr an einem kurzen Aussetzer** (gemeldet: beim Einrichten stand der Tunnel, aber der erste Probebeitritt meldete LOBBY NICHT ERREICHBAR). Eine Lobby gilt erst als offen, wenn derselbe Handschlag durchkommt, den ein Gast macht; vorher genuegte eine einfachere Anfrage. Ursache: Ein frisch hochgeladener Vermittler ist nicht sofort ueberall bei Cloudflare angekommen; die dritte Probelobby lief dann ueber den neuen Weg (offen nach 1,7 s, Gast drin nach 0,3 s, Ping 45 ms). `werkzeug_vermittler.py` wartet das jetzt ab. Antwortet Cloudflare selbst mit einem Fehler statt des Vermittlers, klopft der Gast bis zu 6 Sekunden weiter an; ein wirklich falscher Code wird weiter sofort gemeldet. `werkzeug_vermittler.py` nennt bei einem Fehlschlag die genaue Antwort und beschreibt die neue Seite von Cloudflare. **Netz: ja**, Gastgeber und Gast brauchen 0.34.262. |

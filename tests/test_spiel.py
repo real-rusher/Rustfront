@@ -36374,6 +36374,304 @@ try:
 finally:
     _pr264.verlassen()
 
+# ══════════════════════════════════════════════════════════════════
+# Gewuenscht: im Testmodus "noch deutlich weiter rauszoomen koennen, sodass man
+# theoretisch auch die ganze Karte sehen kann", fehlerfrei und ohne die Bildrate
+# zu druecken - und nur dort.
+print("\n-- 0.34.265: Fernsicht im Testmodus - das Mausrad geht bis zur ganzen Karte")
+import inspect as _in265, re as _re265
+from dustfront import art_fahrzeuge as _AF265, fernsicht as _FS265, mehrspieler as _MP265
+from dustfront import sequenz as _SQ265, testmodus as _TM265, font as _FO265
+_F265 = K.TESTMODUS["fern"]
+_hoch265 = app.opt["zoom_hochaufloesend"]
+app.opt["zoom_hochaufloesend"] = False
+
+
+def _rad265(tm_, y_, mal_=1):
+    for _ in range(mal_):
+        tm_.ereignis(pygame.event.Event(pygame.MOUSEWHEEL, x=0, y=y_))
+
+
+def _lauf265(tm_, n_=150):
+    for _ in range(n_):
+        tm_.schritt(K.FIXED_DT)
+
+
+pruef("Nur der Testmodus kann es: das Gefecht kennt die Fernsicht nicht, seine Stufen sind die alten",
+      not issubclass(_MP265.Gefecht, _FS265.FernsichtTeil) and max(K.ZOOM["stufen"]) == 2.75
+      and K.ZOOM["hoechst"] == 2.0 and _MP265.Gefecht.zoom_stufe is not _TM265.Testmodus.zoom_stufe)
+pruef("... die Buehne der Zwischensequenzen auch nicht: dort zoomt die Regie", not _SQ265.Buehne.fern_moeglich)
+
+_tm265 = _TM265.Testmodus(app, karte="staubtal")
+_tm265.info = 0
+_lauf265(_tm265, 10)
+_groessen265, _ganz265 = [], _tm265.zoom_ganze_karte()
+for _ in range(30):
+    _rad265(_tm265, -1)
+    _lauf265(_tm265, 90)
+    _tm265.zeichnen(app.flaeche, 1.0)
+    _groessen265.append(_tm265._leinwand.get_size())
+    if _tm265.zoom_ziel == _ganz265:
+        break
+_e265 = _tm265.welt.ebene(0)
+_lo265, _ru265 = _tm265.kamera.zu_welt((0, 0)), _tm265.kamera.zu_welt((K.GAME_W, K.GAME_H))
+pruef("Mausrad ganz zurueck: die ganze Karte liegt im Bild", _tm265.kamera.zoom == _ganz265
+      and _lo265.x <= 0 and _lo265.y <= 0 and _ru265.x >= _e265.pixel_breite and _ru265.y >= _e265.pixel_hoehe,
+      "Zoom %g" % _tm265.kamera.zoom)
+_mass265 = max(b_ * h_ for b_, h_ in _groessen265) / float(K.GAME_W * K.GAME_H * 2.75 ** 2)
+pruef("... und auf keiner Stufe ist die Leinwand viel groesser als beim weitesten Zoom des Spiels",
+      _mass265 < 1.3, "%.2f-mal so gross" % _mass265)
+_rad265(_tm265, -1, 5)
+pruef("... weiter geht es nicht", _tm265.zoom_ziel == _ganz265)
+
+# Zum Zeiger hin, und der Beobachter fliegt nicht unsichtbar davon.
+_vorher265 = pygame.Vector2(_tm265._geist.pos)
+app.eingabe._gehalten = {"links", "hoch"}
+_lauf265(_tm265, 60)
+app.eingabe._gehalten = set()
+pruef("Ist die ganze Karte im Bild, fliegt der Beobachter nicht unbemerkt weiter",
+      _tm265._geist.pos.distance_to(_vorher265) < 1.0, str(_tm265._geist.pos))
+_ort265 = pygame.Vector2(_e265.pixel_breite * 0.7, _e265.pixel_hoehe * 0.3)
+for _ in range(20):
+    app.eingabe.maus = _tm265.kamera.zu_bild(_ort265)
+    _rad265(_tm265, 1)
+    _lauf265(_tm265, 60)
+    if _tm265.zoom_ziel <= 2.0:
+        break
+_lauf265(_tm265)
+_da265 = _tm265.kamera.zu_bild(_ort265)
+pruef("Hineingezoomt wird dorthin, wo der Zeiger steht", _tm265.kamera.zoom == 2.0
+      and 0 <= _da265.x <= K.GAME_W and 0 <= _da265.y <= K.GAME_H, str(_da265))
+
+# Mit Nebel wie im Spiel.
+_tm265.nebel = True
+_rad265(_tm265, -1, 6)
+pruef("Mit NEBEL bleibt es beim Zoom des Spiels, und es steht da, warum",
+      _tm265.zoom_ziel == K.ZOOM["hoechst"] and "NEBEL" in _tm265._meldung_tm, _tm265._meldung_tm)
+_tm265.nebel = False
+_tm265.menue_wirken("ganze_karte", ausloesen=True)
+_lauf265(_tm265)
+pruef("Testmenue GANZE KARTE ZEIGEN: hinaus ...", _tm265.kamera.zoom == _ganz265)
+_tm265.nebel = True
+_lauf265(_tm265)
+pruef("... NEBEL an holt einen zurueck", _tm265.kamera.zoom == K.ZOOM["hoechst"], "%g" % _tm265.kamera.zoom)
+_tm265.nebel = False
+_tm265.menue_wirken("ganze_karte", ausloesen=True)
+_tm265.menue_wirken("ganze_karte", ausloesen=True)
+_lauf265(_tm265)
+pruef("... und noch einmal ENTER: zurueck auf 1", _tm265.kamera.zoom == 1.0)
+
+# Eine Kachel aendert sich, ein Fleck kommt dazu: beides ist aus der Ferne zu sehen.
+_fern265 = _tm265._fernsicht
+_a265 = _fern265.ansichten[-1]
+_tm265.zoom_ziel = _tm265._zoom_weich = _tm265.kamera.zoom = _ganz265
+_lauf265(_tm265, 2)
+_bilder265 = 0
+while not _a265.fertig() and _bilder265 < 5000:
+    _tm265.zeichnen(app.flaeche, 1.0)
+    _bilder265 += 1
+pruef("Der Boden der ganzen Karte entsteht nach und nach, ein paar Bloecke je Bild",
+      _a265.fertig() and _bilder265 > 20, "%d Bloecke in %d Bildern" % (len(_a265.stand), _bilder265))
+_wo265 = next((x_, y_) for y_ in range(60, 200) for x_ in range(60, 200)
+              if _a265.zeigt(0, x_ * K.TILE + 16, y_ * K.TILE + 16) and _e265.kachel(x_, y_) == K.BODEN)
+_px265 = (_wo265[0] * K.TILE // 8 + 2, _wo265[1] * K.TILE // 8 + 2)
+_alt265 = _a265.karte[8].get_at(_px265)
+_e265.setzen(_wo265[0], _wo265[1], K.WASSER_TIEF)
+for _ in range(400):
+    _tm265.zeichnen(app.flaeche, 1.0)
+    if _a265.karte[8].get_at(_px265) != _alt265:
+        break
+pruef("Aendert sich eine Kachel, wird ihr Block neu gemalt", _a265.karte[8].get_at(_px265) != _alt265)
+_e265.setzen(_wo265[0], _wo265[1], K.BODEN)
+_nr265 = (_wo265[0] * K.TILE // _F265["block"], _wo265[1] * K.TILE // _F265["block"])
+_ab265 = _fern265._abdruck(_a265, *_nr265)
+_e265.dekal(_tm265.renderer.brandfleck(30), _wo265[0] * K.TILE, _wo265[1] * K.TILE)
+pruef("... ebenso bei einem neuen Fleck", _fern265._abdruck(_a265, *_nr265) != _ab265)
+
+# Die Schrift ist nur waehrend der INFO weg.
+_tm265.info = 1
+_ort265 = pygame.Vector2(4800, 5000)
+pruef("(Hier sieht man ins Tal, keine Tafel liegt darueber)", all(
+    _a265.zeigt(0, _ort265.x + x_, _ort265.y + y_) for x_ in (-700, 0, 700) for y_ in (-380, 0, 380)))
+_tm265.bot_setzen(pygame.Vector2(_ort265), 0, dict(_tm265.werte(_tm265._eintrag("BOT"))))
+_lauf265(_tm265, 2)
+_gesagt265 = []
+_echt265 = _FO265.Schrift.zeichnen
+_FO265.Schrift.zeichnen = lambda self_, z_, text_, *a_, **k_: (_gesagt265.append(text_), _echt265(self_, z_, text_, *a_, **k_))[1]
+try:
+    _tm265.zeichnen(app.flaeche, 1.0)
+    _weit265 = list(_gesagt265)
+    del _gesagt265[:]
+    _tm265.zoom_ziel = _tm265._zoom_weich = _tm265.kamera.zoom = 3.0
+    _tm265._geist.pos.update(_ort265)
+    _lauf265(_tm265, 90)
+    _tm265.zeichnen(app.flaeche, 1.0)
+    _nah265 = list(_gesagt265)
+finally:
+    _FO265.Schrift.zeichnen = _echt265
+_name265 = _tm265._bots()[0].name
+pruef("Weit draussen stehen keine Namen und Gedanken im Bild (sie laegen aufeinander), naeher dran schon",
+      _name265 not in _weit265 and not any("UNTERWEGS" in str(t_) for t_ in _weit265) and "TESTMODUS" in _weit265
+      and _name265 in _nah265 and any("UNTERWEGS" in str(t_) for t_ in _nah265),
+      "%s weit %s nah %s" % (_name265, _weit265[:14], _nah265[:14]))
+_tm265.info = 0
+
+# Die Uhr: reicht die Zeit nicht, zeigen die Zellen ihr Bild von eben - keine fehlt.
+_r265 = random.Random(265)
+for _ in range(25):
+    _tm265.bot_setzen(_ort265 + (_r265.uniform(-700, 700), _r265.uniform(-380, 380)), 0,
+                      dict(_tm265.werte(_tm265._eintrag("BOT"))))
+_lauf265(_tm265, 5)
+_zeiten265 = {k_: _F265[k_] for k_ in ("zeit_zellen", "zeit_neue")}
+_F265["zeit_zellen"], _F265["zeit_neue"] = {2: 0.0, 4: 0.0, 8: 0.0}, 0.0
+try:
+    _tm265.zeichnen(app.flaeche, 1.0)
+    _je265 = _tm265._fernsicht.gemalt[1]
+    for _ in range(60):
+        _tm265.zeichnen(app.flaeche, 1.0)
+    _bedarf265, _gemalt265, _ = _tm265._fernsicht.gemalt
+finally:
+    _F265.update(_zeiten265)
+pruef("Ohne Zeit malt ein Bild nur die Mindestzahl an Zellen, und bald ist jede da",
+      _je265 <= _F265["zellen_mindestens"] and _gemalt265 <= _F265["zellen_mindestens"]
+      and _bedarf265 > 6 and len(_tm265._fernsicht.zellen) == _bedarf265,
+      "%d Zellen, %d je Bild" % (_bedarf265, _gemalt265))
+
+# Ein Krater reicht ueber viele Bloecke, der Strahl der Atomwarnung ueber viele
+# Zellen: beides darf nicht stueckweise erscheinen.
+_a265 = _tm265._fernsicht.ansichten[-1]
+for _ in range(300):
+    _tm265.zeichnen(app.flaeche, 1.0)
+    if not _a265.alt and _tm265._fernsicht.gemalt[2] == 0:
+        break
+_welt265 = _tm265.welt
+_welt265.ebene(0).dekal(pygame.transform.scale(_tm265.renderer.brandfleck(30), (900, 900)), _ort265.x, _ort265.y)
+_tm265.zeichnen(app.flaeche, 1.0)
+_gleich265 = len(_a265.alt) + _tm265._fernsicht.gemalt[2]
+pruef("Ein grosser Krater faellt im naechsten Bild auf, in allen Bloecken zugleich", _gleich265 >= 9, str(_gleich265))
+_tm265.spawnen(_tm265._eintrag("ATOMSCHLAG"), pygame.Vector2(_ort265), 0)
+_lauf265(_tm265, 120)
+_tm265.zoom_ziel = _tm265._zoom_weich = _tm265.kamera.zoom = 5.0
+_lauf265(_tm265, 2)
+_tm265.zeichnen(app.flaeche, 1.0)
+_r265 = K.ATOMSCHLAG["radius"]
+_feld265 = [pygame.Rect(k_[0] * _F265["zelle"], k_[1] * _F265["zelle"], k_[2] * _F265["zelle"], k_[3] * _F265["zelle"])
+            for k_ in _tm265._fernsicht.zellen]
+pruef("Die Atomwarnung liegt in einem einzigen Stueck, und keine Zelle liegt darueber",
+      sum(1 for q_ in _feld265 if q_.contains(pygame.Rect(_ort265.x - _r265, _ort265.y - _r265, 2 * _r265, 2 * _r265))) == 1
+      and all(q_.collidelist(_feld265[:i_]) < 0 for i_, q_ in enumerate(_feld265)), "%d Zellen" % len(_feld265))
+_tm265.verlassen()
+
+# Wird etwas abgeschnitten oder vergessen? Jeder Eintrag des Spawners (Neues ist
+# von selbst dabei): nur die Zellen mit Inhalt - gegen jede Zelle im Bild.
+_dort265 = set(_re265.findall(r"self\.(\w+_zeichnen)\(", _in265.getsource(_MP265.Gefecht._welt_bild)))
+_hier265 = set(_re265.findall(r"g\.(\w+_zeichnen)\(", _in265.getsource(_FS265.Fernsicht)))
+pruef("Was das Gefecht ueber die Welt malt, malt auch die Fernsicht (ein neuer Aufruf in Gefecht._welt_bild "
+      "gehoert auch nach fernsicht.py; nur die Aufklaerungsdrohne hat dort ihr eigenes Bild)",
+      len(_dort265) > 8 and _dort265 - _hier265 == {"ueberfluege_zeichnen"}, str(_dort265 - _hier265))
+
+
+def _anders265(a_, b_, grenze_=6):
+    """Wie viele Pixel sich um mehr als `grenze_` (von 255) unterscheiden."""
+    d_, e_ = a_.copy(), b_.copy()
+    d_.blit(b_, (0, 0), special_flags=pygame.BLEND_RGB_SUB)
+    e_.blit(a_, (0, 0), special_flags=pygame.BLEND_RGB_SUB)
+    d_.blit(e_, (0, 0), special_flags=pygame.BLEND_RGB_ADD)
+    m_ = pygame.mask.from_threshold(d_, (0, 0, 0), (grenze_, grenze_, grenze_, 255))
+    return m_.get_size()[0] * m_.get_size()[1] - m_.count()
+
+
+def _bild265(tm_, zoom_, alles_, ort_):
+    tm_._fernsicht.alles = alles_
+    tm_.zoom_ziel = tm_._zoom_weich = tm_.kamera.zoom = zoom_
+    for v_ in (tm_.kamera.pos, tm_.kamera.vorher, tm_.kamera._nach_schritt):
+        v_.update(ort_)
+    tm_.kamera.versatz.update(0, 0)
+    tm_._hoch_korrektur = (0.0, 0.0)
+    for _ in range(2):
+        tm_._fernsicht.zellen.clear()
+        tm_._zoom_zeichnen(app.flaeche, 1.0)
+    return tm_._leinwand.copy()
+
+
+_ticks265, _uhr265 = pygame.time.get_ticks, [5000]
+_dreh265 = K.DREHEN["neu_je_bild"], _AF265._FB["neu_je_bild"]
+_mitte265 = pygame.Vector2(2700, 2500)
+_schlecht265, _leer265, _zahl265 = [], [], 0
+pygame.time.get_ticks = lambda: _uhr265[0]
+K.DREHEN["neu_je_bild"] = _AF265._FB["neu_je_bild"] = 10 ** 9     # jeder Winkel genau
+try:
+    _tm265 = _TM265.Testmodus(app, karte="flusstal")
+    _tm265.info = 0
+    _tm265._geist.pos.update(_mitte265)
+    _tm265._fernsicht = _FS265.Fernsicht(_tm265)
+    _tm265._fernsicht.ganze_zeit = True
+    # Punkte und Basen bleiben beim Leeren stehen, darum zuletzt. Wie ihre Fahne
+    # weht, haengt am Ort auf der Flaeche (_fahne_boden) - die ist hier je Zelle
+    # eine andere.
+    _fahnen265 = ("EROBERUNGSPUNKT", "STARTBASIS")
+    for _ein265 in sorted(_tm265.eintraege, key=lambda e_: e_.name in _fahnen265):
+        _tm265.alles_weg()
+        _tm265.spawnen(_ein265, pygame.Vector2(_mitte265), 0)
+        for _n265, _z265 in ((9, 3.0), (45, 4.0), (40, 7.0)):
+            _lauf265(_tm265, _n265)
+            _uhr265[0] += _n265 * 8
+            _nur265, _voll265 = (_bild265(_tm265, _z265, x_, _mitte265) for x_ in (False, True))
+            _zahl265 += 1
+            # Ein paar Pixel duerfen ein wenig anders sein: eine duenne Linie, die
+            # an der Zellkante abgeschnitten wird, setzt SDL einen Weltpixel
+            # daneben fort. Fehlt etwas, sind es viele oder kraeftige.
+            _px265, _stark265 = _anders265(_nur265, _voll265), _anders265(_nur265, _voll265, 60)
+            if _px265 > 80 or _stark265 > (30 if _ein265.name in _fahnen265 else 6):
+                _schlecht265.append("%s bei Zoom %g: %d Pixel, %d davon stark" % (_ein265.name, _z265, _px265, _stark265))
+            elif _px265:
+                _leer265.append("%s %g: %d/%d" % (_ein265.name, _z265, _px265, _stark265))
+        if not _tm265.beobachter:
+            _tm265.beobachten()
+        _tm265._geist.pos.update(_mitte265)
+finally:
+    pygame.time.get_ticks = _ticks265
+    K.DREHEN["neu_je_bild"], _AF265._FB["neu_je_bild"] = _dreh265
+pruef("Jeder Eintrag des Spawners steht in der Fernsicht ganz da, nichts ist an einer Zelle abgeschnitten",
+      not _schlecht265 and _zahl265 >= 300, "%d Bilder %s" % (_zahl265, "; ".join(_schlecht265[:6] or _leer265[:12])))
+_tm265.verlassen()
+
+# Mit Figur: was man in der Hand hat (0.34.264), steht auch weit draussen dort,
+# wo es hinkommt.
+_tm265 = _TM265.Testmodus(app, karte="staubtal")
+_tm265.info = 0
+_ich265 = _tm265.ich_setzen(pygame.Vector2(_ort265), 0, {"team": 0, "klasse": "schildtraeger"})
+_ich265 = _ich265[0] if isinstance(_ich265, list) else _ich265
+_tm265.klasse_geben(_ich265, "schildtraeger")
+_weg265 = []
+for _z265 in (4.0, 6.0, 10.0):
+    _tm265.zoom_ziel = _tm265._zoom_weich = _z265
+    for _ in range(90):
+        app.eingabe.maus = _tm265.kamera.zu_bild(_ich265.pos + pygame.Vector2(90, 40))
+        _tm265.schritt(K.FIXED_DT)
+    _ich265.faehigkeit_rest = {}
+    _tm265._werkzeug_an = True
+    _lage265 = _tm265.werkzeug_lage()
+    for _ in range(400):
+        _tm265.zeichnen(app.flaeche, 1.0)
+        if not _tm265._fernsicht.gemalt[2] and _ > 30:
+            break
+    _mit265 = app.flaeche.copy()
+    _tm265._werkzeug_vorschau = lambda ziel_: None
+    for _ in range(30):
+        _tm265.zeichnen(app.flaeche, 1.0)
+    del _tm265._werkzeug_vorschau
+    _tm265.werkzeug_weglegen()
+    _m265 = pygame.mask.from_threshold(_mit265, (0, 0, 0), (12, 12, 12, 255), app.flaeche)
+    _m265.invert()
+    _re265b = _m265.get_bounding_rects()
+    _re265b = _re265b[0].unionall(_re265b[1:]) if _re265b else pygame.Rect(-999, -999, 1, 1)
+    _weg265.append(round(_tm265.kamera.zu_bild(_lage265[0]).distance_to(_re265b.center), 1) if _lage265 else 999.0)
+pruef("Mit Figur: die Vorschau der Faehigkeit liegt auch in der Fernsicht dort, wo sie hinkommt",
+      max(_weg265) < 2.5, str(_weg265))
+_tm265.verlassen()
+app.opt["zoom_hochaufloesend"] = _hoch265
+
 print()
 print("FEHLER:", fails or "keine")
 pygame.quit()
