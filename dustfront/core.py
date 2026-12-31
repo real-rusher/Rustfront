@@ -1420,11 +1420,13 @@ class App:
         if not self.laeuft:
             self._fenster_zu()
         self.klaenge.stille()
+        # Auch wenn das Hauptmenue weiterlaeuft: es legt gleich ein eigenes
+        # Fenster an, und mit dem alten geht alles auf der Grafikkarte unter.
+        self.gl_freigeben()
         if beenden:
             from . import musik
             musik.MUSIK.anhalten()
             self.klaenge.werkstatt_anhalten()
-            self.gl_freigeben()
             self.gpu_freigeben()
             pygame.quit()
 

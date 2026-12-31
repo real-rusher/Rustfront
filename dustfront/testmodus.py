@@ -2536,7 +2536,7 @@ class Testmodus(Gefecht):
     MENUE_BEREICHE = (
         ("SPIEL", ("karte", "match", "match_bots", "neu", "respawn", "wieder", "heilen", "einstellungen", "hauptmenue")),
         ("ZEIT / ANSICHT", ("zeit", "faktor", "lauftempo", "flug", "info", "sauber", "runde", "karte_alles",
-                            "nebel", "fernglas", "wasser", "ruecken", "laden", "coins", "kino", "freunde", "funk", "marken", "bildrate", "blend", "ruckeln")),
+                            "nebel", "fernglas", "wasser", "ruecken", "laden", "coins", "kino", "freunde", "funk", "marken", "bildrate", "opengl", "blend", "ruckeln")),
         ("GOTT", ("gott:",)),
         ("KI DER BOTS", ("ki", "ki_daten", "erzwingen", "innen", "verwundete", "sprint", "denktakt", "fliehen",
                          "uebermut", "vielfalt", "panzerjaeger", "vorstoss", "armee_modus")),
@@ -2880,6 +2880,8 @@ class Testmodus(Gefecht):
             # Seit 0.34.146: ein Wagen faellt ueber eine Kante eine Ebene tiefer.
             ("kante", "FAHRZEUG ÜBER DIE KANTE (ENTER)", self._kante_art().upper()),
             ("bildrate", "BILDRATE (KLÄNGE PRÜFEN)", self._bildrate_text()),
+            # Alt und neu im selben Augenblick vergleichen (docs/GRAFIKKARTE.md).
+            ("opengl", "OPENGL (GRAFIKKARTE ZEICHNET)", self._opengl_text()),
             ("einstellungen", "EINSTELLUNGEN", ""),
             ("hauptmenue", "ZUM HAUPTMENÜ", ""),
         ]
@@ -2921,6 +2923,13 @@ class Testmodus(Gefecht):
     def _bildrate_text(self) -> str:
         wert = K.TESTMODUS["bildraten"][self.bildrate_nr]
         return "%d BILDER/S" % wert if wert else "WIE EINGESTELLT"
+
+    def _opengl_text(self) -> str:
+        if not self.app.opt["opengl"]:
+            return "AUS"
+        if getattr(self.app, "grafik", None) is None:
+            return "AN - " + (self.app.grafik_grund or "GEHT HIER NICHT")
+        return "AN" if not self.__dict__.get("_gl_nicht") else "AN, DIESE ANSICHT NICHT"
 
     def bildrate_anwenden(self) -> None:
         """Die Bremse aus dem Testmenue an die Spielschleife geben - oder,
@@ -3278,6 +3287,10 @@ class Testmodus(Gefecht):
         elif schluessel == "bildrate":
             self.bildrate_nr = (self.bildrate_nr + schritt) % len(K.TESTMODUS["bildraten"])
             self.bildrate_anwenden()
+        elif schluessel == "opengl":
+            self.app.opt["opengl"] = not self.app.opt["opengl"]
+            self.__dict__.pop("_gl_nicht", None)
+            self.app.anzeige_uebernehmen()
         elif schluessel == "einstellungen" and ausloesen:
             from .menues import Einstellungen
             self.menue_offen = False

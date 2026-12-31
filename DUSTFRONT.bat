@@ -41,14 +41,14 @@ exit /b 1
 :habe_python
 rem --- pygame-ce pruefen -------------------------------------
 %PY% -c "import pygame" >nul 2>&1
-if not errorlevel 1 goto starten
+if not errorlevel 1 goto grafik
 
 echo.
 echo   pygame-ce fehlt. Wird jetzt installiert, das dauert
 echo   einmalig etwa eine Minute.
 echo.
 %PY% -m pip install pygame-ce
-if not errorlevel 1 goto starten
+if not errorlevel 1 goto grafik
 
 echo.
 echo   Die Installation ist fehlgeschlagen. Die Meldung
@@ -56,6 +56,20 @@ echo   darueber sagt, woran es lag.
 echo.
 pause
 exit /b 1
+
+:grafik
+rem --- moderngl pruefen --------------------------------------
+rem Damit zeichnet die Grafikkarte (OPENGL in den Einstellungen).
+rem Das Spiel laeuft auch ohne: klappt es nicht, geht es einfach
+rem weiter, und ein Vermerk verhindert, dass jeder Start wartet.
+if exist ".ohne_moderngl" goto starten
+%PY% -c "import moderngl" >nul 2>&1
+if not errorlevel 1 goto starten
+echo.
+echo   Ein Baustein fuer die Grafikkarte wird geladen (moderngl).
+echo.
+%PY% -m pip install --timeout 15 --retries 1 moderngl
+if errorlevel 1 echo Installation fehlgeschlagen> ".ohne_moderngl"
 
 :starten
 rem Argumente werden durchgereicht: eine Verknuepfung kann also

@@ -491,7 +491,7 @@ class GLFlaeche:
         n = len(p)
         if n < 3:
             raise ValueError("points argument must contain more than 2 points")
-        if n > 3 and not _gewoelbt(p):
+        if n > 3 and not _faecher(p):
             x0, y0 = min(q[0] for q in p), min(q[1] for q in p)
             x1, y1 = max(q[0] for q in p), max(q[1] for q in p)
             self._form("polygon", farbe, x0, y0, x1 - x0 + 1, y1 - y0 + 1, 0,
@@ -566,12 +566,21 @@ class GLFlaeche:
     lock = unlock = _nicht
 
 
+_FARBEN: dict = {}
+
+
 def _farbe(farbe) -> tuple:
-    if not isinstance(farbe, tuple) or len(farbe) < 3:
+    """(r, g, b, a) von 0 bis 1, gemerkt: es sind immer dieselben paar hundert."""
+    if type(farbe) is not tuple:
         farbe = tuple(pygame.Color(farbe)) if isinstance(farbe, (str, int)) else tuple(farbe)
-    if len(farbe) == 3:
-        return (farbe[0] / 255.0, farbe[1] / 255.0, farbe[2] / 255.0, 1.0)
-    return (farbe[0] / 255.0, farbe[1] / 255.0, farbe[2] / 255.0, farbe[3] / 255.0)
+    f = _FARBEN.get(farbe)
+    if f is None:
+        if len(_FARBEN) > 5000:
+            _FARBEN.clear()
+        r, g, b = farbe[:3]
+        a = farbe[3] if len(farbe) > 3 else 255
+        f = _FARBEN[farbe] = (r / 255.0, g / 255.0, b / 255.0, a / 255.0)
+    return f
 
 
 def _rect(rect) -> tuple:
@@ -581,26 +590,30 @@ def _rect(rect) -> tuple:
     return r.x, r.y, r.w, r.h
 
 
-def _gewoelbt(p) -> bool:
-    """Biegt das Vieleck ueberall in dieselbe Richtung? Nur dann laesst es sich
-    von einer Ecke aus in Dreiecke schneiden."""
+def _faecher(p) -> bool:
+    """Laesst sich das Vieleck von seiner ersten Ecke aus wie ein Faecher in
+    Dreiecke schneiden? Ja, wenn die anderen Ecken von dort aus gesehen immer
+    in derselben Richtung weitergehen."""
+    ax, ay = p[0]
     art = 0
-    n = len(p)
-    for i in range(n):
-        (ax, ay), (bx, by), (cx, cy) = p[i], p[(i + 1) % n], p[(i + 2) % n]
-        k = (bx - ax) * (cy - by) - (by - ay) * (cx - bx)
+    bx, by = p[1][0] - ax, p[1][1] - ay
+    for q in p[2:]:
+        cx, cy = q[0] - ax, q[1] - ay
+        k = bx * cy - by * cx
         if k:
             if art and (k > 0) != (art > 0):
                 return False
             art = k
-    # Ein Stern biegt ueberall gleich und laeuft doch zweimal herum.
-    dreht = 0.0
-    for i in range(n):
-        (ax, ay), (bx, by), (cx, cy) = p[i], p[(i + 1) % n], p[(i + 2) % n]
-        if (ax, ay) != (bx, by) and (bx, by) != (cx, cy):
-            w = math.atan2(cy - by, cx - bx) - math.atan2(by - ay, bx - ax)
-            dreht += (w + math.pi) % (2 * math.pi) - math.pi
-    return abs(dreht) < 6.5
+        bx, by = cx, cy
+    if len(p) < 6:
+        return True
+    # Viele Ecken koennten auch mehr als einmal herum fuehren.
+    dreht, bx, by = 0.0, p[1][0] - ax, p[1][1] - ay
+    for q in p[2:]:
+        cx, cy = q[0] - ax, q[1] - ay
+        dreht += abs(math.atan2(bx * cy - by * cx, bx * cx + by * cy))
+        bx, by = cx, cy
+    return dreht < 2 * math.pi
 
 
 # ══════════════════════════════════════════════════════════════════

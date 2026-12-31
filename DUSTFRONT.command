@@ -42,5 +42,15 @@ if ! "$PY" -c "import pygame" >/dev/null 2>&1; then
     "$PY" -m pip install pygame-ce || abbrechen "Installation fehlgeschlagen."
 fi
 
+# moderngl: damit zeichnet die Grafikkarte (OPENGL in den Einstellungen).
+# Das Spiel laeuft auch ohne: klappt es nicht, geht es einfach weiter, und ein
+# Vermerk verhindert, dass jeder Start wartet.
+if [ ! -e ".ohne_moderngl" ] && ! "$PY" -c "import moderngl" >/dev/null 2>&1; then
+    echo
+    echo "  Ein Baustein fuer die Grafikkarte wird geladen (moderngl)."
+    echo
+    "$PY" -m pip install --timeout 15 --retries 1 moderngl || touch ".ohne_moderngl"
+fi
+
 # Los. Argumente werden durchgereicht, also geht auch --nosplash.
 "$PY" rustfront_menu.py "$@" || abbrechen "DUSTFRONT wurde mit einem Fehler beendet."

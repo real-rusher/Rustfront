@@ -492,6 +492,12 @@ HILFE = {
         "FENSTERN UND MIT BESTE QUALITÄT.",
         "FLACKERT ES ODER WIRD ES LANGSAMER: AUSSCHALTEN.",
     ],
+    "opengl": [
+        "NEU, NOCH IN ARBEIT: DIE GRAFIKKARTE ZEICHNET DAS GANZE GEFECHT.",
+        "VIEL SCHNELLER, VOR ALLEM HERAUSGEZOOMT UND BEI ATOMSCHLÄGEN.",
+        "BRAUCHT MODERNGL (KOMMT MIT DER STARTDATEI). GEHT ES NICHT,",
+        "ZEICHNET DER PROZESSOR WIE BISHER. F3 ZEIGT, WAS GERADE LÄUFT.",
+    ],
     "maus_halten": [
         "BEIM SPIELEN BLEIBT DIE MAUS IM FENSTER. GUT MIT ZWEI BILDSCHIRMEN.",
         "IN JEDEM MENÜ UND BEIM WECHSEL DES FENSTERS IST SIE SOFORT FREI.",
@@ -704,7 +710,9 @@ class Einstellungen(Menue):
             # Eingerueckt wie WIE WEIT VORAUS: wirkt nur mit GPU SKALIERT.
             ui.Schalter(self._reihe(zx, zy, zw, 5), "  BILD AUF DER GPU",
                         "gpu_bild", o["gpu_bild"]),
-            ui.Wahl(self._reihe(zx, zy, zw, 6), "MAUS FESTHALTEN", "maus_halten",
+            ui.Schalter(self._reihe(zx, zy, zw, 6), "OPENGL (IN ARBEIT)",
+                        "opengl", o["opengl"]),
+            ui.Wahl(self._reihe(zx, zy, zw, 7), "MAUS FESTHALTEN", "maus_halten",
                     E.MAUS_HALTEN, self._index(E.MAUS_HALTEN, o["maus_halten"]),
                     E.BESCHRIFTUNG["maus_halten"]),
         ]
@@ -857,7 +865,7 @@ class Einstellungen(Menue):
         if el.name in ("online_lobby", "lan_offen"):
             self._netz_umstellen()
         if el.name in ("fenstermodus", "aufloesung", "bildrate", "pixelraster", "grafikkarte",
-                       "gpu_bild", "zoom_hochaufloesend"):
+                       "gpu_bild", "opengl", "zoom_hochaufloesend"):
             self.app.anzeige_uebernehmen()
             self.aufbauen()
         elif el.name in ("ton_gesamt", "ton_effekte"):

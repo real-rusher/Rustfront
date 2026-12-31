@@ -382,6 +382,11 @@ class KomfortTeil:
         if not (self.app.opt["leistung_zeigen"] or getattr(self.app, "debug", False)):
             return
         text = "%d FPS" % int(round(getattr(self.app, "fps", 0.0)))
+        if getattr(self.app, "grafik", None) is not None:
+            # Wer hat dieses Bild gezeichnet (gl_flaeche.py)?
+            text += "  OPENGL" if hasattr(ziel, "schleier") else "  PROZESSOR"
+        elif getattr(self.app, "grafik_grund", ""):
+            text += "  OPENGL: " + self.app.grafik_grund
         if not self.ist_gastgeber:
             ping = self.__dict__.get("ping_ms")
             text += "  PING %s" % ("%d" % ping if ping is not None else "...")

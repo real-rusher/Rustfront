@@ -22,3 +22,5 @@ daten/
 /tests/menue_*.png
 /tests/.verhalten_dauer.json
 /tests/.spiel_dauer.json
+# Vermerk der Startdateien: moderngl liess sich hier nicht installieren
+/.ohne_moderngl
