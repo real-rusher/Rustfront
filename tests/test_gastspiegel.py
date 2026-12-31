@@ -188,10 +188,13 @@ def ablauf(sorte: str, was: str) -> tuple:
         p += _tippen(9.2, "waffe_zuletzt") + _tippen(9.8, "nahkampf") + _tippen(10.4, "waffe_zuletzt")
         return 11.5, p
     if sorte == "klasse":
-        for t in (0.4, 2.4, 4.4):
-            p += _tippen(t, "faehigkeit", 0.5)
-        p += _tippen(6.0, "werkzeug") + _tippen(6.6, "faehigkeit", 0.6) + _tippen(8.4, "werkzeug")
-        p += _tippen(9.0, "faehigkeit", 0.6) + _tippen(10.4, "granate", 0.4) + _tippen(11.2, "feuer", 0.4)
+        # Seit 0.34.264 nimmt C sie in die Hand (Blick bei 1.1 und 7.3), und
+        # der Linksklick legt sie hin; bei 2.4 und 4.4 laeuft die Pause.
+        p += _tippen(0.4, "faehigkeit", 0.3) + _tippen(1.3, "feuer", 0.3)
+        p += _tippen(2.4, "faehigkeit", 0.5) + _tippen(4.4, "faehigkeit", 0.5)
+        p += _tippen(6.0, "werkzeug") + _tippen(6.6, "faehigkeit", 0.3) + _tippen(7.6, "feuer", 0.3)
+        p += _tippen(8.4, "werkzeug") + _tippen(9.0, "faehigkeit", 0.6) + _tippen(10.0, "zweit")
+        p += _tippen(10.4, "granate", 0.4) + _tippen(11.2, "feuer", 0.4)
         return 13.0, p
     if sorte == "wagen":
         p += _tippen(0.3, "nutzen", 0.2)

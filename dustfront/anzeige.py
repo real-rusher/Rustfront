@@ -152,6 +152,17 @@ class Anzeige:
             self._tafel(ziel)
         if g.hinweis:
             self.hinweis(ziel, g.hinweis)
+        hilfe = g.werkzeug_hilfe() if hasattr(g, "werkzeug_hilfe") else ""
+        if hilfe:
+            # Die Faehigkeit in der Hand (seit 0.34.264): was die Maustasten
+            # jetzt tun. Steht gerade ein Hinweis da, darueber.
+            self.hinweis(ziel, hilfe, HINWEIS_Y - (18 if g.hinweis else 0))
+
+    def _in_der_hand(self) -> bool:
+        """Haelt man statt der Waffe seine Faehigkeit (werkzeug.py)? Dann
+        leuchtet ihr Kreis, und in der Hotbar ist kein Platz gewaehlt."""
+        frage = getattr(self.g, "werkzeug_in_hand", None)
+        return bool(frage is not None and frage())
 
     def konsole_wagen(self, ich):
         """Das Fahrzeug, dessen Konsole man sieht, und der Platz darin (0 am
@@ -651,8 +662,9 @@ class Anzeige:
         h = K.HUD
         r = h["faeh_d"] // 2
         mitte = (h["karte_x"] + h["karte_d"] + h["faeh_luft"] + r, H - h["unten"] - r)
-        pygame.draw.circle(ziel, (18, 13, 9), mitte, r)
-        pygame.draw.circle(ziel, K.C_MUTED_DK, mitte, r, 1)
+        hand = self._in_der_hand()
+        pygame.draw.circle(ziel, (74, 46, 16) if hand else (18, 13, 9), mitte, r)
+        pygame.draw.circle(ziel, K.C_AMBER if hand else K.C_MUTED_DK, mitte, r, 1)
         from . import klassen as klassen_modul
         alle = (klassen_modul.faehigkeiten_von(ich)
                 if getattr(g, "faehigkeiten_an", False) else ())
@@ -667,7 +679,7 @@ class Anzeige:
             r0 = min(rest.get(a, 0.0) for a, _p in arten)
             taste = g._tastenname("faehigkeit")[:1] if hasattr(g, "_tastenname") else "C"
             if r0 <= 0.0:
-                _text(ziel, taste, mitte[0], mitte[1] - 3, K.C_TEAL, 1, "mitte")
+                _text(ziel, taste, mitte[0], mitte[1] - 3, K.C_CREAM if hand else K.C_TEAL, 1, "mitte")
             else:
                 # Nach dem Benutzen der Countdown, in Grau (seit 0.34.93).
                 _text(ziel, "%d" % math.ceil(r0), mitte[0], mitte[1] - 3, (150, 146, 140), 1, "mitte")
@@ -798,6 +810,8 @@ class Anzeige:
         if self.__dict__.get("_waffe_vorher") != name:
             self._waffe_vorher = name
             self._waffe_seit = jetzt
+        if self._in_der_hand():
+            return          # nicht die Waffe ist in der Hand (seit 0.34.264)
         touch = getattr(getattr(g, "app", None), "touch", None) is not None
         eingabe = getattr(getattr(g, "app", None), "eingabe", None)
         if touch or eingabe is None:
@@ -896,8 +910,9 @@ class Anzeige:
         if titel:
             # 12 statt 10 ueber der Hotbar (seit 0.34.94, gewuenscht).
             _text(ziel, titel, W // 2, hy - 12, K.C_MUTED_DK, 1, "mitte")
+        hand = self._in_der_hand()
         for i, name in enumerate(ich.waffen):
-            aktiv = (i == ich.waffe)
+            aktiv = (i == ich.waffe) and not hand
             r = pygame.Rect(hx + i * (bw + luecke), hy - (2 if aktiv else 0),
                             bw, bh)
             wd = K.WAFFEN[name]
@@ -935,6 +950,7 @@ class Anzeige:
         jetzt = ich.waffe_name
         merk = getattr(g, "_gruppe_zuletzt", {})
         name_aktiv = ""
+        hand = self._in_der_hand()
         # Welche Plaetze zu welcher Gruppe gehoeren, je Waffenliste einmal
         # (seit 0.34.89) - dieselben Listen wie vorher je Bild und Gruppe.
         schluessel = tuple(ich.waffen)
@@ -956,6 +972,8 @@ class Anzeige:
             if zeige not in drin:
                 zeige = drin[0]
             name = ich.waffen[zeige]
+            if hand:
+                aktiv = False
             if aktiv:
                 name_aktiv = gname
             r = pygame.Rect(hx + i * (bw + luecke), hy - (2 if aktiv else 0), bw, bh)
@@ -1085,9 +1103,9 @@ class Anzeige:
         for i, (t, farbe) in enumerate(zeilen):
             _text(ziel, t, r.centerx, r.y + 26 + i * 12, farbe, 1, "mitte")
 
-    def hinweis(self, ziel, text) -> None:
+    def hinweis(self, ziel, text, y: int = HINWEIS_Y) -> None:
         breite = SCHRIFT.breite(text, 1) + 14
-        r = pygame.Rect((W - breite) // 2, HINWEIS_Y, breite, 15)
+        r = pygame.Rect((W - breite) // 2, y, breite, 15)
         ui.kasten(ziel, r, K.C_AMBER, KASTEN, 3)
         SCHRIFT.zeichnen(ziel, text, r.centerx, r.y + 4, K.C_CREAM, 1,
                          ausrichtung="mitte")

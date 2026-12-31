@@ -83,6 +83,7 @@ from .luft import LuftTeil
 from .rauchspur import Rauchspuren
 from .gastseite import GastTeil, WirtTeil
 from .gastwirkung import WirkungTeil
+from .werkzeug import WerkzeugTeil
 from .sequenz_teil import SequenzTeil
 from .komfort import KomfortTeil
 from .spielerkosmetik import KosmetikTeil
@@ -976,7 +977,8 @@ def _version_kleiner(a: str, b: str) -> bool:
 class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTeil, UeberfallTeil, EvakuierungTeil, MechkoenigTeil, KonvoiTeil, BeutezugTeil,
               SturmlandungTeil, AutoballTeil, AbsprungTeil, TruppenkapselTeil,
               FrontTeil, FrontKarteTeil,
-              WerferKarteTeil, LuftTeil, GastTeil, WirtTeil, SequenzTeil, KomfortTeil, WirkungTeil):
+              WerferKarteTeil, LuftTeil, GastTeil, WirtTeil, SequenzTeil, KomfortTeil, WirkungTeil,
+              WerkzeugTeil):
     # Die Faehigkeiten der Klassen (Taste C, seit 0.34.73) legen Dinge aus
     # ausruestung.py hin. Bis 0.34.79 gingen die nicht ueber das Netz, und
     # nur der Testmodus schaltete sie ein. Seitdem stehen sie in der
@@ -3022,7 +3024,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             self._ereignis_namen = set()
         for name in self.DRUECKE:
             if taste in tabelle.get(name, ()):
-                self._knoepfe.add(name)
+                self._druck(name)
                 self._ereignis_namen.add(name)
         # Der Druck auf E geht zusaetzlich als Ereignis mit. Daran haengen
         # Treppe und Ruf (am Boden) - beides soll genau einmal je Druck
@@ -3035,6 +3037,27 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                     or taste in tabelle.get("waffe%d" % nr, ())):
                 self._ereignis_namen.add("waffe%d" % nr)
                 self._platz_gedrueckt(nr - 1)
+
+    def _druck(self, name: str) -> None:
+        """Ein Druck aus DRUECKE: zum Gastgeber - nur die Faehigkeit nimmt
+        man erst hier in die Hand (seit 0.34.264, werkzeug.py)."""
+        if name == "faehigkeit":
+            self.werkzeug_taste()
+        else:
+            self._knoepfe.add(name)
+
+    def _maus_merken(self, knopf: int) -> None:
+        """Ein Mausklick, der bis ins Spiel kam (kein Menue nahm ihn): mit
+        einer Faehigkeit in der Hand legt er sie hin oder bricht ab."""
+        name = {1: "feuer", 3: "zweit"}.get(knopf)
+        if name is None:
+            return
+        bild = getattr(self.app.eingabe, "bild", 0)
+        if self.__dict__.get("_ereignis_bild") != bild:
+            self._ereignis_bild = bild
+            self._ereignis_namen = set()
+        self._ereignis_namen.add(name)
+        self.werkzeug_klick(name)
 
     def knoepfe_sammeln(self) -> None:
         """Bleibt als Rueckfallebene fuer Tasten, die kein Ereignis erzeugen.
@@ -3058,7 +3081,12 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                  if self.__dict__.get("_ereignis_bild") == bild else ())
         for name in self.DRUECKE:
             if e.gedrueckt(name) and name not in schon:
-                self._knoepfe.add(name)
+                self._druck(name)
+        # Der Daumen auf dem Touchschirm macht kein Mausereignis (touch.py).
+        # Mit Sperre gehoerte der Klick einem Menue.
+        for name in ("feuer", "zweit"):
+            if e.gedrueckt(name) and name not in schon and not self._feuer_sperre:
+                self.werkzeug_klick(name)
         if e.gedrueckt("nutzen"):
             self._knoepfe.add("nutzen")
         for nr in range(1, K.HOTBAR_PLAETZE + 1):
@@ -3085,7 +3113,8 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             self._ziel_zuletzt = pygame.Vector2(ziel)
         if self._feuer_sperre and not (e.gehalten("feuer") or e.gehalten("zweit")):
             self._feuer_sperre = False
-        still = offen or self._feuer_sperre
+        # Mit einer Faehigkeit in der Hand schiesst und zielt man nicht.
+        still = offen or self._feuer_sperre or bool(self.werkzeug_in_hand())
         meldung = {
             "t": "ein",
             "will": [0.0, 0.0] if offen else [round(v, 2) for v in e.richtung()],
@@ -3110,6 +3139,9 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             "ag": bool(not offen and self.ich is not None and self.ich.am_boden
                        and e.gehalten("nachladen")),
         }
+        if "platzieren" in self._knoepfe and self._werkzeug_platz is not None:
+            meldung["pl"] = self._werkzeug_platz      # was er dabei sah (seit 0.34.264)
+        self._werkzeug_platz = None
         # Fuer die Anzeige: seit wann gehalten (der Gastgeber zaehlt selbst).
         if meldung["ag"]:
             if self.__dict__.get("_aufgeben_ab") is None:
@@ -3142,6 +3174,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         ziel = self._waffe_aus_taste(platz)
         if ziel < 0:
             return
+        self.werkzeug_weglegen()
         self._waffe_wunsch = ziel
         if self.gruppen_hotbar:
             self._waffe_soll = (ziel, self._zeit)
@@ -3205,6 +3238,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             k.ziel = pygame.Vector2(float(ein["ziel"][0]), float(ein["ziel"][1]))
         except (KeyError, TypeError, ValueError, IndexError):
             return
+        zeiger = pygame.Vector2(k.ziel)       # wohin er wirklich zeigt, fuers Hinlegen
         self.luft_zielen(k)         # liegt der Zeiger auf einem Luftziel? (seit 0.34.113, luft.py)
 
         if k.am_boden:
@@ -3280,17 +3314,11 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
                 name = klassen_modul.faehigkeit_wechseln(k)
                 if name:
                     self.hinweis_fuer(k, "{faehigkeit}: %s" % name)
-            if "faehigkeit" in knoepfe:
-                # Die Faehigkeit der Klasse (seit 0.34.73, Taste C).
-                was = klassen_modul.faehigkeit_nutzen(self, k)
-                if was:
-                    self.hinweis_fuer(k, was)
-                else:
-                    wahl = klassen_modul.faehigkeit_gewaehlt(k)
-                    rest = (getattr(k, "faehigkeit_rest", {}) or {}).get(wahl[0], 0.0) if wahl else 0.0
-                    if wahl and rest > 0.0:
-                        self.hinweis_fuer(k, "%s: NOCH %d S" % (klassen_modul.FAEHIGKEIT_NAMEN.get(
-                            wahl[0], wahl[0].upper()), math.ceil(rest)))
+            if "platzieren" in knoepfe:
+                # Die Faehigkeit der Klasse (seit 0.34.73, Taste C): in die
+                # Hand nimmt sie jeder bei sich, hier kommt der Linksklick an
+                # (seit 0.34.264, werkzeug.py).
+                self.werkzeug_platzieren(k, ein.get("pl"), zeiger)
             if "nahkampf" in knoepfe:
                 # Das Brecheisen liegt auf einer eigenen Taste und braucht
                 # keinen Waffenwechsel. Es schlaegt mit seinen eigenen
@@ -8180,6 +8208,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             self._knoepfe.clear()
             self._waffe_wunsch = -1
             self._rad = 0
+        self.werkzeug_schritt()
         if self.ist_gastgeber:
             self._schritt_gastgeber(dt)
         else:
@@ -8594,6 +8623,9 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
             return
         if ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 2 and self.menue is None:
             self.markieren_druck()
+            return
+        if ev.type == pygame.MOUSEBUTTONDOWN and self.menue is None and not self.pausiert:
+            self._maus_merken(ev.button)
             return
         if ev.type != pygame.KEYDOWN:
             return
@@ -9196,6 +9228,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         self._randpfeile(ziel)
         self._erfassung_zeichnen(ziel)
         self._schussfeld_text(ziel)          # seit 0.34.207, im Jagdpanzer
+        self._werkzeug_text(ziel)            # seit 0.34.264, KEIN PLATZ
         if self.menue is None:
             # Am Zeiger, also dort, wo man hinschaut (render.Trefferzeichen).
             self.trefferzeichen.zeichnen(ziel, self.app.eingabe.maus)
@@ -9381,7 +9414,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         if not self.__dict__.get("_zielhilfen_spaeter"):
             self._zielhilfen_zeichnen(ziel)
             self._schussfeld_zeichnen(ziel)
-        self._draht_vorschau(ziel)
+        self._werkzeug_vorschau(ziel)       # was C in der Hand hat (werkzeug.py)
 
     def _schussfeld_zeichnen(self, ziel) -> None:
         """Im Jagdpanzer (seit 0.34.207): sein Schwenkbereich als zwei Linien
@@ -9449,46 +9482,6 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         q = self.kamera.zu_bild(zeiger)        # auch mit dem Stick dort, wo gezielt wird
         SCHRIFT.zeichnen(ziel, text, int(q.x), int(q.y) + 12, farbe, 1, ausrichtung="mitte")
 
-    def _draht_vorschau(self, ziel) -> None:
-        """Wo der Stacheldraht hinkaeme (seit 0.34.201) - oder der Stolperdraht
-        (seit 0.34.202): ist er die gewaehlte Faehigkeit, liegt am Zeiger sein
-        Umriss quer zur Linie - hell, wenn er dort hinpasst, rot, wenn nicht
-        (Wand, keine Sicht, jemand steht dort)."""
-        ich = self.ich
-        if (ich is None or not ich.lebt or getattr(ich, "am_boden", False)
-                or getattr(ich, "im_fahrzeug", False) or not getattr(self, "faehigkeiten_an", False)
-                or self._ziel_zuletzt is None):
-            return
-        wahl = klassen_modul.faehigkeit_gewaehlt(ich)
-        if not wahl or wahl[0] not in ("stacheldraht", "stolperdraht"):
-            return
-        art = wahl[0]
-        from . import ausruestung as ausruestung_modul
-        if art == "stacheldraht":
-            mitte, winkel = ausruestung_modul.stacheldraht_lage(ich.pos, self._ziel_zuletzt, ich.winkel)
-            passt = ausruestung_modul.stacheldraht_platz(self.welt, ich.pos, ich.ebene,
-                                                         self._ziel_zuletzt, ich.winkel) is not None
-            d = K.AUSRUESTUNG["stacheldraht"]
-            lang, breit, laengs_winkel, bildname = d["laenge"], d["breite"], winkel, "stacheldraht"
-        else:
-            mitte, winkel = ausruestung_modul.stolperdraht_lage(ich.pos, self._ziel_zuletzt, ich.winkel)
-            passt = ausruestung_modul.stolperdraht_platz(self.welt, ich.pos, ich.ebene,
-                                                         self._ziel_zuletzt, ich.winkel) is not None
-            # Der Draht liegt um 90 Grad zum Winkel der Falle (Sprengfalle.draht_enden).
-            lang, breit = K.AUSRUESTUNG["sprengfalle"]["draht"], 8.0
-            laengs_winkel, bildname = winkel + 90.0, "sprengfalle_draht"
-        bereit = (getattr(ich, "faehigkeit_rest", {}) or {}).get(art, 0.0) <= 0.0
-        p = self.kamera.zu_bild(mitte)
-        laengs = pygame.Vector2(lang / 2.0, 0).rotate(laengs_winkel)
-        quer = pygame.Vector2(0, breit / 2.0).rotate(laengs_winkel)
-        ecken = [p + laengs + quer, p + laengs - quer, p - laengs - quer, p - laengs + quer]
-        farbe = (236, 220, 150) if passt and bereit else ((236, 178, 62) if passt else (230, 80, 60))
-        if passt:
-            bild = self.renderer.bilder.gedreht(bildname, winkel).copy()
-            bild.set_alpha(110 if bereit else 60)
-            ziel.blit(bild, bild.get_rect(center=(int(p.x), int(p.y))))
-        pygame.draw.lines(ziel, farbe, True, [(int(e.x), int(e.y)) for e in ecken], 1)
-
     def _eigene_waffe_im_wagen(self) -> bool:
         """Zeigt die Anzeige die eigene Waffe (Streukegel, Ziellinie, Munition)?
         Zu Fuss ja; im Fahrzeug nur, wer hinten aufsitzt oder im Beiwagen
@@ -9501,7 +9494,7 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
     def _zielhilfen_zeichnen(self, ziel) -> None:
         if (self.ich is not None and self.ich.lebt and not self.ich.am_boden
                 and self.blick == self.ich.ebene and self.ich.heilt_rest <= 0
-                and self._eigene_waffe_im_wagen()):
+                and self._eigene_waffe_im_wagen() and not self.werkzeug_in_hand()):
             self.renderer.zielhilfen(ziel, self.welt, self.kamera, self.ich)
             self.renderer.tracer(ziel, self.welt, self.kamera, self.ich)
 
@@ -9618,6 +9611,8 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         ich = self.ich
         if ich is None or not ich.lebt or ich.am_boden or self.pausiert:
             return False
+        if self._feuer_sperre or self.werkzeug_in_hand():
+            return False                # die rechte Taste brach gerade etwas ab (werkzeug.py)
         if ich.im_fahrzeug:
             # Der Jagdpanzer hat eines (seit 0.34.107, K.JAGDPANZER).
             wagen = self._mein_wagen()

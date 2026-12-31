@@ -48,7 +48,7 @@ TIPPS = (
     ((), "SANDSÄCKE, KISTEN UND MAUERN GEHEN KAPUTT. AUCH DEINE."),
     ((), "[{granate}] WIRFT EINE GRANATE, OHNE DASS DU SIE IN DIE HAND NIMMST."),
     ((), "LADE HINTER DECKUNG NACH, NICHT DAVOR."),
-    ((), "DEINE KLASSE HAT EINE FÄHIGKEIT AUF [{faehigkeit}]."),
+    ((), "[{faehigkeit}] NIMMT DIE FÄHIGKEIT DEINER KLASSE IN DIE HAND. LINKSKLICK LEGT SIE HIN."),
     ((), "DU BRENNST? INS WASSER. DAS LÖSCHT SOFORT."),
     (("pve", "pvpve", "stellung", "evakuierung", "ueberfall"),
      "LIEGT EINER, HILF IHM MIT [{nutzen}] AUF. MIT [{ziehen}] ZIEHST DU IHN ERST IN DECKUNG."),
@@ -165,6 +165,7 @@ class KomfortTeil:
         if ich is None or not ich.lebt or davor not in ich.waffen or davor == ich.waffe_name:
             return
         ziel = ich.waffen.index(davor)
+        self.werkzeug_weglegen()
         self._waffe_wunsch = ziel
         if self.gruppen_hotbar:
             self._waffe_soll = (ziel, self._zeit)

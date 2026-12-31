@@ -7293,6 +7293,20 @@ AUSRUESTUNG = dict(
     markiert=2.5,             # so lange bleibt ein entdeckter Gegner markiert
     sanitasche=dict(radius=40.0, heilt=35.0, dauer=5.0, ladungen=3),
     munitionskiste=dict(radius=26.0, ladungen=4, pause=8.0),
+    # Was nicht am Zeiger liegt wie die Drahtsperren, kommt so viele Pixel vor
+    # die Fuesse und braucht dort so viel Luft (ausruestung.werkzeug_lage).
+    vorn=26.0, vorn_rand=6.0,
+)
+
+# Die Faehigkeit in der Hand (seit 0.34.264, dustfront/werkzeug.py): C nimmt
+# sie, dann zeigt die Vorschau, wohin sie kommt, Linksklick legt sie hin.
+WERKZEUG_HAND = dict(
+    passt=(236, 220, 150), wartet=(236, 178, 62), kein_platz=(230, 80, 60),   # der Umriss
+    deckung=165, deckung_wartet=80,       # wie dicht das Bild darin steht (0 bis 255)
+    kreis=70, bogen=70.0,                 # Deckkraft des Wirkkreises, Laenge der Linien am Bogen der Anlage
+    # Von wo ein Gast gelegt hat, sagt er mit (er sieht sich selbst ein Stueck
+    # weiter, als der Gastgeber ihn schon hat): hoechstens so weit daneben.
+    gast_abstand=48.0,
 )
 
 # Wurfwaffen aus dem Paket (seit 0.34.67). Sie stehen in WAFFEN wie die

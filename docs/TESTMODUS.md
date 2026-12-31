@@ -129,6 +129,7 @@ Testmodus). Diese Seite bekommt dazu eine Zeile:
 
 | Seit | Was im Testmodus dazukam |
 | --- | --- |
+| 0.34.264 | Mit Figur (Taste 3) nimmt C die Faehigkeit erst in die Hand; Vorschau, Linksklick und Rechtsklick wie im Gefecht. Die KLASSE steht beim Spawner ICH, zwei Faehigkeiten (X wechselt) hat zum Beispiel der TECHNIKER; mit FÄHIGKEITEN OHNE PAUSE geht es sofort wieder. Der Beobachter hat nichts in der Hand. Pruefungen: Abschnitt 0.34.264 in `tests/test_spiel.py`. |
 | 0.34.258 | Nichts Neues zum Einschalten - KINO zeigt in den Szenen mit Raketenfeuer jetzt den Werfer dazu. Pruefungen: Abschnitt 0.34.258 in `tests/test_spiel.py`. |
 | 0.34.253 | Testmenue (ZEIT / ANSICHT): **FREUNDE UND EINLADUNGEN** zeigt die Beispielfreunde (TEST) jetzt auch, wenn man angemeldet ist, unter den echten vom Server. Pruefungen: Abschnitt 0.34.253 in `tests/test_spiel.py` und `tests/test_konto.py`, der Server in `tests/test_admin_sql.py`. |
 | 0.34.252 | Nichts Neues zum Einschalten - beim ATOMSCHLAG stockt das Bild im Augenblick des Einschlags kuerzer. Pruefungen: Abschnitt 0.34.252 in `tests/test_spiel.py` |

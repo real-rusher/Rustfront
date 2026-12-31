@@ -4,7 +4,8 @@ Eine Klasse steht im Satz der Ausruestung (`loadout["klasse"]`). Sie sagt,
 woraus man Waffen und Wurfwaffen waehlen darf, und gibt Vorteile, die die
 Figur traegt (Leben, Tempo, Nachladen, Feuerschutz, Schaden an Fahrzeugen,
 Schild). Die Faehigkeit auf der Taste C legt etwas aus ausruestung.py hin
-- wie Bauen und Fallen erst im Testmodus (`Gefecht.faehigkeiten_an`).
+(`Gefecht.faehigkeiten_an`) - seit 0.34.264 nimmt C sie erst in die Hand,
+gelegt wird mit Linksklick (werkzeug.py).
 
 Die Vorteile rechnet der Gastgeber aus dem Satz, den er von jedem Gast
 bei der Anmeldung bekommt - beim Gast selbst wird nichts angewendet.
@@ -234,9 +235,11 @@ FAEHIGKEIT_NAMEN = {
 }
 
 
-def faehigkeit_nutzen(gefecht, k) -> str:
-    """Die Taste C: die naechste bereite Faehigkeit vor die Figur legen.
-    Gibt den Namen zurueck, oder "" wenn nichts ging."""
+def faehigkeit_nutzen(gefecht, k, zeiger=None, von=None) -> str:
+    """Die gewaehlte Faehigkeit hinlegen (Linksklick, werkzeug.py). `zeiger`
+    und `von`: wohin der Spieler zeigte und wo er dabei stand - ohne Angabe
+    sein Ziel und sein Ort. Gibt den Namen zurueck, "...: KEIN PLATZ", oder
+    "" wenn nichts ging."""
     if not getattr(gefecht, "faehigkeiten_an", False) or not k.lebt or k.am_boden:
         return ""
     if getattr(k, "fahrzeug", None) is not None:
@@ -245,24 +248,13 @@ def faehigkeit_nutzen(gefecht, k) -> str:
     if wahl is None:
         return ""
     art, pause = wahl
-    import pygame
     from . import ausruestung
     from .entities import Nagelfeld
-    vorn = k.pos + pygame.Vector2(26, 0).rotate(k.winkel)
-    winkel = k.winkel
-    if art == "stacheldraht":
-        # Am Zeiger, quer davor (seit 0.34.201, ausruestung.stacheldraht_platz).
-        platz = ausruestung.stacheldraht_platz(gefecht.welt, k.pos, k.ebene, getattr(k, "ziel", None), k.winkel)
-        if platz is None:
-            return "STACHELDRAHT: KEIN PLATZ"
-        vorn, winkel = platz
-    if art == "stolperdraht":
-        # Wie der Stacheldraht am Zeiger, quer davor (seit 0.34.202): so sieht
-        # man, wohin der Draht kommt, und er liegt quer zum Weg der Gegner.
-        platz = ausruestung.stolperdraht_platz(gefecht.welt, k.pos, k.ebene, getattr(k, "ziel", None), k.winkel)
-        if platz is None:
-            return "STOLPERDRAHT: KEIN PLATZ"
-        vorn, winkel = platz
+    vorn, winkel, passt = ausruestung.werkzeug_lage(
+        gefecht.welt, art, k.pos if von is None else von, k.ebene,
+        getattr(k, "ziel", None) if zeiger is None else zeiger, k.winkel)
+    if not passt:
+        return "%s: KEIN PLATZ" % FAEHIGKEIT_NAMEN.get(art, art.upper())
     if art == "kraehenfuesse":
         gefecht.welt.naegel.append(Nagelfeld(vorn, k.ebene, von=k))
     else:

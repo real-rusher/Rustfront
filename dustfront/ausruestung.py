@@ -154,7 +154,7 @@ def _quer_am_zeiger(pos, zeiger, winkel: float, nah: float, weite: float):
 
 def stacheldraht_lage(pos, zeiger, winkel: float = 0.0):
     """(Mitte, Winkel) des Drahts am Zeiger - ohne zu pruefen, ob er passt
-    (fuer die Vorschau, Gefecht._draht_vorschau)."""
+    (fuer die Vorschau, werkzeug.py)."""
     d = A["stacheldraht"]
     return _quer_am_zeiger(pos, zeiger, winkel, d["nah"], d["weite"])
 
@@ -168,7 +168,7 @@ def stolperdraht_lage(pos, zeiger, winkel: float = 0.0):
     return mitte, quer - 90.0
 
 
-def stolperdraht_platz(welt, pos, ebene: int, zeiger, winkel: float = 0.0):
+def stolperdraht_platz(welt, pos, ebene: int, zeiger, winkel: float = 0.0, dazu=()):
     """Wo ein Stolperdraht hinkommt (seit 0.34.202): wie beim Stacheldraht am
     Zeiger, quer zur Linie dorthin. (Mitte, Winkel) oder None: Wand oder Loch
     unter dem Draht, keine Sicht, oder es steht schon jemand darauf."""
@@ -181,7 +181,7 @@ def stolperdraht_platz(welt, pos, ebene: int, zeiger, winkel: float = 0.0):
             return None
     if not welt.sicht_frei(pos, mitte, ebene):
         return None
-    for a in welt.nahe(mitte, A["sprengfalle"]["draht"], ebene):
+    for a in welt.nahe(mitte, A["sprengfalle"]["draht"], ebene) + list(dazu):
         if (not getattr(a, "lebt", False) or getattr(a, "ist_ausruestung", False)
                 or getattr(a, "fraktion", "") == "geschoss"):
             continue
@@ -190,7 +190,7 @@ def stolperdraht_platz(welt, pos, ebene: int, zeiger, winkel: float = 0.0):
     return mitte, w
 
 
-def stacheldraht_platz(welt, pos, ebene: int, zeiger, winkel: float = 0.0):
+def stacheldraht_platz(welt, pos, ebene: int, zeiger, winkel: float = 0.0, dazu=()):
     """Wo ein Draht hinkommt, den man von `pos` aus legt (seit 0.34.201): am
     Zeiger, hoechstens `weite` und mindestens `nah` Pixel weit, quer zur Linie
     dorthin - eine Sperre vor einem, nicht ein Streifen unter einem. (Mitte,
@@ -206,13 +206,36 @@ def stacheldraht_platz(welt, pos, ebene: int, zeiger, winkel: float = 0.0):
     if not welt.sicht_frei(pos, mitte, ebene):
         return None
     probe = Stacheldraht(mitte, ebene, "neutral", quer_winkel)
-    for a in welt.nahe(mitte, d["laenge"], ebene):
+    for a in welt.nahe(mitte, d["laenge"], ebene) + list(dazu):
         if (not getattr(a, "lebt", False) or getattr(a, "ist_ausruestung", False)
                 or getattr(a, "fraktion", "") == "geschoss"):
             continue
         if probe._drin(a.pos, getattr(a, "radius", 8.0) + 2.0):
             return None
     return mitte, quer_winkel
+
+
+def werkzeug_lage(welt, art: str, pos, ebene: int, zeiger, winkel: float = 0.0, dazu=()) -> tuple:
+    """(Mitte, Winkel, passt) einer Faehigkeit, die man von `pos` aus legt
+    (seit 0.34.264). Die Vorschau (werkzeug.py) und das Hinlegen
+    (klassen.faehigkeit_nutzen) fragen beide hier: was man sieht, kommt auch
+    genau dort hin. Drahtsperren liegen am Zeiger, alles andere `vorn` Pixel
+    vor den Fuessen in Richtung Zeiger. `dazu`: wer im Weg stehen kann, ohne
+    in der Welt zu sein (beim Gast, WerkzeugTeil._werkzeug_im_weg)."""
+    pos = pygame.Vector2(pos)
+    if art in ("stacheldraht", "stolperdraht"):
+        lage, platz = ((stacheldraht_lage, stacheldraht_platz) if art == "stacheldraht"
+                       else (stolperdraht_lage, stolperdraht_platz))
+        mitte, w = lage(pos, zeiger, winkel)
+        return mitte, w, platz(welt, pos, ebene, zeiger, winkel, dazu) is not None
+    mitte, quer = _quer_am_zeiger(pos, zeiger, winkel, A["vorn"], A["vorn"])
+    w = quer - 90.0
+    if art == "drohne":
+        return pos, w, True                   # sie kreist um einen selbst, hoch ueber allem
+    stellen = [d.pos for d in sandsackwand(mitte, ebene, w)] if art == "sandsackwand" else [mitte]
+    passt = (all(welt.frei(p, A["vorn_rand"], ebene, True) for p in stellen)
+             and welt.sicht_frei(pos, mitte, ebene))
+    return mitte, w, passt
 
 
 # ── Fallen ─────────────────────────────────────────────────────────────
@@ -240,7 +263,7 @@ class Sprengfalle(Ausruestung):
         self.bild = None
         self.zuendet = -1.0          # >= 0: so lange noch bis zum Knall
         self.entschaerft = False
-        # Wer sie mit C legt, sieht sie eine Weile (klassen.faehigkeit_nutzen
+        # Wer sie selbst legt, sieht sie eine Weile (klassen.faehigkeit_nutzen
         # setzt `zeigen`); aus dem Spawner liegt sie gleich versteckt.
         self.zeigen_rest = 0.0
 

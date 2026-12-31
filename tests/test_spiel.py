@@ -6739,7 +6739,7 @@ _was73 = _KL73.faehigkeit_nutzen(_tm73, _ich73)
 _n73b = len([w for w in _tm73.welt.wesen + _tm73.welt.neue if isinstance(w, _AU73.Sanitasche)])
 pruef("Taste C: der Sanitaeter wirft eine Sanitasche", _was73 == "SANITASCHE" and _n73b == _n73 + 1)
 pruef("... dann erst nach der Pause wieder", _KL73.faehigkeit_nutzen(_tm73, _ich73) == "")
-pruef("Die Taste C ist belegt und geht als Druck an den Gastgeber",
+pruef("Die Taste C ist belegt und wird als Druck gesammelt",
       "faehigkeit" in _TM59.Testmodus.DRUECKE and app.eingabe.tabelle.get("faehigkeit"))
 _tm73.klasse_geben(_ich73, "schildtraeger")
 pruef("Der Schildtraeger traegt das Schild", _ich73.schild)
@@ -28076,8 +28076,9 @@ try:
     _tmb201.kamera.versatz.update(0, 0)
     _fl201 = pygame.Surface((K.GAME_W, K.GAME_H))
     _fl201.fill((0, 0, 0))
+    _tmb201._werkzeug_an = True          # seit 0.34.264 erst mit C in der Hand
     try:
-        _tmb201._draht_vorschau(_fl201)
+        _tmb201._werkzeug_vorschau(_fl201)
         _hell201 = pygame.mask.from_threshold(_fl201, (0, 0, 0), (1, 1, 1, 255))
         _hell201.invert()
         pruef("Stacheldraht: die Vorschau zeichnet den Umriss am Zeiger", _hell201.count() > 40,
@@ -28085,6 +28086,7 @@ try:
     except Exception as _f201:
         pruef("Stacheldraht: die Vorschau zeichnet den Umriss am Zeiger", False, repr(_f201))
     finally:
+        _tmb201._werkzeug_an = False
         _tmb201.__dict__["ich"] = _alt_ich201
         _tmb201._faehigkeiten_fest = _alt_fa201
 
@@ -28252,7 +28254,9 @@ try:
     _tm202.ich = _ich202
     _fl202 = pygame.Surface((K.GAME_W, K.GAME_H))
     _fl202.fill((0, 0, 0))
-    _tm202._draht_vorschau(_fl202)
+    _tm202._werkzeug_an = True           # seit 0.34.264 erst mit C in der Hand
+    _tm202._werkzeug_vorschau(_fl202)
+    _tm202._werkzeug_an = False
     _tm202.ich = _alt_ich202
     _m202 = pygame.mask.from_threshold(_fl202, (0, 0, 0), (1, 1, 1, 255))
     _m202.invert()
@@ -29630,7 +29634,7 @@ _p207a.verlassen()
 
 
 # Stacheldraht und Stolperdraht am Zeiger (0.34.201/202): der Gast waehlt mit
-# X, zielt mit der Maus und legt mit C.
+# X, zielt mit der Maus und legt mit C und Linksklick.
 print("\n-- 0.34.207: Gastprobe - Stacheldraht und Stolperdraht am Zeiger")
 from dustfront import ausruestung as _AU207g, klassen as _KL207g
 _p207b = _GP207.Probe(app, "team", karte="staubtal_offen", ping=0.12, schwank=0.03, seed=2072,
@@ -29659,7 +29663,10 @@ for _art207 in ("stacheldraht", "stolperdraht"):
     _vorher207 = {id(w_) for w_ in list(_p207b.w.welt.wesen) + list(_p207b.w.welt.neue)}
     _p207b.laufen(0.4, je=lambda pr_: pr_.gast.maus_auf(_zeiger207))
     _p207b.gast.maus_auf(_zeiger207)
+    # Seit 0.34.264 zwei Schritte: C nimmt ihn in die Hand, der Linksklick legt ihn.
     _druck207(_p207b, "faehigkeit")
+    _p207b.laufen(0.2, je=lambda pr_: pr_.gast.maus_auf(_zeiger207))
+    _druck207(_p207b, "feuer")
     _p207b.laufen(0.8, je=lambda pr_: pr_.gast.maus_auf(_zeiger207))
     _neu207 = [w_ for w_ in list(_p207b.w.welt.wesen) + list(_p207b.w.welt.neue)
                if id(w_) not in _vorher207 and getattr(w_, "bild", "").startswith(
@@ -29669,7 +29676,7 @@ for _art207 in ("stacheldraht", "stolperdraht"):
     _gelegt207[_art207] = (_zeiger207 is not None, len(_neu207),
                            round(_neu207[0].pos.distance_to(_zeiger207)) if _neu207 and _zeiger207 else -1,
                            len(_beim207))
-pruef("Gast: X waehlt, C legt den STACHELDRAHT am Zeiger (nicht vor die Fuesse), und er sieht ihn",
+pruef("Gast: X waehlt, C und Linksklick legen den STACHELDRAHT am Zeiger (nicht vor die Fuesse), und er sieht ihn",
       _gelegt207["stacheldraht"][1] == 1 and 0 <= _gelegt207["stacheldraht"][2] < 30
       and _gelegt207["stacheldraht"][3] >= 1, str(_gelegt207))
 pruef("... ebenso den STOLPERDRAHT (0.34.202), frisch gelegt sieht er ihn",
@@ -36065,6 +36072,307 @@ for _a261 in (_ga261, _wa261):
 _on261.abgestellte_schliessen()
 _on261.alle_beenden()
 del os.environ["DUSTFRONT_CLOUDFLARED"]
+
+# ══════════════════════════════════════════════════════════════════
+print("\n-- 0.34.264: Faehigkeiten erst in die Hand, dann platzieren")
+# Gemeldet: "Je nach Zoom-Stufe ist es komplett buggy, wenn man zum Beispiel
+# Stacheldraht platzieren will ... wo das angezeigt wird und wo es am Ende
+# platziert wird". Gewuenscht: C nimmt sie in die Hand und zeigt erst dann, wo
+# sie hinkommt, Linksklick platziert, Rechtsklick bricht ab.
+import gastprobe as _GP264
+from dustfront import ausruestung as _AU264, klassen as _KL264, testmodus as _TM264
+
+
+class _Hand264(_TM264.Testmodus):
+    """Mit knapper Munition: dann gibt es auch die Munitionskiste."""
+
+    def _munitions_regeln(self):
+        super()._munitions_regeln()
+        if self.ich is not None:
+            self.ich.munikiste_aus = False
+
+
+_app264 = _GP264.AppHuelle(app)
+_tm264 = _Hand264(_app264, karte="staubtal")
+_rn264 = random.Random(264)
+
+
+def _platz264(welt, weit=170.0):
+    """Eine Stelle mit freiem Boden rundum."""
+    e_ = welt.ebene(0)
+    for _ in range(4000):
+        p_ = pygame.Vector2(_rn264.uniform(400, e_.pixel_breite - 400), _rn264.uniform(400, e_.pixel_hoehe - 400))
+        if all(welt.frei(p_ + pygame.Vector2(r_, 0).rotate(w_), 14.0, 0, True)
+               for r_ in (0, weit * 0.3, weit * 0.6, weit) for w_ in range(0, 360, 30)):
+            return p_
+    return None
+
+
+def _druck264(szene, name, lassen=True):
+    """Eine Taste oder Maustaste wie im Spiel: als Ereignis, je Bild ein Schritt."""
+    e_ = szene.app.eingabe
+    from dustfront.core import MAUSTASTEN as _MT264
+    for an_ in ((True, False) if lassen else (True,)):
+        if name in _MT264:
+            ev_ = pygame.event.Event(pygame.MOUSEBUTTONDOWN if an_ else pygame.MOUSEBUTTONUP,
+                                     button=_MT264[name], pos=(320, 20))
+        else:
+            ev_ = pygame.event.Event(pygame.KEYDOWN if an_ else pygame.KEYUP, key=e_.tabelle[name][0],
+                                     mod=0, unicode="", scancode=0)
+        e_.neues_bild()
+        e_.ereignis(ev_)
+        szene.ereignis(ev_)
+        szene.schritt(K.FIXED_DT)
+
+
+def _dinge264(szene):
+    return {id(d_): d_ for d_ in list(szene.welt.wesen) + list(szene.welt.neue) + list(szene.welt.naegel)
+            if getattr(d_, "ist_ausruestung", False) or d_ in szene.welt.naegel}
+
+
+def _bild264(szene, vorschau=True):
+    b_ = pygame.Surface((K.GAME_W, K.GAME_H))
+    if not vorschau:
+        szene._werkzeug_vorschau = lambda ziel: None
+    try:
+        szene.zeichnen(b_, 1.0)
+    finally:
+        szene.__dict__.pop("_werkzeug_vorschau", None)
+    return b_
+
+
+def _vorschau264(szene):
+    """Das Rechteck im fertigen Bild, das nur die Vorschau gemalt hat - oder None."""
+    m_ = pygame.mask.from_threshold(_bild264(szene), (0, 0, 0), (12, 12, 12, 255), _bild264(szene, False))
+    m_.invert()
+    r_ = m_.get_bounding_rects()
+    return r_[0].unionall(r_[1:]) if r_ else None
+
+
+try:
+    _ort264 = _platz264(_tm264.welt)
+    _ich264 = _tm264.ich_setzen(_ort264, 0, {"team": 0, "klasse": "nahkaempfer"})
+    _ich264 = _ich264[0] if isinstance(_ich264, list) else _ich264
+    _tm264.wie_runde = True
+    _maus264 = _app264.eingabe.maus
+    _maus264.update(K.GAME_W / 2 + 100, K.GAME_H / 2 - 30)
+    for _ in range(40):
+        _tm264.schritt(K.FIXED_DT)
+    pruef("Ohne C zeigt das Spiel nichts von der Faehigkeit",
+          _tm264.werkzeug_in_hand() == "" and _vorschau264(_tm264) is None and _tm264.werkzeug_hilfe() == "")
+    _da264 = _dinge264(_tm264)
+    _druck264(_tm264, "faehigkeit")
+    pruef("C nimmt den Stacheldraht in die Hand und legt noch nichts hin",
+          _tm264.werkzeug_in_hand() == "stacheldraht" and set(_dinge264(_tm264)) == set(_da264)
+          and not _ich264.faehigkeit_rest, str(_ich264.faehigkeit_rest))
+    _hilfe264 = _tm264.werkzeug_hilfe()
+    pruef("... jetzt mit Vorschau, und das Bild sagt, was die Maustasten tun",
+          _vorschau264(_tm264) is not None and "LINKSKLICK: PLATZIEREN" in _hilfe264
+          and "RECHTSKLICK: ABBRECHEN" in _hilfe264, _hilfe264)
+    _druck264(_tm264, "zweit", lassen=False)
+    pruef("Rechtsklick bricht ab, und gezielt wird mit diesem Klick nicht",
+          _tm264.werkzeug_in_hand() == "" and set(_dinge264(_tm264)) == set(_da264)
+          and not _ich264.zielt and not _tm264.scope_an())
+    _druck264(_tm264, "zweit")
+    _druck264(_tm264, "zweit", lassen=False)
+    pruef("... der naechste Rechtsklick zielt wieder", _ich264.zielt)
+    _druck264(_tm264, "zweit")
+    _druck264(_tm264, "faehigkeit")
+    _druck264(_tm264, "faehigkeit")
+    pruef("Noch einmal C legt sie auch wieder weg", _tm264.werkzeug_in_hand() == "")
+    _druck264(_tm264, "faehigkeit")
+    _druck264(_tm264, "waffe2")
+    pruef("Eine Waffe waehlen auch", _tm264.werkzeug_in_hand() == "" and _ich264.waffe == 1, str(_ich264.waffe))
+
+    # Der Linksklick: genau dort, wo es stand, und kein Schuss.
+    _druck264(_tm264, "faehigkeit")
+    _soll264 = _tm264.werkzeug_lage()
+    _muni264 = dict(_ich264.magazin)
+    _druck264(_tm264, "feuer", lassen=False)
+    for _ in range(20):
+        _tm264.schritt(K.FIXED_DT)
+    _neu264 = [d_ for i_, d_ in _dinge264(_tm264).items() if i_ not in _da264]
+    pruef("Linksklick legt ihn genau dorthin, wo er zu sehen war",
+          len(_neu264) == 1 and _neu264[0].pos.distance_to(_soll264[0]) < 0.2
+          and abs(_neu264[0].winkel - _soll264[1]) < 0.2, str([(d_.pos, _soll264) for d_ in _neu264]))
+    pruef("... ohne zu schiessen, auch solange die Taste unten bleibt",
+          dict(_ich264.magazin) == _muni264 and not _ich264.feuert)
+    pruef("... danach ist die Hand leer und die Pause laeuft",
+          _tm264.werkzeug_in_hand() == "" and _ich264.faehigkeit_rest.get("stacheldraht", 0.0) > 0.0)
+    _druck264(_tm264, "feuer")
+    _tm264._meldung_tm_rest = 0.0            # der Testmodus sagt sonst noch, wen man steuert
+    _druck264(_tm264, "faehigkeit")
+    pruef("In der Pause nimmt C ihn nicht in die Hand, sondern sagt, wie lange noch",
+          _tm264.werkzeug_in_hand() == "" and "STACHELDRAHT: NOCH" in _tm264.hinweis, _tm264.hinweis)
+    for d_ in _neu264:
+        d_.lebt = False
+
+    # Jede Zoomstufe: das Bild der Vorschau liegt dort, wo das Ding nachher liegt.
+    _fehl264, _stufen264 = [], [z_ for z_ in K.ZOOM["stufen"] if z_ <= K.ZOOM["hoechst"]]
+    for _klasse264, _art264 in (("nahkaempfer", "stacheldraht"), ("schildtraeger", "sandsackwand")):
+        _tm264.klasse_geben(_ich264, _klasse264)
+        for _z264 in _stufen264:
+            _tm264.zoom_ziel = _tm264._zoom_weich = _z264
+            _maus264.update(K.GAME_W / 2 + 95 / _z264, K.GAME_H / 2 + 50 / _z264)
+            for _ in range(60):
+                _tm264.schritt(K.FIXED_DT)
+            _ich264.faehigkeit_rest = {}
+            _vor264 = _dinge264(_tm264)
+            _druck264(_tm264, "faehigkeit")
+            _r264 = _vorschau264(_tm264)
+            _druck264(_tm264, "feuer")
+            _tm264.schritt(K.FIXED_DT)
+            _neu264 = [d_ for i_, d_ in _dinge264(_tm264).items() if i_ not in _vor264]
+            _ist264 = (_tm264.kamera.zu_bild(sum((d_.pos for d_ in _neu264), pygame.Vector2()) / len(_neu264))
+                       if _neu264 else pygame.Vector2(-999, -999))
+            _weg264 = _ist264.distance_to(_r264.center) if _r264 is not None else 999.0
+            if _weg264 > 2.5:
+                _fehl264.append((_art264, _z264, round(_weg264, 1)))
+            for d_ in _neu264:
+                d_.lebt = False
+            _tm264.schritt(K.FIXED_DT)
+    pruef("Auf jeder Zoomstufe (%s): angezeigt ist, wo es nachher liegt"
+          % ", ".join("%g" % z_ for z_ in _stufen264), not _fehl264, str(_fehl264))
+    _tm264.zoom_ziel = _tm264._zoom_weich = 1.0
+
+    # Jede Faehigkeit geht so, nicht nur die Draehte.
+    _ich264.klasse, _ich264.alle_werkzeuge = "", True
+    _maus264.update(K.GAME_W / 2 + 90, K.GAME_H / 2)
+    for _ in range(40):
+        _tm264.schritt(K.FIXED_DT)
+    _fehl264 = []
+    for _i264, (_art264, _p) in enumerate(K.WERKZEUGE):
+        _ich264.werkzeug, _ich264.faehigkeit_rest = _i264, {}
+        _vor264 = _dinge264(_tm264)
+        _druck264(_tm264, "faehigkeit")
+        _in264, _zu264 = _tm264.werkzeug_in_hand(), _vorschau264(_tm264)
+        _lage264 = _tm264.werkzeug_lage()
+        if set(_dinge264(_tm264)) != set(_vor264):
+            _fehl264.append((_art264, "lag schon nach C da"))
+        _druck264(_tm264, "feuer", lassen=False)
+        _neu264 = [d_ for i_, d_ in _dinge264(_tm264).items() if i_ not in _vor264]
+        _druck264(_tm264, "feuer")
+        if (_in264 != _art264 or _zu264 is None or not _neu264 or _lage264 is None or (
+                sum((d_.pos for d_ in _neu264), pygame.Vector2()) / len(_neu264)).distance_to(_lage264[0]) > 3.0):
+            _fehl264.append((_art264, _in264, _zu264, len(_neu264)))
+        for d_ in _neu264:
+            d_.lebt = False
+        _tm264.schritt(K.FIXED_DT)
+    pruef("Alle %d Faehigkeiten: C zeigt sie, der Linksklick legt sie dorthin" % len(K.WERKZEUGE),
+          not _fehl264, str(_fehl264))
+
+    # Kein Platz: rot, der Klick legt nichts hin und verbraucht nichts.
+    _wand264 = None
+    for _ in range(20000):
+        _q264 = _platz264(_tm264.welt, 30.0) if _wand264 is None else _wand264
+        for _w264 in range(0, 360, 20):
+            _v264 = pygame.Vector2(1, 0).rotate(_w264)
+            for _d264 in range(0, 200, 6):
+                _s264 = _q264 + _v264 * _d264
+                if not _tm264.welt.frei(_s264, 12.0, 0, True):
+                    break
+                if not _tm264.welt.frei(_s264 + _v264 * K.AUSRUESTUNG["vorn"], K.AUSRUESTUNG["vorn_rand"], 0, True):
+                    _wand264 = (_s264, _v264)
+                    break
+            if _wand264:
+                break
+        if _wand264:
+            break
+    _ich264.pos.update(_wand264[0])
+    _ich264.vorher.update(_wand264[0])
+    _tm264.klasse_geben(_ich264, "schuetze" if any(
+        a_ == "geschuetz" for a_, _p in K.KLASSEN["schuetze"].get("faehigkeit", ())) else "techniker")
+    _ich264.alle_werkzeuge = False
+    _ich264.faehigkeit_wahl = [a_ for a_, _p in _KL264.faehigkeiten_von(_ich264)].index("geschuetz")
+    for _ in range(60):
+        _tm264.schritt(K.FIXED_DT)
+        _maus264.update(_tm264.kamera.zu_bild(_ich264.pos + _wand264[1] * 90))
+    _vor264 = _dinge264(_tm264)
+    _druck264(_tm264, "faehigkeit")
+    _lage264 = _tm264.werkzeug_lage()
+    _druck264(_tm264, "feuer")
+    pruef("Vor einer Wand: KEIN PLATZ, nichts liegt da, die Pause faengt nicht an, sie bleibt in der Hand",
+          _lage264 is not None and not _lage264[2] and set(_dinge264(_tm264)) == set(_vor264)
+          and not _ich264.faehigkeit_rest and "KEIN PLATZ" in _tm264.hinweis
+          and _tm264.werkzeug_in_hand() == "geschuetz", "%s %s" % (_lage264, _tm264.hinweis))
+    _ich264.am_boden = True
+    _tm264.schritt(K.FIXED_DT)
+    _ich264.am_boden = False
+    pruef("Wer zu Boden geht, hat danach nichts mehr in der Hand", _tm264.werkzeug_in_hand() == "")
+finally:
+    _tm264.verlassen()
+
+# Beim Gast mit Ping, im Laufen und weit herausgezoomt: derselbe Ort.
+_pr264 = _GP264.Probe(app, "team", karte="staubtal", ping=0.2, schwank=0.04, seed=264,
+                      regeln={"bots": 0, "faehigkeiten": True, "schutz": False})
+try:
+    _w264, _g264 = _pr264.w, _pr264.g
+    _k264 = _pr264.wirt_von()
+    _k264.loadout = dict(_k264.loadout or {}, klasse="nahkaempfer")
+    _KL264.anwenden(_k264)
+    _ort264 = _platz264(_w264.welt)
+    _k264.pos.update(_ort264)
+    _k264.vorher.update(_ort264)
+    _pr264.laufen(1.5)
+    _g264.zoom_ziel = 1.75
+    _pr264.gast.maus_auf(_g264.ich.pos + pygame.Vector2(120, 30))
+    _pr264.gast.taste("faehigkeit", True)
+    _pr264.laufen(0.1)
+    _pr264.gast.taste("faehigkeit", False)
+    _pr264.gast.taste("vor", True)
+    _pr264.laufen(0.5)
+    pruef("Gast: in der Hand hat sie nur er, beim Gastgeber liegt noch nichts",
+          _g264.werkzeug_in_hand() == "stacheldraht" and not _k264.faehigkeit_rest and not _dinge264(_w264))
+    pruef("Gast: er liest, was die Maustasten tun",
+          any("RECHTSKLICK: ABBRECHEN" in t_ for t_ in _pr264.gast.texte), str(_pr264.gast.texte[-6:]))
+    _merk264, _klick264, _muni264 = [], _g264.werkzeug_klick, dict(_k264.magazin)
+    _g264.werkzeug_klick = lambda name: (_merk264.append(_g264.werkzeug_lage()), _klick264(name))[1]
+    _pr264.gast.taste("feuer", True)
+    _pr264.laufen(0.15)
+    _pr264.gast.taste("feuer", False)
+    _pr264.laufen(0.8)
+    _pr264.gast.taste("vor", False)
+    _neu264 = list(_dinge264(_w264).values())
+    pruef("Gast (200 ms Ping, im Laufen, Zoom 1,75): es liegt genau dort, wo er es sah",
+          len(_neu264) == 1 and bool(_merk264) and _neu264[0].pos.distance_to(_merk264[0][0]) < 1.0,
+          str([(d_.pos, _merk264[:1]) for d_ in _neu264]))
+    pruef("Gast: der Klick war kein Schuss", dict(_k264.magazin) == _muni264)
+    # Was ein fremder Rechner schickt, zaehlt nur, wenn es stimmen kann.
+    for _was264, _pl264 in (("Unsinn", ["stacheldraht", "x", 0, 0, 0]),
+                            ("keine Zahl", ["stacheldraht", float("nan"), 0.0, 0.0, 0.0]),
+                            ("weit weg", ["stacheldraht", _k264.pos.x + 900.0, _k264.pos.y, _k264.pos.x + 990.0, _k264.pos.y])):
+        _k264.faehigkeit_rest = {}
+        _vor264 = _dinge264(_w264)
+        _w264.werkzeug_platzieren(_k264, _pl264, pygame.Vector2(_k264.pos.x + 90.0, _k264.pos.y))
+        _neu264 = [d_ for i_, d_ in _dinge264(_w264).items() if i_ not in _vor264]
+        pruef("Vom Gast kommt %s: hoechstens so weit weg wie erlaubt" % _was264,
+              all(d_.pos.distance_to(_k264.pos) <= K.AUSRUESTUNG["stacheldraht"]["weite"] + 1.0 for d_ in _neu264),
+              str([d_.pos for d_ in _neu264]))
+        for d_ in _neu264:
+            d_.lebt = False
+    _k264.faehigkeit_rest = {}
+    _vor264 = _dinge264(_w264)
+    _w264.werkzeug_platzieren(_k264, ["geschuetz", _k264.pos.x, _k264.pos.y, _k264.pos.x + 90.0, _k264.pos.y],
+                              pygame.Vector2(_k264.pos.x + 90.0, _k264.pos.y))
+    pruef("... und eine Faehigkeit, die er nicht hat, gibt es nicht",
+          set(_dinge264(_w264)) == set(_vor264) and not _k264.faehigkeit_rest)
+    # Der Gast rechnet die Welt nicht: wer im Weg steht, weiss er aus der Meldung.
+    _pr264.laufen(0.6)
+    _pr264.gast.taste("faehigkeit", True)
+    _pr264.laufen(0.1)
+    _pr264.gast.taste("faehigkeit", False)
+    _pr264.gast.maus_auf(_g264.ich.pos + pygame.Vector2(100, 0))
+    _pr264.laufen(0.5)
+    _frei264 = _g264.werkzeug_lage()
+    _w264.ich.pos.update(_frei264[0])
+    _w264.ich.vorher.update(_frei264[0])
+    _pr264.laufen(0.6)
+    _steht264 = _g264.werkzeug_lage()
+    pruef("Gast: steht dort jemand, ist die Vorschau rot, wie es der Gastgeber auch entscheidet",
+          _frei264[2] and not _steht264[2] and _AU264.stacheldraht_platz(
+              _w264.welt, _k264.pos, _k264.ebene, _g264._ziel_zuletzt) is None, "%s %s" % (_frei264, _steht264))
+finally:
+    _pr264.verlassen()
 
 print()
 print("FEHLER:", fails or "keine")

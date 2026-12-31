@@ -47,7 +47,7 @@ SPIEL_TITEL = "DUSTFRONT"         # <- hier den Spielnamen ändern
 # Versionsnummer nach dem Schema in der README: MAJOR.MINOR.PATCH
 #   MINOR +1  etwas Neues kam dazu      PATCH +1  nur repariert oder justiert
 #   1.0.0     erstmals von vorn bis hinten spielbar
-VERSION = "0.34.263"
+VERSION = "0.34.264"
 PHASE = "PRE-ALPHA"        # PRE-ALPHA | ALPHA | BETA | RELEASE
 
 VW, VH = 480, 270                  # virtuelle Aufloesung (alles wird hochskaliert)
@@ -818,6 +818,7 @@ ERSTE_SCHRITTE = [
     "MIT DEM DASH WEICHST DU AUS. ER LÄDT SICH VON SELBST WIEDER AUF.",
     "LIEGST DU AM BODEN, KANN DIR EIN MITSPIELER AUFHELFEN.",
     "KLASSE UND WAFFEN WÄHLST DU UNTER AUSRÜSTUNG.",
+    "ERST DIE FÄHIGKEIT NEHMEN, DANN LEGT LINKSKLICK SIE HIN.",
 ]
 
 
@@ -854,7 +855,7 @@ class ControlsPage(Page):
                     pygame.draw.rect(c, C_AMBER, (x, y + 2, 3, 3))
                 FONT.zeichnen(c, zeile, x + 7, y, C_CREAM if n == 0 else C_MUTED, 1)
                 y += 9
-            y += 3
+            y += 2
         FONT.zeichnen(c, "ÄNDERN: EINSTELLUNGEN > STEUERUNG",
                       x, r.bottom - 8, C_AMBER, 1)
 

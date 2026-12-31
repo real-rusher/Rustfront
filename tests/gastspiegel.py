@@ -85,6 +85,8 @@ ERLAUBT_GEFECHT: dict = {
     "_fb": "Funk an die eigene Figur (DU BIST DER LETZTE) oder eigene Uhr", "kv_laenge": "nur zum Rechnen beim Gastgeber",
     "_ueberfluege_gast": "beim Gastgeber _ueberfluege",
     "coins_runde": "jeder verdient seine eigenen Coins, nach seiner eigenen Rundenzeit (test_spiel, 0.34.236)",
+    "_werkzeug_an": "in der Hand hat jeder nur seine eigene Faehigkeit (werkzeug.py)",
+    "_feuer_sperre": "die eigene Maustaste, bis sie losgelassen ist",
     "_kamera_versatz": "jeder hat seine Kamera", "kamera": "jeder hat seine", "hud": "jeder hat seine",
 }
 # Was nur die eigene Figur betrifft: bei anderen Figuren braucht es der Gast nicht.
@@ -795,7 +797,7 @@ class Spiegel(gastprobe.Probe):
                           "menue", "menue_zeile", "menue_teams", "belohnung_offen", "einstieg_offen",
                           "_ziel_zuletzt", "befinden", "trefferzeichen", "_ueberblendung", "_fahrhinweis_rest",
                           "_zeit", "_aufgeben_ab", "_admin_zeile", "_kamera_versatz", "_sz", "auftakt",
-                          "_funkbild", "_fb", "coins_runde", "app"):
+                          "_funkbild", "_fb", "coins_runde", "app", "_werkzeug_an"):
                     if n in g.__dict__:
                         s.__dict__[n] = g.__dict__[n]
                 # Reiner Schmuck (Zielmarke der Kapsel dreht, Kaesten pendeln)
