@@ -68,7 +68,7 @@ from .anzeige import Anzeige
 from . import art_figuren as figuren
 from . import laden
 from . import musiklagen
-from .entities import Granate, Nagelfeld, Rakete, Wesen, tod_zeigen
+from .entities import Granate, Nagelfeld, Rakete, Wesen, Wurfkoerper, tod_zeigen
 from . import ausruestung as ausruestung_modul
 from . import fahrzeug as fahrzeug_modul
 from .fahrzeug import Buggy
@@ -2041,6 +2041,14 @@ class Testmodus(FernsichtTeil, Gefecht):
         return n
 
     def wurf_setzen(self, art: str, pos, ebene: int, w: dict):
+        if K.WAFFEN[art].get("gerade"):
+            # Der Schneeball ist auch im Spiel keine Granate (entities.feuern):
+            # er trifft, wer dort steht, sonst zerfaellt er. Als Granate mit
+            # Umkreis 0 teilte er beim Zuenden durch null, sobald er auf einer
+            # Figur lag, und das Spiel stuerzte ab (seit 0.34.266).
+            ball = Wurfkoerper(pygame.Vector2(pos), 0.0, K.WAFFEN[art], ebene, von=None, weite=0.0, waffe=art)
+            self._einsetzen(ball)
+            return ball
         gr = Granate(pygame.Vector2(pos), 0.0, K.WAFFEN[art], ebene, von=None, weite=0.0)
         if w.get("zuender") == "sofort":
             gr.welt = self.welt
