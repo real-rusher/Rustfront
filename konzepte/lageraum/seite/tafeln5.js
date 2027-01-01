@@ -2,7 +2,7 @@
    Jede Zeile hat ihren festen Platz. Beim Wechseln der Auswahl aendert sich nie Groesse, Schrift oder Lage von irgendetwas. */
 "use strict";
 const BI = {};                                        // fertige Bilder der Bauteile
-const bildLaden = async (n, u) => { const r = await fetch(u); if (!r.ok) throw new Error(u + " fehlt"); return BI[n] = await createImageBitmap(await r.blob()); };
+const bildLaden = async (n, u) => { const r = await ziehen(u); return BI[n] = await createImageBitmap(await r.blob()); };
 const wuerfel = (a, b, c = 0) => { let h = (a * 374761393 + b * 668265263 + c * 2147483647) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 /* Neunteiler: Ecken bleiben, die Mitte dehnt sich */
 function neun(x, b, X, Y, W, H, ec, m) { if (!b) return; const e = Math.min(ec, b.width / 2 - 1, b.height / 2 - 1), z = Math.min(e * m, H / 2, W / 2), sx = [0, e, b.width - e, b.width], sy = [0, e, b.height - e, b.height], dx = [X, X + z, X + W - z, X + W], dy = [Y, Y + z, Y + H - z, Y + H]; for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) x.drawImage(b, sx[i], sy[j], sx[i + 1] - sx[i], sy[j + 1] - sy[j], dx[i], dy[j], dx[i + 1] - dx[i] + .4, dy[j + 1] - dy[j] + .4); }
