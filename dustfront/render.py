@@ -476,6 +476,7 @@ class Ueberblendung:
         self.grafik = getattr(ziel, "g", None)
         if self.grafik is not None:
             self.grafik.blende = None    # die letzte Welt liegt noch dort (starten)
+            self.bild = None             # ein altes vom Prozessor gilt nicht mehr
             return
         if (self.bild is None or self.bild.get_size() != ziel.get_size()
                 or self.bild.get_masks() != ziel.get_masks()):

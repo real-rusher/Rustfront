@@ -165,6 +165,7 @@ class MauerMaler:
         """Die Mauern eines Blocks auf die Grafikkarte. `r` ist der Renderer:
         von ihm kommen die Bilder, wie sie auch der Prozessor nimmt."""
         g = self.g
+        nr = g.bogen_nr                  # laeuft der Bogen beim Bauen ueber, gelten die Orte nicht
         T = K.TILE
         hell = 1.0 if dunkel is None else dunkel / 255.0
         licht = {NORD: 0.56, SUED: 0.82, WEST: 0.74, OST: 0.66}
@@ -236,10 +237,23 @@ class MauerMaler:
                               len(zahlen) // _ZAHLEN))
             else:
                 teile.append(None)
-        return [fest, teile, g.bogen_nr, g.nr, brennt, self.bilder]
+        return [fest, teile, nr, g.nr, brennt, self.bilder]
 
     def holen(self, r, e, listen, dunkel, auge: float) -> list:
-        """Die Bloecke zu diesen Listen, neue werden gebaut."""
+        """Die Bloecke zu diesen Listen, neue werden gebaut. Faengt der Bogen
+        dabei neu an (er war voll), stimmen die schon geholten nicht mehr: dann
+        noch einmal von vorn."""
+        for _ in range(3):
+            raus = self._holen(r, e, listen, dunkel, auge)
+            if self.gilt(raus):
+                break
+        return raus
+
+    def gilt(self, bloecke) -> bool:
+        """Liegen ihre Bilder noch, wo sie beim Bauen lagen?"""
+        return all(b[2] == self.g.bogen_nr for b in bloecke)
+
+    def _holen(self, r, e, listen, dunkel, auge: float) -> list:
         g = self.g
         glut = getattr(e, "glut", None)
         raus = []
@@ -253,10 +267,6 @@ class MauerMaler:
                 if b is not None:
                     self._weg(b)
                 b = self.bloecke[schluessel] = self._block(r, e, fest, dunkel, auge, brennt)
-                if b[2] != g.bogen_nr:
-                    # Beim Bauen lief der Bogen ueber und fing neu an: noch einmal.
-                    self._weg(b)
-                    b = self.bloecke[schluessel] = self._block(r, e, fest, dunkel, auge, brennt)
             b[3] = g.nr
             raus.append(b)
         if len(self.bloecke) > 400:
@@ -307,6 +317,7 @@ class Auftrag:
 
     def __init__(self, renderer, ziel, e, satz, listen, ecke, dunkel, auge: float) -> None:
         m = self.maler = maler(ziel.g)
+        self.woher = (e, listen, dunkel, auge)
         self.was = (ziel, m.holen(renderer, e, listen, dunkel, auge), ecke, auge, dunkel)
         m.schatten(*self.was)
         # Was brennt, zeichnet der alte Weg darueber (Kachel, Bild, Zeile im Bild).
@@ -315,6 +326,11 @@ class Auftrag:
         self.rest = (ziel, e, satz, brennt, ecke, dunkel, auge) if brennt else None
 
     def zeichnen(self, renderer) -> None:
-        self.maler.zeichnen(*self.was)
+        m = self.maler
+        if not m.gilt(self.was[1]):
+            # Zwischen Schatten und Mauern kamen die Figuren - und mit ihnen
+            # vielleicht ein neuer Bogen.
+            self.was = self.was[:1] + (m.holen(renderer, *self.woher),) + self.was[2:]
+        m.zeichnen(*self.was)
         if self.rest is not None:
             renderer._stehende_zeichnen(*self.rest)

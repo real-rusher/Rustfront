@@ -790,6 +790,8 @@ class Grafik:
     def verwerfen(self) -> None:
         """Ein angefangenes Bild fallen lassen (GLNichtMoeglich)."""
         del self.daten[:]
+        if self.blende is not None:
+            self.blende[1] = 0
         self.prog["loch"] = (0.0, 0.0, 0.0)
         if self.modus != MISCHEN:
             self.modus_setzen(MISCHEN)
@@ -1110,6 +1112,10 @@ class Grafik:
         self.nr += 1
         self._fluechtig = [0, 0, 0]
         self.welt = None
+        if self.blende is not None:
+            # Nur wer jetzt ausblendet, zeigt es auch (Ueberblendung.zeichnen):
+            # sonst blieb es stehen, wenn mittendrin der Prozessor uebernahm.
+            self.blende[1] = 0
         self._stichprobe()
         if self.nr % 240 == 0:
             self._aufraeumen()
