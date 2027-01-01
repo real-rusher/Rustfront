@@ -36672,6 +36672,55 @@ pruef("Mit Figur: die Vorschau der Faehigkeit liegt auch in der Fernsicht dort, 
 _tm265.verlassen()
 app.opt["zoom_hochaufloesend"] = _hoch265
 
+# ══════════════════════════════════════════════════════════════════
+# Gefunden beim Durchprobieren des Spawners: der Schneeball lag dort als Granate
+# mit Umkreis 0 und teilte beim Zuenden durch null, sobald er auf einer Figur lag.
+print("\n-- 0.34.266: Wurf aus dem Spawner - nichts stuerzt ab, der Schneeball ist einer")
+from dustfront import testmodus as _TM266
+_tm266 = _TM266.Testmodus(app, karte="staubtal")
+_ort266 = pygame.Vector2(_tm266.kamera.mitte) + (100, 0)
+
+
+def _puppe266():
+    """Eine frische Zielpuppe am Zeiger, sonst nichts."""
+    for w_ in _tm266.welt.wesen + _tm266.welt.neue:
+        w_.lebt = False
+    _tm266.schritt(K.FIXED_DT)
+    p_ = _tm266.spawnen([e_ for e_ in _TM266.eintraege() if e_.gruppe == "ZIELE"][0], _ort266, 0)
+    p_ = p_[0] if isinstance(p_, (list, tuple)) else p_
+    for _ in range(5):
+        _tm266.schritt(K.FIXED_DT)
+    return p_
+
+
+_ab266, _wuerfe266 = [], [a_ for a_ in K.WAFFEN if K.WAFFEN[a_].get("art") == "wurf"]
+for _art266 in _wuerfe266:
+    for _zuender266 in ("liegt", "sofort"):
+        for _da266 in (0.0, 3.0):
+            _p266 = _puppe266()
+            try:
+                _tm266.wurf_setzen(_art266, _p266.pos + pygame.Vector2(_da266, 0), 0, {"zuender": _zuender266})
+                for _ in range(int(3.0 / K.FIXED_DT)):
+                    _tm266.schritt(K.FIXED_DT)
+            except ArithmeticError as _e266:
+                _ab266.append("%s %s: %s" % (_art266, _zuender266, _e266))
+pruef("Jede Wurfwaffe aus dem Spawner, auf einer Figur und daneben, liegt und sofort: kein Absturz",
+      not _ab266 and "schneeball" in _wuerfe266, "; ".join(_ab266))
+
+_p266 = _puppe266()
+for _ in range(3):
+    _ball266 = _tm266.wurf_setzen("schneeball", _p266.pos, 0, {})
+    for _ in range(12):
+        _tm266.schritt(K.FIXED_DT)
+pruef("Der Schneeball ist der aus dem Spiel: drei auf eine Figur, und sie friert ein",
+      isinstance(_ball266, EN.Wurfkoerper) and _p266.gefroren_rest > 0.0 and not _ball266.lebt,
+      "%s %.1f" % (type(_ball266).__name__, _p266.gefroren_rest))
+_ball266 = _tm266.wurf_setzen("schneeball", _p266.pos + pygame.Vector2(200, 0), 0, {})
+for _ in range(12):
+    _tm266.schritt(K.FIXED_DT)
+pruef("... wo niemand steht, zerfaellt er", not _ball266.lebt)
+_tm266.verlassen()
+
 print()
 print("FEHLER:", fails or "keine")
 pygame.quit()

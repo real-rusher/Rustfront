@@ -159,6 +159,7 @@ Testmodus). Diese Seite bekommt dazu eine Zeile:
 
 | Seit | Was im Testmodus dazukam |
 | --- | --- |
+| 0.34.266 | **Schneeball** aus dem Spawner: derselbe wie im Spiel (trifft, wer dort steht, sonst zerfaellt er); der ZÜNDER gilt fuer ihn nicht. Vorher stuerzte das Spiel ab, wenn er auf einer Figur lag |
 | 0.34.265 | **Fernsicht**: das Mausrad (Touch: zwei Finger) zoomt bis zur ganzen Karte, Testmenue (ZEIT / ANSICHT) **GANZE KARTE ZEIGEN** springt hin und zurueck (siehe "Die Fernsicht" oben). INFO: die Kreise von Drohne, Horchposten, Geschuetz, Sprengfalle und Armeebefehlen schrumpfen beim Herauszoomen jetzt mit - vorher wuchsen sie. Pruefungen: Abschnitt 0.34.265 in `tests/test_spiel.py`. |
 | 0.34.264 | Mit Figur (Taste 3) nimmt C die Faehigkeit erst in die Hand; Vorschau, Linksklick und Rechtsklick wie im Gefecht. Die KLASSE steht beim Spawner ICH, zwei Faehigkeiten (X wechselt) hat zum Beispiel der TECHNIKER; mit FÄHIGKEITEN OHNE PAUSE geht es sofort wieder. Der Beobachter hat nichts in der Hand. Pruefungen: Abschnitt 0.34.264 in `tests/test_spiel.py`. |
 | 0.34.258 | Nichts Neues zum Einschalten - KINO zeigt in den Szenen mit Raketenfeuer jetzt den Werfer dazu. Pruefungen: Abschnitt 0.34.258 in `tests/test_spiel.py`. |
