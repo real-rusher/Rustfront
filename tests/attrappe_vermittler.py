@@ -12,6 +12,7 @@ import json
 import re
 import socket
 import threading
+import uuid
 
 CODE = re.compile(r"[a-z]{2,12}(-[a-z]{2,12}){3}")
 
@@ -52,7 +53,10 @@ class Vermittler:
                 if not self.frei:
                     return 503, {}
                 nr = self.frei.pop(0)
-                self.leihen[nr] = dict(code=d["code"], port=d["port"], schluessel="s%d-%s" % (nr, d["code"]))
+                # Jede Leihe ein neuer Schluessel. Mit dem gleichen fuer denselben
+                # Code loeschte die Rueckgabe der alten Leihe, wenn sie spaeter
+                # ankam, die neue - ein Wettlauf zweier Faeden, mal so, mal so.
+                self.leihen[nr] = dict(code=d["code"], port=d["port"], schluessel="s%d-%s" % (nr, uuid.uuid4().hex))
                 return 200, {"nr": nr, "marke": "MARKE%d" % nr, "schluessel": self.leihen[nr]["schluessel"], "gilt": 150}
             meine = self.leihen.get(d.get("nr"), {}).get("schluessel") == d.get("schluessel")
             if was == "halten":
