@@ -1213,7 +1213,7 @@ class App:
         Faktor Fenster/Spielflaeche. Was gleichzeitig auf der Spielflaeche
         steht, bleibt der Ersatz, wenn es nichts zu vergroessern gibt (die
         Grafikkarte skaliert, Touch-Steuerung, ohne Fenster)."""
-        if self.grafik is not None:
+        if getattr(self, "grafik", None) is not None:
             self.__dict__.setdefault("hochaufgeloest", []).append((pygame.Rect(rect), maler))
             return True
         if getattr(self, "gpu", False):
