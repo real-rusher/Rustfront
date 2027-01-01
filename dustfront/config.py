@@ -7775,11 +7775,13 @@ ANZEIGE = dict(
 #   stichprobe: so viele gemerkte Bilder je Bild gegen ihr Original halten.
 #   hoch_takt: so oft je s malt der Prozessor neu, was in Fensteraufloesung
 #   obenauf liegt (die Minikarte).
+#   nochmal: so viele s zeichnet der Prozessor, wenn die Schicht etwas nicht
+#   konnte; dann versucht sie es wieder.
 #   ohne_grafikkarte: auch mit einem Treiber, der auf dem Prozessor rechnet?
 #   Nein, das waere langsamer als pygame. Die Tests schalten es ein; `ersatz`
 #   sind die Namen solcher Treiber.
 OPENGL = dict(bogen=2048, lagen=(4, 16), einzeln_ab=512, einzeln_frist=600, kreis_als_bild=64,
-              stichprobe=12, hoch_takt=30.0, ohne_grafikkarte=False,
+              stichprobe=12, hoch_takt=30.0, nochmal=2.0, ohne_grafikkarte=False,
               ersatz=("llvmpipe", "softpipe", "swrast", "swiftshader", "gdi generic", "basic render"))
 
 # Waffe -> Nummer ihrer Gruppe (seit 0.34.89; gefragt in jedem Bild).

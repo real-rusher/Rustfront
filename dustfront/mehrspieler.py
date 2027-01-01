@@ -9664,7 +9664,20 @@ class Gefecht(Szene, LobbyTeil, KosmetikTeil, BotTeil, SchlachtTeil, StellungTei
         rect = rect.clip(lw.get_rect())
         if rect.width <= 0 or rect.height <= 0:
             return
-        if not bild_sicht.contains(rect):
+        if not bild_sicht.contains(rect) and hasattr(lw, "schleier"):
+            # Auf der Grafikkarte: die klare Welt auf eine zweite Flaeche, davon
+            # nur den Kreis auflegen.
+            linse = lw.g.vorrat("linse", lw.get_size(), tiefe=True)
+            linse.fill(K.C_VOID)
+            linse.set_clip(rect)
+            self._zielhilfen_spaeter = True
+            try:
+                self._welt_bild(linse, misch)
+            finally:
+                linse.set_clip(None)
+                self._zielhilfen_spaeter = False
+            lw.g.kreis_auflegen(lw, linse, (int(mitte.x), int(mitte.y)), r)
+        elif not bild_sicht.contains(rect):
             alt = lw.subsurface(rect).copy().convert_alpha()
             lw.set_clip(rect)
             self._zielhilfen_spaeter = True

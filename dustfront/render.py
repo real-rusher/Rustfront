@@ -25,6 +25,7 @@ import pygame
 
 from . import art  # noqa: F401  registriert die Platzhalter-Bilder
 from . import config as K
+from . import gl_flaeche
 from . import plattform
 from .font import SCHRIFT
 from .world import DEKAL_PIXEL
@@ -1796,6 +1797,7 @@ class Renderer:
         elif w.blitz > 0:
             k = kopf.copy()
             k.fill((210, 210, 210), special_flags=pygame.BLEND_RGB_ADD)
+        gl_flaeche.wechselhaft(ziel, k)
         ziel.blit(k, (int(p.x) - kr, int(p.y) - kr))
 
     @staticmethod

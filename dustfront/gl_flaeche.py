@@ -900,7 +900,7 @@ class Grafik:
         if alt is not None and alt[0]() is bild and alt[1] == stand:
             return
         self.staende[nummer] = (weakref.ref(bild), stand)
-        e = self.platz.get(nummer)
+        e = dict.get(self.platz, nummer)     # an der Pruefung vorbei: hier wird es ja neu
         if e is not None and e[0]() is bild:
             self.spuelen()
             self.bogen.write(_bytes(bild), viewport=(e[1], e[2], e[3], e[4], e[5], 1))
@@ -1052,6 +1052,13 @@ class Grafik:
         self.dazu((x, y, w, 0.0, 0.0, h, r.x / mb, r.y / mh, r.w / mb, r.h / mh, 0.0, FERTIG, 0.0,
                    1.0, 1.0, 1.0, deck / 255.0))
         self.spuelen()
+
+    def kreis_auflegen(self, ziel, quelle, mitte, radius: int) -> None:
+        """Von `quelle` (so gross wie `ziel`) nur einen Kreis, an dieselbe Stelle."""
+        self.wechseln(ziel)
+        self.prog["loch"] = (float(mitte[0]), float(mitte[1]), float(radius))
+        self.flaeche_auflegen(quelle, 0, 0, quelle.w, quelle.h, 255, False)
+        self.prog["loch"] = (0.0, 0.0, 0.0)
 
     def schatten_auflegen(self, quelle, rect, hoechstens: int) -> None:
         """Eine GLFlaeche vergroessert auf die aktive, nirgends deckender als
@@ -1291,6 +1298,24 @@ def hilfsflaeche(ziel, name: str, groesse):
     f = ziel.g.vorrat(name, groesse, True)
     f.fill((0, 0, 0, 0))
     return f
+
+
+def strich(ziel, farbe, deckung: float, von, bis) -> None:
+    """Eine Linie, `deckung` (0..1) stark mit dem gemischt, was darunter liegt.
+    Der Prozessor liest dazu die Farbe in der Mitte der Linie; auf der
+    Grafikkarte laesst sich nichts lesen, dort mischt sie selbst."""
+    if type(ziel) is GLFlaeche:
+        g = ziel.g
+        if g.aktiv is not ziel:
+            g.wechseln(ziel)
+        if g.modus:
+            g.modus_setzen(MISCHEN)
+        ziel.noch_leer = False
+        ziel._linie(_farbe(tuple(farbe[:3]) + (int(deckung * 255),)),
+                    int(von[0]), int(von[1]), int(bis[0]), int(bis[1]), 1)
+        return
+    boden = ziel.get_at((int((von[0] + bis[0]) / 2), int((von[1] + bis[1]) / 2)))
+    pygame.draw.line(ziel, [int(boden[j] + (farbe[j] - boden[j]) * deckung) for j in range(3)], von, bis, 1)
 
 
 def aufziehen(ziel, bild, rect, deckung: int = 255, dazu: bool = False) -> None:

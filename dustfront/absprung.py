@@ -46,6 +46,7 @@ import random
 import pygame
 
 from . import config as K
+from . import gl_flaeche
 from . import kapsel as kapsel_modul
 
 A = K.ABSPRUNG
@@ -486,8 +487,7 @@ class AbsprungTeil:
             punkt = (int((a[0] + b[0]) / 2), int((a[1] + b[1]) / 2))
             if not rahmen.collidepoint(punkt):
                 continue
-            boden = ziel.get_at(punkt)
-            pygame.draw.line(ziel, [int(boden[j] + (farbe[j] - boden[j]) * deck) for j in range(3)], a, b, 1)
+            gl_flaeche.strich(ziel, farbe, deck, a, b)
 
     def absprung_zoom(self):
         """Wie weit das Bild waehrend des eigenen Falls hinauszoomt (oder None):

@@ -923,8 +923,9 @@ class App:
         """Ein Bild ueber die Grafikkarte. False: OPENGL ist aus.
 
         Kann eine Szene etwas nicht dorthin zeichnen (GLNichtMoeglich), malt
-        dieses Bild und jedes weitere dieser Szene der Prozessor, und die
-        Grafikkarte zeigt es nur."""
+        dieses Bild der Prozessor, und die Grafikkarte zeigt es nur. Nach
+        K.OPENGL["nochmal"] s probiert sie es wieder: oft war es nur ein
+        kurzer Effekt."""
         g = self.grafik
         if g is None:
             return False
@@ -934,8 +935,10 @@ class App:
         masse = self._fenster_masse()
         weich = self.opt["pixelraster"] == "ruhig"
         self.hochaufgeloest = []
-        if self.touch is None and all(s.auf_grafikkarte() and not s.__dict__.get("_gl_nicht")
-                                      for s in szenen) and szenen:
+        jetzt = time.perf_counter()
+        if self.touch is None and szenen and all(
+                s.auf_grafikkarte() and jetzt - s.__dict__.get("_gl_nicht", ("", -1e9))[1] > K.OPENGL["nochmal"]
+                for s in szenen):
             szene = None
             try:
                 ziel = g.vorrat("anzeige", (K.GAME_W, K.GAME_H))
@@ -946,11 +949,12 @@ class App:
                 self._ansage_zeichnen(bild_dauer, ziel)
                 g.zusammensetzen(masse, self.viewport, ziel, weich, self._gl_hoch())
                 self._gl_zeigen(masse)
+                self.grafik_grund = ""
                 return True
             except GLNichtMoeglich as grund:
                 g.verwerfen()
                 if szene is not None:
-                    szene._gl_nicht = str(grund)
+                    szene._gl_nicht = (str(grund), jetzt)
                 self.grafik_grund = str(grund).upper()
         self.hochaufgeloest = []
         self.flaeche.fill(K.C_VOID)

@@ -57,6 +57,7 @@ import math
 import pygame
 
 from . import config as K
+from . import gl_flaeche
 from .entities import Wesen, wolke
 from .fahrzeug import Buggy
 from .font import SCHRIFT
@@ -210,6 +211,7 @@ class Ball(Wesen):
         s.blit(maske, (0, 0), special_flags=pygame.BLEND_RGBA_MIN)
         pygame.draw.circle(s, a["ball_kante"], (m, m), r, 2)
         s.blit(self._glanz, (0, 0))
+        gl_flaeche.wechselhaft(ziel, s)
         ziel.blit(s, (p.x - m, p.y - m))
 
 

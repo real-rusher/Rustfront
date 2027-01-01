@@ -30,6 +30,7 @@ import math
 import pygame
 
 from . import config as K
+from . import gl_flaeche
 from . import fahrzeug as fahrzeug_modul
 from . import kapsel as kapsel_modul
 from . import truppenkapsel
@@ -2390,6 +2391,7 @@ class SchlachtTeil:
             if d_team == team:
                 p = punkt(pos)
                 pygame.draw.circle(nebel, loch, (p[0] - r.x, p[1] - r.y), int(auf))
+        gl_flaeche.wechselhaft(ziel, nebel)
         ziel.blit(nebel, r.topleft)
 
         def sichtbar(pos) -> bool:

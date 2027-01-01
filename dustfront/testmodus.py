@@ -2929,7 +2929,7 @@ class Testmodus(Gefecht):
             return "AUS"
         if getattr(self.app, "grafik", None) is None:
             return "AN - " + (self.app.grafik_grund or "GEHT HIER NICHT")
-        return "AN" if not self.__dict__.get("_gl_nicht") else "AN, DIESE ANSICHT NICHT"
+        return "AN" if not self.app.grafik_grund else "AN, DIESE ANSICHT NICHT"
 
     def bildrate_anwenden(self) -> None:
         """Die Bremse aus dem Testmenue an die Spielschleife geben - oder,
