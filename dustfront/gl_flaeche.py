@@ -648,6 +648,7 @@ class Grafik:
         self.lagen = int(O["lagen"][0])
         self.platz: dict = {}            # id -> (Verweis, u, v, Lage, Breite, Hoehe)
         self.bogen = None
+        self.bogen_nr = 0
         self._bogen_neu()
         self.gesehen: dict = {}          # id -> (Verweis, Bild Nr.), noch nicht auf dem Bogen
         self.wechselnd: dict = {}        # id -> Verweis: wird uebermalt (wechselhaft)
@@ -660,6 +661,7 @@ class Grafik:
         self.welt = None                 # was zusammensetzen zeigt, siehe welt_zeigen
         self.blende = None               # das vorige Weltbild (render.Ueberblendung)
         self.veraltet: list = []         # was die Pruefung gefunden hat
+        self.mauern = None               # gl_mauern.MauerMaler, beim ersten Gefecht
         self.pilze = None                # gl_pilz.PilzMaler, beim ersten Atomschlag
         self._runde: list = []           # die Stichprobe: was noch drankommt ...
         self._zurueck: list = []         # ... und was in dieser Runde schon dran war
@@ -708,9 +710,10 @@ class Grafik:
         """Alles loslassen, solange es das Fenster noch gibt."""
         self.aushaengen()
         self.aktiv = None
-        if self.pilze is not None:
-            self.pilze.freigeben()
-            self.pilze = None
+        for ding in (self.pilze, self.mauern):
+            if ding is not None:
+                ding.freigeben()
+        self.pilze = self.mauern = None
         for f in self.flaechen.values():
             f.freigeben()
         self.flaechen.clear()
@@ -765,6 +768,18 @@ class Grafik:
         else:
             self.wechseln(flaeche)
         flaeche.fbo.clear(r * a, g * a, b * a, a, 1.0, viewport=(0, 0, flaeche.w, flaeche.h))
+
+    def tiefe_leeren(self) -> None:
+        """Den Tiefenpuffer der aktiven Flaeche, ihre Farben bleiben."""
+        self.spuelen()
+        f = self.aktiv.fbo
+        # Die Sperre der Farben gilt in moderngl erst ab dem naechsten `use` -
+        # ohne das zweite kaeme danach keine Farbe mehr an.
+        f.color_mask = (False, False, False, False)
+        f.use()
+        f.clear(depth=1.0)
+        f.color_mask = (True, True, True, True)
+        f.use()
 
     # ---- Der Schwung ------------------------------------------------------------
     def _blend(self, modus: int) -> None:
@@ -847,6 +862,7 @@ class Grafik:
         self.bogen = self.ctx.texture_array((self.seite, self.seite, self.lagen), 4)
         self.bogen.filter = (self.mgl.NEAREST, self.mgl.NEAREST)
         self.bogen.repeat_x = self.bogen.repeat_y = False
+        self.bogen_nr += 1               # wer sich Orte gemerkt hat, merkt es daran
         self.platz.clear()
         self.regale: list = []           # [Lage, y, Hoehe, frei ab x]
         self._naechste = (1, 0)          # Lage und y des naechsten Regals

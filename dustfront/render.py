@@ -176,6 +176,7 @@ class Flaechenvorrat:
     # Diese Zwecke liegen auf der Grafikkarte, wenn das Ziel dort liegt: die
     # Leinwand der Welt und die Ebenen, die verkleinert auf sie kommen.
     AUF_GRAFIKKARTE = ("leinwand", "tiefe", "tiefe_deckend", "skaliert", "skaliert_deckend", "linie")
+    MIT_TIEFE = ("leinwand", "tiefe", "tiefe_deckend")      # dort stehen Mauern (gl_mauern.py)
 
     def __init__(self) -> None:
         self._gross: dict = {}
@@ -185,7 +186,7 @@ class Flaechenvorrat:
     def holen(self, name: str, groesse, flags: int = 0, vorbild=None) -> pygame.Surface:
         groesse = (int(groesse[0]), int(groesse[1]))
         if self.grafik is not None and name in self.AUF_GRAFIKKARTE:
-            return self.grafik.vorrat(name, groesse, bool(flags & pygame.SRCALPHA), name == "leinwand")
+            return self.grafik.vorrat(name, groesse, bool(flags & pygame.SRCALPHA), name in self.MIT_TIEFE)
         art = (flags, None if vorbild is None else (vorbild.get_bitsize(), vorbild.get_masks()))
         letzte = self._letzte.get(name)
         if letzte is not None and letzte[0] == groesse and letzte[1] == art:
@@ -746,6 +747,9 @@ class Renderer:
                   and not ziel.get_flags() & pygame.SRCALPHA)
         self._backen_frei = 2
         stuecke = []
+        # Auf der Grafikkarte rechnet sie die Perspektive der Mauern selbst.
+        gpu = self._vorrat.grafik if hasattr(ziel, "schleier") else None
+        bloecke = []
         for cy in range(t0y // C, t1y // C + 1):
             for cx in range(t0x // C, t1x // C + 1):
                 stueck, stueck_fest, funken = self._bodenstueck(welt, e, satz, boden_namen,
@@ -754,6 +758,9 @@ class Renderer:
                     stuecke.append((cx, cy, stueck))
                     if funken and dunkel is None:
                         funkeln.append((funken, cx, cy))
+                if gpu is not None:
+                    bloecke.append(stueck_fest)
+                    continue
                 for (tx, ty, name_f, info) in stueck_fest:
                     if t0x <= tx <= t1x and t0y <= ty <= t1y:
                         fest.append((ty, tx, name_f, info))
@@ -809,6 +816,17 @@ class Renderer:
         # kamen sie danach; bei flachen Waenden fiel das nicht auf, bei
         # stehenden laege ein Blutfleck sonst auf der Mauerseite.
         self._dekale_zeichnen(ziel, e, ecke, dunkel, gebacken)
+
+        if gpu is not None:
+            from . import gl_mauern
+            auge_h = K.PERSPEKTIVE["brennweite"] if auge is None else auge
+            self._augen[index] = (ecke.x + zw / 2.0, ecke.y + zh / 2.0, auge_h)
+            auftrag = gl_mauern.Auftrag(self, ziel, e, satz, bloecke, ecke, dunkel, auge_h)
+            if aufschieben:
+                self._stehend_offen = auftrag
+            else:
+                auftrag.zeichnen(self)
+            return
 
         # Zweiter Durchgang: Schlagschatten, dann die festen Kacheln darueber
         sch = self._wandschatten
@@ -1271,7 +1289,9 @@ class Renderer:
         """
         auftrag = getattr(self, "_stehend_offen", None)
         self._stehend_offen = None
-        if auftrag is not None:
+        if auftrag is not None and not isinstance(auftrag, tuple):
+            auftrag.zeichnen(self)               # gl_mauern.Auftrag
+        elif auftrag is not None:
             self._stehende_zeichnen(*auftrag)
 
     def _boden_mit_dekal(self, e, stueck, cx: int, cy: int):

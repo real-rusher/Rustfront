@@ -880,6 +880,15 @@ class App:
             except Exception as fehler:      # noqa: BLE001  jeder Treiber scheitert anders
                 self.grafik_grund = "GEHT NICHT: %s" % str(fehler)[:60].upper()
                 continue
+            if modus == "fenster" and tuple(pygame.display.get_window_size()) != tuple(groesse):
+                # GRUND: aus dem Vollbild zurueck behaelt ein OpenGL-Fenster in
+                # pygame-ce 2.5 die Groesse des Bildschirms.
+                fenster_obj = _fenster_objekt()
+                if fenster_obj is not None:
+                    try:
+                        fenster_obj.size = tuple(groesse)
+                    except (pygame.error, ValueError, TypeError):
+                        pass
             name = str(ctx.info.get("GL_RENDERER", "")).lower()
             if any(e in name for e in K.OPENGL["ersatz"]) and not K.OPENGL["ohne_grafikkarte"]:
                 self.grafik_grund = "KEINE GRAFIKKARTE GEFUNDEN"

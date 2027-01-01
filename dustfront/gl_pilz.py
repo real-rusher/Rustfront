@@ -458,13 +458,15 @@ class PilzMaler:
             ziel.set_clip(clip)
             grafik.schatten_auflegen(klein, (0, 0, klein.w * T, klein.h * T), P["fuss_dunkel"])
         # Die Ballen, alle auf einmal; der Tiefenpuffer ordnet sie.
-        if self.bild_nr != grafik.nr:
+        if self.bild_nr != grafik.nr or self.tiefe_nr >= _PLAETZE:
+            # Der erste in diesem Bild: vorher haben ihn die Mauern benutzt.
             self.bild_nr, self.tiefe_nr = grafik.nr, 0
+            grafik.tiefe_leeren()
         platz = 2.0 / _PLAETZE
         prog = self.ballen
         prog["ziel"], prog["ort"] = (breite, hoehe), ort
         _zahlen_setzen(prog, zahlen)
-        prog["platz"] = (1.0 - (self.tiefe_nr % _PLAETZE + 0.5) * platz, 0.5 * platz)
+        prog["platz"] = (1.0 - (self.tiefe_nr + 0.5) * platz, 0.5 * platz)
         self.tiefe_nr += 1
         self.gestalt.use(2)
         ctx.enable(mgl.DEPTH_TEST)

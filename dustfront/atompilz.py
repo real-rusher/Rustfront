@@ -925,7 +925,7 @@ def vorausbauen(pos, radius: float, sekunden: float = 0.004, rest=None) -> bool:
     schluessel = _voraus_schluessel(pos, radius)
     v = _VORAUS.get(schluessel)
     P = K.ATOMPILZ
-    if v is None:
+    if v is None or "zeiten" not in v:        # auch, wenn gl_pilz ihn angefangen hat
         _VORAUS.clear()
         zeiten = [P["film"] + i * 0.1 for i in range(int((P["dauer"] - P["film"]) * 10.0))]
         zeiten.reverse()
