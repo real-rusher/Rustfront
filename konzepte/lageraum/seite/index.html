@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Rustfront Lageraum</title>
+<meta name="theme-color" content="#0b0908">
+<style>
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden;background:#070605;color:#ecdcbc;overscroll-behavior:none;font-family:"Barlow Condensed","Arial Narrow",Arial,sans-serif}
+body{position:fixed;inset:0;height:100dvh;touch-action:none;user-select:none;-webkit-user-select:none}
+#raum{position:absolute;inset:0;width:100%;height:100%;display:block;outline:none;touch-action:none}
+#feld{position:fixed;left:50%;top:18%;width:2px;height:22px;opacity:.01;border:0;background:none;color:transparent;font-size:16px;caret-color:transparent;pointer-events:none}
+#ansage{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#lade{position:absolute;inset:0;background:#070605;display:grid;place-content:center;justify-items:center;gap:20px;transition:opacity .7s .1s,visibility 0s .9s;z-index:9;text-align:center;padding:24px}
+#lade.weg{opacity:0;visibility:hidden}
+#lade p{font:600 19px/1.35 "Barlow Condensed","Arial Narrow",Arial,sans-serif;color:#c9ae7c;letter-spacing:.03em}
+#balken{width:min(280px,64vw);height:10px;border:2px solid #6b5734;border-radius:3px;padding:2px;background:#120d08}
+#balken i{display:block;height:100%;background:#e59a35;transform:scaleX(0);transform-origin:0 50%;transition:transform .25s}
+#aus{position:absolute;inset:0;border:0;background:#030202;color:#a98d5c;font:500 20px/1.4 "Barlow Condensed","Arial Narrow",Arial,sans-serif;opacity:0;visibility:hidden;transition:opacity .8s;z-index:8;cursor:pointer;padding:24px}
+#aus.da{opacity:1;visibility:visible}
+#buehne{position:absolute;inset:0;z-index:7;background:#080605;opacity:0;transition:opacity .4s;overflow:hidden}
+#buehne.da{opacity:1}
+#buehne[hidden]{display:none}
+#buehne>div{position:absolute;inset:0;background-size:cover;background-position:50% 50%}
+#buehne .wort{isolation:isolate;inset:auto;left:max(20px,4.5vw);bottom:max(96px,13vh);max-width:min(620px,86vw);text-shadow:0 2px 14px #000,0 0 3px #000}
+#buehne .wort b{display:block;font:600 clamp(38px,6.4vw,84px)/.98 "Barlow Condensed","Arial Narrow",Arial,sans-serif;color:#f6e6c4;text-transform:uppercase}
+#buehne .wort span{display:block;margin-top:10px;font:500 clamp(17px,1.7vw,24px)/1.35 "Barlow Condensed","Arial Narrow",Arial,sans-serif;color:#dcc59a}
+#buehne .wahl{inset:auto;left:max(20px,4.5vw);bottom:max(26px,4.5vh);display:flex;flex-wrap:wrap;gap:12px;right:20px}
+#buehne button{min-height:48px;padding:0 22px;border:2px solid #7d6c50;border-radius:5px;background:#2b241a;color:#ecd6a8;font:600 20px/1 "Barlow Condensed","Arial Narrow",Arial,sans-serif;text-transform:uppercase;letter-spacing:.04em;cursor:pointer;box-shadow:inset 0 1px 0 rgba(255,235,200,.18),0 3px 10px rgba(0,0,0,.5)}
+#buehne button:hover,#buehne button:focus-visible{background:#eda544;color:#231004;border-color:#c98b3a;outline:none;box-shadow:0 0 26px rgba(255,150,40,.45)}
+.fall .karte{image-rendering:auto;transform:scale(1.02) rotate(0);filter:sepia(.35) brightness(.72) blur(2px);animation:sturz 2.1s cubic-bezier(.5,0,.9,.5) forwards}
+.fall .staub{background:radial-gradient(circle at 50% 50%,rgba(214,150,84,0) 20%,rgba(190,120,62,.65) 78%,rgba(120,70,34,.95) 110%);animation:staub 2.1s ease-in forwards}
+.fall .spiel{opacity:0;image-rendering:auto;transition:opacity .35s,transform 1.4s cubic-bezier(.1,.7,.2,1);transform:scale(1.16)}
+.fall .wort,.fall .wahl{opacity:0;transition:opacity .4s .15s}
+.fall.unten .spiel{opacity:1;transform:scale(1)}
+.fall.unten .staub{animation:none;opacity:.35;transition:opacity 1s}
+.fall.unten .wort,.fall.unten .wahl{opacity:1}
+.fall .kapsel{background:radial-gradient(ellipse at 50% 120%,rgba(255,150,50,.9),rgba(255,90,20,.35) 40%,transparent 66%);animation:gluehen .12s infinite alternate}
+.fall.unten .kapsel{opacity:0;transition:opacity .4s;animation:none}
+.film .bild{animation:fahrt 14s linear forwards}
+.film .wort b{font-size:clamp(32px,4.6vw,62px)}
+.film::before,.film::after{content:"";position:absolute;left:0;right:0;height:9vh;background:#050403;z-index:1}.film::before{top:0}.film::after{bottom:0}
+.film .wort,.film .wahl{z-index:2}
+.deck .bild{background-image:url(bilder/deck.webp);background-size:cover;image-rendering:pixelated}
+@media (orientation:portrait){.deck .bild{background-size:auto 100%;background-position:50% 50%}}
+.wort::before{content:"";position:absolute;inset:-110px -260px -190px -160px;background:radial-gradient(closest-side,rgba(6,4,3,.92),rgba(6,4,3,.74) 55%,transparent);z-index:-1}
+@keyframes sturz{to{transform:scale(4.6) rotate(9deg);filter:sepia(.1) brightness(1) blur(5px)}}
+@keyframes staub{0%{opacity:.2}100%{opacity:1}}
+@keyframes gluehen{to{opacity:.7}}
+@keyframes fahrt{from{transform:scale(1.06) translate(-1.5%,0)}to{transform:scale(1.18) translate(2%,-1%)}}
+@media (prefers-reduced-motion:reduce){#buehne,#buehne *{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="raum" tabindex="0" role="application" aria-label="Kartenraum im Mech. Pfeiltasten wählen, Enter bestätigt, Escape geht zurück."></canvas>
+<div id="ansage" role="status" aria-live="polite"></div>
+<input id="feld" aria-label="Eingabe" autocapitalize="off" spellcheck="false">
+<div id="buehne" hidden></div>
+<button id="aus" type="button">Alles ist gespeichert. Klick oder Taste macht das Licht wieder an.</button>
+<div id="lade"><p>Der Kartenraum wird beleuchtet</p><div id="balken"><i></i></div></div>
+<script src="welt5.js"></script>
+<script src="kern.js"></script>
+<script src="kugel5.js"></script>
+<script src="seiten5.js"></script>
+<script src="tafeln5.js"></script>
+<script src="haupt5.js"></script>
+</body>
+</html>
