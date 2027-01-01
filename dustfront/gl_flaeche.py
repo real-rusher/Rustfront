@@ -1090,8 +1090,8 @@ class Grafik:
             bild = eintrag[0]()
             if bild is None:
                 continue
-            if id(bild) in self.staende:
-                continue                 # sagt selbst Bescheid (frisch)
+            if id(bild) in self.staende or self._ist_wechselhaft(bild):
+                continue                 # sagt selbst Bescheid (frisch) oder laedt ohnehin jedes Mal
             stand = _stand(bild)
             if eintrag[1] is not None and eintrag[1] != stand:
                 self._gemeldet(bild)
