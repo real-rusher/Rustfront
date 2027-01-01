@@ -37,6 +37,31 @@ Man faengt als Beobachter an: keine Figur, nur eine Kamera, die mit
 **W A S D** fliegt (mit **Umschalt** dreimal so schnell, Tempo im
 Testmenue). Das **Mausrad** zoomt.
 
+### Die Fernsicht: bis zur ganzen Karte (seit 0.34.265)
+
+Das Mausrad geht hier ueber die 2 einer Runde hinaus: 2,5 - 3 - 4 - 5 - 6 -
+8 - 10 - 12 - 16 - 20, zuletzt so weit, dass die **ganze Karte** im Bild ist
+(je nach Karte; dasselbe macht im Testmenue GANZE KARTE ZEIGEN). Nur im
+Testmodus und nur mit NEBEL: AUS (die Vorgabe) - eine Runde sieht so weit wie
+bisher. Auch mit einer gesteuerten Figur.
+
+* Wieder **hinein** geht es dorthin, wo der Zeiger steht.
+* Ab Zoom 5 ist eine Figur ein Punkt in der Farbe ihrer Seite, ab 12 ein
+  Fahrzeug sein Zeichen von der Minikarte. Ueber Zoom 4 fehlen Namen, Balken
+  und Text der INFO, ihre Linien und Kreise bleiben.
+* Setzen, Greifen, Loeschen und Uebernehmen (1, 2, 3, 5, ENTF) gehen auch
+  von dort; gegriffen wird, was neben dem Zeiger liegt, in Bildpunkten.
+* Gezeichnet wird senkrecht von oben, ohne kippende Mauern. An der Grenze
+  (Zoom 2,75) blendet das Bild ueber.
+
+Wie es schnell bleibt, steht oben in `dustfront/fernsicht.py`: der Boden liegt
+verkleinert bereit, gemalt wird nur, wo sich etwas bewegt, und dafuer gibt es
+eine feste Zeit je Bild. Die Zahlen stehen in `K.TESTMODUS["fern"]`. Malt das
+Gefecht etwas Neues **ueber** die Welt (`Gefecht._welt_bild`) oder **auf den
+Boden** (`Gefecht._kreis_zeichnen`), muss `Fernsicht._sammeln_luft` oder
+`_sammeln_boden` wissen, wo es liegt - die Pruefung im Abschnitt 0.34.265
+vergleicht jeden Eintrag des Spawners und wird sonst rot.
+
 **Nichts in der Welt nimmt den Beobachter wahr oder trifft ihn - auch
 nichts, was spaeter dazukommt.** Er steht in keiner Liste, die
 irgendetwas im Spiel befragt: nicht in `welt.wesen` (Kugeln,
@@ -134,6 +159,7 @@ Testmodus). Diese Seite bekommt dazu eine Zeile:
 
 | Seit | Was im Testmodus dazukam |
 | --- | --- |
+| 0.34.265 | **Fernsicht**: das Mausrad (Touch: zwei Finger) zoomt bis zur ganzen Karte, Testmenue (ZEIT / ANSICHT) **GANZE KARTE ZEIGEN** springt hin und zurueck (siehe "Die Fernsicht" oben). INFO: die Kreise von Drohne, Horchposten, Geschuetz, Sprengfalle und Armeebefehlen schrumpfen beim Herauszoomen jetzt mit - vorher wuchsen sie. Pruefungen: Abschnitt 0.34.265 in `tests/test_spiel.py`. |
 | 0.34.264 | Mit Figur (Taste 3) nimmt C die Faehigkeit erst in die Hand; Vorschau, Linksklick und Rechtsklick wie im Gefecht. Die KLASSE steht beim Spawner ICH, zwei Faehigkeiten (X wechselt) hat zum Beispiel der TECHNIKER; mit FÄHIGKEITEN OHNE PAUSE geht es sofort wieder. Der Beobachter hat nichts in der Hand. Pruefungen: Abschnitt 0.34.264 in `tests/test_spiel.py`. |
 | 0.34.258 | Nichts Neues zum Einschalten - KINO zeigt in den Szenen mit Raketenfeuer jetzt den Werfer dazu. Pruefungen: Abschnitt 0.34.258 in `tests/test_spiel.py`. |
 | 0.34.253 | Testmenue (ZEIT / ANSICHT): **FREUNDE UND EINLADUNGEN** zeigt die Beispielfreunde (TEST) jetzt auch, wenn man angemeldet ist, unter den echten vom Server. Pruefungen: Abschnitt 0.34.253 in `tests/test_spiel.py` und `tests/test_konto.py`, der Server in `tests/test_admin_sql.py`. |

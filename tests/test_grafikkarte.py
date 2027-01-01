@@ -471,6 +471,15 @@ if will("umschalten"):
           any("opengl" in zeilen for _b, zeilen in TM.Testmodus.MENUE_BEREICHE) and _s._opengl_text() == "AN",
           _s._opengl_text())
     pruef("In den Einstellungen steht eine Erklaerung dazu", "opengl" in M.HILFE)
+    _s.kamera.zoom = _s.zoom_ganze_karte()
+    _b = bild_gl()
+    _d = anders(bild_alt(), _b)
+    pruef("Die ganze Karte (Fernsicht) zeichnet der Prozessor, und sie kommt richtig ins Fenster",
+          _s.fern_an() and not _s.auf_grafikkarte() and _d <= 6.0 and not app.grafik_grund,
+          "%.2f %s" % (_d, app.grafik_grund))
+    _s.kamera.zoom = 1.0
+    _d = vergleich("nach_der_fernsicht")
+    pruef("... und danach wieder die Grafikkarte", _d <= 3.0 and not app.grafik_grund, "%.2f" % _d)
     pruef("An: pygame.draw kennt die Flaechen der Grafikkarte", pygame.draw.line is not _echt_linie)
     app.opt["opengl"] = False
     app.anzeige_uebernehmen()

@@ -85,4 +85,6 @@ normal: Linien und Vielecke runden am Rand um ein Pixel anders.
 * Auf echten Grafikkarten (NVIDIA, AMD, Intel, Mac) ausprobieren; geprueft ist
   bisher nur der Ersatztreiber.
 * Ladebild und Zwischensequenzen (`Gefecht.auf_grafikkarte`).
+* Die Fernsicht des Testmodus (`fernsicht.py`, ganze Karte): sie ist fuer den
+  Prozessor gebaut und bleibt vorerst dort (`Testmodus.auf_grafikkarte`).
 * Die Minikarte malt noch der Prozessor, hoechstens `hoch_takt` mal je Sekunde.

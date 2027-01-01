@@ -200,6 +200,7 @@ class Buehne(Testmodus):
     # der groesste Teil des Aufbaus, jedes Mal, wenn eine Szene beginnt.
     wege_beim_laden = False
     stumm = False
+    fern_moeglich = False            # die Regie zoomt selbst (fernsicht.py ist fuers Mausrad)
 
     def __init__(self, app, karte: str) -> None:
         self.rollen: list = []
