@@ -1,0 +1,2 @@
+cd /home/claude/konzept/l5
+for x in start karte term_a bank funk pano licht probe_globus schott probe_bank probe_vorn term_b maske_start maske_karte maske_term_a maske_bank maske_term_b; do nice -n 5 python3 raum5.py $x 2>&1 | grep --line-buffered "tiefe\|gebaut\|fertig\|Error\|line [0-9]\|licht_" >> lauf6.log; done; nice -n 5 python3 panomaske.py 2>&1 | grep "fertig\|Error" >> lauf6.log; echo ENDE >> lauf6.log

@@ -20,7 +20,7 @@ Netz.rausch = lambda self, skala=5, detail=8, *a, **k: _rausch(self, skala, min(
 
 
 def stoffe():
-    M.clear(); teile.leeren()
+    M.clear(); teile.leeren(); M["stab"] = leucht("Stab", (.16, .95, .80), 3.2); M["warn2"] = warnlack(); M["warn2"].name = "Warn2"
     M["gruen"] = lack("Gruen", (0.075, 0.095, 0.066), abrieb=.55, rost=.45, skala=1.1, schmutz=.8, matt=.45, kante=.016)
     M["gruen2"] = lack("Gruen2", (0.045, 0.060, 0.050), abrieb=.45, rost=.55, skala=.7, schmutz=.85, matt=.5, kante=.02, versatz=3.)
     M["beige"] = lack("Beige", (0.36, 0.30, 0.20), abrieb=.5, rost=.55, skala=1.0, schmutz=.85, matt=.42, kante=.014)
@@ -47,6 +47,7 @@ def stoffe():
     hh = n.rech("MAXIMUM", r1, r2)
     c = n.misch(b, (0.020, 0.018, 0.016), (0.085, 0.078, 0.070)); c = n.misch(n.rech("MULTIPLY", hh, n.rampe(a, (.35, .2), (.65, .9))), c, (0.30, 0.28, 0.25)); c = n.misch(n.rampe(a, (.52, 0.), (.72, .8)), c, n.misch(b, (0.04, 0.014, 0.007), (0.17, 0.06, 0.022)))
     n.pbr(c, n.rech("ADD", .35, n.rech("MULTIPLY", hh, .5)), n.rech("SUBTRACT", .62, n.rech("MULTIPLY", hh, .25)), n.rech("ADD", hh, n.rech("MULTIPLY", b, .25)), .55, .006); M["riffel"] = n.m
+    M["riffel2"] = einfach("Gitterboden", (0.055, 0.050, 0.045), .5, .7, .35, 160)
     M["papier"] = einfach("Papier", (0.55, 0.48, 0.35), .9, 0, .08, 6)
     M["schwarz"] = einfach("Bakelit", (0.012, 0.011, 0.010), .28, 0, .06, 40)
     M["gummi"] = einfach("Gummi", (0.018, 0.017, 0.016), .75, 0, .25, 60)
@@ -170,7 +171,140 @@ def leuchte(x, y, z, laenge=.30, ziel=(0, 0, 0), kraft=14, r=.10):
 XW, YV, YH = 4.6, 5.3, -5.0                                   # Seitenwand, Vorderwand, Rueckwand
 
 
-def spitzweg(w, zs, za, n=26): return [(x, z) for x, z in [(-w, 0)] + bogen(w, zs, za, n) + [(w, 0)]]
+def versetzt(P, d, zu=True):
+    """Vieleck (x, z) um d nach aussen versetzen, Ecken auf Gehrung."""
+    n = len(P); fl = sum(P[i][0] * P[(i + 1) % n][1] - P[(i + 1) % n][0] * P[i][1] for i in range(n)); s = -1 if fl > 0 else 1; r = []
+    for i in range(n):
+        a = P[i - 1] if i or zu else None; b = P[i]; c = P[(i + 1) % n] if i < n - 1 or zu else None; N_ = []
+        for u, v in ((a, b), (b, c)):
+            if u and v: l = math.hypot(v[0] - u[0], v[1] - u[1]) or 1; N_.append((-(v[1] - u[1]) / l * s, (v[0] - u[0]) / l * s))
+        if len(N_) == 1: m, k = N_[0], 1
+        else: m = (N_[0][0] + N_[1][0], N_[0][1] + N_[1][1]); l = math.hypot(*m) or 1; m = (m[0] / l, m[1] / l); k = 1 / max(.35, m[0] * N_[0][0] + m[1] * N_[0][1])
+        r.append((b[0] + m[0] * d * k, b[1] + m[1] * d * k))
+    return r
+
+
+def balken(punkte, b, h, mat, fase=.012, breit=(0, 1, 0), zu=False):
+    """Kantiger Stahltraeger entlang eines Wegs, Ecken auf Gehrung geschnitten. b in Richtung breit, h quer zum Weg."""
+    P = [Vector(p) for p in punkte]; B = Vector(breit).normalized(); n = len(P); vs, fs = [], []
+    for i, p in enumerate(P):
+        t1 = (p - P[i - 1]).normalized() if i or zu else None; t2 = (P[(i + 1) % n] - p).normalized() if i < n - 1 or zu else None; t1 = t1 or t2; t2 = t2 or t1
+        n1, n2 = t1.cross(B).normalized(), t2.cross(B).normalized(); m = (n1 + n2).normalized(); k = 1 / max(.35, m.dot(n1))
+        for sb, sh in ((-1, -1), (1, -1), (1, 1), (-1, 1)): vs.append(p + B * sb * b / 2 + m * k * sh * h / 2)
+    for i in range(n if zu else n - 1):
+        a, c = i * 4, (i + 1) % n * 4
+        for q in range(4): fs.append((a + q, a + (q + 1) % 4, c + (q + 1) % 4, c + q))
+    if not zu: fs += [(3, 2, 1, 0), tuple(len(vs) - 4 + q for q in range(4))]
+    me = bpy.data.meshes.new("Balken"); me.from_pydata(vs, [], fs); me.update(); bm = bmesh.new(); bm.from_mesh(me); bmesh.ops.recalc_face_normals(bm, faces=bm.faces); bm.to_mesh(me); bm.free()
+    o = bpy.data.objects.new("Balken", me); bpy.context.collection.objects.link(o)
+    if fase: m = o.modifiers.new("F", "BEVEL"); m.width = fase; m.segments = 2; m.limit_method = "ANGLE"; m.angle_limit = math.radians(12)
+    for p_ in me.polygons: p_.use_smooth = True
+    o.modifiers.new("N", "WEIGHTED_NORMAL"); o.data.materials.append(mat); return o
+
+
+def setze(bau, T, *a, **k):
+    """Wie gruppe(), nur mit freier Lage."""
+    vor = set(bpy.data.objects); erg = bau(*a, **k); bpy.context.view_layer.update()
+    for o in bpy.data.objects:
+        if o not in vor and o.parent is None: o.matrix_world = T @ o.matrix_world
+    return erg
+
+
+def warnlack():
+    """Gelbe Warnstreifen, abgestossen wie alles hier."""
+    m = lack("Warn", (0.52, 0.27, 0.030), abrieb=.75, rost=.6, skala=1.3, schmutz=.8, matt=.45, kante=.012, versatz=6.); t = m.node_tree; p = next(n for n in t.nodes if n.type == "BSDF_PRINCIPLED"); l = p.inputs["Base Color"].links[0]; q = l.from_socket
+    tc = t.nodes.new("ShaderNodeTexCoord"); sx = t.nodes.new("ShaderNodeSeparateXYZ"); t.links.new(tc.outputs["Object"], sx.inputs[0]); ad = t.nodes.new("ShaderNodeMath"); ad.operation = "ADD"; t.links.new(sx.outputs[0], ad.inputs[0]); t.links.new(sx.outputs[2], ad.inputs[1]); mu = t.nodes.new("ShaderNodeMath"); mu.operation = "MULTIPLY"; mu.inputs[1].default_value = 5.2; t.links.new(ad.outputs[0], mu.inputs[0]); fr = t.nodes.new("ShaderNodeMath"); fr.operation = "FRACT"; t.links.new(mu.outputs[0], fr.inputs[0]); gt = t.nodes.new("ShaderNodeMath"); gt.operation = "GREATER_THAN"; gt.inputs[1].default_value = .5; t.links.new(fr.outputs[0], gt.inputs[0])
+    mx = t.nodes.new("ShaderNodeMix"); mx.data_type = "RGBA"; mx.blend_type = "MULTIPLY"; t.links.new(gt.outputs[0], mx.inputs[0]); t.links.new(q, mx.inputs[6]); mx.inputs[7].default_value = (.055, .06, .10, 1); t.links.new(mx.outputs[2], p.inputs["Base Color"]); return m
+
+
+RUMPF = [(-XW, -.2), (-XW, 2.55), (-3.80, 4.35), (-2.30, 5.60), (2.30, 5.60), (3.80, 4.35), (XW, 2.55), (XW, -.2)]
+
+
+def hull(d=0.0):
+    """Querschnitt des Rumpfs, kantig wie ein Panzer. d nach innen versetzt."""
+    return versetzt(RUMPF, -d, False)
+
+
+# Der Bug: fuenf Flaechen, oben nach aussen geneigt. Je Flaeche: von, bis (im Grundriss)
+BUG = [((-4.75, 4.30), (-3.45, 5.00)), ((-3.45, 5.00), (-1.50, 5.42)), ((-1.50, 5.42), (1.50, 5.42)), ((1.50, 5.42), (3.45, 5.00)), ((3.45, 5.00), (4.75, 4.30))]
+SIMS, NEIG, BAND = 1.36, math.radians(10), 2.60                # Hoehe der Bruestung, Neigung und Hoehe des Glasbands
+
+
+def glasloch(k):
+    """Ausschnitt fuer das Panzerglas: aussen schraeg gekappt wie ein Visier."""
+    mi = [(-.84, .12), (-.91, .24), (-.91, 2.10), (-.70, 2.38), (.30, 2.38), (.90, 1.50), (.90, .30), (.74, .12)]
+    au = [(-.56, .26), (-.56, 1.34), (-.50, 1.42), (.30, 1.02), (.50, .74), (.50, .26)]
+    if k == 2: return [(-1.24, .12), (-1.36, .26), (-1.36, 2.02), (-1.06, 2.38), (1.06, 2.38), (1.36, 2.02), (1.36, .26), (1.24, .12)]
+    p = mi if k in (1, 3) else au; return p if k > 2 else [(-x, z) for x, z in reversed(p)]
+
+
+def pult(w, k):
+    """Steuerpult unter dem Glas: Skalen, Schalter, Leuchten. Nach vorn geneigt gebaut, Vorderseite -Y."""
+    kasten(0, 0, 0, w, .05, .46, M["dunkel"], .012); f = -.027; x = -w / 2 + .12; n = 0
+    while x < w / 2 - .10:
+        a = (n * 7 + k * 3) % 5; n += 1
+        if a == 0: rundskala(x + .02, f, .06, .070, .75); [kipp(x - .03 + q * .045, f, -.13, random.random() < .6, 1.1) for q in range(3)]; x += .20
+        elif a == 1: [lampe_klein(x - .02 + q * .042, f, .14 - r * .045, .0095, random.random() < .6, random.choice(["amber", "amber", "teal", "rotlicht"])) for q in range(3) for r in range(3)]; drehknopf(x + .02, f, -.11, .030, None, random.uniform(-2, 2)); x += .17
+        elif a == 2: kasten(x + .05, f - .004, .03, .20, .012, .22, M["eisen"], .006); kasten(x + .05, f - .012, .03, .165, .004, .18, M["schirm"], 0); [kipp(x - .03 + q * .052, f, -.15, q % 2, 1.1) for q in range(4)]; x += .28
+        elif a == 3: [kasten(x - .03 + q * .055, f - .006, .05, .036, .018, .17, M["schwarz"], .004) for q in range(3)]; [kasten(x - .03 + q * .055, f - .030, .02 + .05 * ((q * 3 + n) % 3), .030, .045, .024, M[("rot", "blank", "blank")[q]], .005) for q in range(3)]; [lampe_klein(x - .03 + q * .055, f, -.10, .008, q != 1, "amber") for q in range(3)]; x += .20
+        else: [rundskala(x + q * .085, f, .09, .036, .8) for q in range(2)]; kasten(x + .04, f - .004, -.03, .15, .006, .035, M["messing"], .002); [lampe_klein(x - .01 + q * .05, f, -.12, .009, random.random() < .7, ("teal", "amber", "amber")[q]) for q in range(3)]; x += .20
+
+
+def bugfeld(k):
+    """Ein Feld des Bugs mit Ausschnitt, Klemmrahmen, Bolzen und der halb hochgezogenen Panzerblende davor."""
+    (x0, y0), (x1, y1) = BUG[k]; w = math.hypot(x1 - x0, y1 - y0); L = glasloch(k); xs = [p[0] for p in L]; b0, b1 = min(xs), max(xs)
+    platte2d([(-w / 2 - .06, -.10), (w / 2 + .06, -.10), (w / 2 + .06, BAND + .12), (-w / 2 - .06, BAND + .12)], [L], .30, M["gruen2"], (0, .15, 0), fase=.016)
+    # Innen: Klemmrahmen, Dichtung, Bolzen
+    r = versetzt(L, .062); balken([(x, -.030, z) for x, z in r], .075, .124, M["gruen"], .014, zu=True); q = versetzt(L, .006); balken([(x, .02, z) for x, z in q], .07, .034, M["gummi"], .008, zu=True)
+    for (ax, az), (bx, bz) in zip(r, r[1:] + r[:1]):
+        l = math.hypot(bx - ax, bz - az); n = max(1, round(l / .21)); 
+        for t in range(n): u = (t + .5) / n; schraube((ax + (bx - ax) * u, -.070, az + (bz - az) * u), .021, M["blank"], w=t * .7)
+    # Aussen: zweiter Rahmen und die Blende aus Panzerlamellen
+    balken([(x, .33, z) for x, z in versetzt(L, .05)], .10, .11, M["dunkel"], .012, zu=True)
+    if k in (1, 2, 3):
+        zo = max(p[1] for p in L); mi = (b0 + b1) / 2; br = b1 - b0 + .16
+        for q in range(3): kasten(mi, .47 + .03 * q, zo + .14 - q * .135, br, .055, .165, M["gruen2"], .010, dreh=(-.34, 0, 0))
+        n = max(5, int(br / .17)); za = [(mi - br / 2, .0)] + [v for i in range(n) for v in ((mi - br / 2 + (i + .18) * br / n, -.085), (mi - br / 2 + (i + .82) * br / n, -.085), (mi - br / 2 + (i + 1) * br / n, .0))] + [(mi + br / 2, .075), (mi - br / 2, .075)]
+        platte2d(za, [], .05, M["dunkel"], (0, .575, zo - .215), dreh=(PI / 2 - .34, 0, 0), fase=.006); kasten(mi, .55, zo - .142, br - .05, .02, .055, M["warn"], .004, dreh=(-.34, 0, 0))
+        for s in (-1, 1):                                      # Hubzylinder der Blende
+            a, b = Vector((mi + s * (br / 2 - .03), .50, .55)), Vector((mi + s * (br / 2 - .03), .56, zo - .22)); v = b - a; d = v.to_track_quat("Z", "Y").to_euler(); rohr(*(a + v * .30), .040, v.length * .6, M["dunkel"], ecken=24).rotation_euler = d; rohr(*(a + v * .78), .020, v.length * .5, M["blank"], ecken=18).rotation_euler = d
+    if k in (1, 3):                                            # Scheibenwischer
+        s = 1 if k == 3 else -1; x = s * -.52; rohr(x, .36, .16, .050, .10, M["dunkel"], "Y", ecken=24); a = Vector((x, .40, .16)); b = a + Vector((s * .46, .01, .70)); v = b - a; rohr(*((a + b) / 2), .011, v.length, M["eisen"], ecken=10).rotation_euler = v.to_track_quat("Z", "Y").to_euler(); c = b + Vector((s * -.05, 0, -.02)); d = Vector((s * .50, 0, .76)).normalized(); o = kasten(*c, .024, .020, .86, M["gummi"], .004); o.rotation_euler = d.to_track_quat("Z", "Y").to_euler()
+    if k == 1:                                                 # Einschlag im Glas
+        cx, cz = .22, 1.42; random.seed(77); rohr(cx, .285, cz, .016, .012, M["papier"], "Y", ecken=10, fase=.003)
+        for q in range(13): a = q * .483 + random.uniform(-.15, .15); l = random.uniform(.10, .46); m = l * .55; kabel([(cx, .285, cz), (cx + math.cos(a) * m, .285, cz + math.sin(a) * m), (cx + math.cos(a + random.uniform(-.16, .16)) * l, .285, cz + math.sin(a + random.uniform(-.16, .16)) * l)], .0017, M["papier"])
+        for r_ in (.045, .10, .17): kabel([(cx + math.cos(a) * r_ * (1 + .12 * math.sin(a * 5)), .285, cz + math.sin(a) * r_ * (1 + .10 * math.cos(a * 4))) for a in [i * .42 for i in range(3 + int(r_ * 50))]], .0013, M["papier"])
+    if k == 3:                                                 # geflickte Ecke
+        setze(lambda: (kasten(0, 0, 0, .50, .024, .40, M["rostig"], .008), [schraube((sx * .20, -.014, sz * .15), .017, M["eisen"], w=sx) for sx in (-1, 0, 1) for sz in (-1, 1)], schrift("HAELT".replace("AE", "Ä"), (0, -.014, -.045), .12, .0008, M["papier"], fase=0, aus="CENTER")), Matrix.Translation((.75, -.085, .36)) @ Matrix.Rotation(-.06, 4, "Y"))
+
+
+def bug():
+    """Vorderwand: ein Bugfenster aus Panzerglas ueber die ganze Breite, wie das Visier einer Maschine."""
+    M["warn"] = warnlack(); M["schirm"] = leucht("Schirm", (.10, .85, .62), .55); random.seed(5)
+    for k, ((x0, y0), (x1, y1)) in enumerate(BUG):
+        w = math.hypot(x1 - x0, y1 - y0); a = math.atan2(y1 - y0, x1 - x0); U = Matrix.Translation(((x0 + x1) / 2, (y0 + y1) / 2, 0)) @ Matrix.Rotation(a, 4, "Z")
+        setze(bugfeld, U @ Matrix.Translation((0, 0, SIMS)) @ Matrix.Rotation(-NEIG, 4, "X"), k)
+        def unten():
+            kasten(0, .14, SIMS / 2 - .05, w + .08, .28, SIMS, M["gruen2"], .010); kasten(0, .30, 4.84, w + .30, 1.0, 1.86, M["gruen2"], .016)
+            kasten(0, -.06, SIMS - .005, w - .10, .20, .09, M["gruen"], .014); kasten(0, -.215, 4.03, w - .22, .05, .17, M["warn"], .008)
+            for q in range(int(w / .24)): schraube((-w / 2 + .17 + q * .24, -.165, SIMS - .005), .016, M["blank"], w=q * .4)
+            if k in (1, 2, 3):
+                kasten(0, -.20, .52, w - .22, .36, 1.00, M["gruen"], .014); setze(pult, Matrix.Translation((0, -.27, 1.155)) @ Matrix.Rotation(-.72, 4, "X"), w - .22, k); kasten(0, -.445, .985, w - .22, .05, .05, M["blank"], .010)
+                for q in range(int((w - .3) / .55) + 1): x = -w / 2 + .42 + q * .55; kasten(x, -.385, .55, .44, .02, .62, M["dunkel"], .010); [kasten(x, -.398, .36 + r * .045, .30, .010, .018, M["schwarz"], 0) for r in range(6)]; lampe_klein(x + .15, -.392, .76, .010, True, "amber")
+            rohr(0, -.30, 3.90, .040, w - .2, M["eisen"], "X", ecken=20); rohr(0, -.34, 4.20, .024, w - .2, M["kupfer"], "X", ecken=16)
+        setze(unten, U)
+    # Stirnpfosten an den Knicken, mit Warnblech und Beschriftung
+    EC = [BUG[0][1], BUG[1][1], BUG[3][0], BUG[4][0]]; WI = [math.atan2(b[1][1] - b[0][1], b[1][0] - b[0][0]) for b in BUG]
+    for i, (x, y) in enumerate(EC):
+        a = (WI[i] + WI[i + 1]) / 2; aus_ = Vector((-math.sin(a), math.cos(a), 0)); qu = Vector((math.cos(a), math.sin(a), 0)); h = BAND * math.cos(NEIG); t = BAND * math.sin(NEIG); p = [Vector((x, y, 0)) - aus_ * .05, Vector((x, y, SIMS)) - aus_ * .05, Vector((x, y, SIMS + h)) + aus_ * (t - .05), Vector((x, y, 5.7)) + aus_ * (t - .05)]
+        balken(p, .25, .30, M["gruen"], .030, breit=qu)
+        R_ = Matrix.Translation(Vector((x, y, SIMS)) - aus_ * .20) @ Matrix.Rotation(a, 4, "Z") @ Matrix.Rotation(-NEIG, 4, "X")
+        def zier():
+            kasten(0, -.012, .34, .21, .03, .56, M["warn"], .006); [schraube((s * .075, -.030, .34 + r * .235), .015, M["blank"], w=r + s) for s in (-1, 1) for r in (-1, 1)]
+            for r in range(9): [schraube((s * .085, -.004, .76 + r * .20), .019, M["blank"], w=r * .6) for s in (-1, 1)]
+            schrift(("K 1", "K 2", "K 3", "K 4")[i], (0, -.003, 1.27), .115, .0008, M["papier"], fase=0, aus="CENTER"); schrift("PANZERGLAS", (.028, -.003, 1.52), .055, .0008, M["papier"], fase=0, dreh=(PI / 2, -PI / 2, 0))
+        setze(zier, R_)
+    for x, y in ((-3.45, 4.86), (3.45, 4.86)): rohr(x, y - .06, 4.02, .06, .05, M["eisen"], ecken=24); kugel(x, y - .06, 3.97, .052, M["rotlicht"], .9); licht("POINT", (x, y - .16, 3.90), None, 1.6, (1.0, .10, .04), .05)
 
 
 def huelle():
@@ -181,42 +315,42 @@ def huelle():
             for a in (-1, 1):
                 for b in (-1, 1): schraube((i * 1.5 + a * .67, j * 1.5 + .2 + b * .67, .0), .016, M["eisen"], dreh=(0, 0, 0), w=random.random())
     kasten(0, .2, -.35, 12, 12, .2, M["eisen"], 0)
-    # Rippen und Gewoelbe
-    weg = spitzweg(XW, 2.7, 6.3)
+    # Spanten: kantige Traeger mit Knotenblechen, dazwischen Panzerplatten
     ys = [-4.9, -2.9, -.9, 1.1, 3.1, 5.0]
     for y in ys:
-        strang([(x, y, z) for x, z in weg], .20, .30, M["gruen"], .014)
-        for s in (-1, 1): strang([(x, y + s * .13, z) for x, z in spitzweg(XW - .16, 2.7, 6.3 - .16)], .10, .035, M["gruen2"], .006)
-        lang = [Vector((x, y, z)) for x, z in spitzweg(XW - .185, 2.7, 6.3 - .185, 30)]
-        for a, b in zip(lang, lang[1:]):
-            for t in ((.0, .25, .5, .75) if (b - a).length > 1 else (.0, .5)) if (b - a).length < 1 else [q / 12 for q in range(12)]:
-                p = a.lerp(b, t); t_ = (b - a).normalized(); n = Vector((-t_.z, 0, t_.x));
-                if n.dot(Vector((0, 0, 3.0)) - Vector((p.x, 0, p.z))) < 0: n = -n
+        balken([(x, y, z) for x, z in hull(0)], .20, .30, M["gruen"], .016)
+        for s in (-1, 1): balken([(x, y + s * .13, z) for x, z in hull(.16)], .10, .035, M["gruen2"], .006)
+        H_ = hull(.185); O_ = hull(.10)
+        for a, b in zip(H_, H_[1:]):
+            a, b = Vector((a[0], y, a[1])), Vector((b[0], y, b[1])); l = (b - a).length; t_ = (b - a) / l; n = Vector((-t_.z, 0, t_.x))
+            if n.dot(Vector((0, y, 2.6)) - (a + b) / 2) < 0: n = -n
+            for q in range(int(l / .17)):
+                p = a + t_ * (.10 + q * .17)
                 for s in (-1, 1): niet(p + Vector((0, s * .13, 0)), .017, M["blank"], n.to_track_quat("Z", "Y").to_euler())
-    for a, b in zip(ys, ys[1:]):
-        m = (a + b) / 2; strang([(x, m, z) for x, z in spitzweg(XW + .16, 2.7, 6.46)], b - a, .05, random.choice([M["gruen2"], M["dunkel"]]), .0)
-        for x, z in ((-XW + .02, 1.05), (XW - .02, 1.05), (-XW + .02, 2.55), (XW - .02, 2.55)): kasten(x, m, z, .09, b - a, .12, M["eisen"], .01)
-    # Laengsrohre und Kabel unter der Decke
+        for i in range(1, 7):
+            (ax, az), (bx, bz), (cx, cz) = O_[i - 1], O_[i], O_[i + 1]; u = Vector((ax - bx, az - bz)).normalized(); v = Vector((cx - bx, cz - bz)).normalized(); e = Vector((bx, bz)); k = e + (u + v) * .02
+            platte2d([tuple(k + u * .62), tuple(k + u * .50 + v * .18), tuple(k + v * .50 + u * .18), tuple(k + v * .62), tuple(k)], [], .27, M["gruen2"], (0, y, 0), fase=.010)
+            for g, h in ((.14, .14), (.38, .06), (.06, .38)): p = k + u * g + v * h; [schraube((p.x, y + s * .146, p.y), .022, M["blank"], dreh=(s * PI / 2, 0, 0), w=g * 9) for s in (-1,)]
+    for a, b in list(zip(ys, ys[1:])) + [(5.0, 6.6)]:
+        m = (a + b) / 2; mm = random.choice([M["gruen2"], M["dunkel"]]); balken([(x, m, z) for x, z in hull(-.16)], b - a, .05, mm, .0)
+        for x, z in ((-XW + .02, 1.05), (XW - .02, 1.05), (-XW + .02, 2.45), (XW - .02, 2.45)): kasten(x, m, z, .09, b - a, .12, M["eisen"], .01)
+        # Zusatzpanzer auf den Schraegen
+        H_ = hull(-.06)
+        for i in (1, 2, 4, 5):
+            (ax, az), (bx, bz) = H_[i], H_[i + 1]; w = math.atan2(bz - az, bx - ax); l = math.hypot(bx - ax, bz - az); setze(lambda: (kasten(0, 0, 0, l - .42, b - a - .55, .05, random.choice([M["gruen"], M["gruen2"], M["dunkel"], M["gruen2"]]), .012), [schraube((sx * (l / 2 - .30), sy * (b - a - .72) / 2, (-.028 if ax * 1 < 0 or 1 else .028)), .020, M["blank"], dreh=(PI, 0, 0)) for sx in (-1, 1) for sy in (-1, 0, 1)]), Matrix.Translation(((ax + bx) / 2, m, (az + bz) / 2)) @ Matrix.Rotation(-w, 4, "Y"))
+    # Laengsrohre, Kanal und Kabel unter der Decke
     for x, z, r, m in ((-3.55, 3.75, .085, "rostig"), (-3.3, 3.95, .05, "kupfer"), (3.5, 3.8, .10, "eisen"), (3.22, 4.02, .045, "kupfer"), (3.1, 4.12, .03, "messing"), (-2.2, 5.05, .06, "eisen"), (2.35, 4.95, .07, "rostig")):
         rohr(x, .2, z, r, 11, M[m], "Y")
         for y in (-3.9, -1.9, .1, 2.1, 4.1): rohr(x, y, z, r * 1.35, .07, M["eisen"], "Y")
+    kasten(1.15, .2, 5.28, .62, 10.4, .34, M["eisen"], .012); [kasten(1.15, y, 5.28, .68, .06, .40, M["gruen2"], .006) for y in (-4, -2, 0, 2, 4)]; [kasten(1.15, y + q * .05, 5.10, .46, .018, .02, M["schwarz"], 0) for y in (-3, -1, 1, 3) for q in range(-6, 7)]
     for k in range(9):
-        x = random.choice([-1, 1]) * random.uniform(1.2, 3.4); y = random.uniform(-3, 3); z = 4.1 + random.uniform(0, .9); kabel([(x, y, z + .5), (x + .3, y + .7, z - random.uniform(.1, .5)), (x + random.uniform(-.4, .4), y + 1.6, z + .3)], random.uniform(.012, .026), M["gummi"])
-    # Vorderwand mit drei Spitzbogenfenstern
-    au = [(-4.9, -.1), (4.9, -.1), (4.9, 6.6), (-4.9, 6.6)]
-    fe = [[(x + cx, z) for x, z in bogen(.66, 2.95, 3.95, 16)] + [(cx + .66, 1.60), (cx - .66, 1.60)] for cx in (-2.15, 0, 2.15)]
-    platte2d(au, fe, .34, M["gruen2"], (0, YV + .10, 0)); platte2d(au, [[(x, z) for x, z in f] for f in fe], .02, M["dunkel"], (0, YV + .30, 0), fase=0)
-    for cx in (-2.15, 0, 2.15):
-        for g, d, m in ((.10, .09, "gruen"), (.0, .05, "eisen")):
-            r_ = [(cx + x * (1 + g / .66), YV - .10 - (.0 if g else -.05), z + (g if z > 2.95 else 0)) for x, z in [(-.66, 1.60)] + bogen(.66, 2.95, 3.95, 18) + [(.66, 1.60)]]; strang(r_, d, .07, M[m], .010)
-        kasten(cx, YV - .13, 1.56, 1.62, .22, .10, M["gruen"], .014); nietreihe((cx - .72, YV - .245, 1.56), (cx + .72, YV - .245, 1.56), 12, .014, M["blank"])
-        for z in [q for q in [1.66 + .16 * k for k in range(9)]]: niet((cx - .76, YV - .145, z), .013, M["blank"]); niet((cx + .76, YV - .145, z), .013, M["blank"])
-        for x in (-.22, .22): rohr(cx + x, YV + .06, 2.62, .014, 2.2, M["eisen"], ecken=12)
-        for z in (2.05, 2.50, 2.95): rohr(cx, YV + .06, z, .014, 1.34, M["eisen"], "X", ecken=12)
-    # Traeger mit dem Namen
-    for z in (3.98, 4.98): kasten(0, YV - .40, z, 8.6, .10, .09, M["gruen"], .012)
-    for k in range(-6, 7): kasten(k * .66, YV - .40, 4.48, .045, .05, 1.0, M["gruen2"], .006, dreh=(0, .55 if k % 2 else -.55, 0))
-    nietreihe((-4.2, YV - .455, 3.98), (4.2, YV - .455, 3.98), 44, .012, M["blank"])
+        x = random.choice([-1, 1]) * random.uniform(1.2, 3.0); y = random.uniform(-3, 3); z = 4.2 + random.uniform(0, .7); kabel([(x, y, z + .5), (x + .3, y + .7, z - random.uniform(.1, .5)), (x + random.uniform(-.4, .4), y + 1.6, z + .3)], random.uniform(.012, .026), M["gummi"])
+    bug()
+    # Traeger mit dem Namen, an Stangen unter der Decke
+    for z in (3.98, 4.98): kasten(0, YV - .40, z, 6.2, .10, .09, M["gruen"], .012)
+    for k in range(-4, 5): kasten(k * .66, YV - .40, 4.48, .045, .05, 1.0, M["gruen2"], .006, dreh=(0, .55 if k % 2 else -.55, 0))
+    for s in (-1, 1): kasten(s * 3.06, YV - .40, 4.48, .09, .12, 1.12, M["gruen"], .012); kasten(s * 2.95, YV - .40, 5.30, .07, .07, .62, M["eisen"], .008)
+    nietreihe((-3.0, YV - .455, 3.98), (3.0, YV - .455, 3.98), 32, .012, M["blank"])
 
 
 def wandlampen():
@@ -412,8 +546,8 @@ def terminal_tisch():
     kasten(0, .60, 1.55, 1.9, .05, 1.3, M["dunkel"], .012)
     for x in (-.80, .80):
         for q in range(5): lampe_klein(x, .57, 1.15 + q * .11, .010, random.random() < .7, random.choice(["amber", "teal", "rotlicht"])); kipp(x + (.07 if x < 0 else -.07), .57, 1.15 + q * .11, random.random() < .5, 1.3)
-    for x in (-.62, .62): rohr(x, .54, 2.3, .028, 1.6, M["kupfer"])
-    kabel([(-.2, .50, z + .3), (-.45, .56, 1.5), (-.5, .52, 2.2), (-.45, .5, 3.0)], .020, M["gummi"]); kabel([(.15, .50, z + .4), (.45, .57, 1.6), (.46, .53, 2.3), (.5, .5, 3.0)], .016, M["gummi"])
+    for x in (-.62, .62): rohr(x, .54, 1.78, .028, .80, M["kupfer"]); [rohr(x, .54, z_, .040, .05, M["messing"], ecken=20) for z_ in (1.40, 2.16)]
+    kabel([(-.2, .50, z + .3), (-.45, .56, 1.5), (-.5, .54, 1.9), (-.40, .575, 2.12)], .020, M["gummi"]); kabel([(.15, .50, z + .4), (.45, .57, 1.6), (.46, .55, 1.9), (.36, .575, 2.14)], .016, M["gummi"])
     # Stuhl angedeutet, seitlich
     rohr(1.12, -.35, .47, .19, .05, M["leder"], ecken=40, fase=.02); rohr(1.12, -.35, .24, .025, .44, M["blank"]); rohr(1.12, -.35, .02, .20, .03, M["eisen"])
     y_ = yf + .058
@@ -493,27 +627,33 @@ def werkbank(hochkant=False):
     """Werkbank mit Etikettentafel und beleuchtetem Fach. Gibt Tafel und Fach."""
     z = .90
     if hochkant: vb, vh, vx, vz, tb, th, tx, tz, tk = .92, .60, 0, 1.92, .92, 1.02, 0, 1.06, .0
-    else: vb, vh, vx, vz, tb, th, tx, tz, tk = 1.16, .74, .50, 1.62, .86, 1.12, -.70, 1.62, 0
+    else: vb, vh, vx, vz, tb, th, tx, tz, tk = 1.22, .98, .53, 1.60, .86, 1.12, -.70, 1.62, 0
     if not hochkant:
         kasten(0, -.10, z - .035, 3.0, .86, .07, M["holz"], .012); kasten(0, -.52, z - .04, 3.0, .03, .09, M["blank"], .008)
         for x in (-1.3, -.43, .43, 1.3): kasten(x, -.10, z / 2 - .04, .08, .70, z - .08, M["gruen"], .012)
         for x in (-.87, 0, .87):
             for q in range(2): kasten(x, -.38, .25 + q * .32, .76, .30, .29, M["gruen2"], .012); kasten(x, -.54, .30 + q * .32, .18, .02, .02, M["blank"], .005)
     # Rueckwand
-    kasten(0, .34, 1.75, 3.3, .06, 2.4, M["dunkel"], .012)
+    if hochkant: kasten(0, .34, 1.75, 3.3, .06, 2.4, M["dunkel"], .012)
+    else: platte2d([(-1.65, .55), (1.65, .55), (1.65, 2.95), (-1.65, 2.95)], [[(vx - vb / 2 - .02, vz - vh / 2 - .02), (vx + vb / 2 + .02, vz - vh / 2 - .02), (vx + vb / 2 + .02, vz + vh / 2 + .02), (vx - vb / 2 - .02, vz + vh / 2 + .02)]], .06, M["dunkel"], (0, .34, 0), fase=.010)
     # Tafel links
     kasten(tx, .255, tz, tb + .12, .10, th + .12, M["gruen"], .018); kasten(tx, .200, tz, tb, .02, th, M["dunkel"], .004)
     for sx in (-1, 1):
         for q in range(5): schraube((tx + sx * (tb / 2 + .030), .204, tz + (q - 2) * th / 4.3), .012, M["blank"], w=q)
     # Fach rechts: Kasten mit Licht darin
-    t = .42; d = .03
-    for sx in (-1, 1): kasten(vx + sx * (vb / 2 + d / 2), .20, vz, d, t, vh + 2 * d, M["gruen"], .006)
-    for sz in (-1, 1): kasten(vx, .20, vz + sz * (vh / 2 + d / 2), vb + 2 * d, t, d, M["gruen"], .006)
-    kasten(vx, .40, vz, vb + .06, .02, vh + .06, M["dunkel"], 0); rundrahmen_ = platte2d([(-vb / 2 - .07, -vh / 2 - .07), (vb / 2 + .07, -vh / 2 - .07), (vb / 2 + .07, vh / 2 + .07), (-vb / 2 - .07, vh / 2 + .07)], [[(-vb / 2, -vh / 2), (vb / 2, -vh / 2), (vb / 2, vh / 2), (-vb / 2, vh / 2)]], .03, M["messing"], (vx, -.01, vz), fase=.006)
+    t = .82; d = .03; my = t / 2 - .01
+    for sx in (-1, 1): kasten(vx + sx * (vb / 2 + d / 2), my, vz, d, t, vh + 2 * d, M["gruen2"], .006); [kasten(vx + sx * (vb / 2 - .006), .16 + q * .20, vz, .014, .05, vh, M["eisen"], .003) for q in range(4)]
+    for sz in (-1, 1): kasten(vx, my, vz + sz * (vh / 2 + d / 2), vb + 2 * d, t, d, M["gruen2"], .006)
+    kasten(vx, t - .02, vz, vb + .06, .02, vh + .06, M["dunkel"], 0)
+    # Kleiner Hangar: Wellblech hinten, Leuchtstaebe, Riffelboden mit Warnkante
+    for q in range(25): kasten(vx - vb / 2 + .025 + q * vb / 25, t - .036, vz, .024, .018, vh, M["gruen2"], .006)
+    for sx in (-1, 1): kasten(vx + sx * (vb / 2 - .045), t - .07, vz + .02, .022, .022, vh * .74, M["stab"], .004); kasten(vx + sx * (vb / 2 - .045), t - .052, vz + .02, .046, .020, vh * .80, M["schwarz"], .004)
+    kasten(vx, my, vz - vh / 2 + .004, vb, t - .02, .010, M["riffel2"], 0); kasten(vx, .045, vz - vh / 2 + .010, vb, .05, .006, M["warn2"], 0); kasten(vx, t - .10, vz + vh / 2 - .05, vb * .9, .05, .05, M["eisen"], .006)
+    for q in range(3): kabel([(vx - .35 + q * .31, t - .06, vz + vh / 2), (vx - .30 + q * .31, t - .09, vz + vh / 2 - .10 - .03 * q), (vx - .20 + q * .31, t - .06, vz + vh / 2)], .008, M["gummi"])
+    if 1: rundrahmen_ = platte2d([(-vb / 2 - .07, -vh / 2 - .07), (vb / 2 + .07, -vh / 2 - .07), (vb / 2 + .07, vh / 2 + .07), (-vb / 2 - .07, vh / 2 + .07)], [[(-vb / 2, -vh / 2), (vb / 2, -vh / 2), (vb / 2, vh / 2), (-vb / 2, vh / 2)]], .03, M["messing"], (vx, -.01, vz), fase=.006)
     for sx in (-1, 1):
         for sz in (-1, 1): schraube((vx + sx * (vb / 2 + .035), -.032, vz + sz * (vh / 2 + .035)), .013, M["eisen"], w=sx * .3)
-    licht("AREA", (vx, .06, vz + vh / 2 - .01), (vx, .24, vz - vh / 2), 5, (1.0, .70, .40), vb * .8, .06); licht("AREA", (vx, .34, vz - vh / 2 + .02), (vx, .30, vz), 1.6, (1.0, .34, .10), vb * .7, .05)
-    rohr(vx + .14, .19, vz - vh / 2 + .012, .17, .024, M["blank"], ecken=72, fase=.005); rohr(vx + .14, .19, vz - vh / 2 + .028, .145, .010, M["gummi"], ecken=64, fase=.002)
+    licht("AREA", (vx, .16, vz + vh / 2 - .01), (vx, .44, vz - vh / 2), 7, (1.0, .70, .40), vb * .8, .10); licht("AREA", (vx, t - .12, vz - vh / 2 + .02), (vx, t - .10, vz), 2.2, (1.0, .34, .10), vb * .7, .05); [licht("AREA", (vx + sx * (vb / 2 - .05), t - .09, vz), (vx - sx * .2, .1, vz), 1.5, (.16, .95, .80), .03, vh * .7) for sx in (-1, 1)]
     if not hochkant:
         # Waffen und Werkzeug an der Wand
         vor_ = set(bpy.data.objects)
@@ -524,7 +664,7 @@ def werkbank(hochkant=False):
         _rev([(.150, -.020), (.140, -.004), (.126, .020), (.112, .060), (.080, .098), (.040, .116), (.001, .120)], 48, "Helm", (1.04, .20, 2.12), (-PI / 2 - .25, 0, 0), M["gruen"])
         kugel(.34, .24, 2.10, .088, M["gummi"], 1.15); [rohr(.34 + s_ * .040, .165, 2.125, .031, .03, M["roehre"], "Y", ecken=32, fase=.004) for s_ in (-1, 1)]; [ring((.34 + s_ * .040, .150, 2.125), .032, .005, M["blank"], ecken=32) for s_ in (-1, 1)]; rohr(.34, .145, 2.045, .036, .07, M["eisen"], "Y", ecken=36, fase=.006); kabel([(.34, .24, 2.265), (.30, .235, 2.20), (.28, .24, 2.12)], .006, M["leder"])
         for o_ in bpy.data.objects:
-            if o_ not in vor_: o_.location.z += .30
+            if o_ not in vor_: o_.location.z += .40
         for k, x in enumerate((-1.10, -1.0, -.90, -.78, -.66, -.52, -.40, -.30)):
             rohr(x, .295, 2.42 - (k % 3) * .02, .009 + .003 * (k % 2), .20 + .03 * (k % 3), M["blank"], ecken=16); (kasten(x, .29, 2.54, .06, .03, .035, M["blank"], .006) if k % 3 == 0 else ring((x, .295, 2.55), .020, .006, M["blank"], ecken=24) if k % 3 == 1 else rohr(x, .295, 2.31, .016, .10, M["rot"], ecken=20))
         # Schraubstock und Teile auf der Platte
@@ -533,20 +673,20 @@ def werkbank(hochkant=False):
         for k in range(9): a = random.uniform(-.7, 1.0); y_ = random.uniform(-.46, -.30); (rohr(a, y_, z + .010, .012, .016, M["messing"], ecken=6) if k % 2 else rohr(a, y_, z + .008, .008, .07, M["messing"], "X", ecken=20)).rotation_euler.z += random.uniform(0, 3)
         kasten(-.10, -.38, z + .004, .52, .30, .006, M["tuch"], .001, dreh=(0, 0, .08)); kasten(.05, -.38, z + .02, .20, .035, .03, M["eisen"], .006, dreh=(0, 0, .5)); rohr(-.18, -.42, z + .016, .010, .22, M["eisen"], "X").rotation_euler.z = .3
         kasten(-.62, -.36, z + .07, .30, .20, .14, M["rot"], .012); kasten(-.62, -.36, z + .145, .30, .20, .012, M["rot"], .005); kasten(-.62, -.465, z + .11, .05, .01, .03, M["blank"], .003); rohr(-.62, -.36, z + .185, .007, .20, M["blank"], "X")
-        leuchte(-.70, -.32, 2.45, ziel=(-.70, .16, 1.65), kraft=15, r=.10); kabel([(-.70, .30, 2.50), (-.70, .0, 2.70), (-.70, -.32, 2.48)], .012, M["blank"]); leuchte(1.05, -.30, 2.10, ziel=(1.0, -.15, z), kraft=7, r=.085); kabel([(1.28, .30, 2.1), (1.25, .0, 2.3), (1.05, -.30, 2.13)], .012, M["blank"])
+        leuchte(-.70, -.32, 2.45, ziel=(-.70, .16, 1.65), kraft=15, r=.10); kabel([(-.70, .30, 2.50), (-.70, .0, 2.70), (-.70, -.32, 2.48)], .012, M["blank"]); leuchte(1.34, -.30, 2.36, ziel=(1.15, -.15, z), kraft=8, r=.085); kabel([(1.50, .30, 2.3), (1.46, .0, 2.5), (1.34, -.30, 2.39)], .012, M["blank"])
         # Ruestung auf einem Staender rechts aussen
         x_ = 1.62; rohr(x_, .0, .8, .025, 1.6, M["blank"]); kasten(x_, .0, 1.32, .44, .24, .50, M["gruen"], .08, seg=5); [kasten(x_ + s * .27, .0, 1.50, .16, .20, .16, M["gruen"], .05, seg=5) for s in (-1, 1)]; [kasten(x_ + q * .13 - .13, -.13, 1.20, .10, .07, .14, M["stoff"], .015) for q in range(3)]; kugel(x_, .0, 1.75, .145, M["gruen"], .92); kasten(x_, -.11, 1.72, .20, .10, .07, M["schwarz"], .025, seg=4)
     else:
         licht("AREA", (0, -.7, 2.3), (0, .2, 1.1), 11, (1.0, .78, .52), .5, .2)
         for s in (-1, 1): gewehr(s * .02, .28, 2.42 + (s + 1) * .08, .9, M["eisen"], M["holz"], s)
-    ta = dict(b=tb, h=th, x=tx, y=.188, z=tz); fa = dict(b=vb, h=vh, x=vx, y=.10, z=vz, teller=(vx + .14, .19, vz - vh / 2 + .034))
+    ta = dict(b=tb, h=th, x=tx, y=.188, z=tz); fa = dict(b=vb, h=vh, x=vx, y=.0, z=vz, teller=(vx + (.16 if not hochkant else .14), .40, vz - vh / 2 + .012))
     return ta, fa
 
 
 # ── Schott zum Mech ────────────────────────────────────────────────────
 def schott():
     """Rueckwand: links das Emailleschild mit dem Aufriss, rechts die Tuer nach draussen."""
-    kasten(0, .16, 2.2, 8.8, .20, 4.6, M["gruen2"], .01)
+    kasten(0, .16, 2.95, 9.6, .20, 6.1, M["gruen2"], .01)
     for x in (-2.6, -1.62, 1.62, 2.6): kasten(x, .03, 2.2, .14, .12, 4.5, M["gruen"], .012); nietreihe((x - .045, -.035, .15), (x - .045, -.035, 4.2), 34, .012, M["blank"]); nietreihe((x + .045, -.035, .15), (x + .045, -.035, 4.2), 34, .012, M["blank"])
     for z in (.10, 2.75): kasten(0, .03, z, 8.6, .11, .15, M["gruen"], .012)
     # Tuer

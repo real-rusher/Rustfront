@@ -13,19 +13,19 @@ def fuellen(c,a):
     f=s[-1][0]/np.maximum(s[-1][1],1e-4)[...,None]
     for q,k in reversed(s[:-1]): u=cv2.resize(f,(q.shape[1],q.shape[0]),interpolation=cv2.INTER_LINEAR); w=np.clip(k,0,1)[...,None]; f=np.where(k[...,None]>.02,q/np.maximum(k,1e-3)[...,None],0)*np.minimum(1,w*1.0)+u*(1-np.minimum(1,w))
     return f
-masse={}
+masse={}; MIT=("start","karte","term_a","term_b","bank")      # Blicke, in denen man nach draussen sieht
 def platte(n):
     a,v=lade(n); al=np.clip(a[...,3],0,1); c=a[...,:3]/np.maximum(al,1e-3)[...,None]; c=np.where(al[...,None]>.02,c,0)
-    if n in("start","karte"): c=fuellen(c,np.where(al>.98,1,0))
+    if n in MIT: c=fuellen(c,np.where(al>.98,1,0))
     s=agx(c,1.25); 
     if v: s=cv2.resize(s,None,fx=1/.3,fy=1/.3,interpolation=cv2.INTER_CUBIC)
-    if n in("start","karte") and os.path.exists(R+"maske_"+n+".npy"):      # helle Kruemel an den Fensterstreben glaetten
+    if n in MIT and os.path.exists(R+"maske_"+n+".npy"):      # helle Kruemel an den Fensterstreben glaetten
         g=np.clip(np.load(R+"maske_"+n+".npy").astype(np.float32)[...,1],0,1); g=cv2.resize(g,(s.shape[1],s.shape[0]),interpolation=cv2.INTER_AREA); z=cv2.dilate((g>.03).astype(np.uint8),np.ones((5,5),np.uint8)); z=(z>0)&(g<.985); s=np.clip(s,0,1).astype(np.float32); me=cv2.medianBlur((s*255).astype(np.uint8),9).astype(np.float32)/255; s=np.where(z[...,None],np.minimum(s,me*1.10+.01),s)
     # Tonwertarbeit: Tiefen ein wenig oeffnen, feine Schaerfe
     s=np.clip(s,0,1); s=s+.045*s*(1-s)*4*(1-s); un=cv2.GaussianBlur(s,(0,0),1.1); s=np.clip(s+(s-un)*(.0 if v else .45),0,1)
     m=json.load(open(R+"mass_"+n+".json")); h,b=s.shape[:2]; webp(W+f"raum/{n}_g.webp",(s*255+.5).astype(np.uint8),86); k=1700/b if b>1700 else 1; webp(W+f"raum/{n}_k.webp",(cv2.resize(s,None,fx=k,fy=k,interpolation=cv2.INTER_AREA)*255+.5).astype(np.uint8),84)
     D=np.load(R+"tiefe_"+n+".npz")["D"]; tief(D,n); m["maske"]=False
-    if n in("start","karte") and os.path.exists(R+"maske_"+n+".npy"):
+    if n in MIT and os.path.exists(R+"maske_"+n+".npy"):
         q=np.clip(np.load(R+"maske_"+n+".npy").astype(np.float32)[...,:3],0,1); 
         if n=="start" or 1: webp(W+f"raum/{n}_m.webp",(cv2.resize(q,(b if b<2400 else 2400,int(h*(1 if b<2400 else 2400/b))),interpolation=cv2.INTER_AREA)*255+.5).astype(np.uint8),94); m["maske"]=True
     print(n,b,h,"vorschau" if v else "fertig",os.path.getsize(W+f"raum/{n}_g.webp")//1024,"KB",os.path.getsize(W+f"raum/{n}_k.webp")//1024,"KB"); return m
@@ -66,7 +66,6 @@ if an("karten"):
         webp(W+f"karten/lage_{k}.webp",np.ascontiguousarray(cv2.resize(a,(b,b//2),interpolation=cv2.INTER_AREA)),82)
         q=cv2.resize(h,(b,b//2),interpolation=cv2.INTER_AREA); w=2*np.pi/b; la=(.5-(np.arange(b//2)+.5)/(b//2))*np.pi; dx=(np.roll(q,-1,1)-np.roll(q,1,1))/(2*w)/np.maximum(np.cos(la),.1)[:,None]; dy=-(np.roll(q,-1,0)-np.roll(q,1,0))/(2*w); s=.030*1.15; hohl=np.clip(.5+(q-cv2.GaussianBlur(q,(0,0),b/340))*5,0,1); webp(W+f"karten/lagerel_{k}.webp",(np.dstack([np.clip(-dx*s*.5+.5,0,1),np.clip(-dy*s*.5+.5,0,1),hohl])*255).astype(np.uint8),84); print(k,os.path.getsize(W+f"karten/lage_{k}.webp")//1024,os.path.getsize(W+f"karten/lagerel_{k}.webp")//1024,"KB")
     os.system(f"cp {K}web/karten/sektor.png {K}web/karten/id.png {K}web/karten/grenzen.json {K}web/karten/sektoren.json {W}karten/; cp {K}web/bilder/k_*.webp {K}web/bilder/gefecht*.webp {W}bilder/; cp {K}web/schrift/special-elite* {K}web/schrift/special-gothic-expanded* {W}schrift/; cd {K}fonts/node_modules/@fontsource; cp vt323/files/vt323-latin-400-normal.woff2 barlow-condensed/files/barlow-condensed-latin-500-normal.woff2 barlow-condensed/files/barlow-condensed-latin-600-normal.woff2 jost/files/jost-latin-400-normal.woff2 jost/files/jost-latin-500-normal.woff2 jost/files/jost-latin-600-normal.woff2 {W}schrift/")
-json.dump(dict(v=1,d=base64.b64encode(open(R+"figuren5.bin","rb").read()).decode()),open(W+"karten/figuren5.json","w"))
 M={}
 for p in("masse_raum.json","masse_licht.json"):
     if os.path.exists(R+p): q=json.load(open(R+p)); M.update(q) if p=="masse_raum.json" else M.update(licht=q)

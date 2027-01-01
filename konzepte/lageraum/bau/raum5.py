@@ -27,27 +27,30 @@ def draussen():
     def berg(sk,h,st,s): q=n.k("ShaderNodeTexNoise"); q.noise_dimensions="1D"; q.inputs["Scale"].default_value=sk; q.inputs["Detail"].default_value=5; n.l(n.rech("ADD",x,s),q.inputs["W"]); return n.rech("LESS_THAN",z,n.rech("ADD",n.rech("MULTIPLY",n.rech("SUBTRACT",q.outputs[0],.5),st),h))
     c=n.k("ShaderNodeValToRGB"); el=c.color_ramp.elements; el[0].position=.30; el[0].color=(1.,.52,.20,1); el[1].position=.85; el[1].color=(.42,.20,.10,1); n.l(n.rech("ADD",n.rech("MULTIPLY",z,3.),.5),c.inputs[0]); f=c.outputs[0]
     f=n.misch(berg(7,-.015,.16,3.1),f,(.55,.25,.10)); f=n.misch(berg(11,-.055,.12,8.3),f,(.25,.105,.045)); f=n.misch(berg(5,-.105,.05,1.7),f,(.075,.032,.016)); e=n.k("ShaderNodeEmission"); n.l(f,e.inputs[0]); e.inputs[1].default_value=1.05; n.l(e.outputs[0],n.raus.inputs[0]); return n.m
+def bullauge():
+    """Im Bullauge dieselbe Landschaft wie im Bugfenster."""
+    n=Netz("Bullauge"); im=n.k("ShaderNodeTexImage"); im.image=bpy.data.images.load(RAUS+"land_bullauge.png",check_existing=True); im.image.colorspace_settings.name="Linear Rec.709"; im.extension="EXTEND"; sx=n.k("ShaderNodeSeparateXYZ"); n.l(n.ort("Object"),sx.inputs[0]); cb=n.k("ShaderNodeCombineXYZ"); n.l(n.rech("ADD",n.rech("DIVIDE",sx.outputs[0],.34),.5),cb.inputs[0]); n.l(n.rech("ADD",n.rech("DIVIDE",sx.outputs[1],.34),.5),cb.inputs[1]); n.l(cb.outputs[0],im.inputs[0]); e=n.k("ShaderNodeEmission"); n.l(im.outputs[0],e.inputs[0]); e.inputs[1].default_value=1.05; n.l(e.outputs[0],n.raus.inputs[0]); return n.m
 def alles():
-    stoffe(); M["himmel_innen"]=draussen()
+    stoffe(); M["himmel_innen"]=bullauge() if os.path.exists(RAUS+"land_bullauge.png") else draussen()
     huelle(); wandlampen(); ERG["name_b"]=name_im_raum(); kartentisch(); haengelampe()
     # Globus: wirft Schatten, ist aber fuer die Kamera nur ein Loch
     bpy.ops.mesh.primitive_uv_sphere_add(radius=R,location=G,segments=192,ring_count=96); o=bpy.context.object; o.name="Globus"; [setattr(p,"use_smooth",True) for p in o.data.polygons]
     n=Netz("GlobusLoch"); lp=n.k("ShaderNodeLightPath"); ho=n.k("ShaderNodeHoldout"); d=n.k("ShaderNodeBsdfPrincipled"); q=n.rausch(3.2,8,.6); n.l(n.misch(n.rampe(q,(.48,0.),(.52,1.)),(.03,.07,.07),(.30,.17,.075)),d.inputs["Base Color"]); d.inputs["Roughness"].default_value=.35; mx=n.k("ShaderNodeMixShader"); n.l(lp.outputs["Is Camera Ray"],mx.inputs[0]); n.l(d.outputs[0],mx.inputs[1]); n.l(ho.outputs[0],mx.inputs[2]); n.l(mx.outputs[0],n.raus.inputs[0]); o.data.materials.append(n.m); ERG["globus"]=o
     # Himmel hinter den Fenstern: fuer die Kamera ein Loch, sonst Licht
     n=Netz("Fensterlicht"); lp=n.k("ShaderNodeLightPath"); ho=n.k("ShaderNodeHoldout"); e=n.k("ShaderNodeEmission"); sx=n.k("ShaderNodeSeparateXYZ"); n.l(n.ort("Object"),sx.inputs[0]); c=n.k("ShaderNodeValToRGB"); el=c.color_ramp.elements; el[0].position=.36; el[0].color=(.42,.17,.065,1); el[1].position=.62; el[1].color=(1.,.66,.36,1); n.l(n.rech("ADD",n.rech("MULTIPLY",sx.outputs[1],.22),.5),c.inputs[0]); n.l(c.outputs[0],e.inputs[0]); e.inputs[1].default_value=3.2; mx=n.k("ShaderNodeMixShader"); n.l(lp.outputs["Is Camera Ray"],mx.inputs[0]); n.l(e.outputs[0],mx.inputs[1]); n.l((e if WAS.startswith(("pano","probe")) else ho).outputs[0],mx.inputs[2]); n.l(mx.outputs[0],n.raus.inputs[0])
-    o=flaeche(0,YV+.34,2.8,7.5,3.4,n.m); o.name="Himmel"
+    o=flaeche(0,6.9,3.0,18,9,n.m); o.name="Himmel"; o.visible_shadow=False
     # Einrichtung
     lp=None
     if WAS!="term_b": ERG["term"]=gruppe(terminal_tisch,*PL["term"])
     else: ERG["term"]=gruppe(terminal_wand,*PL["term"])
     ERG["funk"]=gruppe(funk,*PL["funk"]); ERG["bank"]=gruppe(werkbank,*PL["bank"]); ERG["schott"]=gruppe(schott,*PL["schott"])
-    fahne(-3.32,4.95,4.02,.86,1.72,.12); fahne(3.32,4.95,4.02,.86,1.72,-.12); kram()
+    fahne(-2.42,4.78,4.97,.62,1.04,.05); fahne(2.42,4.78,4.97,.62,1.04,-.05); kram()
     # Kisten und Kleinkram
     for x,y,z,b,t,h,w,m in ((-3.6,-2.6,.25,.8,.6,.5,.2,"holz"),(-3.55,-2.55,.68,.6,.45,.34,-.1,"gruen"),(3.7,-1.2,.3,.9,.6,.6,-.15,"gruen"),(3.75,-1.15,.78,.6,.5,.34,.3,"holz"),(3.6,-2.6,.45,.7,.7,.9,.1,"beige"),(1.05,4.65,.25,.7,.45,.5,.05,"gruen"),(-1.05,4.7,.2,.6,.4,.4,-.1,"holz")):
         kasten(x,y,z,b,t,h,M[m],.015,dreh=(0,0,w)); [kasten(x,y,z+q*h*.32,b+.012,t+.012,.03,M["eisen"],.004,dreh=(0,0,w)) for q in (-1,1)]
     # Licht
-    for cx in (-2.15,0,2.15): licht("AREA",(cx,YV+.02,2.75),(cx*.6,0,.2),78,(1.,.56,.27),1.1,2.1)
-    licht("SUN",(0,9,6),(-2.2,-1.5,-.6),2.6,(1.,.60,.30),.02)
+    for cx,cy,lb,le in ((-2.45,5.24,1.6,58),(0,5.50,2.5,64),(2.45,5.24,1.6,58)): licht("AREA",(cx,cy,2.55),(cx*.5,0,.2),le,(1.,.56,.27),lb,2.1)
+    licht("SUN",(0,0,0),(.27,-1,-.34),11,(1.,.50,.20),.03)
     licht("SPOT",(G.x-.95,G.y-3.05,4.55),(G.x-.06,G.y-.25,G.z+.10),720,(1.,.80,.54),.26,winkel=46)
     licht("SPOT",(G.x-.15,G.y-.35,3.58),(G.x-.15,G.y-.35,0),150,(1.,.72,.42),.12,winkel=150)
     licht("AREA",(0,-.8,5.4),(0,.4,0),120,(.50,.66,.95),4.5,5.5); licht("AREA",(3.9,-3.4,3.2),(.5,1,1.2),44,(.42,.62,.95),1.6)

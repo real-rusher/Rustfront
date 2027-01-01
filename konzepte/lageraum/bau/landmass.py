@@ -1,0 +1,2 @@
+"""Masse der Landschaftsmotive in 100 m: Breite, Hoehe, Tiefe unter dem Fusspunkt."""
+MOTIV=dict(koloss=(2.5,1.42,.24),krabbe=(2.5,1.25,.24),bulle=(2.7,1.20,.24),kopf=(2.3,1.15,.24),raff=(2.1,1.45,.20),stadt=(2.0,1.75,.20),block=(1.5,1.15,.18),bunker=(1.8,.80,.20),mast=(.75,.64,.08),mastk=(.95,.50,.08),bahn=(3.0,.85,.16),panzer=(1.5,.20,.16),rohr=(3.0,.34,.12),radar=(1.7,1.35,.20),kran=(1.9,1.45,.16))
