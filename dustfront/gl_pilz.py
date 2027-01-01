@@ -21,7 +21,7 @@ denselben Tafeln und derselben Rechnung wie atompilz._ballen.
 **Hinten und vorn** ordnet der Tiefenpuffer statt einer Sortierung.
 
 Wer an der Rechnung in atompilz.py etwas aendert, aendert es auch hier. Der
-Test "Atompilz: Grafikkarte und Prozessor" in tests/test_spiel.py vergleicht
+Abschnitt "Atompilz" in tests/test_grafikkarte.py vergleicht
 beide.
 """
 

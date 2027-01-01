@@ -73,6 +73,18 @@ Schritten. Wer gesagt bekommt "bau jetzt Schritt N ein", liest dort
 zuerst Abschnitt 2 und den Schritt. Ziele, Aktionen und Spezies gehoeren
 in `wesen/*.txt`, nicht in den Code.
 
+## Zeichnen: zwei Wege, ein Code
+
+`ziel` ist beim Zeichnen eine pygame-Flaeche **oder** eine auf der
+Grafikkarte (`dustfront/gl_flaeche.py`, Regeln in `docs/GRAFIKKARTE.md`).
+Wer mit `ziel.blit` und `pygame.draw.*` zeichnet, muss nichts beachten, nur:
+
+* nie von `ziel` lesen (`get_at`, `copy`, `subsurface`);
+* eine gemerkte Flaeche, die jedes Bild neu bemalt wird, vor dem `blit`
+  anmelden: `gl_flaeche.wechselhaft(ziel, flaeche)`.
+
+Nach jeder Aenderung am Zeichnen `python tests/test_grafikkarte.py`.
+
 ## Pruefen vor dem Pull Request
 
 ```

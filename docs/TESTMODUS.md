@@ -107,6 +107,11 @@ stirbt mit Fleck und Todeslaut), VERWUNDETE BOTS (Bots liegen erst und
 koennen einmal geborgen und wiederbelebt werden), die gewoehnlichen
 Einstellungen, zurueck zum Hauptmenue.
 
+**OPENGL (GRAFIKKARTE ZEICHNET)** unter ZEIT / ANSICHT schaltet im laufenden
+Spiel zwischen Grafikkarte und Prozessor um, zum Vergleichen; dahinter steht,
+ob es laeuft oder warum nicht. F3 zeigt dazu die Bildrate und wer zeichnet
+(`docs/GRAFIKKARTE.md`). Pruefungen: `tests/test_grafikkarte.py`.
+
 ## Aufnahmen
 
 `python werkzeug_aufnahme.py` rechnet fertige Szenen im Testmodus und
