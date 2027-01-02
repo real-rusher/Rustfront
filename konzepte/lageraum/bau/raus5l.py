@@ -34,7 +34,7 @@ def platte(n):
     if n in MIT and os.path.exists(R+"maske_"+n+".npy"):
         q=np.clip(np.load(R+"maske_"+n+".npy").astype(np.float32)[...,:3],0,1); 
         if n=="start" or 1: webp(W+f"raum/{n}_m.webp",(cv2.resize(q,(b if b<2400 else 2400,int(h*(1 if b<2400 else 2400/b))),interpolation=cv2.INTER_AREA)*255+.5).astype(np.uint8),94); m["maske"]=True
-    print(n,b,h,"vorschau" if v else "fertig",os.path.getsize(W+f"raum/{n}_g.webp")//1024,"KB",os.path.getsize(W+f"raum/{n}_k.webp")//1024,"KB"); return m
+    m.update(haenger=json.load(open(R+f"haenger_{n}.json"))) if os.path.exists(R+f"haenger_{n}.json") else None; print(n,b,h,"vorschau" if v else "fertig",os.path.getsize(W+f"raum/{n}_g.webp")//1024,"KB",os.path.getsize(W+f"raum/{n}_k.webp")//1024,"KB"); return m
 def tief(D,n): d=np.clip(1/np.maximum(D,.26)/4*65535,1,65535).astype(np.uint16); cv2.imwrite(W+f"raum/{n}_t.png",cv2.merge([np.zeros(d.shape,np.uint8),(d&255).astype(np.uint8),(d>>8).astype(np.uint8)]),[cv2.IMWRITE_PNG_COMPRESSION,9])
 P=["start","karte","term_a","term_b","funk","bank","schott","fenster"]
 if an("raum"):

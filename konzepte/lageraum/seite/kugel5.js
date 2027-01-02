@@ -202,7 +202,7 @@ class Kugel {
   mechTeile(R, T, m, gang, tempo, hell, fein, stand = 3) {
     const G = this.gestell[m.gestell], f = lin(m.f1), z = lin(m.f2), t = this.t, ruh = 1 - tempo, lebt = stand === 3, sn = Math.sin, SP = [EINS, spiegelY], so = q => mal(ort(q[0], q[1], q[2]), gross_(q[3]));
     const S = (n, A) => { const o = zeilen(m34(T, A)), q = this.teile[n]; this.schieb(R[n] = R[n] || [], o, f, A[11], stand, hell, lebt ? m.muster : 0, fein, z, m.licht); if (lebt && q && (q.gl || q.ra)) this.scheine(o, q, m.licht); };
-    const wieg = tempo * (sn(gang * 2) * .010 - G.tief) + ruh * sn(t * 1.1) * .0022, K = mal(ort(0, 0, wieg), drehXkl(tempo * sn(gang) * G.schwank + ruh * sn(t * .7) * .004), drehY(tempo * .035));
+    const wieg = tempo * (-last(gang) * .012 - G.tief) + ruh * sn(t * 1.1) * .0022, K = mal(ort(0, 0, wieg), drehXkl(tempo * sn(gang) * G.schwank + ruh * sn(t * .7) * .004), drehY(tempo * .035));
     S(G.n, K); S("h" + m.kopf, mal(K, so(G.kopf), drehZ(ruh * (sn(t * .37) * .28 + sn(t * .83) * .12) + tempo * sn(gang) * .05), drehY(sn(t * .51) * .05))); S("r" + m.ruecken, mal(K, so(G.ruecken), m.ruecken === 3 ? drehZ(sn(t * .23) * .40) : EINS));
     for (const s of [0, 1]) { S("a" + (s ? m.armr : m.arml), mal(K, SP[s], so(G.arm), drehY(sn(gang + (s ? Math.PI : 0)) * .17 * tempo * (G.quer ? .3 : 1) + ruh * sn(t * .9 + s * 2.1) * .025))); if (m.schulter < 3) S("p" + m.schulter, mal(K, SP[s], so(G.schulter))); }
     if (G.ketten) S(G.ketten, EINS); for (const b of G.beine) for (const s of [0, 1]) this.bein(b, s, gang, tempo, wieg).forEach((A, i) => b.teile[i] && S(b.teile[i], A));
@@ -225,7 +225,7 @@ class Kugel {
   schritt(dt) {
     if (!this.bereit || !this.L) return; this.t += dt; this.scheinA = []; this.rauchA = []; this.SK = []; const farbe = this.L.farbe, R = this.R_ = { kopf: [], nadel: [], fahne: [], faden: [] }; this.m = this.matrix();
     if (this.fT < 9 && this.neueFront) { this.fT += dt; if (this.fT < .55 && this.faden) { this.fz = 1 - this.fT / .55; for (const n of this.nadeln) n.da -= dt * 3; } else { if (!this.gelegt) { this.frontBauen(0); this.gelegt = 1; this.fL = 0; } this.fL += dt / 1.8; this.fz = weich(this.fL); for (const n of this.nadeln) if (this.fz * (this.faden ? this.faden.n : 1) >= n.bei - 40) n.da = Math.max(n.da, -.12) + dt * 4.5; if (this.fL > 1.4) { this.fT = 9; this.gelegt = 0; } } }
-    const WU_ = this.wucht, hp = i => WU_ ? WU_.sprung(i) : [0, 0]; if (this.lampeR) this.lampeK = this.lampeR(WU_ ? WU_.pendel[4].x * WU_.w : 0);
+    const WU_ = this.wucht, hp = i => WU_ ? WU_.sprung(i) : [0, 0]; if (this.lampeR) this.lampeK = this.lampeR(WU_ ? WU_.haengen('lampe')[0] * 2.2 : 0);
     for (const f of this.fahnen) { if (f.da < 1) f.da = Math.min(1, f.da + dt * 2.6); if (f.da <= 0) continue; const h = 1 - f.da, an = f.i === this.hov || f.i === this.wahl; f.an = (f.an || 0) + ((an ? 1 : 0) - (f.an || 0)) * Math.min(1, dt * 12); this.schieb(R.fahne, this.rahmen(f.v, (f.gross ? .150 : .108) * (1 + .22 * f.an), f.dreh + hp(f.i)[1] * .5, h * h * .35, hp(f.i)[1] * .55, .72 + hp(f.i)[1] * .7), lin(farbe[f.art]), { W: 1, K: 2, C: 3 }[f.art] || 0, 0, f.an * .5); }
     for (const n of this.nadeln) if (n.da > 0) { const h = Math.max(0, 1 - n.da); this.schieb(R.nadel, this.rahmen(n.v, .049 * Math.min(1, n.da + .4), 0, h * h * .3 - .004, 0, .10), [.46, .012, .008], 9, 0, 0); }
     if (this.faden && this.fz > 0) { const M = this.m; this.schieb(R.faden, [[M[0][0], M[1][0], M[2][0], 0], [M[0][1], M[1][1], M[2][1], 0], [M[0][2], M[1][2], M[2][2], 0]], [.42, .010, .007], 8, 0, 0); }

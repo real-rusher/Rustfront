@@ -1,0 +1,19 @@
+"""Prueft den gemeinsamen Takt fuer alle Gestelle: faellt jeder Tritt mit einem aufsetzenden Fuss zusammen, zittert nichts schneller als 9 Hz, gehen Ketten, Fahnen und Geraete im Takt?
+   takt.py [bild]  ->  roh/x1.png zeigt die Kurven"""
+import sys; sys.path.insert(0,"/home/claude/konzept/web"); from foto import *; import numpy as np
+dienst("/home/claude/konzept/l5/web",8934)
+with sync_playwright() as p:
+    br,s=seite(p,900,500,1); s.add_init_script("window.__fest=1;window.__still=1"); s.goto("http://127.0.0.1:8934/index.html#start/start"); s.wait_for_function("window.__l5&&window.__l5.Z.alles||window.__fehler",timeout=200000)
+    R=s.evaluate("""()=>{const aus=[];for(let g=0;g<5;g++){const W=new Wucht(),m={gang:.95,tempo:0,noch:0},G=KU.gestell[g],o=[],E=[];let an=0,ende=0;for(let i=0;i<60*22;i++){const dt=1/60,t=i*dt,lauf=t>1&&t<16;const vor=m.gang;gehen(m,lauf,g,dt);W.schritt(dt,m.gang,m.tempo,g,1,m.noch);
+      for(const q of W.neu){if(q.an)E.push([t,'an',0,0,0]);if(q.aus)E.push([t,'aus',0,0,0]);if(q.s){let best=9;for(const b of G.beine||[])for(const z of [0,1]){let a=(m.gang/TAU+b.phase+z*.5)%1;a=Math.min(a,1-a);best=Math.min(best,a)}E.push([q.t,q.s,+q.k.toFixed(3),q.tief,G.ketten?0:best*GANGART[g].takt])}}
+      o.push([t,...W.kamera,W.welt.x,W.welt.z,W.welt.roll,W.welt.nick,W.welt.gier,...W.arm('start'),W.haengen('kette_r')[0],W.haengen('fahne')[0],W.haengen('lampe')[0],W.haengen('kabel1')[0],W.ruck,m.tempo,m.gang])}aus.push([o,E])}return aus}"""); print("fehler",s.evaluate("window.__fehler")); br.close()
+N=["Koloss","Laeufer","Krabbe","Bulle","Kettenburg"]; T=[2.9,2.05,1.7,2.7,3.4]; import matplotlib; matplotlib.use("Agg"); import matplotlib.pyplot as plt; f,ax=plt.subplots(5,3,figsize=(21,17))
+for g,(o,E) in enumerate(R):
+    a=np.array(o); t=a[:,0]; tr=[e for e in E if isinstance(e[1],(int,float))]; ab=np.diff([e[0] for e in tr if 5<e[0]<16]); print(f"{N[g]}: {len(tr)} Tritte, Abstand {ab.min():.3f} bis {ab.max():.3f} s (soll {T[g]/2:.3f}), groesster Abstand zum aufsetzenden Fuss {max(e[4] for e in tr)*1000:.0f} ms, letzter Tritt {tr[-1][0]:.2f} s Staerke {tr[-1][2]}, an {[round(e[0],2) for e in E if e[1]=='an']}, aus {[round(e[0],2) for e in E if e[1]=='aus']}")
+    i=(t>6)&(t<15.5); z=[]
+    for n,k in(("Kamera quer",1),("hoch",2),("nick",3),("roll",4),("gier",5),("Horizont roll",8),("Geraet quer",11),("Geraet hoch",12),("Kette",14),("Fahne",15),("Lampe",16),("Kabel",17)):
+        x=a[i,k]-a[i,k].mean(); F=np.abs(np.fft.rfft(x*np.hanning(len(x))))**2; fr=np.fft.rfftfreq(len(x),1/60); hoch=F[fr>9].sum()/F.sum(); d=int(round(T[g]*60)); u,v=x[:-d],x[d:]; z.append(f"{n} {100*hoch:.2f}%/{np.corrcoef(u,v)[0,1]:.2f}")
+    print("    ueber 9 Hz / gleicht sich nach einem ganzen Gang:",", ".join(z)); print("    groesster Sprung je Bild: hoch %.2f Punkte, nick %.2f, roll %.2f, Geraet %.2f"%(np.abs(np.diff(a[i,2])).max()*842/5.1,np.abs(np.diff(a[i,3])).max()*842,np.abs(np.diff(a[i,4])).max()*600,np.abs(np.diff(a[i,12])).max()))
+    j=(t>0)&(t<19); A=ax[g,0]; A.plot(t[j],a[j,2]*165,label="Kamera hoch (Punkte am Globus)"); A.plot(t[j],a[j,1]*165,label="quer"); A.plot(t[j],a[j,3]*842,label="nicken"); A.plot(t[j],a[j,4]*600,label="rollen am Rand"); A=ax[g,1]; A.plot(t[j],np.degrees(a[j,8]),label="Horizont kippt (Grad)"); A.plot(t[j],np.degrees(a[j,9]),label="nickt"); A.plot(t[j],a[j,12]/10,label="Tafel hoch /10 Punkte"); A.plot(t[j],a[j,11]/10,label="Tafel quer /10"); A=ax[g,2]; [A.plot(t[j],np.degrees(a[j,k]),label=n) for n,k in(("Kette (Grad)",14),("Fahne",15),("Lampe",16),("Kabel",17))]
+    for A in ax[g]: [A.axvline(e[0],color="r" if e[3] else "k",lw=.9 if e[3] else .5,ls="-" if e[3] else ":") for e in tr]; A.grid(alpha=.3); A.legend(fontsize=7,loc="upper right"); A.set_title(N[g],fontsize=9); A.set_xlim(0,19)
+plt.tight_layout(); plt.savefig("/home/claude/konzept/l5/roh/x1.png",dpi=62)
