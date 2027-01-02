@@ -250,6 +250,7 @@ def pult(w, k):
         else: [rundskala(x + q * .085, f, .09, .036, .8) for q in range(2)]; kasten(x + .04, f - .004, -.03, .15, .006, .035, M["messing"], .002); [lampe_klein(x - .01 + q * .05, f, -.12, .009, random.random() < .7, ("teal", "amber", "amber")[q]) for q in range(3)]; x += .20
 
 
+HOCH = .25                                                     # so weit ist die Blende hochgefahren
 def bugfeld(k):
     """Ein Feld des Bugs mit Ausschnitt, Klemmrahmen, Bolzen und der halb hochgezogenen Panzerblende davor."""
     (x0, y0), (x1, y1) = BUG[k]; w = math.hypot(x1 - x0, y1 - y0); L = glasloch(k); xs = [p[0] for p in L]; b0, b1 = min(xs), max(xs)
@@ -262,7 +263,7 @@ def bugfeld(k):
     # Aussen: zweiter Rahmen und die Blende aus Panzerlamellen
     balken([(x, .33, z) for x, z in versetzt(L, .05)], .10, .11, M["dunkel"], .012, zu=True)
     if k in (1, 2, 3):
-        zo = max(p[1] for p in L); mi = (b0 + b1) / 2; br = b1 - b0 + .16
+        zo = max(p[1] for p in L) + HOCH; mi = (b0 + b1) / 2; br = b1 - b0 + .16
         for q in range(3): kasten(mi, .47 + .03 * q, zo + .14 - q * .135, br, .055, .165, M["gruen2"], .010, dreh=(-.34, 0, 0))
         n = max(5, int(br / .17)); za = [(mi - br / 2, .0)] + [v for i in range(n) for v in ((mi - br / 2 + (i + .18) * br / n, -.085), (mi - br / 2 + (i + .82) * br / n, -.085), (mi - br / 2 + (i + 1) * br / n, .0))] + [(mi + br / 2, .075), (mi - br / 2, .075)]
         platte2d(za, [], .05, M["dunkel"], (0, .575, zo - .215), dreh=(PI / 2 - .34, 0, 0), fase=.006); kasten(mi, .55, zo - .142, br - .05, .02, .055, M["warn"], .004, dreh=(-.34, 0, 0))
@@ -271,9 +272,9 @@ def bugfeld(k):
     if k in (1, 3):                                            # Scheibenwischer
         s = 1 if k == 3 else -1; x = s * -.52; rohr(x, .36, .16, .050, .10, M["dunkel"], "Y", ecken=24); a = Vector((x, .40, .16)); b = a + Vector((s * .46, .01, .70)); v = b - a; rohr(*((a + b) / 2), .011, v.length, M["eisen"], ecken=10).rotation_euler = v.to_track_quat("Z", "Y").to_euler(); c = b + Vector((s * -.05, 0, -.02)); d = Vector((s * .50, 0, .76)).normalized(); o = kasten(*c, .024, .020, .86, M["gummi"], .004); o.rotation_euler = d.to_track_quat("Z", "Y").to_euler()
     if k == 1:                                                 # Einschlag im Glas
-        cx, cz = .22, 1.42; random.seed(77); rohr(cx, .285, cz, .016, .012, M["papier"], "Y", ecken=10, fase=.003)
-        for q in range(13): a = q * .483 + random.uniform(-.15, .15); l = random.uniform(.10, .46); m = l * .55; kabel([(cx, .285, cz), (cx + math.cos(a) * m, .285, cz + math.sin(a) * m), (cx + math.cos(a + random.uniform(-.16, .16)) * l, .285, cz + math.sin(a + random.uniform(-.16, .16)) * l)], .0017, M["papier"])
-        for r_ in (.045, .10, .17): kabel([(cx + math.cos(a) * r_ * (1 + .12 * math.sin(a * 5)), .285, cz + math.sin(a) * r_ * (1 + .10 * math.cos(a * 4))) for a in [i * .42 for i in range(3 + int(r_ * 50))]], .0013, M["papier"])
+        cx, cz = -.60, .50; random.seed(77); rohr(cx, .285, cz, .012, .012, M["papier"], "Y", ecken=10, fase=.003)
+        for q in range(13): a = q * .483 + random.uniform(-.15, .15); l = random.uniform(.06, .24); m = l * .55; kabel([(cx, .285, cz), (cx + math.cos(a) * m, .285, cz + math.sin(a) * m), (cx + math.cos(a + random.uniform(-.16, .16)) * l, .285, cz + math.sin(a + random.uniform(-.16, .16)) * l)], .0017, M["papier"])
+        for r_ in (.030, .065, .10): kabel([(cx + math.cos(a) * r_ * (1 + .12 * math.sin(a * 5)), .285, cz + math.sin(a) * r_ * (1 + .10 * math.cos(a * 4))) for a in [i * .42 for i in range(3 + int(r_ * 50))]], .0013, M["papier"])
     if k == 3:                                                 # geflickte Ecke
         setze(lambda: (kasten(0, 0, 0, .50, .024, .40, M["rostig"], .008), [schraube((sx * .20, -.014, sz * .15), .017, M["eisen"], w=sx) for sx in (-1, 0, 1) for sz in (-1, 1)], schrift("HAELT".replace("AE", "Ä"), (0, -.014, -.045), .12, .0008, M["papier"], fase=0, aus="CENTER")), Matrix.Translation((.75, -.085, .36)) @ Matrix.Rotation(-.06, 4, "Y"))
 

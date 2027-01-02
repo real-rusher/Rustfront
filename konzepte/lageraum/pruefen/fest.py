@@ -2,7 +2,7 @@
 import sys; sys.path.insert(0,"/home/claude/konzept/web"); from foto import *
 dienst("/home/claude/konzept/l5/web",8899)
 with sync_playwright() as p:
-    br,s=seite(p,1280,720,1); s.add_init_script("window.__fest=1"); s.goto("http://127.0.0.1:8899/index.html"); s.wait_for_function("window.__l5&&window.__l5.Z.alles||window.__fehler",timeout=200000)
+    br,s=seite(p,1280,720,1); s.add_init_script("window.__fest=1;window.__ohneland=1"); s.goto("http://127.0.0.1:8899/index.html"); s.wait_for_function("window.__l5&&window.__l5.Z.alles||window.__fehler",timeout=200000)
     r=s.evaluate("""async()=>{const {Z,N,TA,ST,waehle,seite,machen}=window.__l5,w=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))),aus=[];Z.roehre={an:1,boot:-1,war:true};
       const L=[['start'],['karte'],['karte','runde'],['karte','bericht'],['karte','uebung'],['karte','teams'],['karte','mech'],['funk'],['funk','lobby'],['funk','beitreten'],['funk','freunde'],['term'],['term','einst'],['term','anmelden'],['term','kino'],['term','musik'],['term','tasten'],['term','pause'],['bank'],['bank','mechbau'],['bank','shop'],['bank','kosmetik'],['bank','coins'],['schott']];
       for(const [p,q] of L){N.raum(p,q);window.__l5.sofort();await w();await w();const T=TA[p],bild=()=>JSON.stringify(T.hits.map(h=>[Math.round(h.x*10),Math.round(h.y*10),Math.round(h.w*10),Math.round(h.h*10),h.i])),a=bild(),n=seite().p.z.length;let sp=0,ob=T.oben;for(let i=0;i<n;i++){const v=seite().wahl;waehle(i,1);if(seite().wahl===v)continue;await w();if(T.oben!==ob){ob=T.oben;continue}if(!T.rollbar&&bild()!==a)sp++;}aus.push([p,q||'',n,T.rollbar?'rollt':'passt',sp]);if(window.__fehler){aus.push(window.__fehler);break}}return aus}""")

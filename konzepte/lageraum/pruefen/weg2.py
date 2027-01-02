@@ -2,7 +2,7 @@
 import sys; sys.path.insert(0,"/home/claude/konzept/web"); from foto import *
 dienst("/home/claude/konzept/l5/web",8893); P="/home/claude/konzept/l5/roh/p_"
 with sync_playwright() as p:
-    br,s=seite(p,900,560,1); s.add_init_script("window.__fest=1"); s.goto("http://127.0.0.1:8893/index.html"); s.wait_for_function("window.__l5&&window.__l5.Z.alles||window.__fehler",timeout=200000)
+    br,s=seite(p,900,560,1); s.add_init_script("window.__fest=1;window.__ohneland=1"); s.goto("http://127.0.0.1:8893/index.html"); s.wait_for_function("window.__l5&&window.__l5.Z.alles||window.__fehler",timeout=200000)
     L=lambda: s.evaluate("(()=>{const {Z,seite,RF}=window.__l5;const e=seite(),M=RF.MECH;return JSON.stringify([Z.platz,e.id,(e.p.z[e.wahl]||{}).t,'wahl',RF.NAMEN[RF.wahl],'mech',RF.NAMEN[M.sek],M.ziel&&RF.NAMEN[M.ziel],Math.ceil(RF.rest()),M.vor&&RF.NAMEN[M.vor],Z.fahrt,RF.FZ.tag])})()")
     def ruhe(ms=700): s.wait_for_timeout(ms); s.evaluate("window.__l5.sofort()"); s.wait_for_timeout(400)
     ruhe(1500); s.keyboard.press("Enter"); ruhe(1600); print("Karte",L())

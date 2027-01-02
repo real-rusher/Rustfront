@@ -49,6 +49,14 @@ body{position:fixed;inset:0;height:100dvh;touch-action:none;user-select:none;-we
 @keyframes staub{0%{opacity:.2}100%{opacity:1}}
 @keyframes gluehen{to{opacity:.7}}
 @keyframes fahrt{from{transform:scale(1.06) translate(-1.5%,0)}to{transform:scale(1.18) translate(2%,-1%)}}
+#buehne.fenster{background:none;cursor:grab;touch-action:none}#buehne.fenster:active{cursor:grabbing}
+#buehne.fenster:not([hidden]){display:flex;flex-direction:column;justify-content:flex-end;gap:max(14px,2.2vh);padding:0 max(20px,env(safe-area-inset-right)) max(24px,4.2vh) max(20px,4.5vw,env(safe-area-inset-left))}
+#buehne.fenster>div{position:relative;inset:auto;flex:none}
+#buehne.fenster .wort b{font-size:clamp(26px,3vw,42px)}#buehne.fenster .wort span{margin-top:4px;font-size:clamp(16px,1.3vw,20px)}
+.fenster .wort::before{inset:-60px -140px -120px -120px;opacity:.75}
+#buehne.fenster .wahl{justify-content:space-between;gap:10px 12px}.fenster .tage{display:flex;gap:8px}
+#buehne.fenster button[aria-pressed=true]{background:#eda544;color:#231004;border-color:#c98b3a}
+@media (max-width:620px){#buehne.fenster .tage{gap:6px}#buehne.fenster button{padding:0 11px;font-size:17px}#buehne.fenster [data-z]{padding:0 22px}}
 @media (prefers-reduced-motion:reduce){#buehne,#buehne *{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -62,7 +70,8 @@ body{position:fixed;inset:0;height:100dvh;touch-action:none;user-select:none;-we
 <script src="welt5.js"></script>
 <script src="kern.js"></script>
 <script src="kugel5.js"></script>
-<script src="land.js"></script>
+<script src="land.js"></script><script src="leben.js"></script>
+<script src="wucht.js"></script>
 <script src="seiten5.js"></script>
 <script src="tafeln5.js"></script>
 <script src="haupt5.js"></script>

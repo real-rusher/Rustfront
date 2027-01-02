@@ -15,6 +15,7 @@ A=dict(
  term_b=blick(welt("term",(0,-1.22,1.50)),welt("term",(0,0,1.46)),-.80,.80,-.74,.64,1300,1.25,5),
  funk=blick(welt("funk",(0,-1.42,1.60)),welt("funk",(0,0,1.50)),-.80,.80,-.72,.66,1300,1.5,5),
  bank=blick(welt("bank",(-.02,-2.02,1.66)),welt("bank",(-.02,0,1.60)),-.86,.72,-.80,.50,1400,2.2,4),
+ fenster=blick((0,3.10,2.15),(0,5.42,2.21),-1.40,1.40,-.78,.80,960,2.6,8),
  schott=blick(welt("schott",(.02,-2.02,1.62)),welt("schott",(.02,0,1.58)),-.84,.84,-.66,.64,1300,2.1,4),
 )
 def szene(b,h,proben):
@@ -57,7 +58,7 @@ def alles():
     licht("AREA",(G.x,G.y-1.9,.10),(G.x,G.y-.5,1.),7,(1.,.34,.09),2.4,.3)
     bpy.context.view_layer.update()
 def exr(name):
-    p=RAUS+name+("_v" if Q=="v" else "")+".exr"; t=time.time(); rendern(p); im=bpy.data.images.load(p); b,h=im.size; a=np.empty(b*h*4,np.float32); im.pixels.foreach_get(a); np.save(p[:-4]+".npy",a.reshape(h,b,4)[::-1].astype(np.float16)); os.remove(p); print(name,b,h,"fertig",round(time.time()-t),"s",flush=True)
+    p=RAUS+name+("_v" if Q=="v" else "_f" if Q=="f" else "")+".exr"; t=time.time(); rendern(p); im=bpy.data.images.load(p); b,h=im.size; a=np.empty(b*h*4,np.float32); im.pixels.foreach_get(a); np.save(p[:-4]+".npy",a.reshape(h,b,4)[::-1].astype(np.float16)); os.remove(p); print(name,b,h,"fertig",round(time.time()-t),"s",flush=True)
 _netz={}
 def netz():
     """Ein einziger Suchbaum aus allem im Raum, ohne Globus: sonst dauert jeder Strahl tausendmal so lang."""
@@ -79,11 +80,24 @@ def tiefe(a,name):
         for i in range(B):
             x=l+i/(B-1)*(r-l); y=o-j/(H-1)*(o-u); d=q@Vector((x,y,-1)); L=d.length; p,n,ix,di=s.ray_cast(p0,d/L); D[j,i]=di/L if p is not None else 30; W[j,i]=2 if p is None or hi[0]<=ix<hi[1] else 0
     np.savez(RAUS+"tiefe_"+name+".npz",D=D,W=W); print("tiefe",name,B,H,round(float(D.min()),2),round(float(D.max()),2),flush=True)
+def ausschnitt(a=None,ort=None):
+    """Nur die Fenster neu rechnen: Rahmen um alles, was vom Bugfenster zu sehen ist."""
+    s=bpy.context.scene.render; X=[];Y=[]
+    for (x0,y0),(x1,y1) in BUG:
+        for x,y in((x0,y0),(x1,y1)):
+            for z in(1.22,4.42):
+                for dy in(-.25,.65):
+                    p=Vector((x,y+dy,z))
+                    if a: d=kam.matrix_world.inverted()@p; l,r,u,o=a["f"]; \
+                        (X.append(((d.x/-d.z)-l)/(r-l)),Y.append(((d.y/-d.z)-u)/(o-u))) if d.z<-.15 else None
+                    else: d=p-Vector(ort); X.append(math.atan2(d.x,d.y)/(2*PI)+.5); Y.append(math.asin(d.z/d.length)/PI+.5)
+    b=[max(0,min(1,v)) for v in(min(X)-.004,max(X)+.004,min(Y)-.006,max(Y)+.006)]; s.use_border=True; s.use_crop_to_border=False; s.border_min_x,s.border_max_x,s.border_min_y,s.border_max_y=b; json.dump(b,open(RAUS+"rahmen_"+WAS+".json","w")); print("Ausschnitt",[round(v,3) for v in b],flush=True)
 def kamera5(a):
     l,r,u,o=a["f"]; k=kamera(a["ort"],a["ziel"],36/(r-l),a["s"],a["bl"]); k.data.sensor_fit="HORIZONTAL"; k.data.sensor_width=36; k.data.shift_x=(l+r)/2/(r-l); k.data.shift_y=(u+o)/2/(r-l); k.data.clip_start=.02; bpy.context.view_layer.update(); return k
 if WAS in A:
-    a=A[WAS]; l,r,u,o=a["f"]; f={"v":.30,"m":.6}.get(Q,dict(start=1.,karte=1.).get(WAS,.76)); b,h=int(round((r-l)*a["ppt"]*f)),int(round((o-u)*a["ppt"]*f))
+    a=A[WAS]; l,r,u,o=a["f"]; f={"v":.30,"m":.6}.get(Q,dict(start=1.,karte=1.,fenster=1.).get(WAS,.76)); b,h=int(round((r-l)*a["ppt"]*f)),int(round((o-u)*a["ppt"]*f))
     szene(b,h,{"v":14,"m":14}.get(Q,12)); t=time.time(); alles(); print("gebaut",len(bpy.data.objects),round(time.time()-t),"s",flush=True); kam=kamera5(a)
+    if Q=="f": ausschnitt(a)
     if Q!="v" or "t" in sys.argv: tiefe(a,WAS)
     # Masse fuer den Browser
     q=kam.matrix_world.to_3x3(); e=dict(ort=list(kam.matrix_world.translation),q=[list(q.col[0]),list(q.col[1]),list(q.col[2])],f=[l,r,u,o])
@@ -97,7 +111,7 @@ if WAS in A:
     json.dump(e,open(RAUS+"mass_"+WAS+".json","w")); exr(WAS)
 elif WAS.startswith("maske_"):
     """Genaue Masken: Rot = steht vor dem Globus, Gruen = Himmel im Fenster, Blau = Fahnenstoff."""
-    ziel=WAS[6:]; WAS=ziel; a=A[ziel]; l,r,u,o=a["f"]; s=szene(int(round((r-l)*a["ppt"])),int(round((o-u)*a["ppt"])),24); alles(); kam=kamera5(a); kam.data.dof.use_dof=False; s.cycles.use_denoising=False; s.cycles.use_adaptive_sampling=False; s.cycles.max_bounces=0; s.world.node_tree.nodes["Background"].inputs[1].default_value=0
+    ziel=WAS[6:]; WAS=ziel; a=A[ziel]; l,r,u,o=a["f"]; s=szene(int(round((r-l)*a["ppt"])),int(round((o-u)*a["ppt"])),24); alles(); kam=kamera5(a); Q=="f" and ausschnitt(a); kam.data.dof.use_dof=False; s.cycles.use_denoising=False; s.cycles.use_adaptive_sampling=False; s.cycles.max_bounces=0; s.world.node_tree.nodes["Background"].inputs[1].default_value=0
     for q in list(bpy.data.objects):
         if q.type=="LIGHT": bpy.data.objects.remove(q)
     for m in bpy.data.materials:
@@ -114,7 +128,7 @@ elif WAS=="pano" or WAS.startswith("probe"):
     s=szene(int(b*f),int(b*f/2),max(16,int(pr*(.4 if Q=="v" else 1)))); alles()
     ERG["globus"].visible_camera=False
     if WAS=="probe_globus": ERG["globus"].hide_render=True
-    c=bpy.data.cameras.new("P"); c.type="PANO"; c.panorama_type="EQUIRECTANGULAR"; o=bpy.data.objects.new("P",c); bpy.context.collection.objects.link(o); o.location=ort; o.rotation_euler=(PI/2,0,0); s.camera=o; exr(WAS)
+    c=bpy.data.cameras.new("P"); c.type="PANO"; c.panorama_type="EQUIRECTANGULAR"; o=bpy.data.objects.new("P",c); bpy.context.collection.objects.link(o); o.location=ort; o.rotation_euler=(PI/2,0,0); s.camera=o; Q=="f" and ausschnitt(None,ort); exr(WAS)
     if WAS=="pano":
         s_,hi=netz(); B,H=512,256; D=np.zeros((H,B),np.float32)
         for j in range(H):

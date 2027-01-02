@@ -1,0 +1,11 @@
+"""Das Leben draussen ueber die Zeit: leben_schau.py <ziel> sek tag von bis schritt [f] [B H sp] [tempo]"""
+import sys,base64,io; sys.path.insert(0,"/home/claude/konzept/web"); from foto import *; from PIL import Image
+ziel,sek,tag,von,bis,sch=sys.argv[1],int(sys.argv[2]),int(sys.argv[3]),*[float(x) for x in sys.argv[4:7]]; f=[float(x) for x in (sys.argv[7] if len(sys.argv)>7 else "-.9,.9,-.10,.43").split(",")]; B,H,sp=[int(x) for x in (sys.argv[8:11] if len(sys.argv)>10 else (800,236,2))]; tempo=float(sys.argv[11]) if len(sys.argv)>11 else 0
+dienst("/home/claude/konzept/l5/web",8795); L=[]
+with sync_playwright() as p:
+    br,s=seite(p,B,H,1); s.add_init_script("window.__fest=1;window.__still=1;{let a=sek=>{}; let x=12345; Math.random=()=>{x=(x*16807)%2147483647;return x/2147483647}}"); s.goto("http://127.0.0.1:8795/index.html#start"); s.wait_for_function("window.__l5||window.__fehler",timeout=200000); s.evaluate("window.__l5&&(window.__l5.Z.verloren=true)")
+    s.evaluate("""async([sek,tag,von,f,tempo])=>{const {K_,LA}=window.__l5,K=K_; K.fenster=()=>[[0,0,K.c.width,K.c.height]]; K.tag=tag; K.hell=1; LA.tag=tag; const B=LA.buehne(sek); LA.aufbauen(B); await LA.himmelHolen(B.hi); LA.leben.neu(true); LA.vor=tempo?-3:0; K.groesse(1); K.kamera([0,2.2,1.72],[[1,0,0],[0,0,1],[0,-1,0]],f); LA.ax=LA.achsen(); LA.re=[1,0,0]; LA.ho=[0,0,1]; window.__geh=(s)=>{for(let i=0;i<s*30;i++) LA.schritt(1/30,{sek,ziel:tempo?sek:0,rest:tempo?Math.max(0,-LA.vor/.22):0,anteil:tempo?.9:0,tempo,gang:0},{x:0,z:0,roll:0,nick:0,gier:0,vor:0})}; window.__geh(von);}""",[sek,tag,von,f,tempo]); t=von
+    while t<=bis+1e-6:
+        r=s.evaluate("()=>{const {K_,LA}=window.__l5; K_.anfang(); LA.malen(); return [K_.c.toDataURL('image/jpeg',.9),LA.leben.geher.length,LA.leben.flug.length,LA.leben.st.length,LA.leben.kol?1:0]}"); L.append(Image.open(io.BytesIO(base64.b64decode(r[0].split(",")[1]))).convert("RGB")); print(round(t,1),r[1:]); s.evaluate("(s)=>window.__geh(s)",sch); t+=sch
+    print("fehler",s.evaluate("window.__fehler")); br.close()
+w,h=L[0].size; z=(len(L)+sp-1)//sp; C=Image.new("RGB",(sp*(w+4)-4,z*(h+4)-4)); [C.paste(im,((i%sp)*(w+4),(i//sp)*(h+4))) for i,im in enumerate(L)]; C.save(ziel); print(C.size)

@@ -13,7 +13,13 @@ def fuellen(c,a):
     f=s[-1][0]/np.maximum(s[-1][1],1e-4)[...,None]
     for q,k in reversed(s[:-1]): u=cv2.resize(f,(q.shape[1],q.shape[0]),interpolation=cv2.INTER_LINEAR); w=np.clip(k,0,1)[...,None]; f=np.where(k[...,None]>.02,q/np.maximum(k,1e-3)[...,None],0)*np.minimum(1,w*1.0)+u*(1-np.minimum(1,w))
     return f
-masse={}; MIT=("start","karte","term_a","term_b","bank")      # Blicke, in denen man nach draussen sieht
+masse={}; MIT=("start","karte","term_a","term_b","bank","fenster")      # Blicke, in denen man nach draussen sieht
+def ohne_himmel(q):
+    """Wo man durchs Fenster schaut, gilt die Tiefe des naechsten Rahmens: sonst zackt die Kante, sobald sich der Kopf bewegt."""
+    from scipy.ndimage import distance_transform_edt as dt
+    D=q["D"]; L=q["W"]==2
+    if L.any(): i=dt(L,return_distances=False,return_indices=True); D=np.where(L,D[i[0],i[1]],D)
+    return D
 def platte(n):
     a,v=lade(n); al=np.clip(a[...,3],0,1); c=a[...,:3]/np.maximum(al,1e-3)[...,None]; c=np.where(al[...,None]>.02,c,0)
     if n in MIT: c=fuellen(c,np.where(al>.98,1,0))
@@ -24,13 +30,13 @@ def platte(n):
     # Tonwertarbeit: Tiefen ein wenig oeffnen, feine Schaerfe
     s=np.clip(s,0,1); s=s+.045*s*(1-s)*4*(1-s); un=cv2.GaussianBlur(s,(0,0),1.1); s=np.clip(s+(s-un)*(.0 if v else .45),0,1)
     m=json.load(open(R+"mass_"+n+".json")); h,b=s.shape[:2]; webp(W+f"raum/{n}_g.webp",(s*255+.5).astype(np.uint8),86); k=1700/b if b>1700 else 1; webp(W+f"raum/{n}_k.webp",(cv2.resize(s,None,fx=k,fy=k,interpolation=cv2.INTER_AREA)*255+.5).astype(np.uint8),84)
-    D=np.load(R+"tiefe_"+n+".npz")["D"]; tief(D,n); m["maske"]=False
+    D=ohne_himmel(np.load(R+"tiefe_"+n+".npz")); tief(D,n); m["maske"]=False
     if n in MIT and os.path.exists(R+"maske_"+n+".npy"):
         q=np.clip(np.load(R+"maske_"+n+".npy").astype(np.float32)[...,:3],0,1); 
         if n=="start" or 1: webp(W+f"raum/{n}_m.webp",(cv2.resize(q,(b if b<2400 else 2400,int(h*(1 if b<2400 else 2400/b))),interpolation=cv2.INTER_AREA)*255+.5).astype(np.uint8),94); m["maske"]=True
     print(n,b,h,"vorschau" if v else "fertig",os.path.getsize(W+f"raum/{n}_g.webp")//1024,"KB",os.path.getsize(W+f"raum/{n}_k.webp")//1024,"KB"); return m
 def tief(D,n): d=np.clip(1/np.maximum(D,.26)/4*65535,1,65535).astype(np.uint16); cv2.imwrite(W+f"raum/{n}_t.png",cv2.merge([np.zeros(d.shape,np.uint8),(d&255).astype(np.uint8),(d>>8).astype(np.uint8)]),[cv2.IMWRITE_PNG_COMPRESSION,9])
-P=["start","karte","term_a","term_b","funk","bank","schott"]
+P=["start","karte","term_a","term_b","funk","bank","schott","fenster"]
 if an("raum"):
     for n in P:
         if os.path.exists(R+n+".npy") or os.path.exists(R+n+"_v.npy"): masse[n]=platte(n)

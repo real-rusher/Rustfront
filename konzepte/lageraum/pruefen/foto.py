@@ -12,6 +12,7 @@ def seite(p, b=1280, h=720, dpr=1, **k):
     br = p.chromium.launch(args=["--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader","--ignore-gpu-blocklist"])
     c = br.new_context(viewport={"width":b,"height":h}, device_scale_factor=dpr, **k); s = c.new_page()
     s.on("console", lambda m: print("[konsole]", m.type, m.text[:300]) if m.type in ("error","warning") else None); s.on("pageerror", lambda e: print("[fehler]", str(e)[:400]))
+    s.add_init_script("(()=>{const w=setInterval(()=>{const l=window.__l5;if(!l)return;if(!l.Z.alles)l.Z.verloren=true;else{if(window.__ohneland){l.LA.malen=()=>{};l.LA.glanz=()=>{};}if(!window.__still)l.Z.verloren=false;clearInterval(w);}},20)})()")
     return br, s
 if __name__ == "__main__":
     dienst("/home/claude/konzept/web", 8765)
